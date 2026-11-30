@@ -5,7 +5,6 @@ import {
   Search, 
   Trash2,
   Database,
-  ArrowRight,
   Mail,
   Globe,
   MessageSquare,
@@ -20,11 +19,11 @@ import { Button } from './UI/Primitives';
 import { toast } from 'sonner';
 import { PageHeader } from './UI/PageHeader';
 import { EmptyState } from './UI/EmptyState';
-import { motion } from 'motion/react';
 import { DeleteConfirmationModal } from './Common/DeleteConfirmationModal';
 import { NewContentModal } from './Modals/NewContentModal';
 import { builderCache } from '../utils/builderCache';
 import { cn } from '../lib/utils';
+import { BuilderLibraryGrid, BuilderLibraryCard } from './Builders/Common/BuilderLibraryCard';
 
 const TYPE_CONFIG: Record<ContentType, { label: string; icon: any; color: string; bg: string; border: string; desc: string }> = {
   email: {
@@ -216,67 +215,67 @@ export const DocumentAutomation = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+      <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10 space-y-5">
         {/* Type & Search Filters */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Content Type Filter Tabs */}
-          <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-            <button
-              onClick={() => setActiveTypeFilter('all')}
-              className={cn(
-                "px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer",
-                activeTypeFilter === 'all' 
-                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm" 
-                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-              )}
-            >
-              All Content
-            </button>
-            {(['email', 'letter', 'page', 'message'] as ContentType[]).map(type => {
-              const cfg = TYPE_CONFIG[type];
-              const Icon = cfg.icon;
-              return (
-                <button
-                  key={type}
-                  onClick={() => setActiveTypeFilter(type)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer",
-                    activeTypeFilter === type 
-                      ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm" 
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                  )}
-                >
-                  <Icon size={13} className={cfg.color} />
-                  <span>{cfg.label}</span>
-                </button>
-              );
-            })}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Search Input */}
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search content..."
+              className="h-8 w-full sm:w-64 pl-8 pr-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 transition-all"
+            />
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto">
-            {/* Search Input */}
-            <div className="relative flex-1 md:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" size={14} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search content..."
-                className="w-full pl-9 pr-4 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:text-white placeholder-zinc-400"
-              />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Content Type Filter Tabs */}
+            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg overflow-x-auto no-scrollbar">
+              <button
+                onClick={() => setActiveTypeFilter('all')}
+                className={cn(
+                  'px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer',
+                  activeTypeFilter === 'all'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                )}
+              >
+                All Content
+              </button>
+              {(['email', 'letter', 'page', 'message'] as ContentType[]).map(type => {
+                const cfg = TYPE_CONFIG[type];
+                const Icon = cfg.icon;
+                return (
+                  <button
+                    key={type}
+                    onClick={() => setActiveTypeFilter(type)}
+                    className={cn(
+                      'flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer',
+                      activeTypeFilter === type
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                    )}
+                  >
+                    <Icon size={12} className={cfg.color} />
+                    <span>{cfg.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Status Filter Tabs */}
-            <div className="flex items-center bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl">
+            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
               {(['all', 'published', 'drafts'] as const).map(tab => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
                   className={cn(
-                    "px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-all cursor-pointer",
-                    activeTab === tab 
-                      ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm" 
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                    'px-2.5 py-1 text-xs font-medium rounded-md capitalize transition-all cursor-pointer',
+                    activeTab === tab
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                   )}
                 >
                   {tab}
@@ -288,11 +287,14 @@ export const DocumentAutomation = () => {
 
         {/* Loading State */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-56 rounded-3xl bg-zinc-100 dark:bg-zinc-900/50 animate-pulse border border-zinc-200/50 dark:border-zinc-800/50" />
+          <BuilderLibraryGrid>
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+              <div
+                key={i}
+                className="h-[136px] rounded-xl bg-zinc-100 dark:bg-zinc-900/50 animate-pulse border border-zinc-200/60 dark:border-zinc-800/60"
+              />
             ))}
-          </div>
+          </BuilderLibraryGrid>
         ) : filteredTemplates.length === 0 ? (
           <EmptyState
             icon={Layers}
@@ -309,106 +311,55 @@ export const DocumentAutomation = () => {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredTemplates.map((tmpl, idx) => {
+          <BuilderLibraryGrid>
+            {filteredTemplates.map((tmpl) => {
               const itemType: ContentType = tmpl.type || 'letter';
               const cfg = TYPE_CONFIG[itemType] || TYPE_CONFIG.letter;
               const Icon = cfg.icon;
 
               return (
-                <motion.div
+                <BuilderLibraryCard
                   key={tmpl.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: idx * 0.03, ease: 'easeOut' }}
                   onClick={() => handleEdit(tmpl)}
-                  className="group bg-white dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-zinc-800/80 rounded-3xl p-6 hover:shadow-xl hover:border-indigo-500/50 transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
-                >
-                  <div>
-                    {/* Card Header: Icon + Type Badge + Actions */}
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className={cn("p-2.5 rounded-2xl border", cfg.bg, cfg.border, cfg.color)}>
-                          <Icon size={18} />
-                        </div>
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 block">
-                            {cfg.label}
-                          </span>
-                          <span className={cn(
-                            "inline-block text-[10px] font-bold px-2 py-0.5 rounded-full mt-0.5",
-                            tmpl.status === 'Published'
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                          )}>
-                            {tmpl.status || 'Draft'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={(e) => handleDeleteClick(tmpl, e)}
-                          className="p-1.5 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
-                          title="Delete Content"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Title & Subject */}
-                    <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-1">
-                      {tmpl.name}
-                    </h3>
-
-                    {tmpl.metadata?.subject && (
-                      <p className="text-xs text-indigo-600 dark:text-indigo-400 font-medium mt-1 line-clamp-1">
-                        Subj: {tmpl.metadata.subject}
-                      </p>
-                    )}
-
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2 line-clamp-2 leading-relaxed">
-                      {tmpl.description || `Configured ${cfg.label.toLowerCase()} template for automated dispatch and document rendering.`}
-                    </p>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800/60 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
-                    <div className="flex items-center gap-2">
-                      <span>v{tmpl.version || 1}</span>
-                      {tmpl.blocks && tmpl.blocks.length > 0 && (
-                        <span>• {tmpl.blocks.length} blocks</span>
+                  icon={<Icon size={16} className={cfg.color} />}
+                  title={tmpl.name}
+                  subtitle={cfg.label}
+                  description={
+                    tmpl.metadata?.subject
+                      ? `Subj: ${tmpl.metadata.subject}`
+                      : tmpl.description || `Configured ${cfg.label.toLowerCase()} template for automated dispatch.`
+                  }
+                  badge={
+                    <span
+                      className={cn(
+                        'text-[10px] font-medium px-2 py-0.5 rounded-full border',
+                        tmpl.status === 'Published'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/20'
+                          : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
                       )}
-                    </div>
-
-                    <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                      Edit in Studio <ArrowRight size={14} />
-                    </div>
-                  </div>
-                </motion.div>
+                    >
+                      {tmpl.status || 'Draft'}
+                    </span>
+                  }
+                  actions={
+                    <button
+                      onClick={(e) => handleDeleteClick(tmpl, e)}
+                      className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      title="Delete Content"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  }
+                  footerLeft={
+                    <span className="font-mono">
+                      v{tmpl.version || 1}
+                      {tmpl.blocks && tmpl.blocks.length > 0 ? ` · ${tmpl.blocks.length} blocks` : ''}
+                    </span>
+                  }
+                />
               );
             })}
-
-            {/* Create Card in Grid */}
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: filteredTemplates.length * 0.03, ease: 'easeOut' }}
-              onClick={handleOpenTypePicker}
-              className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl cursor-pointer flex flex-col items-center justify-center min-h-[230px] transition-[border-color,background-color] duration-200 text-center hover:bg-indigo-500/[0.01]"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                <Plus size={24} />
-              </div>
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                Create
-              </span>
-              <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                Choose from Email, Letter/PDF, Site Page, or SMS.
-              </p>
-            </motion.div>
-          </div>
+          </BuilderLibraryGrid>
         )}
 
         {/* Content Type Selector Modal */}

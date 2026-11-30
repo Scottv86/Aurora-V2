@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Shield, Plus, Search, Trash2, Copy, Users, Layers, GitBranch,
+  Shield, Plus, Search, Trash2, Copy, Users, Layers,
   Sparkles, Link2, Lock, Globe
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageHeader } from '../../components/UI/PageHeader';
@@ -11,25 +10,26 @@ import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 import { usePermissionGroups } from '../../hooks/usePermissionGroups';
 import { RolePolicy, RoleType } from '../../types/roles';
 
 const ROLE_TYPE_BADGE: Record<RoleType, { label: string; className: string }> = {
   SYSTEM: {
     label: 'System',
-    className: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700',
+    className: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300',
   },
   SOLUTION: {
     label: 'Solution',
-    className: 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800/60',
+    className: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
   },
   CUSTOM: {
     label: 'Custom',
-    className: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/60',
+    className: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
   },
   PORTAL: {
     label: 'Portal',
-    className: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60',
+    className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
   },
 };
 
@@ -132,22 +132,22 @@ export const RolesLibraryPage: React.FC = () => {
         }
       />
 
-      {/* Main Content Area — matches Rules, Queues, Forms, and Searches libraries */}
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
-        {/* Search & Filter Controls */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+      {/* Main Content Area */}
+      <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
+        {/* Compact Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
             <input
               type="text"
               placeholder="Search roles..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-2 pl-9 pr-4 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 p-1 rounded-lg w-full sm:w-auto overflow-x-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg overflow-x-auto">
             {[
               { id: 'ALL', label: 'All' },
               { id: 'CUSTOM', label: 'Custom' },
@@ -159,9 +159,9 @@ export const RolesLibraryPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterTab(tab.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   filterTab === tab.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
@@ -171,30 +171,16 @@ export const RolesLibraryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Standardized 3-Column Builder Grid */}
+        {/* Compact Google-style Grid */}
         {loading && groups.length === 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {Array.from({ length: 6 }).map((_, idx) => (
+          <BuilderLibraryGrid>
+            {Array.from({ length: 8 }).map((_, idx) => (
               <div
                 key={idx}
-                className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl min-h-[176px] flex flex-col justify-between animate-pulse"
-              >
-                <div>
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800" />
-                    <div className="w-16 h-5 rounded-md bg-zinc-100 dark:bg-zinc-800" />
-                  </div>
-                  <div className="h-4 w-2/3 bg-zinc-100 dark:bg-zinc-800 rounded mb-2" />
-                  <div className="h-3 w-full bg-zinc-100 dark:bg-zinc-800 rounded mb-1" />
-                  <div className="h-3 w-4/5 bg-zinc-100 dark:bg-zinc-800 rounded" />
-                </div>
-                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                  <div className="h-3 w-16 bg-zinc-100 dark:bg-zinc-800 rounded" />
-                  <div className="h-3 w-10 bg-zinc-100 dark:bg-zinc-800 rounded" />
-                </div>
-              </div>
+                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
+              />
             ))}
-          </div>
+          </BuilderLibraryGrid>
         ) : filteredRoles.length === 0 ? (
           <EmptyState
             icon={Shield}
@@ -210,109 +196,105 @@ export const RolesLibraryPage: React.FC = () => {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredRoles.map((role, i) => {
+          <BuilderLibraryGrid>
+            {filteredRoles.map((role) => {
               const typeMeta = ROLE_TYPE_BADGE[role.type || 'CUSTOM'] || ROLE_TYPE_BADGE.CUSTOM;
               const modCount = Object.keys(role.modulePolicies || {}).length;
               const capCount = (role.capabilities || []).length;
               const aiCount = Object.values(role.aiPolicies || {}).filter((v) => v && v !== 'INHERIT').length;
 
               return (
-                <motion.div
+                <BuilderLibraryCard
                   key={role.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, delay: i * 0.02, ease: 'easeOut' }}
-                  onClick={() => navigate(`/workspace/settings/builder/role/${role.id}`)}
-                  className="group p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/60 rounded-xl transition-colors duration-150 cursor-pointer flex flex-col justify-between h-full relative min-h-[176px]"
-                >
-                  <div>
-                    <div className="flex items-start justify-between mb-3">
-                      <div
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-white shadow-xs"
-                        style={{ backgroundColor: role.color || '#4f46e5' }}
-                      >
-                        {role.type === 'PORTAL' ? <Globe size={17} /> : role.type === 'SYSTEM' ? <Lock size={17} /> : <Shield size={17} />}
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${typeMeta.className}`}>
-                          {typeMeta.label}
-                        </span>
-                        {role.status === 'DRAFT' && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/60">
-                            Draft
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => handleOpenDependencies(e, role)}
-                          title="Dependencies"
-                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Link2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleClone(e, role)}
-                          title="Clone Role"
-                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Copy size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRoleToDelete(role);
-                          }}
-                          title="Delete Role"
-                          className="p-1 rounded-md text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                  icon={
+                    <div
+                      className="w-full h-full flex items-center justify-center text-white"
+                      style={{ backgroundColor: role.color || '#4f46e5' }}
+                    >
+                      {role.type === 'PORTAL' ? (
+                        <Globe size={15} />
+                      ) : role.type === 'SYSTEM' ? (
+                        <Lock size={15} />
+                      ) : (
+                        <Shield size={15} />
+                      )}
                     </div>
-
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
-                      {role.name}
-                    </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                      {role.description || 'Reusable access policy governing workspace capabilities and module data.'}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                    <div className="flex items-center gap-3">
+                  }
+                  title={role.name}
+                  subtitle={role.parentGroup ? `Inherits ${role.parentGroup.name}` : undefined}
+                  description={
+                    role.description ||
+                    'Reusable access policy governing workspace capabilities and module data.'
+                  }
+                  onClick={() => navigate(`/workspace/settings/builder/role/${role.id}`)}
+                  badge={
+                    <div className="flex items-center gap-1">
+                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${typeMeta.className}`}>
+                        {typeMeta.label}
+                      </span>
+                      {role.status === 'DRAFT' && (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                          Draft
+                        </span>
+                      )}
+                    </div>
+                  }
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenDependencies(e, role)}
+                        title="Dependencies"
+                        className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Link2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleClone(e, role)}
+                        title="Clone Role"
+                        className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRoleToDelete(role);
+                        }}
+                        title="Delete Role"
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  }
+                  footerLeft={
+                    <span className="inline-flex items-center gap-2">
                       <span className="inline-flex items-center gap-1">
                         <Layers size={11} className="text-zinc-400" />
-                        {modCount} {modCount === 1 ? 'module' : 'modules'}
+                        {modCount} {modCount === 1 ? 'mod' : 'mods'}
                       </span>
                       <span>{capCount} caps</span>
                       {aiCount > 0 && (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-0.5">
                           <Sparkles size={11} className="text-amber-500" />
                           {aiCount}
                         </span>
                       )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {role.parentGroup && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-400" title={`Inherits from ${role.parentGroup.name}`}>
-                          <GitBranch size={11} />
-                          {role.parentGroup.name}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        <Users size={11} className="text-zinc-400" />
-                        {role.memberCount || 0}
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
+                    </span>
+                  }
+                  footerRight={
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Users size={11} className="text-zinc-400" />
+                      {role.memberCount || 0}
+                    </span>
+                  }
+                />
               );
             })}
-          </div>
+          </BuilderLibraryGrid>
         )}
       </div>
 

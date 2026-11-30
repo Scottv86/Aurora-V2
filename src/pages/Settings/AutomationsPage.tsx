@@ -5,13 +5,13 @@ import { API_BASE_URL } from '../../config';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 import { AutomationsTab } from '../../components/Builder/AutomationsTab';
-import { Zap, Plus, Trash2, ArrowRight, Search } from 'lucide-react';
+import { Zap, Plus, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { TrashService } from '../../services/trashService';
 import { flattenFields } from '../../lib/utils';
 import { EmptyState } from '../../components/UI/EmptyState';
-import { motion } from 'motion/react';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { builderCache } from '../../utils/builderCache';
 
@@ -93,7 +93,7 @@ export const AutomationsPage: React.FC = () => {
   const handleCreateRule = () => {
     const tempId = `temp-${Date.now()}`;
     const defaultModuleId = modules?.[0]?.id || null;
-    const newRule = {
+    const newRule: any = {
       id: tempId,
       name: 'New Automation',
       description: '',
@@ -170,19 +170,23 @@ export const AutomationsPage: React.FC = () => {
     if (!ruleToDelete) return;
     setIsDeletingRule(true);
     try {
-      await TrashService.moveToTrash(
-        tenant.id || '',
-        'automation',
-        ruleToDelete.id,
-        ruleToDelete.name,
-        {
-          description: ruleToDelete.description,
-          moduleId: ruleToDelete.moduleId,
-          actionsCount: ruleToDelete.actions?.length || 0,
-          scope: ruleToDelete.scope
-        },
-        session?.access_token
-      );
+      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
+      await TrashService.softDelete({
+        tenantId: tenant.id || '',
+        token: session?.access_token,
+        itemType: 'AUTOMATION',
+        itemId: ruleToDelete.id,
+        title: ruleToDelete.name,
+        subtitle: ruleToDelete.description || `Automation: ${ruleToDelete.name}`,
+        payload: ruleToDelete
+      });
+      await fetch(`${API_BASE_URL}/api/automations/${ruleToDelete.id}`, {
+        method: 'DELETE',
+        headers: {
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        }
+      }).catch(() => {});
       if (selectedRuleId === ruleToDelete.id) {
         setSelectedRuleId(null);
         setIsStudioOpen(false);
@@ -223,20 +227,20 @@ export const AutomationsPage: React.FC = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+      <div className="flex-1 px-6 lg:px-10 py-6 relative z-10 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
-              placeholder="Search"
+              placeholder="Search automations..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg w-full sm:w-auto">
             {[
               { id: 'ALL', label: 'All' },
               { id: 'GLOBAL', label: 'Global' },
@@ -245,9 +249,9 @@ export const AutomationsPage: React.FC = () => {
               <button
                 key={mode.id}
                 onClick={() => setFilterScope(mode.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   filterScope === mode.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
@@ -265,81 +269,67 @@ export const AutomationsPage: React.FC = () => {
             action={{ label: 'Create', onClick: handleCreateRule }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredCatalogRules.map((rule, i) => (
-              <motion.div
-                key={rule.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
-                onClick={() => {
-                  setSelectedRuleId(rule.id);
-                  setIsStudioOpen(true);
-                }}
-                className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden min-h-[220px]"
-              >
-                <div className="relative z-10 flex flex-col h-full justify-between">
-                  <div>
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                        <Zap size={22} />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
-                          !rule.moduleId || rule.scope === 'GLOBAL'
-                            ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                            : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
-                        }`}>
-                          {!rule.moduleId || rule.scope === 'GLOBAL' ? 'GLOBAL' : 'LOCAL'}
-                        </span>
-                        <button
-                          onClick={(e) => handleDeleteRule(rule.id, e)}
-                          className="p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                          title="Delete Rule"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                    <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                      {rule.name}
-                    </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                      {rule.description || 'No description provided.'}
-                    </p>
-                  </div>
+          <BuilderLibraryGrid>
+            {filteredCatalogRules.map((rule) => {
+              const isGlobal = !rule.moduleId || rule.scope === 'GLOBAL';
+              const targetMod = !isGlobal
+                ? modules?.find((m: any) => m.id === rule.moduleId)
+                : undefined;
+              const actionCount = rule.actions?.length || 0;
 
-                  <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-zinc-500 font-semibold">
-                      <Zap size={13} className="text-zinc-400" />
-                      <span>{rule.actions?.length || 0} Actions</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                      Edit in Builder <ArrowRight size={14} />
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: filteredCatalogRules.length * 0.03, ease: 'easeOut' }}
-              onClick={handleCreateRule}
-              className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl transition-[border-color,background-color] duration-200 cursor-pointer flex flex-col items-center justify-center text-center min-h-[220px] hover:bg-indigo-500/[0.01]"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                <Plus size={24} />
-              </div>
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                Create Automation
-              </span>
-              <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                Design a new background trigger rule.
-              </p>
-            </motion.div>
-          </div>
+              return (
+                <BuilderLibraryCard
+                  key={rule.id}
+                  icon={<Zap size={16} />}
+                  title={rule.name}
+                  subtitle={targetMod?.name}
+                  description={rule.description || 'No description provided.'}
+                  badge={
+                    <span
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                        isGlobal
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    >
+                      {isGlobal ? 'Global' : 'Local'}
+                    </span>
+                  }
+                  actions={
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteRule(rule.id, e)}
+                      className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
+                      title="Delete Rule"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  }
+                  footerLeft={
+                    <span className="inline-flex items-center gap-1">
+                      <Zap size={12} />
+                      {actionCount} {actionCount === 1 ? 'action' : 'actions'}
+                    </span>
+                  }
+                  footerRight={
+                    <span
+                      className={
+                        rule.isActive === false
+                          ? 'text-zinc-400 dark:text-zinc-500'
+                          : 'text-emerald-600 dark:text-emerald-400 font-medium'
+                      }
+                    >
+                      {rule.isActive === false ? 'Paused' : 'Active'}
+                    </span>
+                  }
+                  onClick={() => {
+                    setSelectedRuleId(rule.id);
+                    setIsStudioOpen(true);
+                  }}
+                />
+              );
+            })}
+          </BuilderLibraryGrid>
         )}
 
         <InContextBuilderModal

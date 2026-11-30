@@ -51,7 +51,7 @@ export const BuilderLoader: React.FC<BuilderLoaderProps> = ({
         className="flex flex-col items-center gap-3.5"
       >
         <div className="relative flex items-center justify-center">
-          <div className="w-12 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+          <div className="w-12 h-12 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex items-center justify-center text-indigo-600 dark:text-indigo-400">
             <Icon size={20} />
           </div>
           <svg

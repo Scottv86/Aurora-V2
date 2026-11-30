@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import { Trash2, Plus, Loader2, Layout, ArrowRight, Search, X } from 'lucide-react';
+import { Trash2, Plus, Loader2, Layout, Search, X } from 'lucide-react';
 
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { AuroraModal } from '../../components/UI/AuroraModal';
-import { motion } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
@@ -14,6 +13,7 @@ import { cn, slugify } from '../../lib/utils';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { TrashService } from '../../services/trashService';
 import { DATA_API_URL } from '../../config';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 
 const COMMON_ICONS = [
   'LayoutDashboard', 'ClipboardList', 'Layers', 'Database', 'Globe', 'Cpu', 'ShieldCheck', 'Inbox', 'BookOpen', 'BarChart'
@@ -187,21 +187,21 @@ export const PagesManagementPage = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+      <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10 space-y-5">
         {/* Search & Filter Controls */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
-              placeholder="Search"
+              placeholder="Search pages..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
             {[
               { id: 'all', label: 'All' },
               { id: 'custom', label: 'Workspace Pages' },
@@ -210,11 +210,12 @@ export const PagesManagementPage = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                className={cn(
+                  'px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer',
                   activeTab === tab.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                }`}
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                )}
               >
                 {tab.label}
               </button>
@@ -222,163 +223,114 @@ export const PagesManagementPage = () => {
           </div>
         </div>
 
-      {/* Home Page Selector Section */}
-      <div className="mb-8 p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h4 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Icons.Home size={16} className="text-indigo-500" />
-            Default Workspace Home Page
-          </h4>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Nominate which page serves as the root/landing experience when users access the workspace.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={tenant?.workspaceSettings?.homePageId || ''}
-            onChange={(e) => handleSetHomePage(e.target.value)}
-            className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-1 focus:ring-indigo-500 outline-none min-w-[240px] text-zinc-800 dark:text-zinc-200"
-          >
-            <option value="">Default (Auto-detect Dashboard)</option>
-            {pages.map((p: any) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {isLoading ? null : pages.length === 0 ? (
-        <EmptyState
-          icon={Layout}
-          title="No workspace pages found"
-          description="Design and manage responsive workspace dashboards, personal queues, or custom workflow tracking pages."
-          action={{
-            label: "Create",
-            onClick: () => setShowCreateModal(true)
-          }}
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 relative z-10">
-        {pages.map((page: any, i: number) => {
-          const IconComponent = (Icons as any)[page.iconName] || (Icons as any)[page.icon] || Layout;
-          const widgetsCount = page.config?.widgets?.length || 0;
-          const isHomePage = tenant?.workspaceSettings?.homePageId === page.id;
-
-          return (
-            <motion.div
-              key={page.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
-              onClick={() => navigate(`/workspace/settings/builder/page/${page.id}`)}
-              className={cn(
-                "group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none cursor-pointer flex flex-col h-full relative overflow-hidden",
-                isHomePage 
-                  ? "border-teal-500/50 shadow-teal-550/5 dark:border-teal-500/30" 
-                  : "border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 hover:shadow-indigo-500/10"
-              )}
-            >
-              <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              
-              {/* Home Page Nomination Button */}
-              {!isHomePage && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleSetHomePage(page.id);
-                  }}
-                  className="absolute top-4 right-14 p-2 rounded-xl bg-zinc-100/80 hover:bg-indigo-500/10 text-zinc-500 hover:text-indigo-500 dark:bg-zinc-800/80 dark:hover:bg-indigo-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20"
-                  title="Set as Workspace Home Page"
-                >
-                  <Icons.Home size={14} />
-                </button>
-              )}
-
-              {/* Delete page */}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isHomePage) {
-                    toast.error("Cannot delete the nominated home page. Please nominate another page as home first.");
-                    return;
-                  }
-                  setPageToDelete(page);
-                }}
-                disabled={deletingId === page.id}
-                className={cn(
-                  "absolute top-4 right-4 p-2 rounded-xl bg-zinc-100/80 text-zinc-500 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20",
-                  isHomePage
-                    ? "hover:bg-zinc-200/50 text-zinc-400 dark:bg-zinc-800/80 dark:text-zinc-600 cursor-not-allowed"
-                    : "hover:bg-red-500/10 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20"
-                )}
-                title={isHomePage ? "Nominated Home Page (Cannot Delete)" : "Delete Page"}
-              >
-                {deletingId === page.id ? <Loader2 size={14} className="animate-spin text-red-500" /> : <Trash2 size={14} />}
-              </button>
-
-              <div className="relative z-10 flex flex-col h-full justify-between">
-                <div>
-                  <div className="flex items-start justify-between mb-4">
-                    <div className={cn(
-                      "p-3 rounded-2xl border transition-colors duration-200",
-                      isHomePage 
-                        ? "bg-teal-500/10 border-teal-500/20 text-teal-500" 
-                        : "bg-zinc-100 dark:bg-white/5 border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30"
-                    )}>
-                      <IconComponent size={22} />
-                    </div>
-                    {isHomePage ? (
-                      <span className="text-[10px] px-2.5 py-1 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 font-extrabold uppercase tracking-wider flex items-center gap-1 border border-teal-500/20">
-
-                        <Icons.Home size={10} />
-                        Home Page
-                      </span>
-                    ) : null}
-
-                  </div>
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                    {page.name}
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                    Custom page. Route: <code className="text-[11px] text-indigo-500">/workspace/pages/{slugify(page.name)}</code>
-                  </p>
-                </div>
-                <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                  <div className="text-xs text-zinc-500 font-semibold">
-                    {widgetsCount} Widgets
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                    Edit in Builder <ArrowRight size={14} />
-
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
-
-        {/* Dash creator card */}
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: pages.length * 0.03, ease: 'easeOut' }}
-          onClick={() => setShowCreateModal(true)}
-          className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl cursor-pointer flex flex-col items-center justify-center h-full min-h-[220px] transition-[border-color,background-color] duration-200 text-center hover:bg-indigo-500/[0.01]"
-        >
-          <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-            <Plus size={24} />
+        {/* Home Page Selector Section */}
+        <div className="px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="min-w-0">
+            <h4 className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <Icons.Home size={14} className="text-indigo-500 shrink-0" />
+              Default Workspace Home Page
+            </h4>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Nominate which page serves as the landing experience when users access the workspace.
+            </p>
           </div>
-          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-            Create Page
-          </span>
-          <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-            Design a responsive workspace page or custom dashboard layout.
-          </p>
-        </motion.div>
-      </div>
-      )}
+          <div className="flex items-center shrink-0">
+            <select
+              value={tenant?.workspaceSettings?.homePageId || ''}
+              onChange={(e) => handleSetHomePage(e.target.value)}
+              className="h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs font-medium focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 outline-none min-w-[220px] text-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              <option value="">Default (Auto-detect Dashboard)</option>
+              {modules
+                .filter((m: any) => m.type === 'PAGE')
+                .map((p: any) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </div>
+
+        {isLoading ? null : pages.length === 0 ? (
+          <EmptyState
+            icon={Layout}
+            title="No workspace pages found"
+            description="Design and manage responsive workspace dashboards, personal queues, or custom workflow tracking pages."
+            action={{
+              label: "Create",
+              onClick: () => setShowCreateModal(true)
+            }}
+          />
+        ) : (
+          <BuilderLibraryGrid className="relative z-10">
+            {pages.map((page: any) => {
+              const IconComponent = (Icons as any)[page.iconName] || (Icons as any)[page.icon] || Layout;
+              const widgetsCount = page.config?.widgets?.length || 0;
+              const isHomePage = tenant?.workspaceSettings?.homePageId === page.id;
+
+              return (
+                <BuilderLibraryCard
+                  key={page.id}
+                  onClick={() => navigate(`/workspace/settings/builder/page/${page.id}`)}
+                  className={isHomePage ? 'border-teal-500/50 dark:border-teal-500/40' : undefined}
+                  icon={<IconComponent size={16} />}
+                  title={page.name}
+                  subtitle={`/workspace/pages/${slugify(page.name)}`}
+                  badge={
+                    isHomePage ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-400 border border-teal-200/60 dark:border-teal-500/20">
+                        <Icons.Home size={10} />
+                        Home
+                      </span>
+                    ) : undefined
+                  }
+                  actions={
+                    <>
+                      {!isHomePage && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSetHomePage(page.id);
+                          }}
+                          className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                          title="Set as Workspace Home Page"
+                        >
+                          <Icons.Home size={14} />
+                        </button>
+                      )}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isHomePage) {
+                            toast.error("Cannot delete the nominated home page. Please nominate another page as home first.");
+                            return;
+                          }
+                          setPageToDelete(page);
+                        }}
+                        disabled={deletingId === page.id}
+                        className={cn(
+                          'p-1 rounded-md transition-colors',
+                          isHomePage
+                            ? 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed'
+                            : 'text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer'
+                        )}
+                        title={isHomePage ? "Nominated Home Page (Cannot Delete)" : "Delete Page"}
+                      >
+                        {deletingId === page.id ? (
+                          <Loader2 size={14} className="animate-spin text-rose-500" />
+                        ) : (
+                          <Trash2 size={14} />
+                        )}
+                      </button>
+                    </>
+                  }
+                  footerLeft={`${widgetsCount} ${widgetsCount === 1 ? 'widget' : 'widgets'}`}
+                />
+              );
+            })}
+          </BuilderLibraryGrid>
+        )}
       </div>
 
       {/* Creation Modal */}

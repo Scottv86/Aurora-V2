@@ -7,7 +7,6 @@ import {
   Trash2,
   Eye,
   Layers,
-  ArrowRight,
   Share2,
   GitBranch,
 } from 'lucide-react';
@@ -16,6 +15,7 @@ import { FormEntity } from '../../types/platform';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 import {
   DependencyDrawer,
   DependencyItem,
@@ -28,7 +28,6 @@ import { toast } from 'sonner';
 import { API_BASE_URL } from '../../config';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
-import { motion } from 'motion/react';
 import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { EmptyState } from '../../components/UI/EmptyState';
@@ -72,7 +71,7 @@ export const FormsLibraryPage: React.FC = () => {
       };
       const [res, sitesRes] = await Promise.all([
         fetch(`${API_BASE_URL}/api/forms`, { headers }),
-        fetch(`${API_BASE_URL}/api/sites`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/sites`, { headers }).catch((): Response | null => null),
       ]);
       if (res.ok) {
         const data = await res.json();
@@ -343,21 +342,21 @@ export const FormsLibraryPage: React.FC = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
-        {/* Search & Scope Filters */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+      <div className="flex-1 px-6 lg:px-10 py-6 relative z-10 space-y-5">
+        {/* Compact Search & Scope Filters */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
-              placeholder="Search forms by name, module, or description..."
+              placeholder="Search forms..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg w-full sm:w-auto">
             {[
               { id: 'all', label: 'All Forms' },
               { id: 'global', label: 'Standalone / Global' },
@@ -366,9 +365,9 @@ export const FormsLibraryPage: React.FC = () => {
               <button
                 key={mode.id}
                 onClick={() => setFilter(mode.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   filter === mode.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
@@ -394,146 +393,86 @@ export const FormsLibraryPage: React.FC = () => {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredForms.map((form, i) => {
+          <BuilderLibraryGrid>
+            {filteredForms.map((form) => {
               const norm = normalizeFormSchema(form);
               const usageMeta = getUsageModeMeta(norm.usage);
               const fieldCount = getFormFieldCount(form);
 
               return (
-                <motion.div
+                <BuilderLibraryCard
                   key={form.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
+                  icon={<FileText size={16} />}
+                  title={form.name}
+                  subtitle={!form.isGlobal && form.moduleName ? form.moduleName : undefined}
+                  description={norm.description || usageMeta.description}
+                  badge={
+                    <span
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                        form.isGlobal
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    >
+                      {form.isGlobal ? 'Global' : form.moduleName || 'Module'}
+                    </span>
+                  }
+                  meta={
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                      {usageMeta.shortLabel}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewForm(form)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                        title="Interactive Preview"
+                      >
+                        <Eye size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShareForm(form)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                        title="Share & Embed Link"
+                      >
+                        <Share2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDepForm(form)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10 transition-colors cursor-pointer"
+                        title="View Usage Lineage"
+                      >
+                        <GitBranch size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteClick(e, form)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
+                        title="Delete Form"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  }
+                  footerLeft={
+                    <span className="inline-flex items-center gap-1">
+                      <Layers size={11} />
+                      {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}
+                      {norm.isMultistep ? ` · ${norm.steps.length} steps` : ''}
+                    </span>
+                  }
                   onClick={() => {
                     setSelectedForm(form);
                     setIsBuilderOpen(true);
                   }}
-                  className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden min-h-[230px]"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                  <div className="relative z-10 flex flex-col h-full justify-between">
-                    <div>
-                      <div className="flex items-start justify-between mb-4 gap-2">
-                        <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                          <FileText size={22} />
-                        </div>
-
-                        <div className="flex items-center flex-wrap justify-end gap-1.5">
-                          <span
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${usageMeta.badgeClass}`}
-                          >
-                            {usageMeta.shortLabel}
-                          </span>
-
-                          <span
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
-                              form.isGlobal
-                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                                : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
-                            }`}
-                          >
-                            {form.isGlobal ? 'Global' : form.moduleName || 'Module-Bound'}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPreviewForm(form);
-                            }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-indigo-500/10 text-zinc-500 hover:text-indigo-500 dark:bg-zinc-800/80 dark:hover:bg-indigo-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="Interactive Preview"
-                          >
-                            <Eye size={14} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShareForm(form);
-                            }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-emerald-500/10 text-zinc-500 hover:text-emerald-500 dark:bg-zinc-800/80 dark:hover:bg-emerald-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="Share & Embed Link"
-                          >
-                            <Share2 size={14} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDepForm(form);
-                            }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-purple-500/10 text-zinc-500 hover:text-purple-500 dark:bg-zinc-800/80 dark:hover:bg-purple-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="View Usage Lineage"
-                          >
-                            <GitBranch size={14} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => handleDeleteClick(e, form)}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="Delete Form"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                        {form.name}
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                        {norm.description || usageMeta.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 font-semibold">
-                        <Layers size={13} className="text-zinc-400" />
-                        <span>
-                          {fieldCount} {fieldCount === 1 ? 'Field' : 'Fields'}
-                          {norm.isMultistep ? ` • ${norm.steps.length} Steps` : ''}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                        Edit in Builder <ArrowRight size={14} />
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
+                />
               );
             })}
-
-            {/* Dashed Create Card */}
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.25,
-                delay: filteredForms.length * 0.03,
-                ease: 'easeOut',
-              }}
-              onClick={() => setIsNewFormModalOpen(true)}
-              className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl transition-[border-color,background-color] duration-200 cursor-pointer flex flex-col items-center justify-center text-center min-h-[230px] hover:bg-indigo-500/[0.01]"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                <Plus size={24} />
-              </div>
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                Create Form
-              </span>
-              <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                Add a new workspace create form, quick action trigger, public intake, or portal form.
-              </p>
-            </motion.div>
-          </div>
+          </BuilderLibraryGrid>
         )}
       </div>
 

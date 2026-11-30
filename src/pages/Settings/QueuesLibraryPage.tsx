@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  ListOrdered, Plus, Search, Trash2, Eye, Layers, ArrowRight,
+  ListOrdered, Plus, Search, Trash2, Eye, Layers,
   Filter, MapPin 
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { toast } from 'sonner';
 import { QueueEntity } from '../../types/platform';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
 import { Modal } from '../../components/UI/TabsAndModal';
@@ -536,21 +536,21 @@ export const QueuesLibraryPage: React.FC = () => {
       />
 
       {/* Main Content Body */}
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
-        {/* Search & Scope Filters */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+      <div className="flex-1 px-6 lg:px-10 py-6 relative z-10 space-y-5">
+        {/* Compact Search & Scope Filters */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
               placeholder="Search queues..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg w-full sm:w-auto">
             {[
               { id: 'all', label: 'All' },
               { id: 'unified', label: 'Unified Multi-Module' },
@@ -559,9 +559,9 @@ export const QueuesLibraryPage: React.FC = () => {
               <button
                 key={mode.id}
                 onClick={() => setFilter(mode.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   filter === mode.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
@@ -571,7 +571,7 @@ export const QueuesLibraryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 3-Column Glassmorphic Cards Grid */}
+        {/* Compact Google-Style Cards Grid */}
         {loading ? null : filteredQueues.length === 0 ? (
           <EmptyState
             icon={ListOrdered}
@@ -586,8 +586,8 @@ export const QueuesLibraryPage: React.FC = () => {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredQueues.map((queue, i) => {
+          <BuilderLibraryGrid>
+            {filteredQueues.map((queue) => {
               const ruleCount = queue.queueConfig?.conditions?.rules?.length || 0;
               const columnCount = queue.queueConfig?.columns?.length || 0;
               const moduleCount = queue.isUnifiedQueue
@@ -596,109 +596,95 @@ export const QueuesLibraryPage: React.FC = () => {
               const deps = getQueueDependencies(queue);
 
               return (
-                <motion.div
+                <BuilderLibraryCard
                   key={queue.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
+                  icon={<DynamicIcon name={queue.iconName || 'ListOrdered'} size={16} />}
+                  title={queue.name}
+                  subtitle={!queue.isUnifiedQueue ? queue.moduleName : undefined}
+                  description={queue.description || 'Configured dynamic work queue with custom rule evaluation.'}
+                  badge={
+                    <span
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                        queue.isUnifiedQueue
+                          ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                          : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    >
+                      {queue.isUnifiedQueue ? `Unified (${moduleCount})` : 'Single'}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setDepQueue(queue)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                        title="View Locations & Where Used"
+                      >
+                        <Layers size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewQueue(queue)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                        title="Live Preview"
+                      >
+                        <Eye size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQueueToDelete(queue)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
+                        title="Delete Queue"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  }
+                  meta={
+                    <div className="flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500 min-w-0 max-w-full">
+                      <MapPin size={11} className="text-indigo-500 shrink-0" />
+                      <span className="truncate">
+                        {deps[0]?.name || 'Direct Route'}
+                        {deps.length > 1 && (
+                          <span className="text-indigo-500 font-medium ml-1">
+                            +{deps.length - 1}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  }
+                  footerLeft={
+                    <span className="inline-flex items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1">
+                        <Filter size={11} /> {ruleCount} {ruleCount === 1 ? 'rule' : 'rules'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <ListOrdered size={11} /> {columnCount} cols
+                      </span>
+                    </span>
+                  }
+                  footerRight={
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDepQueue(queue);
+                      }}
+                      className="inline-flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      title="View Locations & Where Used"
+                    >
+                      <Layers size={11} /> {deps.length}
+                    </button>
+                  }
                   onClick={() => {
                     setSelectedQueue(queue);
                     setIsBuilderOpen(true);
                   }}
-                  className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden min-h-[240px]"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                  <div className="relative z-10 flex flex-col h-full justify-between">
-                    <div>
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                          <DynamicIcon name={queue.iconName || 'ListOrdered'} size={22} />
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
-                            queue.isUnifiedQueue
-                              ? 'bg-purple-500/10 text-purple-500 border-purple-500/20'
-                              : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
-                          }`}>
-                            {queue.isUnifiedQueue ? `Unified (${moduleCount} mods)` : 'Single Module'}
-                          </span>
-
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setDepQueue(queue); }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-indigo-500/10 text-zinc-500 hover:text-indigo-500 dark:bg-zinc-800/80 dark:hover:bg-indigo-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="View Locations & Where Used"
-                          >
-                            <Layers size={14} />
-                          </button>
-
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setPreviewQueue(queue); }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-indigo-500/10 text-zinc-500 hover:text-indigo-500 dark:bg-zinc-800/80 dark:hover:bg-indigo-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="Live Preview"
-                          >
-                            <Eye size={14} />
-                          </button>
-
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setQueueToDelete(queue); }}
-                            className="p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                            title="Delete Queue"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors duration-150">
-                        {queue.name}
-                      </h3>
-
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                        {queue.description || 'Configured dynamic work queue with custom rule evaluation.'}
-                      </p>
-
-                      {/* Where Used / Host Locations Summary */}
-                      <div className="mt-3 flex items-center gap-1.5 text-[11px] text-zinc-400">
-                        <MapPin size={12} className="text-indigo-500 shrink-0" />
-                        <span className="truncate">
-                          Used in: <strong className="text-zinc-700 dark:text-zinc-200 font-semibold">{deps[0]?.name || 'Direct Route'}</strong>
-                          {deps.length > 1 && (
-                            <span className="text-indigo-500 font-bold ml-1">
-                              (+{deps.length - 1} more)
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 pt-3.5 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                      <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                        <span className="flex items-center gap-1 font-medium">
-                          <Filter size={11} className="text-zinc-500" /> {ruleCount} {ruleCount === 1 ? 'Rule' : 'Rules'}
-                        </span>
-                        <span className="flex items-center gap-1 font-medium">
-                          <ListOrdered size={11} className="text-zinc-500" /> {columnCount} Cols
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setDepQueue(queue); }}
-                          className="flex items-center gap-1 font-medium hover:text-indigo-500 transition-colors duration-150 cursor-pointer"
-                        >
-                          <Layers size={11} className="text-indigo-500" /> {deps.length} {deps.length === 1 ? 'Location' : 'Locations'}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center text-xs font-bold text-indigo-600 dark:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity -translate-x-2 group-hover:translate-x-0 transform duration-200">
-                        Configure <ArrowRight size={14} className="ml-1" />
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
+                />
               );
             })}
-          </div>
+          </BuilderLibraryGrid>
         )}
       </div>
 

@@ -17,12 +17,12 @@ import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { AuroraModal } from '../../components/UI/AuroraModal';
-import { motion } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 
 interface MenuItem {
   id: string;
@@ -267,21 +267,21 @@ export const NavigationManagementPage = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+      <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10 space-y-5">
         {/* Search & Filter Controls */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
-              placeholder="Search"
+              placeholder="Search menus..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
             {[
               { id: 'all', label: 'All' },
               { id: 'default', label: 'Default' },
@@ -290,11 +290,12 @@ export const NavigationManagementPage = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                className={cn(
+                  'px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer',
                   activeTab === tab.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                }`}
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                )}
               >
                 {tab.label}
               </button>
@@ -313,109 +314,58 @@ export const NavigationManagementPage = () => {
             }}
           />
         ) : (
-          /* Navigation Menus Cards Grid */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 relative z-10">
-            {filteredNavigationCards.map((card, i) => {
+          <BuilderLibraryGrid className="relative z-10">
+            {filteredNavigationCards.map((card) => {
               const IconComponent = card.icon;
               const categoryCount = card.sections.length;
               const itemTotal = countItems(card.sections);
 
               return (
-                <motion.div
+                <BuilderLibraryCard
                   key={card.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
                   onClick={() => navigate(`/workspace/settings/navigation/builder?scopeType=${card.type}&scopeId=${encodeURIComponent(card.targetId)}`)}
-                  className={cn(
-                    "group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none cursor-pointer flex flex-col h-full relative overflow-hidden",
-                    card.isDefault
-                      ? "border-indigo-500/50 shadow-indigo-500/5 dark:border-indigo-500/30"
-                      : "border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 hover:shadow-indigo-500/10"
-                  )}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                  {/* Reset Override Button */}
-                  {!card.isDefault && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleResetOverride(card.type, card.targetId, card.title);
-                      }}
-                      className="absolute top-4 right-4 p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20"
-                      title="Reset Override to Default"
+                  className={card.isDefault ? 'border-indigo-500/40 dark:border-indigo-500/30' : undefined}
+                  icon={<IconComponent size={16} />}
+                  title={card.title}
+                  description={card.subtitle}
+                  badge={
+                    <span
+                      className={cn(
+                        'text-[10px] font-medium px-2 py-0.5 rounded-full border',
+                        card.isDefault
+                          ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-200/60 dark:border-indigo-500/20'
+                          : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
+                      )}
                     >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-
-                  <div className="relative z-10 flex flex-col h-full justify-between">
-                    <div>
-                      <div className="flex items-start justify-between mb-4">
-                        <div className={cn(
-                          "p-3 rounded-2xl border transition-colors duration-200",
-                          card.isDefault 
-                            ? "bg-indigo-500/10 border-indigo-500/20 text-indigo-500" 
-                            : "bg-zinc-100 dark:bg-white/5 border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30"
-                        )}>
-                          <IconComponent size={22} />
-                        </div>
-                        
-                        <span className={cn(
-                          "text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border",
-                          card.isDefault
-                            ? "bg-indigo-500/10 text-indigo-500 border-indigo-500/30"
-                            : "bg-amber-500/10 text-amber-500 border-amber-500/30"
-                        )}>
-                          {card.isDefault ? 'Default' : 'Override'}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                        {card.title}
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                        {card.subtitle}
-                      </p>
-                    </div>
-
-                    <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs text-zinc-500">
-                        <Layers size={13} className="text-zinc-400" />
-                        <span className="font-semibold text-zinc-700 dark:text-zinc-300">{categoryCount}</span> Categories
-                        <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                        <span className="font-semibold text-zinc-700 dark:text-zinc-300">{itemTotal}</span> Items
-                      </div>
-
-                      <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                        Edit in Builder <Edit3 size={14} />
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
+                      {card.isDefault ? 'Default' : 'Override'}
+                    </span>
+                  }
+                  actions={
+                    !card.isDefault ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleResetOverride(card.type, card.targetId, card.title);
+                        }}
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Reset Override to Default"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    ) : undefined
+                  }
+                  footerLeft={
+                    <span className="inline-flex items-center gap-1.5">
+                      <Layers size={11} className="text-zinc-400" />
+                      <span>
+                        {categoryCount} {categoryCount === 1 ? 'category' : 'categories'} · {itemTotal} {itemTotal === 1 ? 'item' : 'items'}
+                      </span>
+                    </span>
+                  }
+                />
               );
             })}
-
-            {/* Create Custom dashed button */}
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: filteredNavigationCards.length * 0.03, ease: 'easeOut' }}
-              onClick={() => setShowCreateModal(true)}
-              className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl cursor-pointer flex flex-col items-center justify-center h-full min-h-[220px] transition-[border-color,background-color] duration-200 text-center hover:bg-indigo-500/[0.01]"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                <Plus size={24} />
-              </div>
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                Create Menu Override
-              </span>
-              <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                Target a role, team, position, or member navigation scheme.
-              </p>
-            </motion.div>
-          </div>
+          </BuilderLibraryGrid>
         )}
       </div>
 

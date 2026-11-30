@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import { Trash2, Plus, Loader2, ArrowRight, Search } from 'lucide-react';
-
-
-
+import { Trash2, Plus, Loader2, Search } from 'lucide-react';
 
 import { PageHeader } from '../../../components/UI/PageHeader';
 import { Button } from '../../../components/UI/Primitives';
-import { motion } from 'motion/react';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -17,9 +13,8 @@ import { useNewModuleModal } from '../../../context/NewModuleModalContext';
 import { cn } from '../../../lib/utils';
 import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
 import { TrashService } from '../../../services/trashService';
-
-
 import { EmptyState } from '../../../components/UI/EmptyState';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../../components/Builders/Common/BuilderLibraryCard';
 
 export const PlatformModulesSettings = () => {
   const navigate = useNavigate();
@@ -125,21 +120,21 @@ export const PlatformModulesSettings = () => {
             }
           />
 
-          <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
-            {/* Search & Filter Controls */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+          <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
+            {/* Compact Search & Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
                 <input
                   type="text"
-                  placeholder="Search"
+                  placeholder="Search modules..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+                  className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
                 />
               </div>
 
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
                 {[
                   { id: 'all', label: 'All' },
                   { id: 'custom', label: 'Custom' },
@@ -148,10 +143,10 @@ export const PlatformModulesSettings = () => {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as any)}
-                    className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                       activeTab === tab.id
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -170,82 +165,58 @@ export const PlatformModulesSettings = () => {
                 }}
               />
             ) : (
-              <div className="flex-1 relative z-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {displayCustomModules.map((mod: any, i: number) => {
-                    const IconComponent = (Icons as any)[mod.iconName] || (Icons as any)[mod.icon] || Icons.Layers;
-                    return (
-                      <motion.div
-                        key={mod.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
-                        onClick={() => navigate(`/workspace/settings/builder/${mod.id}`)}
-                        className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col h-full relative overflow-hidden"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                        
-                        <button
-                          onClick={(e) => handleDeleteClick(e, mod)}
-                          disabled={deletingId === mod.id}
-                          className="absolute top-4 right-4 p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20"
-                          title="Delete Module"
-                        >
-                          {deletingId === mod.id ? <Loader2 size={14} className="animate-spin text-red-500" /> : <Trash2 size={14} />}
-                        </button>
+              <BuilderLibraryGrid>
+                {displayCustomModules.map((mod: any) => {
+                  const IconComponent = (Icons as any)[mod.iconName] || (Icons as any)[mod.icon] || Icons.Layers;
+                  const isPlatform = PLATFORM_MODULES.some(pm => pm.id === mod.id || pm.id === mod.templateId || pm.name === mod.name || pm.slug === mod.templateId);
+                  const fieldCount = Array.isArray(mod.fields) ? mod.fields.length : null;
 
-                        <div className="relative z-10 flex flex-col h-full justify-between">
-                          <div>
-                            <div className="flex items-start justify-between mb-4">
-                              <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                                <IconComponent size={22} />
-                              </div>
-                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border bg-indigo-500/10 text-indigo-500 border-indigo-500/30">
-                                Custom
-                              </span>
-                            </div>
-                            <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                              {mod.name}
-                            </h3>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                              {mod.description || "No description provided."}
-                            </p>
-                          </div>
-                          <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                            <div className="text-xs text-zinc-500 font-semibold">
-                              Module Schema
-                            </div>
-                            <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                              Edit in Builder <ArrowRight size={14} />
-
-                            </div>
-                          </div>
-                        </div>
-                      </motion.div>
-
-                    );
-                  })}
-
-                  {/* Create Custom dashed button */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: displayCustomModules.length * 0.03, ease: 'easeOut' }}
-                    onClick={() => openNewModuleModal()}
-                    className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl cursor-pointer flex flex-col items-center justify-center h-full min-h-[220px] transition-[border-color,background-color] duration-200 text-center hover:bg-indigo-500/[0.01]"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                      <Plus size={24} />
-                    </div>
-                    <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                      Create Custom Module
-                    </span>
-                    <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                      Build, manage, and extend tenant-specific data structures.
-                    </p>
-                  </motion.div>
-                </div>
-              </div>
+                  return (
+                    <BuilderLibraryCard
+                      key={mod.id}
+                      onClick={() => navigate(`/workspace/settings/builder/${mod.id}`)}
+                      icon={<IconComponent size={15} />}
+                      title={mod.name}
+                      subtitle={mod.slug ? `/${mod.slug}` : undefined}
+                      description={mod.description || 'No description provided.'}
+                      badge={
+                        isPlatform ? (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/20">
+                            System
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/20">
+                            Custom
+                          </span>
+                        )
+                      }
+                      actions={
+                        !mod.isTemplate ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteClick(e, mod)}
+                            disabled={deletingId === mod.id}
+                            className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Delete Module"
+                          >
+                            {deletingId === mod.id ? <Loader2 size={13} className="animate-spin text-rose-500" /> : <Trash2 size={13} />}
+                          </button>
+                        ) : undefined
+                      }
+                      footerLeft={
+                        fieldCount !== null
+                          ? `${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'}`
+                          : 'Module schema'
+                      }
+                      footerRight={
+                        typeof mod.recordCount === 'number'
+                          ? `${mod.recordCount} ${mod.recordCount === 1 ? 'record' : 'records'}`
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </BuilderLibraryGrid>
             )}
           </div>
 

@@ -2,14 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Target, Plus, Search, Trash2, Edit2, Copy 
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
-import { KpiCard } from '../../components/UI/KpiCard';
+import { DynamicIcon } from '../../components/UI/DynamicIcon';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 import { KpiBuilder } from '../../components/Builders/KpiBuilder/KpiBuilder';
 import { KpiDefinition, KpiEvaluationResult } from '../../types/kpi';
 import { KpiService } from '../../services/kpiService';
@@ -218,22 +218,22 @@ export const KpiLibraryPage: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+      <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
         
-        {/* Search & Scope Filters */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+        {/* Compact Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
             <input
               type="text"
               placeholder="Search metrics..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+              className="h-8 w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
             {[
               { id: 'all', label: 'All' },
               { id: 'ACTIVE', label: 'Active' },
@@ -241,10 +241,11 @@ export const KpiLibraryPage: React.FC = () => {
             ].map((mode) => (
               <button
                 key={mode.id}
+                type="button"
                 onClick={() => setStatusFilter(mode.id as any)}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   statusFilter === mode.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
@@ -256,11 +257,14 @@ export const KpiLibraryPage: React.FC = () => {
 
         {/* Loading Skeletons */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-48 rounded-3xl border border-zinc-200/60 dark:border-white/5 bg-white/40 dark:bg-white/[0.02] animate-pulse p-6" />
+          <BuilderLibraryGrid>
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
+              />
             ))}
-          </div>
+          </BuilderLibraryGrid>
         ) : filteredKpis.length === 0 ? (
           <EmptyState
             icon={Target}
@@ -279,69 +283,127 @@ export const KpiLibraryPage: React.FC = () => {
             }}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredKpis.map((kpi, i) => {
+          <BuilderLibraryGrid>
+            {filteredKpis.map((kpi) => {
               const evalRes = evaluations[kpi.id];
-              return (
-                <motion.div
-                  key={kpi.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
-                  className="relative group h-full"
-                >
-                  {/* KPI Card */}
-                  <KpiCard
-                    kpiDefinition={kpi}
-                    evaluationResult={evalRes}
-                    className="h-full"
-                    onClick={() => {
-                      setSelectedKpi(kpi);
-                      setIsBuilderOpen(true);
-                    }}
-                  />
+              const sourceLabel =
+                kpi.sourceType === 'module_record'
+                  ? 'Module'
+                  : kpi.sourceType === 'saved_query'
+                    ? 'Query'
+                    : kpi.sourceType === 'service_desk'
+                      ? 'Service Desk'
+                      : kpi.sourceType === 'formula'
+                        ? 'Formula'
+                        : 'System';
+              const horizonLabel = (kpi.timeHorizon || 'all_time').replace(/_/g, ' ');
+              const evalToneClass =
+                evalRes?.statusColor === 'emerald'
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : evalRes?.statusColor === 'rose'
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                    : evalRes?.statusColor === 'amber'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300';
 
-                  {/* Hover Quick Action Buttons */}
-                  <div className="absolute top-4 right-4 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-1 shadow-md">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedKpi(kpi);
-                        setIsBuilderOpen(true);
-                      }}
-                      title="Edit Metric"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+              return (
+                <BuilderLibraryCard
+                  key={kpi.id}
+                  icon={
+                    kpi.iconName ? (
+                      <DynamicIcon name={kpi.iconName} size={16} />
+                    ) : (
+                      <Target size={16} />
+                    )
+                  }
+                  title={kpi.name}
+                  subtitle={kpi.category || kpi.format}
+                  description={kpi.description || 'No description provided.'}
+                  onClick={() => {
+                    setSelectedKpi(kpi);
+                    setIsBuilderOpen(true);
+                  }}
+                  badge={
+                    <span
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                        kpi.status === 'ACTIVE'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : kpi.status === 'DRAFT'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                      }`}
                     >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClone(kpi);
-                      }}
-                      title="Duplicate Metric"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <Copy size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setKpiToDelete(kpi);
-                      }}
-                      title="Delete Metric"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </motion.div>
+                      {kpi.status === 'ACTIVE' ? 'Active' : kpi.status === 'DRAFT' ? 'Draft' : 'Archived'}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedKpi(kpi);
+                          setIsBuilderOpen(true);
+                        }}
+                        title="Edit Metric"
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClone(kpi);
+                        }}
+                        title="Duplicate Metric"
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setKpiToDelete(kpi);
+                        }}
+                        title="Delete Metric"
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  }
+                  meta={
+                    evalRes ? (
+                      <>
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-white tabular-nums">
+                          {evalRes.formattedValue}
+                        </span>
+                        {evalRes.statusLabel && (
+                          <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${evalToneClass}`}>
+                            {evalRes.statusLabel}
+                          </span>
+                        )}
+                      </>
+                    ) : undefined
+                  }
+                  footerLeft={
+                    <span className="capitalize">
+                      {sourceLabel} · {horizonLabel}
+                    </span>
+                  }
+                  footerRight={
+                    kpi.targetValue !== undefined && kpi.targetValue !== null ? (
+                      <span className="tabular-nums">Target {kpi.targetValue.toLocaleString()}</span>
+                    ) : (
+                      <span className="capitalize">{kpi.format}</span>
+                    )
+                  }
+                />
               );
             })}
-          </div>
+          </BuilderLibraryGrid>
         )}
 
       </div>

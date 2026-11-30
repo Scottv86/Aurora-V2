@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { NewSiteModal } from '../../components/Modals/NewSiteModal';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
-import { motion } from 'motion/react';
 import { 
   Network, 
   Globe, 
@@ -12,8 +11,7 @@ import {
   Trash2,
   RefreshCw,
   Headphones,
-  BookOpen,
-  ArrowRight
+  BookOpen
 } from 'lucide-react';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { LicenseGate, LicenseRestrictedPlaceholder } from '../../components/Auth/LicenseGate';
@@ -23,6 +21,8 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { builderCache } from '../../utils/builderCache';
+import { cn } from '../../lib/utils';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 
 export const SitesPage = () => {
   const navigate = useNavigate();
@@ -147,24 +147,24 @@ export const SitesPage = () => {
           }
         />
 
-        <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+        <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10 space-y-5">
           
           {/* Search & Filter Controls */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
               <input
                 type="text"
-                placeholder="Search"
+                placeholder="Search sites..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+                className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
               />
             </div>
 
-            <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {/* Category Pills */}
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl">
+              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
                 {[
                   { id: 'all', label: 'All Sites' },
                   { id: 'internal', label: 'Internal' },
@@ -174,11 +174,12 @@ export const SitesPage = () => {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-all ${
+                    className={cn(
+                      'px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer whitespace-nowrap',
                       activeTab === tab.id
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                    )}
                   >
                     {tab.label}
                   </button>
@@ -188,7 +189,7 @@ export const SitesPage = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-white focus:outline-none cursor-pointer"
+                className="h-8 px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
               >
                 <option value="all">All Statuses</option>
                 <option value="active">Active</option>
@@ -198,7 +199,6 @@ export const SitesPage = () => {
             </div>
           </div>
 
-          {/* Glassmorphic 3-Column Grid matching Custom Modules */}
           {loading ? null : filteredSites.length === 0 ? (
             <EmptyState
               icon={Globe}
@@ -210,88 +210,54 @@ export const SitesPage = () => {
               }}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredSites.map((site, i) => {
+            <BuilderLibraryGrid>
+              {filteredSites.map((site) => {
                 const SiteIcon = getSiteIcon(site.type || '', site.category);
 
                 return (
-                  <motion.div
+                  <BuilderLibraryCard
                     key={site.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
                     onClick={() => handleOpenBuilder(site.id)}
-                    className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col h-full relative overflow-hidden min-h-[240px]"
-                  >
-                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                    <button
-                      onClick={(e) => handleDeleteClick(e, site)}
-                      className="absolute top-4 right-4 p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20"
-                      title="Delete Site"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-
-                    <div className="relative z-10 flex flex-col h-full justify-between">
-                      <div>
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                            <SiteIcon size={22} />
-                          </div>
-                          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
-                            site.status === 'active'
-                              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
-                              : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                          }`}>
-                            {site.status || 'Active'}
-                          </span>
-                        </div>
-                        <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">
-                          {site.name}
-                        </h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                          {site.description || "No description provided."}
-                        </p>
-                        {site.domain && (
-                          <div className="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 bg-zinc-100/60 dark:bg-white/5 px-2.5 py-1 rounded-lg w-fit">
-                            <Globe size={11} className="text-indigo-400" />
-                            <span>{site.domain}</span>
-                          </div>
+                    icon={<SiteIcon size={16} />}
+                    title={site.name}
+                    description={site.description || 'No description provided.'}
+                    badge={
+                      <span
+                        className={cn(
+                          'text-[10px] font-medium px-2 py-0.5 rounded-full capitalize border',
+                          site.status === 'active'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/20'
+                            : site.status === 'offline'
+                            ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                            : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
                         )}
-                      </div>
-                      <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                        <div className="text-xs text-zinc-400">
-                          {site.pages?.length || 1} {site.pages?.length === 1 ? 'Page' : 'Pages'}
-                        </div>
-                        <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                          Launch Site Studio <ArrowRight size={14} />
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
+                      >
+                        {site.status || 'Active'}
+                      </span>
+                    }
+                    meta={
+                      site.domain ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-md max-w-full truncate">
+                          <Globe size={10} className="text-indigo-500 shrink-0" />
+                          <span className="truncate">{site.domain}</span>
+                        </span>
+                      ) : undefined
+                    }
+                    actions={
+                      <button
+                        onClick={(e) => handleDeleteClick(e, site)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete Site"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    }
+                    footerLeft={`${site.pages?.length || 1} ${site.pages?.length === 1 ? 'page' : 'pages'}`}
+                    footerRight={site.category ? <span className="capitalize">{site.category}</span> : undefined}
+                  />
                 );
               })}
-
-              {/* Create New Card */}
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: filteredSites.length * 0.03, ease: 'easeOut' }}
-                onClick={() => setIsModalOpen(true)}
-                className="p-6 border-2 border-dashed border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,background-color] duration-200 cursor-pointer flex flex-col items-center justify-center text-center group min-h-[240px] bg-zinc-50/50 dark:bg-zinc-900/20"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                  <Plus size={24} />
-                </div>
-                <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                  Create Site
-                </span>
-                <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                  Build an intranet hub, portal, or public web site.
-                </p>
-              </motion.div>
-            </div>
+            </BuilderLibraryGrid>
           )}
         </div>
       </div>

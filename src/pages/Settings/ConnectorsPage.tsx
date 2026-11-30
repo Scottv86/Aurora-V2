@@ -37,10 +37,10 @@ import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal
 import { toast } from 'sonner';
 import { Button } from '../../components/UI/Primitives';
 import { clsx } from 'clsx';
-import { motion } from 'framer-motion';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
 import { flattenFields } from '../../lib/utils';
 import { builderCache } from '../../utils/builderCache';
+import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
 
 export interface Connector {
   id: string;
@@ -575,23 +575,23 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-8 pb-20 relative z-10 space-y-6">
+      <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
         {!selectedConnectorId ? (
           <>
-            {/* Search & List Mode Filters */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+            {/* Compact Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
                 <input 
                   type="text"
-                  placeholder="Search"
-                  className="w-full bg-white/60 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-zinc-100 font-medium"
+                  placeholder="Search integrations..."
+                  className="h-8 w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
 
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto">
+              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
                 {[
                   { id: 'all', label: 'All' },
                   { id: 'active', label: 'Active' },
@@ -599,10 +599,11 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
                 ].map((tab) => (
                   <button
                     key={tab.id}
+                    type="button"
                     onClick={() => setListTab(tab.id as any)}
-                    className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                       listTab === tab.id
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
                         : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
@@ -613,7 +614,16 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
             </div>
 
             {/* Integration Catalog Grid */}
-            {loading ? null : filteredRegistry.length === 0 ? (
+            {loading ? (
+              <BuilderLibraryGrid>
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
+                  />
+                ))}
+              </BuilderLibraryGrid>
+            ) : filteredRegistry.length === 0 ? (
               <EmptyState
                 icon={Plug}
                 title="No integrations found"
@@ -624,77 +634,52 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
                 }}
               />
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredRegistry.map((conn, i) => {
-                  const isActive = activeConnectors.some(ac => ac.connectorId === conn.id && ac.isActive);
+              <BuilderLibraryGrid>
+                {filteredRegistry.map((conn) => {
+                  const tenantConn = activeConnectors.find(ac => ac.connectorId === conn.id);
+                  const isActive = Boolean(tenantConn?.isActive);
+                  const secretsCount = tenantConn?.secrets?.length || 0;
                   const activeIconName = conn.icon || 'Plug';
 
                   return (
-                    <motion.div
+                    <BuilderLibraryCard
                       key={conn.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25, delay: i * 0.03, ease: 'easeOut' }}
+                      icon={<DynamicIcon name={activeIconName} size={16} />}
+                      title={conn.name}
+                      subtitle={conn.category}
+                      description={conn.description}
                       onClick={() => navigate(`${basePath}/${conn.id}`)}
-                      className="group border border-white/20 dark:border-white/5 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl rounded-3xl p-6 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden min-h-[220px]"
-                    >
-                      <div className="absolute inset-0 bg-gradient-to-br from-white/[0.1] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                      <button
-                        onClick={(e) => handleDeleteClick(e, conn)}
-                        className="absolute top-4 right-4 p-2 rounded-xl bg-zinc-100/80 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800/80 dark:hover:bg-red-500/20 transition-colors duration-150 opacity-0 group-hover:opacity-100 z-20 cursor-pointer"
-                        title="Delete Integration"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-
-                      <div className="relative z-10 flex flex-col h-full justify-between">
-                        <div>
-                          <div className="flex items-center justify-between mb-4">
-                            <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-500 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors duration-200">
-                              <DynamicIcon name={activeIconName} size={22} />
-                            </div>
-                            {isActive && (
-                              <span className="flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold uppercase tracking-wider rounded-full border border-emerald-500/20">
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-indigo-500 transition-colors duration-150">{conn.name}</h3>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{conn.description}</p>
-                        </div>
-
-                        <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                          <div className="text-xs text-zinc-500 font-semibold">{conn.category}</div>
-                          <div className="flex items-center gap-1 text-xs font-bold text-indigo-500 group-hover:translate-x-1 transition-transform duration-150">
-                            Edit in Builder <ArrowRight size={14} />
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-
+                      badge={
+                        isActive ? (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            Active
+                          </span>
+                        ) : undefined
+                      }
+                      actions={
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteClick(e, conn)}
+                          className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          title="Delete Integration"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      }
+                      footerLeft={
+                        <span>
+                          {secretsCount > 0
+                            ? `${secretsCount} vaulted ${secretsCount === 1 ? 'secret' : 'secrets'}`
+                            : conn.isOfficial
+                              ? 'Official connector'
+                              : conn.category}
+                        </span>
+                      }
+                      footerRight={conn.version ? <span>v{conn.version}</span> : undefined}
+                    />
                   );
                 })}
-
-                {/* Dashed Interactive Add Integration Card */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: filteredRegistry.length * 0.03, ease: 'easeOut' }}
-                  onClick={() => setIsModalOpen(true)}
-                  className="group p-6 border-2 border-dashed border-zinc-300 dark:border-zinc-800 hover:border-indigo-500/50 rounded-3xl cursor-pointer flex flex-col items-center justify-center min-h-[220px] transition-[border-color,background-color] duration-200 text-center hover:bg-indigo-500/[0.01]"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:scale-110 transition-transform duration-200 mb-3">
-                    <Plus size={24} />
-                  </div>
-                  <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500 transition-colors duration-150">
-                    Create Integration
-                  </span>
-                  <p className="text-[10px] text-zinc-400 mt-1 max-w-[200px]">
-                    Connect third-party APIs or forge custom webhooks.
-                  </p>
-                </motion.div>
-              </div>
+              </BuilderLibraryGrid>
             )}
           </>
         ) : (
