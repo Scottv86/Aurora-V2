@@ -198,6 +198,8 @@ import { extractPaletteFields, getSystemMetaFields, getUnifiedFieldDefinition, G
 import { FormBuilder } from './Builders/FormBuilder/FormBuilder';
 import { FormRenderer } from './Builders/FormBuilder/FormRenderer';
 import { InContextBuilderModal } from './Builders/Common/InContextBuilderModal';
+import { BuilderLoader } from './Builders/Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from './Builders/Common/BuilderOverlayShell';
 import { cn, calculateHeight, flattenFields, isFieldVisible, isContainerField } from '../lib/utils';
 import { compactLayout } from '../lib/layoutEngine';
 import { usePlatform } from '../hooks/usePlatform';
@@ -6901,33 +6903,37 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   ];
   const currentStudioTabMeta = allStudioTabs.find((t) => t.id === (activeTab === 'preview' ? previewReturnTab : activeTab)) || allStudioTabs[0];
 
-  return (
-    <div className="h-full flex flex-col bg-transparent text-zinc-900 dark:text-zinc-100 overflow-hidden">
-      {/* Top Global Module Header (48px, single-row unified studio bar) */}
+  const performExitModule = () => {
+    setIsBuilderFullscreen(false);
+    if (returnUrl) {
+      navigate(returnUrl);
+    } else {
+      navigate('/workspace/settings/platform-modules');
+    }
+  };
+
+  const { isVisible: isOverlayVisible, triggerExit: triggerModuleExit, handleExitComplete: handleModuleExitComplete } = useBuilderExit(performExitModule);
+
+  const requestExitModule = () => {
+    if (isDirty || canUndo) {
+      setShowUnsavedConfirm(true);
+    } else {
+      triggerModuleExit(performExitModule);
+    }
+  };
+
+  const studioContent = isLoading && !draftMode ? (
+    <BuilderLoader label="Loading Module Builder..." icon={Layers} />
+  ) : (
+    <div className="h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
+      {/* Top Global Module Header (48px standalone / 44px compact in draftMode) */}
       <div className={cn(
-        "h-12 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between gap-2 z-30 relative transition-all duration-200",
-        isBuilderFullscreen && "shadow-xs"
+        draftMode ? "h-11 px-3" : "h-12 px-3.5",
+        "border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between gap-2 z-30 relative transition-all duration-200",
+        isBuilderFullscreen && !draftMode && "shadow-xs"
       )}>
-        {/* Left: Back + Icon + Inline Editable Name + Subtle Unsaved Dot */}
+        {/* Left: Builder Name + Icon + Inline Editable Name + Subtle Unsaved Dot */}
         <div className="flex items-center gap-1.5 min-w-0 shrink">
-          <button 
-            onClick={() => {
-              if (isDirty || canUndo) {
-                setShowUnsavedConfirm(true);
-              } else {
-                setIsBuilderFullscreen(false);
-                if (returnUrl) {
-                  navigate(returnUrl);
-                } else {
-                  navigate('/workspace/settings/platform-modules');
-                }
-              }
-            }}
-            className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
-            title={returnUrl ? "Back to Workspace" : "Back to Platform Modules"}
-          >
-            <ArrowLeft size={16} />
-          </button>
 
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="relative shrink-0" ref={headerIconPickerRef}>
@@ -6938,7 +6944,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   setHeaderIconSearch('');
                 }}
                 className={cn(
-                  "w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-all cursor-pointer",
+                  "w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-all cursor-pointer",
                   isHeaderIconPickerOpen
                     ? "ring-2 ring-indigo-500/40 bg-indigo-500/20"
                     : "hover:bg-indigo-500/20 hover:ring-1 hover:ring-indigo-500/30"
@@ -7012,6 +7018,14 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 </div>
               )}
             </div>
+            {!draftMode && (
+              <>
+                <span className="hidden xl:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+                  Module Builder
+                </span>
+                <span className="hidden xl:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+              </>
+            )}
             <input
               type="text"
               placeholder="Untitled Module"
@@ -7184,38 +7198,40 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             <span className="hidden 2xl:inline">AI</span>
           </button>
 
-          {/* Promoted Deploy Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setDeployTargetVersionId(null);
-              setIsDeployModalOpen(true);
-            }}
-            disabled={id === 'new'}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ml-0.5 disabled:opacity-40 disabled:pointer-events-none",
-              hasUnpublishedVersion || pendingSchemaChangesCount > 0
-                ? "border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-500/20"
-                : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-            )}
-            title={`Promote a saved version to production (Live: ${liveVersionTag})`}
-          >
-            <Rocket size={13} className={hasUnpublishedVersion || pendingSchemaChangesCount > 0 ? "text-amber-500" : "text-zinc-500 dark:text-zinc-400"} />
-            <span className="hidden sm:inline">Deploy</span>
-            {(hasUnpublishedVersion || pendingSchemaChangesCount > 0) && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-            )}
-          </button>
+          {/* Promoted Deploy Button (hidden in Solution draftMode) */}
+          {!draftMode && (
+            <button
+              type="button"
+              onClick={() => {
+                setDeployTargetVersionId(null);
+                setIsDeployModalOpen(true);
+              }}
+              disabled={id === 'new'}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ml-0.5 disabled:opacity-40 disabled:pointer-events-none",
+                hasUnpublishedVersion || pendingSchemaChangesCount > 0
+                  ? "border-amber-300 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-500/20"
+                  : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              )}
+              title={`Promote a saved version to production (Live: ${liveVersionTag})`}
+            >
+              <Rocket size={13} className={hasUnpublishedVersion || pendingSchemaChangesCount > 0 ? "text-amber-500" : "text-zinc-500 dark:text-zinc-400"} />
+              <span className="hidden sm:inline">Deploy</span>
+              {(hasUnpublishedVersion || pendingSchemaChangesCount > 0) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              )}
+            </button>
+          )}
 
           {/* Primary Save (Saves Draft Version — Does Not Update Live Workspace) */}
           <button 
             onClick={() => handleSave()}
             disabled={isSaving || isLoading}
-            title={id === 'new' ? 'Create module' : 'Save new draft version (Ctrl+S) — does not update live workspace'}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+            title={draftMode ? 'Save changes to Solution draft' : (id === 'new' ? 'Create module' : 'Save new draft version (Ctrl+S) — does not update live workspace')}
+            className="h-8 flex items-center gap-1.5 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
           >
-            <Save size={14} />
-            <span>{isSaving ? 'Saving...' : 'Save'}</span>
+            <Save size={13} />
+            <span>{isSaving ? 'Saving...' : (draftMode ? 'Save & Close' : 'Save')}</span>
           </button>
 
           {/* Overflow / More Menu */}
@@ -7296,6 +7312,17 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               </div>
             )}
           </div>
+
+          {!draftMode && (
+            <button
+              type="button"
+              onClick={requestExitModule}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+              title="Close (Esc)"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -11482,7 +11509,15 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 ? `${moduleSettings.name} — Validation Rules`
                 : `${moduleSettings.name} — Automations`
             }
-            subtitle={specialistModal ? specialistModal.toUpperCase() : undefined}
+            builderName={
+              specialistModal === 'forms'
+                ? 'Form Builder'
+                : specialistModal === 'workflow'
+                ? 'Workflow Builder'
+                : specialistModal === 'validations'
+                ? 'Rule Builder'
+                : 'Automation Builder'
+            }
             backLabel="Back to Module"
             builderContext={{ mode: 'in_context', hostType: 'module', hostId: routeId }}
           >
@@ -18021,28 +18056,34 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             await handleSave();
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/platform-modules');
-            }
+            triggerModuleExit(performExitModule);
           }}
           onDiscardAndExit={() => {
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/platform-modules');
-            }
+            triggerModuleExit(performExitModule);
           }}
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
 
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isOverlayVisible}
+      onBackdropClick={requestExitModule}
+      onEscape={showUnsavedConfirm ? undefined : requestExitModule}
+      onExitComplete={handleModuleExitComplete}
+      loaderLabel="Loading Module Builder..."
+      loaderIcon={Layers}
+      isLoading={isLoading}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };
 

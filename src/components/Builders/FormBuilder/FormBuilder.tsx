@@ -1908,7 +1908,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           ) : (
             <div className="flex items-center gap-2 min-w-0">
               <FileText size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-white truncate">
+              <span className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-white truncate max-w-[200px]">
                 {activeForm.name}
               </span>
               <button
@@ -6055,7 +6055,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 16 }}
                   transition={{ type: 'spring', damping: 26, stiffness: 340 }}
-                  className="relative w-full max-w-2xl bg-white dark:bg-[#151518] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[84vh] z-10 ring-1 ring-black/5 dark:ring-white/10"
+                  className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[84vh] z-10 ring-1 ring-black/5 dark:ring-white/10"
                 >
                   {/* Premium Modal Header */}
                   <div className="px-6 py-4 bg-gradient-to-b from-zinc-50/90 to-white dark:from-zinc-900/90 dark:to-[#151518] border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-4 shrink-0">

@@ -1020,7 +1020,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
                           key={childField.id}
                           className={cn('flex flex-col space-y-1.5', childColClass)}
                         >
-                          <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                          <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
                             <span>{childField.label}</span>
                             {childField.required && (
                               <span className="text-rose-500 font-bold">*</span>
@@ -1078,7 +1078,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
                 fObj.hidden && isPreviewMode && 'opacity-50 border border-dashed border-amber-500/40 p-2 rounded-xl'
               )}
             >
-              <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center justify-between gap-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-1.5">
                 <span className="flex items-center gap-1.5">
                   <span>{fieldForInput.label}</span>
                   {isRequired && <span className="text-rose-500 font-bold">*</span>}

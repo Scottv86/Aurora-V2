@@ -153,20 +153,20 @@ const InlineAssigneeCell = ({
   if (!inlineEditEnabled) {
     if (resolvedUser) {
       return (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <UserAvatarWithPresence
             avatarUrl={resolvedUser.avatarUrl}
             name={resolvedUser.name}
             status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
             size="xs"
           />
-          <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+          <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
             {resolvedUser.name}
           </span>
         </div>
       );
     }
-    return <span className="text-zinc-400 dark:text-zinc-600">-</span>;
+    return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
   }
 
   const handleUpdate = (newId: string | null) => {
@@ -639,7 +639,7 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
   const isAssignedToCurrent = currentUserId && (record.assigneeId === currentUserId);
 
   return (
-    <div className="flex items-center justify-center gap-1 select-none" onClick={(e) => e.stopPropagation()}>
+    <div className="flex items-center justify-center gap-0.5 select-none" onClick={(e) => e.stopPropagation()}>
       {/* 1. Quick View / Edit details (if provided) */}
       {onView && (
         <button
@@ -648,10 +648,10 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
             e.stopPropagation();
             onView();
           }}
-          className="p-1.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer"
+          className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
           title="View details"
         >
-          <LucideIcons.Eye size={13} />
+          <LucideIcons.Eye size={14} />
         </button>
       )}
 
@@ -659,13 +659,13 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
       <button
         type="button"
         onClick={handleCopy}
-        className="p-1.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer"
+        className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
         title={copiedKey ? "Copied!" : `Copy Key (${record._record_key || record.id})`}
       >
         {copiedKey ? (
-          <LucideIcons.Check size={13} className="text-emerald-500 animate-in zoom-in-50 duration-150" />
+          <LucideIcons.Check size={14} className="text-emerald-500 animate-in zoom-in-50 duration-150" />
         ) : (
-          <LucideIcons.Copy size={13} />
+          <LucideIcons.Copy size={14} />
         )}
       </button>
 
@@ -676,10 +676,10 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
           e.stopPropagation();
           onShare();
         }}
-        className="p-1.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer"
+        className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
         title="Share Record"
       >
-        <LucideIcons.Share2 size={13} />
+        <LucideIcons.Share2 size={14} />
       </button>
 
       {/* 3b. Quick Activity Feed & Audit Trail */}
@@ -690,10 +690,10 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
             e.stopPropagation();
             onViewActivity();
           }}
-          className="p-1.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer"
+          className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
           title="View Activity Feed & Audit Trail"
         >
-          <LucideIcons.History size={13} />
+          <LucideIcons.History size={14} />
         </button>
       )}
 
@@ -706,14 +706,14 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
             onToggleStar();
           }}
           className={cn(
-            "p-1.5 rounded-lg transition-all cursor-pointer",
+            "p-1.5 rounded-md transition-all cursor-pointer",
             isStarred 
-              ? "text-amber-500 hover:text-amber-600 bg-amber-50 dark:bg-amber-950/30" 
-              : "text-zinc-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+              ? "text-amber-500 hover:text-amber-600 bg-amber-50 dark:bg-amber-950/30 opacity-100" 
+              : "text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/20"
           )}
           title={isStarred ? "Unstar Record" : "Star Record"}
         >
-          <LucideIcons.Star size={13} className={cn(isStarred && "fill-amber-400 text-amber-400")} />
+          <LucideIcons.Star size={14} className={cn(isStarred && "fill-amber-400 text-amber-400")} />
         </button>
       )}
 
@@ -726,12 +726,12 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
           setShowMoreMenu(!showMoreMenu);
         }}
         className={cn(
-          "p-1.5 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-all cursor-pointer",
+          "p-1.5 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-all cursor-pointer",
           showMoreMenu && "bg-zinc-200/70 dark:bg-zinc-700 text-zinc-900 dark:text-white"
         )}
         title="More Actions"
       >
-        <LucideIcons.MoreHorizontal size={13} />
+        <LucideIcons.MoreHorizontal size={14} />
       </button>
 
       {/* 6. More Actions Portal Menu */}
@@ -5886,14 +5886,75 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   };
 
   const renderTableView = () => {
-    const densityClass = (() => {
-      const d = interfaceSettings.master.density || 'standard';
-      if (d === 'compact') return 'px-4 py-2 text-[11px] leading-normal font-medium';
-      if (d === 'spacious') return 'px-8 py-5 text-sm leading-relaxed';
-      return 'px-6 py-4 text-sm';
-    })();
+    const tableDensity: 'compact' | 'standard' | 'spacious' =
+      interfaceSettings.master.density === 'compact'
+        ? 'compact'
+        : interfaceSettings.master.density === 'spacious'
+        ? 'spacious'
+        : 'standard';
 
-    // hasStatusField removed
+    const renderEmptyValue = () => (
+      <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>
+    );
+
+    const renderDateValue = (raw: any, includeTime = false) => {
+      if (!raw) return renderEmptyValue();
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) {
+        return <span className="text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">{String(raw)}</span>;
+      }
+      const shortLabel = d.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        ...(includeTime ? { hour: 'numeric', minute: '2-digit' } : {})
+      });
+      const fullTooltip = d.toLocaleString(undefined, {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      return (
+        <span
+          className="text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap"
+          title={fullTooltip}
+        >
+          {shortLabel}
+        </span>
+      );
+    };
+
+    const renderStatusPill = (rawStatus?: string | null) => {
+      const label = rawStatus ? String(rawStatus).trim() : '';
+      if (!label) return renderEmptyValue();
+      const s = label.toLowerCase();
+      let pillClasses = 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/25';
+      let dotClass = 'bg-indigo-500 dark:bg-indigo-400';
+
+      if (s.includes('done') || s.includes('approved') || s.includes('completed') || s.includes('success') || s.includes('active') || s.includes('published') || s.includes('closed')) {
+        pillClasses = 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25';
+        dotClass = 'bg-emerald-500 dark:bg-emerald-400';
+      } else if (s.includes('progress') || s.includes('review') || s.includes('pending') || s.includes('running') || s.includes('waiting')) {
+        pillClasses = 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25';
+        dotClass = 'bg-amber-500 dark:bg-amber-400';
+      } else if (s.includes('reject') || s.includes('error') || s.includes('failed') || s.includes('cancelled') || s.includes('blocked') || s.includes('overdue')) {
+        pillClasses = 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25';
+        dotClass = 'bg-rose-500 dark:bg-rose-400';
+      } else if (s.includes('draft') || s.includes('todo') || s.includes('backlog') || s.includes('archived')) {
+        pillClasses = 'bg-zinc-100 text-zinc-700 border-zinc-200/90 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
+        dotClass = 'bg-zinc-400 dark:bg-zinc-500';
+      }
+
+      return (
+        <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap leading-5", pillClasses)}>
+          <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotClass)} />
+          <span>{label}</span>
+        </span>
+      );
+    };
 
     // Define the custom column accessor mapper
     const mapCustomFieldToColumn = (field: any, colConfig?: any) => {
@@ -5903,14 +5964,26 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: field.id || field.name,
         filterKey: field.id || field.name,
-        className: densityClass,
         style: colWidth ? { width: `${colWidth}px`, minWidth: `${colWidth}px` } : undefined,
         accessor: (record: any) => {
         const rawVal = record[field.id] || record[field.name];
         const val = isFieldMaskedBySecurity(field.id, moduleData, effectiveSecurityUser)
           ? formatMaskedFieldValue(rawVal)
           : rawVal;
-        if (field.type === 'checkbox') return val ? 'Yes' : 'No';
+        if (field.type === 'checkbox' || field.type === 'boolean') {
+          return (
+            <span className={cn(
+              "inline-flex items-center text-xs font-medium",
+              val ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
+            )}>
+              {val ? 'Yes' : 'No'}
+            </span>
+          );
+        }
+
+        if (field.type === 'date' || field.type === 'datetime') {
+          return renderDateValue(val, field.type === 'datetime');
+        }
         
         if (
           field.type === 'party' ||
@@ -5918,34 +5991,34 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           field.platformEntity === 'people-organisations' ||
           field.platformEntity === 'directory'
         ) {
-          if (!val) return '-';
+          if (!val) return renderEmptyValue();
           return <PartyEntityBadge partyId={String(val)} size="sm" showSubtitle={false} />;
         }
 
         if (field.type === 'user') {
-          if (!val) return '-';
+          if (!val) return renderEmptyValue();
           const resolvedUser = members?.find((m: any) => m.id === val);
           if (resolvedUser) {
             return (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <UserAvatarWithPresence
                   avatarUrl={resolvedUser.avatarUrl}
                   name={resolvedUser.name}
                   status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
                   size="xs"
                 />
-                <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
                   {resolvedUser.name}
                 </span>
               </div>
             );
           }
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-full bg-zinc-100 dark:bg-white/10 flex items-center justify-center overflow-hidden shrink-0 text-zinc-400 border border-zinc-200 dark:border-zinc-800">
                 <LucideIcons.User size={12} />
               </div>
-              <span className="text-xs font-medium text-zinc-500 truncate">
+              <span className="font-medium text-zinc-600 dark:text-zinc-400 truncate">
                 {val}
               </span>
             </div>
@@ -5955,16 +6028,16 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         if (field.type === 'repeatableGroup' || field.type === 'collection') {
           const count = Array.isArray(val) ? val.length : 0;
           return (
-            <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase tracking-wider rounded-full border border-indigo-100 dark:border-indigo-500/20">
-              {count} {count === 1 ? 'Item' : 'Items'}
+            <span className="inline-flex items-center px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium rounded-full border border-zinc-200/80 dark:border-zinc-700 tabular-nums whitespace-nowrap">
+              {count} {count === 1 ? 'item' : 'items'}
             </span>
           );
         }
 
         if (Array.isArray(val)) {
-          if (val.length === 0) return '-';
+          if (val.length === 0) return renderEmptyValue();
           return (
-            <div className="flex flex-wrap gap-1 max-w-[200px]">
+            <div className="flex flex-wrap gap-1 max-w-[220px]">
               {val.map((v: any, k: number) => {
                 let displayStr = '';
                 if (v && typeof v === 'object') {
@@ -5974,7 +6047,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   displayStr = String(v);
                 }
                 return (
-                  <span key={k} className="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-[9px] font-bold rounded border border-zinc-200 dark:border-zinc-700 uppercase truncate max-w-[120px]" title={displayStr}>
+                  <span key={k} className="px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium rounded-md border border-zinc-200/80 dark:border-zinc-700 truncate max-w-[140px]" title={displayStr}>
                     {displayStr}
                   </span>
                 );
@@ -5984,16 +6057,21 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         }
 
         if (val && typeof val === 'object') {
-          return <span className="text-zinc-400 italic text-[11px]">Complex Data</span>;
+          return <span className="text-zinc-400 italic text-xs">Complex Data</span>;
         }
 
-        let baseContent: React.ReactNode = val || '-';
-        if (field.id === 'status' || field.name?.toLowerCase() === 'status') {
-          baseContent = (
-            <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 text-[10px] font-bold border border-indigo-500/20">
-              {val || record.status || '-'}
-            </span>
+        let baseContent: React.ReactNode =
+          val !== undefined && val !== null && val !== '' ? (
+            field.type === 'number' || field.type === 'currency' ? (
+              <span className="tabular-nums font-medium text-zinc-800 dark:text-zinc-200">{val}</span>
+            ) : (
+              <span className="text-zinc-800 dark:text-zinc-200">{val}</span>
+            )
+          ) : (
+            renderEmptyValue()
           );
+        if (field.id === 'status' || field.name?.toLowerCase() === 'status') {
+          baseContent = renderStatusPill(val || record.status);
         }
 
         const rules = interfaceSettings?.master?.formattingRules || moduleData?.interfaceSettings?.master?.formattingRules || moduleData?.formattingRules || (moduleData?.config as any)?.formattingRules;
@@ -6035,14 +6113,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: 'createdAt',
         filterKey: 'createdAt',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'createdAt')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'createdAt').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'createdAt').width}px` } 
-          : undefined,
+          : { minWidth: '130px' },
         accessor: (record: any) => (
-          <span className="text-sm text-zinc-500">
-            {record.createdAt ? new Date(record.createdAt).toLocaleDateString() : 'Just now'}
-          </span>
+          record.createdAt ? renderDateValue(record.createdAt) : (
+            <span className="text-zinc-400 dark:text-zinc-500 whitespace-nowrap">Just now</span>
+          )
         )
       },
       createdBy: {
@@ -6050,13 +6127,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: 'createdBy',
         filterKey: 'createdBy',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'createdBy')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'createdBy').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'createdBy').width}px` } 
           : undefined,
         accessor: (record: any) => {
           const val = record.createdBy;
-          if (!val) return '-';
+          if (!val) return renderEmptyValue();
           const resolvedUser = members?.find((m: any) => {
             if (!m) return false;
             if (m.id === val || m.cuid === val || m.userId === val) return true;
@@ -6072,26 +6148,26 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           });
           if (resolvedUser) {
             return (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <UserAvatarWithPresence
                   avatarUrl={resolvedUser.avatarUrl}
                   name={resolvedUser.name}
                   status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
                   size="xs"
                 />
-                <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
                   {resolvedUser.name}
                 </span>
               </div>
             );
           }
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <UserAvatarWithPresence
                 name={String(val)}
                 size="xs"
               />
-              <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+              <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
                 {String(val)}
               </span>
             </div>
@@ -6103,14 +6179,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: 'updatedAt',
         filterKey: 'updatedAt',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'updatedAt')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'updatedAt').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'updatedAt').width}px` } 
-          : undefined,
+          : { minWidth: '130px' },
         accessor: (record: any) => (
-          <span className="text-sm text-zinc-500">
-            {record.updatedAt ? new Date(record.updatedAt).toLocaleDateString() : 'Just now'}
-          </span>
+          record.updatedAt ? renderDateValue(record.updatedAt) : (
+            <span className="text-zinc-400 dark:text-zinc-500 whitespace-nowrap">Just now</span>
+          )
         )
       },
       status: {
@@ -6118,23 +6193,17 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: 'status',
         filterKey: 'status',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'status')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'status').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'status').width}px` } 
-          : undefined,
-        accessor: (record: any) => (
-          <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 text-[10px] font-bold border border-indigo-500/20">
-            {record.status || '-'}
-          </span>
-        )
+          : { minWidth: '120px' },
+        accessor: (record: any) => renderStatusPill(record.status)
       },
       nextStep: {
         header: getSysColLabel('nextStep', 'Next Step'),
         sortable: false,
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'nextStep')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'nextStep').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'nextStep').width}px` } 
-          : { width: '190px', minWidth: '170px' },
+          : { minWidth: '170px' },
         accessor: (record: any) => {
           const activeWorkflow = moduleData?.workflow || (moduleData?.workflows && moduleData.workflows[0]) || null;
           const slaStatus = resolveRecordSlaStatus(record);
@@ -6144,12 +6213,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
               return (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border shadow-2xs",
+                    "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border leading-5 whitespace-nowrap",
                     slaStatus.level === 'OVERDUE'
-                      ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
+                      ? "bg-rose-50 border-rose-200/80 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/25 dark:text-rose-300"
                       : slaStatus.level === 'TODAY'
-                      ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                      : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                      ? "bg-amber-50 border-amber-200/80 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/25 dark:text-amber-300"
+                      : "bg-emerald-50 border-emerald-200/80 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/25 dark:text-emerald-300"
                   )}
                   title={slaStatus.label}
                 >
@@ -6161,7 +6230,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 </span>
               );
             }
-            return <span className="text-xs text-zinc-400 dark:text-zinc-600">-</span>;
+            return renderEmptyValue();
           }
           const res = resolveRecordNextStep(record, activeWorkflow, allFields);
           const isRowAdvancing = advancingRecordId === record.id;
@@ -6169,8 +6238,8 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           if (res.isCompleted) {
             return (
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  <LucideIcons.Check size={11} className="stroke-[2.5]" />
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-200/80 dark:border-emerald-500/25 leading-5 whitespace-nowrap">
+                  <LucideIcons.Check size={12} className="stroke-[2.5]" />
                   <span>Done</span>
                 </span>
                 {slaStatus.level !== 'NONE' && (
@@ -6197,13 +6266,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                       handleQuickAdvanceWorkflow(record, res.primaryAction);
                     }
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:text-white dark:hover:text-white bg-amber-500/10 hover:bg-amber-600 dark:hover:bg-amber-500 px-2.5 py-0.5 rounded-full border border-amber-500/20 transition-all cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 hover:text-white dark:hover:text-white bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-600 dark:hover:bg-amber-500 px-2.5 py-0.5 rounded-full border border-amber-200/80 dark:border-amber-500/25 leading-5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 group/wf"
                   title="Click to start workflow"
                 >
                   {isRowAdvancing ? (
-                    <LucideIcons.Loader2 size={11} className="animate-spin text-amber-500" />
+                    <LucideIcons.Loader2 size={12} className="animate-spin text-amber-600 group-hover/wf:text-white" />
                   ) : (
-                    <LucideIcons.Zap size={11} className="text-amber-500" />
+                    <LucideIcons.Zap size={12} className="text-amber-600 dark:text-amber-400 group-hover/wf:text-white transition-colors" />
                   )}
                   <span>Start Workflow</span>
                 </button>
@@ -6229,13 +6298,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                     e.stopPropagation();
                     handleQuickAdvanceWorkflow(record, res.primaryAction);
                   }}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:text-white dark:hover:text-white bg-indigo-500/10 hover:bg-indigo-600 dark:hover:bg-indigo-500 px-2.5 py-0.5 rounded-full border border-indigo-500/20 transition-all max-w-[180px] truncate group cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:text-white dark:hover:text-white bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-600 dark:hover:bg-indigo-500 px-2.5 py-0.5 rounded-full border border-indigo-200/80 dark:border-indigo-500/25 leading-5 whitespace-nowrap transition-colors max-w-[180px] truncate group/wf cursor-pointer disabled:opacity-50"
                   title={`Click to advance: ${res.primaryAction.label}`}
                 >
                   {isRowAdvancing ? (
-                    <LucideIcons.Loader2 size={11} className="animate-spin text-indigo-500 shrink-0" />
+                    <LucideIcons.Loader2 size={12} className="animate-spin text-indigo-600 group-hover/wf:text-white shrink-0" />
                   ) : (
-                    <LucideIcons.ArrowRight size={11} className="shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    <LucideIcons.ArrowRight size={12} className="shrink-0 transition-transform group-hover/wf:translate-x-0.5" />
                   )}
                   <span className="truncate">{res.primaryAction.label}</span>
                 </button>
@@ -6255,12 +6324,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
             return (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border shadow-2xs",
+                  "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border leading-5 whitespace-nowrap",
                   slaStatus.level === 'OVERDUE'
-                    ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
+                    ? "bg-rose-50 border-rose-200/80 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/25 dark:text-rose-300"
                     : slaStatus.level === 'TODAY'
-                    ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                    : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                    ? "bg-amber-50 border-amber-200/80 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/25 dark:text-amber-300"
+                    : "bg-emerald-50 border-emerald-200/80 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/25 dark:text-emerald-300"
                 )}
                 title={slaStatus.label}
               >
@@ -6272,7 +6341,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
               </span>
             );
           }
-          return <span className="text-xs text-zinc-400">-</span>;
+          return renderEmptyValue();
         }
       },
       assigneeId: {
@@ -6280,7 +6349,6 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: 'assigneeId',
         filterKey: 'assigneeId',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'assigneeId')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'assigneeId').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'assigneeId').width}px` } 
           : undefined,
@@ -6302,7 +6370,6 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         header: getSysColLabel('participantIds', 'Participants'),
         sortable: false,
         filterKey: 'participantIds',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'participantIds')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'participantIds').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'participantIds').width}px` } 
           : undefined,
@@ -6360,10 +6427,9 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         sortable: true,
         sortKey: '_record_key',
         filterKey: '_record_key',
-        className: densityClass,
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === '_record_key')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === '_record_key').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === '_record_key').width}px` } 
-          : undefined,
+          : { minWidth: '120px' },
         accessor: (record: any) => {
           const rules = interfaceSettings?.master?.formattingRules || moduleData?.interfaceSettings?.master?.formattingRules || moduleData?.formattingRules || (moduleData?.config as any)?.formattingRules;
           const rowFmt = evaluateFormattingRules(rules, record, visibilityContext, { targetType: 'row' });
@@ -6371,12 +6437,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           const collabs = getRecordCollaborators(record.id, record._record_key);
 
           return (
-            <span className="inline-flex items-center gap-1.5 text-xs font-normal text-zinc-600 dark:text-zinc-400 font-mono">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100 tabular-nums tracking-tight whitespace-nowrap">
               {RowIcon && <RowIcon size={13} className={cn("shrink-0", rowFmt.iconColor || "text-rose-500")} />}
-              <span>{record._record_key || '-'}</span>
+              <span>{record._record_key || '—'}</span>
               <RecordListPresence collaborators={collabs} compact />
               {rowFmt.hasMatch && rowFmt.badgeLabel && (
-                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded bg-black/10 dark:bg-white/10 ml-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 ml-0.5">
                   {rowFmt.badgeLabel}
                 </span>
               )}
@@ -6392,7 +6458,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         minWidth: 165,
         maxWidth: 190,
         sticky: 'right',
-        className: cn('text-center', densityClass),
+        className: 'text-center',
         filterable: false,
         accessor: (record: any) => {
           const isStarred = (record._starredUserIds || []).includes(resolvedCurrentUserId) || record.is_starred || record._is_starred || false;
@@ -6468,6 +6534,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           }}
           className="h-full flex-1 w-full"
           columns={tableColumns}
+          density={tableDensity}
           loading={recordsQueryLoading || recordsQueryFetching}
           noContainer={true}
           searchable={true}

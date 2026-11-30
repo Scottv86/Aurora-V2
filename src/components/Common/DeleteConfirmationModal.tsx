@@ -1,7 +1,6 @@
-import { motion, AnimatePresence } from 'motion/react';
 import { X, AlertTriangle, Trash2, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { createPortal } from 'react-dom';
+import { AuroraModal } from '../UI/AuroraModal';
 
 interface DeleteConfirmationModalProps {
   isOpen: boolean;
@@ -26,32 +25,18 @@ export const DeleteConfirmationModal = ({
   moduleId,
   isDeleting = false,
 }: DeleteConfirmationModalProps) => {
-  if (typeof document === 'undefined') return null;
-
   const hasModuleContext = Boolean(moduleName || moduleId);
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            onClick={() => {
-              if (!isDeleting) onClose();
-            }}
-            className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden"
-          >
-            {/* Header */}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={() => {
+        if (!isDeleting) onClose();
+      }}
+      closeOnBackdropClick={!isDeleting}
+      className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl"
+    >
+      {/* Header */}
             <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -143,11 +128,7 @@ export const DeleteConfirmationModal = ({
                   </>
                 )}
               </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+      </div>
+    </AuroraModal>
   );
 };

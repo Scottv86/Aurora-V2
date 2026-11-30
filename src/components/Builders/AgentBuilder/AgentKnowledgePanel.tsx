@@ -276,13 +276,13 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
   const getOriginBadge = (src: ContextSource) => {
     switch (src.sourceOrigin) {
       case 'WEBSITE':
-        return <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 uppercase shrink-0">URL</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 uppercase shrink-0">URL</span>;
       case 'KNOWLEDGE_BASE':
-        return <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 uppercase shrink-0">KB</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 uppercase shrink-0">KB</span>;
       case 'DRIVE':
-        return <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 uppercase shrink-0">Drive</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 uppercase shrink-0">Drive</span>;
       default:
-        return <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 uppercase shrink-0">File</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 uppercase shrink-0">File</span>;
     }
   };
 
@@ -557,7 +557,7 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
                           <h4 className="text-xs font-bold text-zinc-900 dark:text-white">
                             {tool.name}
                           </h4>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
                             {tool.type}
                           </span>
                         </div>
@@ -728,7 +728,7 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
                         <div className="flex items-center gap-1.5">
                           <Bookmark size={12} className="text-purple-500 shrink-0" />
                           <span className="font-bold text-zinc-900 dark:text-white truncate">{entry.key}</span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
                             {entry.category}
                           </span>
                         </div>

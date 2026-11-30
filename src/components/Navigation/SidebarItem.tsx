@@ -120,10 +120,10 @@ export const SidebarItem = ({
         disabled={isComingSoon}
         className={cn(
           "w-full flex items-center transition-all duration-200 group relative",
-          collapsed ? "justify-center px-0 py-2 rounded-lg" : "gap-3 px-3 py-2 rounded-lg",
-          !collapsed && nested && "pl-9",
+          collapsed ? "justify-center px-0 py-1.5 rounded-lg" : "gap-2.5 px-2.5 py-1.5 rounded-lg",
+          !collapsed && nested && "pl-8",
           active 
-            ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white shadow-sm" 
+            ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white shadow-xs" 
             : isComingSoon
               ? "text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
               : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5",
@@ -131,21 +131,21 @@ export const SidebarItem = ({
         )}
       >
         <div className="relative shrink-0 flex items-center justify-center">
-          <Icon size={18} className={cn("transition-colors", active ? "text-indigo-600 dark:text-white" : isComingSoon ? "text-zinc-300 dark:text-zinc-700" : "text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300")} />
+          <Icon size={15} className={cn("transition-colors", active ? "text-indigo-600 dark:text-white" : isComingSoon ? "text-zinc-300 dark:text-zinc-700" : "text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300")} />
           {collapsed && badge && (
             <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-zinc-900" />
           )}
         </div>
         {!collapsed && (
           <>
-            <span className="text-sm font-medium flex-1 text-left truncate">{label}</span>
+            <span className="text-xs font-medium flex-1 text-left truncate">{label}</span>
             {badge && (
-              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20 shadow-xs">
+              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20 shadow-xs">
                 {badge}
               </span>
             )}
             {isComingSoon && (
-              <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 uppercase tracking-tighter">
+              <span className="text-[8px] font-semibold px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 uppercase tracking-tighter">
                 Soon
               </span>
             )}
@@ -156,9 +156,9 @@ export const SidebarItem = ({
                   e.preventDefault();
                   onToggleExpand(e);
                 }}
-                className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors cursor-pointer"
               >
-                <ChevronDown size={14} className={cn("transition-transform duration-200", isExpanded && "rotate-180")} />
+                <ChevronDown size={13} className={cn("transition-transform duration-200", isExpanded && "rotate-180")} />
               </div>
             )}
           </>
@@ -178,15 +178,15 @@ export const SidebarItem = ({
           className="z-[99999] pointer-events-none flex items-center animate-in fade-in zoom-in-[0.98] slide-in-from-left-1 duration-150 ease-out"
         >
           <div className={cn(
-            "flex items-center gap-3 h-full px-3 rounded-lg whitespace-nowrap shadow-lg shadow-zinc-900/10 dark:shadow-2xl dark:shadow-black/40 border transition-colors",
+            "flex items-center gap-2.5 h-full px-2.5 rounded-lg whitespace-nowrap shadow-lg shadow-zinc-900/10 dark:shadow-2xl dark:shadow-black/40 border transition-colors",
             active
               ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white border-zinc-200 dark:border-zinc-700/80 ring-1 ring-zinc-900/5 dark:ring-white/10"
               : "bg-white/95 dark:bg-zinc-800/95 text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700/70 backdrop-blur-md"
           )}>
             <div className="shrink-0 flex items-center justify-center">
-              <Icon size={18} className={cn(active ? "text-indigo-600 dark:text-white" : "text-zinc-500 dark:text-zinc-300")} />
+              <Icon size={15} className={cn(active ? "text-indigo-600 dark:text-white" : "text-zinc-500 dark:text-zinc-300")} />
             </div>
-            <span className="text-sm font-medium tracking-normal text-zinc-900 dark:text-zinc-100 pr-1">{label}</span>
+            <span className="text-xs font-medium tracking-normal text-zinc-900 dark:text-zinc-100 pr-1">{label}</span>
             {badge && (
               <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-500 text-white shadow-xs">
                 {badge}

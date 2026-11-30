@@ -1,6 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Layout, 
@@ -17,6 +15,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL, DATA_API_URL } from '../../config';
 import { slugify, cn } from '../../lib/utils';
+import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { Report } from '../../pages/Settings/PlatformModules/ReportManagementSettings';
@@ -67,8 +66,6 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
       }
     }
   }, [isOpen, report, workspacePages]);
-
-  if (!report) return null;
 
   const handleEmbed = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,248 +213,237 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
     }
   };
 
-  const modalNode = (
-    <AnimatePresence mode="wait">
-      {isOpen && (
-        <div key="embed-report-modal-container" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl"
-          />
+  return (
+    <AuroraModal
+      isOpen={isOpen && Boolean(report)}
+      onClose={onClose}
+      className="max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[88vh]"
+    >
+      {report && (
+        <>
+          {/* Header */}
+          <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <BarChart3 size={18} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
+                  Embed Report in Workspace Page
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                  Display &quot;{report.name}&quot; as an interactive live dashboard widget.
+                </p>
+              </div>
+            </div>
 
-          {/* Modal Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] shadow-2xl overflow-hidden z-10 flex flex-col my-auto max-h-[90vh]"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-3 relative z-10 border-b border-zinc-100 dark:border-zinc-800/80">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-                  <BarChart3 size={20} />
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="px-6 py-5 flex-1 overflow-y-auto custom-scrollbar">
+            {successPage ? (
+              <div className="py-6 flex flex-col items-center justify-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <Check size={24} />
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-zinc-900 dark:text-white tracking-tight">
-                    Embed Report in Workspace Page
-                  </h2>
-                  <p className="text-xs text-zinc-500 font-medium">
-                    Display &quot;{report.name}&quot; as an interactive live dashboard widget.
+                  <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
+                    Report Successfully Embedded!
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-sm">
+                    &quot;{report.name}&quot; is now active on{' '}
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200">&quot;{successPage.name}&quot;</span>.
                   </p>
                 </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      onClose();
+                      navigate(`/workspace/pages/${slugify(successPage.name)}`);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-medium shadow-sm transition-colors cursor-pointer"
+                  >
+                    <ExternalLink size={14} />
+                    <span>View Workspace Page</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      onClose();
+                      navigate(`/workspace/settings/builder/page/${successPage.id}`);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <SlidersHorizontal size={14} />
+                    <span>Customize in Builder</span>
+                  </button>
+                </div>
               </div>
+            ) : (
+              <form onSubmit={handleEmbed} className="space-y-4">
+                {/* Mode Selector */}
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 p-1 rounded-xl border border-zinc-200/70 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setMode('existing')}
+                    disabled={workspacePages.length === 0}
+                    className={cn(
+                      "flex-1 py-2 text-xs font-medium rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer",
+                      mode === 'existing'
+                        ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-40"
+                    )}
+                  >
+                    <Layout size={14} />
+                    <span>Existing Page ({workspacePages.length})</span>
+                  </button>
 
-              <button
-                onClick={onClose}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setMode('new')}
+                    className={cn(
+                      "flex-1 py-2 text-xs font-medium rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer",
+                      mode === 'new'
+                        ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    )}
+                  >
+                    <Plus size={14} />
+                    <span>Create New Page</span>
+                  </button>
+                </div>
 
-            {/* Content */}
-            <div className="px-6 py-5 flex-1 overflow-y-auto custom-scrollbar relative z-10">
-              {successPage ? (
-                <div className="py-6 flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center">
-                    <Check size={28} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-zinc-900 dark:text-white">Report Successfully Embedded!</h3>
-                    <p className="text-xs text-zinc-500 mt-1 max-w-sm">
-                      &quot;{report.name}&quot; is now active on <span className="font-semibold text-zinc-800 dark:text-zinc-200">&quot;{successPage.name}&quot;</span>.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-3 pt-3">
-                    <button
-                      onClick={() => {
-                        onClose();
-                        navigate(`/workspace/pages/${slugify(successPage.name)}`);
-                      }}
-                      className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer"
+                {/* Target Page Selection */}
+                {mode === 'existing' ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                      Select Workspace Page
+                    </label>
+                    <select
+                      value={selectedPageId}
+                      onChange={(e) => setSelectedPageId(e.target.value)}
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     >
-                      <ExternalLink size={14} />
-                      <span>View Workspace Page</span>
-                    </button>
+                      {workspacePages.map((page: any) => (
+                        <option key={page.id} value={page.id}>
+                          {page.name} ({page.config?.widgets?.length || page.widgets?.length || 0} widgets)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                      New Page Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Executive Analytics"
+                      value={newPageName}
+                      onChange={(e) => setNewPageName(e.target.value)}
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      required
+                    />
+                  </div>
+                )}
 
-                    <button
-                      onClick={() => {
-                        onClose();
-                        navigate(`/workspace/settings/builder/page/${successPage.id}`);
-                      }}
-                      className="flex items-center gap-2 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                    >
-                      <SlidersHorizontal size={14} />
-                      <span>Customize in Builder</span>
-                    </button>
+                {/* Widget Title & Dimensions */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                      Widget Display Title
+                    </label>
+                    <input
+                      type="text"
+                      value={widgetTitle}
+                      onChange={(e) => setWidgetTitle(e.target.value)}
+                      placeholder="Widget title..."
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                      Widget Width
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setWidgetWidth(12)}
+                        className={cn(
+                          "py-2 px-2 text-center rounded-xl border text-xs font-medium transition-all cursor-pointer",
+                          widgetWidth === 12
+                            ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                            : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        )}
+                      >
+                        Full (12 cols)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWidgetWidth(6)}
+                        className={cn(
+                          "py-2 px-2 text-center rounded-xl border text-xs font-medium transition-all cursor-pointer",
+                          widgetWidth === 6
+                            ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                            : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        )}
+                      >
+                        Half (6 cols)
+                      </button>
+                    </div>
                   </div>
                 </div>
-              ) : (
-                <form onSubmit={handleEmbed} className="space-y-4">
-                  {/* Mode Selector */}
-                  <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 p-1 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setMode('existing')}
-                      disabled={workspacePages.length === 0}
-                      className={cn(
-                        "flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2",
-                        mode === 'existing'
-                          ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-40"
-                      )}
-                    >
-                      <Layout size={14} />
-                      <span>Existing Page ({workspacePages.length})</span>
-                    </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setMode('new')}
-                      className={cn(
-                        "flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2",
-                        mode === 'new'
-                          ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                      )}
-                    >
-                      <Plus size={14} />
-                      <span>Create New Page</span>
-                    </button>
+                {report.status === 'Draft' && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
+                    <Sparkles size={15} className="shrink-0 mt-0.5" />
+                    <span>
+                      This report is in <strong>Draft</strong>. Embedding it will automatically mark it as{' '}
+                      <strong>Published</strong> so it displays live data on the workspace page.
+                    </span>
                   </div>
+                )}
 
-                  {/* Target Page Selection */}
-                  {mode === 'existing' ? (
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-                        Select Workspace Page
-                      </label>
-                      <select
-                        value={selectedPageId}
-                        onChange={(e) => setSelectedPageId(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      >
-                        {workspacePages.map((page: any) => (
-                          <option key={page.id} value={page.id}>
-                            {page.name} ({page.config?.widgets?.length || page.widgets?.length || 0} widgets)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-                        New Page Name
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Executive Analytics"
-                        value={newPageName}
-                        onChange={(e) => setNewPageName(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/20"
-                        required
-                      />
-                    </div>
-                  )}
-
-                  {/* Widget Title & Dimensions */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-                        Widget Display Title
-                      </label>
-                      <input
-                        type="text"
-                        value={widgetTitle}
-                        onChange={(e) => setWidgetTitle(e.target.value)}
-                        placeholder="Widget title..."
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-                        Widget Width
-                      </label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setWidgetWidth(12)}
-                          className={cn(
-                            "py-2 px-2 text-center rounded-xl border text-[11px] font-bold transition-all",
-                            widgetWidth === 12
-                              ? "border-indigo-500 bg-indigo-50/20 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                              : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                          )}
-                        >
-                          Full (12 cols)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setWidgetWidth(6)}
-                          className={cn(
-                            "py-2 px-2 text-center rounded-xl border text-[11px] font-bold transition-all",
-                            widgetWidth === 6
-                              ? "border-indigo-500 bg-indigo-50/20 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                              : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                          )}
-                        >
-                          Half (6 cols)
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {report.status === 'Draft' && (
-                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400 flex items-start gap-2">
-                      <Sparkles size={16} className="shrink-0 mt-0.5" />
-                      <span>This report is in <strong>Draft</strong>. Embedding it will automatically mark it as <strong>Published</strong> so it displays live data on the workspace page.</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="px-4 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || (mode === 'existing' && !selectedPageId)}
-                      className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer"
-                    >
-                      {isSubmitting ? (
-                        <>
-                          <Loader2 size={14} className="animate-spin" />
-                          <span>Embedding...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Layout size={14} />
-                          <span>Embed on Page</span>
-                          <ArrowRight size={14} />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </motion.div>
-        </div>
+                <div className="flex items-center justify-end gap-2 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || (mode === 'existing' && !selectedPageId)}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-medium text-xs shadow-sm transition-colors cursor-pointer"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Embedding...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Layout size={14} />
+                        <span>Embed on Page</span>
+                        <ArrowRight size={14} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </>
       )}
-    </AnimatePresence>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Wrench, 
@@ -10,6 +8,7 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import { AgentToolBinding, AgentCustomToolParameter } from '../../types/agent';
+import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
 
 export interface AddCustomToolModalProps {
@@ -38,8 +37,6 @@ export const AddCustomToolModal: React.FC<AddCustomToolModalProps> = ({
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const handleAddHeader = () => {
     setHeaders([...headers, { key: '', value: '' }]);
@@ -123,306 +120,302 @@ export const AddCustomToolModal: React.FC<AddCustomToolModalProps> = ({
     onClose();
   };
 
-  const modalNode = (
-    <AnimatePresence mode="wait">
-      <div key="add-custom-tool-modal" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[88vh]"
+    >
+      {/* Header */}
+      <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/20 shrink-0">
+            <Wrench size={18} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
+              Create Custom API Tool / Skill
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+              Equip this agent with custom REST endpoints, webhooks, and schemas.
+            </p>
+          </div>
+        </div>
+
+        <button
           onClick={onClose}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl"
-        />
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-2xl overflow-hidden z-10 flex flex-col my-auto max-h-[90vh]"
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-7 pt-7 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                <Wrench size={20} />
-              </div>
-              <div>
-                <h3 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight">
-                  Create Custom API Tool / Skill
-                </h3>
-                <p className="text-xs text-zinc-500">
-                  Equip this agent with custom REST endpoints, webhooks, and schemas.
-                </p>
-              </div>
-            </div>
+          <X size={16} />
+        </button>
+      </div>
 
-            <button
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+      {/* Form Body */}
+      <form onSubmit={handleSubmit} className="p-6 overflow-y-auto custom-scrollbar space-y-5 text-xs">
+        {/* Tool Name & Type */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Tool Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. GitHub Issue Creator"
+              value={toolName}
+              onChange={(e) => setToolName(e.target.value)}
+              className="w-full px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Type
+            </label>
+            <select
+              value={toolType}
+              onChange={(e) => setToolType(e.target.value as any)}
+              className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             >
-              <X size={18} />
+              <option value="REST_API">REST API</option>
+              <option value="WEBHOOK">Webhook</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Description (Helps the Agent determine when to use this tool)
+          </label>
+          <input
+            type="text"
+            placeholder="e.g. Call this tool when the user requests creating a bug ticket..."
+            value={toolDescription}
+            onChange={(e) => setToolDescription(e.target.value)}
+            className="w-full px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          />
+        </div>
+
+        {/* HTTP Method & Endpoint URL */}
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Endpoint URL &amp; Method
+          </label>
+          <div className="flex gap-2">
+            <select
+              value={httpMethod}
+              onChange={(e) => setHttpMethod(e.target.value as any)}
+              className="w-24 px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            >
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+            <input
+              type="text"
+              placeholder="https://api.example.com/v1/action"
+              value={endpointUrl}
+              onChange={(e) => setEndpointUrl(e.target.value)}
+              className="flex-1 px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+        </div>
+
+        {/* Custom Headers */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Headers ({headers.length})
+            </label>
+            <button
+              type="button"
+              onClick={handleAddHeader}
+              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <Plus size={13} /> Add Header
             </button>
           </div>
 
-          {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-7 overflow-y-auto space-y-5 text-xs">
-            {/* Tool Name & Type */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Tool Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. GitHub Issue Creator"
-                  value={toolName}
-                  onChange={(e) => setToolName(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Type
-                </label>
-                <select
-                  value={toolType}
-                  onChange={(e) => setToolType(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-semibold"
-                >
-                  <option value="REST_API">REST API</option>
-                  <option value="WEBHOOK">Webhook</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Description (Helps the Agent determine when to use this tool)
-              </label>
+          {headers.map((h, idx) => (
+            <div key={idx} className="flex gap-2 items-center">
               <input
                 type="text"
-                placeholder="e.g. Call this tool when the user requests creating a bug ticket..."
-                value={toolDescription}
-                onChange={(e) => setToolDescription(e.target.value)}
-                className="w-full px-3.5 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                placeholder="Header Key (e.g. Authorization)"
+                value={h.key}
+                onChange={(e) => {
+                  const next = [...headers];
+                  next[idx].key = e.target.value;
+                  setHeaders(next);
+                }}
+                className="w-1/2 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
               />
-            </div>
-
-            {/* HTTP Method & Endpoint URL */}
-            <div>
-              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Endpoint URL & Method
-              </label>
-              <div className="flex gap-2">
-                <select
-                  value={httpMethod}
-                  onChange={(e) => setHttpMethod(e.target.value as any)}
-                  className="w-24 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400"
-                >
-                  <option value="GET">GET</option>
-                  <option value="POST">POST</option>
-                  <option value="PUT">PUT</option>
-                  <option value="DELETE">DELETE</option>
-                </select>
-                <input
-                  type="text"
-                  placeholder="https://api.example.com/v1/action"
-                  value={endpointUrl}
-                  onChange={(e) => setEndpointUrl(e.target.value)}
-                  className="flex-1 px-3.5 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div>
-            </div>
-
-            {/* Custom Headers */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-bold text-zinc-700 dark:text-zinc-300">
-                  Headers ({headers.length})
-                </label>
-                <button
-                  type="button"
-                  onClick={handleAddHeader}
-                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-                >
-                  <Plus size={13} /> Add Header
-                </button>
-              </div>
-
-              {headers.map((h, idx) => (
-                <div key={idx} className="flex gap-2 items-center">
-                  <input
-                    type="text"
-                    placeholder="Header Key (e.g. Authorization)"
-                    value={h.key}
-                    onChange={(e) => {
-                      const next = [...headers];
-                      next[idx].key = e.target.value;
-                      setHeaders(next);
-                    }}
-                    className="w-1/2 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-mono"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Value (e.g. Bearer {{token}})"
-                    value={h.value}
-                    onChange={(e) => {
-                      const next = [...headers];
-                      next[idx].value = e.target.value;
-                      setHeaders(next);
-                    }}
-                    className="w-1/2 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveHeader(idx)}
-                    className="p-1.5 text-zinc-400 hover:text-red-500 transition-colors"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Parameters Schema */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-bold text-zinc-700 dark:text-zinc-300">
-                  Tool Parameters Schema ({parameters.length})
-                </label>
-                <button
-                  type="button"
-                  onClick={handleAddParameter}
-                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-                >
-                  <Plus size={13} /> Add Parameter
-                </button>
-              </div>
-
-              {parameters.map((p, idx) => (
-                <div key={idx} className="p-3 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl space-y-2">
-                  <div className="flex gap-2 items-center">
-                    <input
-                      type="text"
-                      placeholder="Parameter Name"
-                      value={p.name}
-                      onChange={(e) => {
-                        const next = [...parameters];
-                        next[idx].name = e.target.value;
-                        setParameters(next);
-                      }}
-                      className="w-1/3 px-2.5 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-mono font-bold"
-                    />
-                    <select
-                      value={p.type}
-                      onChange={(e) => {
-                        const next = [...parameters];
-                        next[idx].type = e.target.value as any;
-                        setParameters(next);
-                      }}
-                      className="w-24 px-2 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs"
-                    >
-                      <option value="string">string</option>
-                      <option value="number">number</option>
-                      <option value="boolean">boolean</option>
-                      <option value="object">object</option>
-                    </select>
-                    <label className="flex items-center gap-1 text-[10px] font-semibold text-zinc-500">
-                      <input
-                        type="checkbox"
-                        checked={p.required}
-                        onChange={(e) => {
-                          const next = [...parameters];
-                          next[idx].required = e.target.checked;
-                          setParameters(next);
-                        }}
-                        className="accent-indigo-600"
-                      />
-                      Required
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveParameter(idx)}
-                      className="ml-auto text-zinc-400 hover:text-red-500"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Description for LLM..."
-                    value={p.description}
-                    onChange={(e) => {
-                      const next = [...parameters];
-                      next[idx].description = e.target.value;
-                      setParameters(next);
-                    }}
-                    className="w-full px-2.5 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs"
-                  />
-                </div>
-              ))}
-            </div>
-
-            {/* Request Body Template */}
-            <div>
-              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Payload Body Template (JSON)
-              </label>
-              <textarea
-                rows={3}
-                value={bodyTemplate}
-                onChange={(e) => setBodyTemplate(e.target.value)}
-                className="w-full p-2.5 bg-zinc-900 text-zinc-200 font-mono text-[11px] rounded-xl border border-zinc-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
-
-            {/* Human in the loop toggle */}
-            <div className="flex items-center justify-between p-3 bg-zinc-50 dark:bg-zinc-800 rounded-xl">
-              <div>
-                <span className="font-bold text-zinc-800 dark:text-zinc-200">Require Human Confirmation</span>
-                <p className="text-[10px] text-zinc-400">Prompt supervisor before this tool executes</p>
-              </div>
               <input
-                type="checkbox"
-                checked={requiresApproval}
-                onChange={(e) => setRequiresApproval(e.target.checked)}
-                className="w-4 h-4 accent-indigo-600"
+                type="text"
+                placeholder="Value (e.g. Bearer {{token}})"
+                value={h.value}
+                onChange={(e) => {
+                  const next = [...headers];
+                  next[idx].value = e.target.value;
+                  setHeaders(next);
+                }}
+                className="w-1/2 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
               />
-            </div>
-
-            {/* Test Action */}
-            <div className="pt-2 flex items-center justify-between">
               <button
                 type="button"
-                onClick={handleTestExecution}
-                disabled={isTesting}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 rounded-xl font-bold transition-all"
+                onClick={() => handleRemoveHeader(idx)}
+                className="p-1.5 text-zinc-400 hover:text-red-500 transition-colors cursor-pointer"
               >
-                <Play size={13} />
-                <span>{isTesting ? 'Testing...' : 'Test Tool Endpoint'}</span>
-              </button>
-
-              <button
-                type="submit"
-                className="flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-md transition-all"
-              >
-                <CheckCircle2 size={14} />
-                <span>Save Custom Tool</span>
+                <Trash2 size={13} />
               </button>
             </div>
+          ))}
+        </div>
 
-            {testResult && (
-              <pre className="p-3 bg-zinc-900 text-emerald-400 font-mono text-[10px] rounded-xl overflow-x-auto">
-                {testResult}
-              </pre>
-            )}
-          </form>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+        {/* Parameters Schema */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Tool Parameters Schema ({parameters.length})
+            </label>
+            <button
+              type="button"
+              onClick={handleAddParameter}
+              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <Plus size={13} /> Add Parameter
+            </button>
+          </div>
+
+          {parameters.map((p, idx) => (
+            <div key={idx} className="p-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
+              <div className="flex gap-2 items-center">
+                <input
+                  type="text"
+                  placeholder="Parameter Name"
+                  value={p.name}
+                  onChange={(e) => {
+                    const next = [...parameters];
+                    next[idx].name = e.target.value;
+                    setParameters(next);
+                  }}
+                  className="w-1/3 px-2.5 py-1.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
+                />
+                <select
+                  value={p.type}
+                  onChange={(e) => {
+                    const next = [...parameters];
+                    next[idx].type = e.target.value as any;
+                    setParameters(next);
+                  }}
+                  className="w-24 px-2 py-1.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="string">string</option>
+                  <option value="number">number</option>
+                  <option value="boolean">boolean</option>
+                  <option value="object">object</option>
+                </select>
+                <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={p.required}
+                    onChange={(e) => {
+                      const next = [...parameters];
+                      next[idx].required = e.target.checked;
+                      setParameters(next);
+                    }}
+                    className="accent-indigo-600"
+                  />
+                  Required
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveParameter(idx)}
+                  className="ml-auto p-1 text-zinc-400 hover:text-red-500 transition-colors cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Description for LLM..."
+                value={p.description}
+                onChange={(e) => {
+                  const next = [...parameters];
+                  next[idx].description = e.target.value;
+                  setParameters(next);
+                }}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          ))}
+        </div>
+
+        {/* Request Body Template */}
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Payload Body Template (JSON)
+          </label>
+          <textarea
+            rows={3}
+            value={bodyTemplate}
+            onChange={(e) => setBodyTemplate(e.target.value)}
+            className="w-full p-3 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-mono text-[11px] rounded-xl border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          />
+        </div>
+
+        {/* Human in the loop toggle */}
+        <div className="flex items-center justify-between p-3.5 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 rounded-xl">
+          <div>
+            <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 block">
+              Require Human Confirmation
+            </span>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Prompt supervisor before this tool executes
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={requiresApproval}
+            onChange={(e) => setRequiresApproval(e.target.checked)}
+            className="w-4 h-4 accent-indigo-600 cursor-pointer"
+          />
+        </div>
+
+        {/* Test & Save Actions */}
+        <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={handleTestExecution}
+            disabled={isTesting}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-xl text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <Play size={13} />
+            <span>{isTesting ? 'Testing...' : 'Test Tool Endpoint'}</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-medium shadow-sm transition-colors cursor-pointer"
+            >
+              <CheckCircle2 size={14} />
+              <span>Save Custom Tool</span>
+            </button>
+          </div>
+        </div>
+
+        {testResult && (
+          <pre className="p-3 bg-zinc-50 dark:bg-zinc-950 text-emerald-700 dark:text-emerald-400 border border-zinc-200 dark:border-zinc-800 font-mono text-[11px] rounded-xl overflow-x-auto">
+            {testResult}
+          </pre>
+        )}
+      </form>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

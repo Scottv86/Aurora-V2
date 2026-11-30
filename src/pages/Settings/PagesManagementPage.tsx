@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import { Trash2, Plus, Loader2, Layout, ArrowRight, Search } from 'lucide-react';
+import { Trash2, Plus, Loader2, Layout, ArrowRight, Search, X } from 'lucide-react';
 
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
-import { motion, AnimatePresence } from 'motion/react';
+import { AuroraModal } from '../../components/UI/AuroraModal';
+import { motion } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
@@ -381,168 +382,168 @@ export const PagesManagementPage = () => {
       </div>
 
       {/* Creation Modal */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-6"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Layout className="text-indigo-500" />
-                  New Workspace Page
-                </h3>
+      <AuroraModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Layout size={16} className="text-indigo-500" />
+            New Workspace Page
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(false)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <form onSubmit={handleCreatePage} className="flex flex-col min-h-0 flex-1">
+          <div className="px-5 py-4 space-y-4 overflow-y-auto">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Page Name</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Executive Dashboard"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 outline-none transition-all"
+                value={newPageName}
+                onChange={(e) => setNewPageName(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Select Icon</label>
+              <div className="flex flex-wrap gap-2">
+                {COMMON_ICONS.map((iconName) => {
+                  const IconComponent = (Icons as any)[iconName] || Icons.HelpCircle;
+                  return (
+                    <button
+                      key={iconName}
+                      type="button"
+                      onClick={() => setNewPageIcon(iconName)}
+                      className={cn(
+                        "p-2.5 rounded-xl border transition-all cursor-pointer",
+                        newPageIcon === iconName
+                          ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+                          : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      )}
+                    >
+                      <IconComponent size={18} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Choose Template</label>
+              <div className="grid grid-cols-3 gap-3">
                 <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  type="button"
+                  onClick={() => setSelectedTemplate('blank')}
+                  className={cn(
+                    "flex flex-col items-center justify-center p-4 rounded-xl border text-center transition-all space-y-2 cursor-pointer",
+                    selectedTemplate === 'blank'
+                      ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                      : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                  )}
                 >
-                  <Icons.X size={20} />
+                  <Layout size={20} />
+                  <span className="text-xs font-medium">Blank Page</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedTemplate('dashboard')}
+                  className={cn(
+                    "flex flex-col items-center justify-center p-4 rounded-xl border text-center transition-all space-y-2 cursor-pointer",
+                    selectedTemplate === 'dashboard'
+                      ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                      : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                  )}
+                >
+                  <Icons.LayoutDashboard size={20} />
+                  <span className="text-xs font-medium">Dashboard</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedTemplate('my-work')}
+                  className={cn(
+                    "flex flex-col items-center justify-center p-4 rounded-xl border text-center transition-all space-y-2 cursor-pointer",
+                    selectedTemplate === 'my-work'
+                      ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                      : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                  )}
+                >
+                  <Icons.ClipboardList size={20} />
+                  <span className="text-xs font-medium">My Work</span>
                 </button>
               </div>
-
-              <form onSubmit={handleCreatePage} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Page Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Executive Dashboard"
-                    className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-sm focus:ring-1 focus:ring-indigo-500 outline-none"
-                    value={newPageName}
-                    onChange={(e) => setNewPageName(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Select Icon</label>
-                  <div className="flex flex-wrap gap-2">
-                    {COMMON_ICONS.map((iconName) => {
-                      const IconComponent = (Icons as any)[iconName] || Icons.HelpCircle;
-                      return (
-                        <button
-                          key={iconName}
-                          type="button"
-                          onClick={() => setNewPageIcon(iconName)}
-                          className={cn(
-                            "p-2.5 rounded-xl border transition-all hover:bg-zinc-50 dark:hover:bg-zinc-800",
-                            newPageIcon === iconName 
-                              ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 scale-105" 
-                              : "border-zinc-200 dark:border-zinc-700 text-zinc-500"
-                          )}
-                        >
-                          <IconComponent size={18} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider block">Choose Template</label>
-                  <div className="grid grid-cols-3 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTemplate('blank')}
-                      className={cn(
-                        "flex flex-col items-center justify-center p-4 rounded-2xl border text-center transition-all space-y-2",
-                        selectedTemplate === 'blank'
-                          ? "border-indigo-500 bg-indigo-500/[0.02] text-indigo-600 dark:text-indigo-400"
-                          : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:border-zinc-300 dark:hover:border-zinc-700"
-                      )}
-                    >
-                      <Layout size={20} />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">Blank Page</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTemplate('dashboard')}
-                      className={cn(
-                        "flex flex-col items-center justify-center p-4 rounded-2xl border text-center transition-all space-y-2",
-                        selectedTemplate === 'dashboard'
-                          ? "border-indigo-500 bg-indigo-500/[0.02] text-indigo-600 dark:text-indigo-400"
-                          : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:border-zinc-300 dark:hover:border-zinc-700"
-                      )}
-                    >
-                      <Icons.LayoutDashboard size={20} />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">Dashboard</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTemplate('my-work')}
-                      className={cn(
-                        "flex flex-col items-center justify-center p-4 rounded-2xl border text-center transition-all space-y-2",
-                        selectedTemplate === 'my-work'
-                          ? "border-indigo-500 bg-indigo-500/[0.02] text-indigo-600 dark:text-indigo-400"
-                          : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:border-zinc-300 dark:hover:border-zinc-700"
-                      )}
-                    >
-                      <Icons.ClipboardList size={20} />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">My Work</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                  <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" loading={creating}>
-                    Create & Customize
-                  </Button>
-                </div>
-              </form>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+
+          <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+            <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={creating}>
+              Create & Customize
+            </Button>
+          </div>
+        </form>
+      </AuroraModal>
 
       {/* Delete Confirmation Modal */}
-      <AnimatePresence>
-        {pageToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-6"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-500/10 text-rose-500">
-                  <Trash2 size={24} />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
-                    Delete Page
-                  </h3>
-                  <p className="text-xs text-zinc-400 mt-0.5">This action cannot be undone.</p>
-                </div>
-              </div>
-
-              <p className="text-sm text-zinc-650 dark:text-zinc-350 leading-relaxed">
-                Are you sure you want to delete <strong className="text-zinc-900 dark:text-white font-extrabold">&quot;{pageToDelete.name}&quot;</strong>? This will permanently delete the page configuration.
-              </p>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-850">
-                <Button type="button" variant="secondary" onClick={() => setPageToDelete(null)}>
-                  Cancel
-                </Button>
-                <Button 
-                  type="button" 
-                  onClick={confirmDeletePage}
-                  className="bg-rose-600 hover:bg-rose-700 text-white border-transparent shadow-lg shadow-rose-500/10 font-bold"
-                >
-                  Delete Page
-                </Button>
-              </div>
-            </motion.div>
+      <AuroraModal
+        isOpen={Boolean(pageToDelete)}
+        onClose={() => setPageToDelete(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
+              <Trash2 size={16} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                Delete Page
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">This action cannot be undone.</p>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+          <button
+            type="button"
+            onClick={() => setPageToDelete(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 overflow-y-auto">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            Are you sure you want to delete <strong className="text-zinc-900 dark:text-white font-semibold">&quot;{pageToDelete?.name}&quot;</strong>? This will permanently delete the page configuration.
+          </p>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <Button type="button" variant="secondary" onClick={() => setPageToDelete(null)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={confirmDeletePage}
+            className="bg-rose-600 hover:bg-rose-700 text-white border-transparent font-medium"
+          >
+            Delete Page
+          </Button>
+        </div>
+      </AuroraModal>
     </div>
   );
 };

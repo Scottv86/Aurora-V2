@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Upload, 
@@ -21,6 +19,7 @@ import { AppContextService, AppContextItem } from '../../services/appContextServ
 import { API_BASE_URL } from '../../config';
 import { supabase } from '../../lib/supabase';
 import { usePlatform } from '../../hooks/usePlatform';
+import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
 
 const getAuthToken = async (): Promise<string> => {
@@ -62,8 +61,6 @@ export const AddContextSourceModal: React.FC<AddContextSourceModalProps> = ({
   const [webTitle, setWebTitle] = useState('');
   const [isFetchingUrl, setIsFetchingUrl] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const handleAddWebLink = async () => {
     if (!webUrl.trim()) {
@@ -186,333 +183,314 @@ export const AddContextSourceModal: React.FC<AddContextSourceModalProps> = ({
     onClose();
   };
 
-  const modalNode = (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        {/* Backdrop overlay */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col h-[600px] max-h-[88vh]"
+    >
+      {/* Modal Header Bar */}
+      <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
+        <div>
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
+            Add Context Source
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Connect documents from repositories, web URLs, or local files to ground AI solution blueprints.
+          </p>
+        </div>
+
+        <button
           onClick={onClose}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl transition-opacity"
-        />
-
-        {/* Modal Window Container */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-2xl overflow-hidden z-10 flex flex-col my-auto h-[600px] max-h-[90vh]"
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
         >
-          {/* Modal Header Bar */}
-          <div className="flex items-center justify-between px-7 py-5 border-b border-zinc-200/60 dark:border-zinc-800 shrink-0 relative z-10">
-            <div>
-              <h2 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                <span>Add Context Source</span>
-              </h2>
-              <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                Connect documents from repositories, web URLs, or local files to ground AI solution blueprints.
-              </p>
-            </div>
+          <X size={16} />
+        </button>
+      </div>
 
-            <button
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X size={18} />
-            </button>
+      {/* 2-Column Split Body */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* Left Sidebar Category Navigation */}
+        <div className="w-60 border-r border-zinc-200 dark:border-zinc-800 p-4 space-y-5 shrink-0 bg-zinc-50/70 dark:bg-zinc-950/40 overflow-y-auto custom-scrollbar">
+          {/* Repositories Group */}
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 px-2.5 block mb-1.5">
+              Repositories
+            </span>
+            {[
+              { id: 'kb', label: 'Knowledge Base', icon: BookOpen, count: kbArticles.length },
+              { id: 'drive', label: 'Aurora Drive', icon: HardDrive, count: driveDocs.length },
+              { id: 'apps', label: 'Apps & Reports', icon: BarChart2, count: appSources.length }
+            ].map((nav) => {
+              const IconComp = nav.icon;
+              const isActive = activeTab === nav.id;
+
+              return (
+                <button
+                  key={nav.id}
+                  onClick={() => setActiveTab(nav.id as any)}
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-between group cursor-pointer ${
+                    isActive
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <IconComp size={15} className={isActive ? 'text-white' : 'text-indigo-500 dark:text-indigo-400'} />
+                    <span>{nav.label}</span>
+                  </div>
+                  <span className={`px-2 py-0.5 text-[10px] rounded-full font-medium ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                  }`}>
+                    {nav.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* 2-Column Split Body */}
-          <div className="flex-1 flex min-h-0 relative z-10 overflow-hidden">
-            {/* Left Sidebar Category Navigation */}
-            <div className="w-60 border-r border-zinc-200/60 dark:border-zinc-800/80 p-4 space-y-6 shrink-0 bg-zinc-50/60 dark:bg-zinc-950/40 overflow-y-auto custom-scrollbar">
-              {/* Repositories Group */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 block mb-1">
-                  Repositories
-                </span>
-                {[
-                  { id: 'kb', label: 'Knowledge Base', icon: BookOpen, count: kbArticles.length },
-                  { id: 'drive', label: 'Aurora Drive', icon: HardDrive, count: driveDocs.length },
-                  { id: 'apps', label: 'Apps & Reports', icon: BarChart2, count: appSources.length }
-                ].map((nav) => {
-                  const IconComp = nav.icon;
-                  const isActive = activeTab === nav.id;
+          {/* External & Local Inputs Group */}
+          <div className="space-y-1 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 px-2.5 block mb-1.5">
+              External &amp; Local
+            </span>
+            {[
+              { id: 'website', label: 'Web Link', icon: Globe },
+              { id: 'upload', label: 'Local File Upload', icon: Upload }
+            ].map((nav) => {
+              const IconComp = nav.icon;
+              const isActive = activeTab === nav.id;
 
-                  return (
-                    <button
-                      key={nav.id}
-                      onClick={() => setActiveTab(nav.id as any)}
-                      className={`w-full px-3 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-between group cursor-pointer ${
-                        isActive
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                          : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <IconComp size={15} className={isActive ? 'text-white' : 'text-indigo-500'} />
-                        <span>{nav.label}</span>
-                      </div>
-                      <span className={`px-2 py-0.5 text-[10px] rounded-full font-bold ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
-                      }`}>
-                        {nav.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* External & Local Inputs Group */}
-              <div className="space-y-1 pt-3 border-t border-zinc-200/60 dark:border-zinc-800/60">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 block mb-1">
-                  External & Local
-                </span>
-                {[
-                  { id: 'website', label: 'Web Link', icon: Globe },
-                  { id: 'upload', label: 'Local File Upload', icon: Upload }
-                ].map((nav) => {
-                  const IconComp = nav.icon;
-                  const isActive = activeTab === nav.id;
-
-                  return (
-                    <button
-                      key={nav.id}
-                      onClick={() => setActiveTab(nav.id as any)}
-                      className={`w-full px-3 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2.5 group cursor-pointer ${
-                        isActive
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                          : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <IconComp size={15} className={isActive ? 'text-white' : 'text-sky-500'} />
-                      <span>{nav.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Right Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0 min-h-0 p-6 space-y-4 overflow-y-auto custom-scrollbar">
-              {/* Repository Search Bar Header */}
-              {activeTab !== 'upload' && activeTab !== 'website' && (
-                <div className="relative w-full shrink-0">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
-                  <input
-                    type="text"
-                    placeholder={`Search ${activeTab === 'kb' ? 'Knowledge Base' : activeTab === 'drive' ? 'Aurora Drive' : 'Apps & Reports'} sources...`}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 bg-zinc-100/80 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/60 rounded-2xl text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500 transition-all shadow-inner"
-                  />
-                </div>
-              )}
-
-              {/* Active Tab Body Content */}
-              {activeTab === 'website' ? (
-                <form onSubmit={handleImportAction} className="border border-zinc-200/80 dark:border-zinc-800 rounded-3xl p-6 space-y-5 bg-zinc-50/50 dark:bg-zinc-950/50">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 rounded-2xl bg-sky-500/10 text-sky-500 border border-sky-500/20">
-                      <Globe size={22} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Add Website or Online Documentation Link</h3>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Ground solution architecture on external web specs, API guides, or online documentation pages.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4 pt-1">
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
-                        <Link2 size={13} className="text-sky-500" /> Website URL <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="url"
-                        required
-                        disabled={isFetchingUrl}
-                        value={webUrl}
-                        onChange={(e) => {
-                          setWebUrl(e.target.value);
-                          if (webError) setWebError(null);
-                        }}
-                        placeholder="https://docs.stripe.com/api or https://en.wikipedia.org/wiki/..."
-                        className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:border-sky-500 transition-all shadow-xs disabled:opacity-60"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                        Source Name / Title <span className="text-zinc-400 font-normal">(Optional — auto-detected from page)</span>
-                      </label>
-                      <input
-                        type="text"
-                        disabled={isFetchingUrl}
-                        value={webTitle}
-                        onChange={(e) => setWebTitle(e.target.value)}
-                        placeholder="e.g. Stripe API Integration Reference"
-                        className="w-full px-4 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:border-sky-500 transition-all shadow-xs disabled:opacity-60"
-                      />
-                    </div>
-
-                    {webError && (
-                      <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300">
-                        <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                        <span>{webError}</span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 pt-1">
-                      <ShieldCheck size={13} className="text-emerald-500 shrink-0" />
-                      <span>Fetched read-only on the server with private-network blocking and prompt-injection isolation.</span>
-                    </div>
-                  </div>
-                </form>
-              ) : activeTab === 'upload' ? (
-                <div className="border-2 border-dashed border-zinc-300 dark:border-zinc-800 rounded-3xl p-10 text-center flex flex-col items-center justify-center space-y-4 hover:border-indigo-500/50 transition-all bg-zinc-50/50 dark:bg-zinc-950/50 my-auto">
-                  <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
-                    <Upload size={28} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Upload Specification Documents</h3>
-                    <p className="text-xs text-zinc-500 mt-1 max-w-sm">
-                      Drag and drop your local DOCX, PDF, PNG wireframes, TXT, or JSON files.
-                    </p>
-                  </div>
-                  <label className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer">
-                    <span>Browse Local Files</span>
-                    <input
-                      type="file"
-                      className="hidden"
-                      multiple
-                      accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.txt,.md,.json"
-                      onChange={(e) => {
-                        if (e.target.files) {
-                          onAddLocalFiles(e.target.files);
-                          onClose();
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {(() => {
-                    let items: AppContextItem[] = [];
-                    if (activeTab === 'kb') items = kbArticles;
-                    else if (activeTab === 'drive') items = driveDocs;
-                    else items = appSources;
-
-                    const filtered = items.filter(item => 
-                      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                      item.typeLabel.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                      item.content.toLowerCase().includes(searchQuery.toLowerCase())
-                    );
-
-                    if (filtered.length === 0) {
-                      return (
-                        <div className="text-center py-12 text-zinc-400 text-xs">
-                          No context items found for "{searchQuery}".
-                        </div>
-                      );
-                    }
-
-                    return filtered.map((item) => {
-                      const isSelected = selectedItemIds.includes(item.id);
-
-                      return (
-                        <div
-                          key={item.id}
-                          onClick={() => handleToggleItem(item.id)}
-                          className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                            isSelected
-                              ? 'bg-indigo-500/10 border-indigo-500/40 text-zinc-900 dark:text-white shadow-sm'
-                              : 'bg-zinc-50/50 dark:bg-zinc-950/50 border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/30'
-                          }`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className={`p-2.5 rounded-xl border shrink-0 ${
-                              isSelected
-                                ? 'bg-indigo-500 text-white border-indigo-500'
-                                : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500'
-                            }`}>
-                              {activeTab === 'kb' ? <BookOpen size={18} /> : activeTab === 'drive' ? <HardDrive size={18} /> : <BarChart2 size={18} />}
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{item.title}</h4>
-                                <span className="px-2 py-0.5 text-[9px] font-bold rounded-full bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                                  {item.typeLabel}
-                                </span>
-                              </div>
-                              <p className="text-xs text-zinc-500 line-clamp-2 mt-1 leading-relaxed">
-                                {item.content}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ml-3 ${
-                            isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-zinc-300 dark:border-zinc-700'
-                          }`}>
-                            {isSelected && <Check size={13} />}
-                          </div>
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
-              )}
-            </div>
+              return (
+                <button
+                  key={nav.id}
+                  onClick={() => setActiveTab(nav.id as any)}
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2.5 group cursor-pointer ${
+                    isActive
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
+                  }`}
+                >
+                  <IconComp size={15} className={isActive ? 'text-white' : 'text-sky-500 dark:text-sky-400'} />
+                  <span>{nav.label}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          {/* Modal Footer */}
-          {activeTab !== 'upload' && (
-            <div className="px-8 py-4 border-t border-zinc-200/60 dark:border-zinc-800 flex items-center justify-between relative z-10 bg-white/80 dark:bg-zinc-900/80 shrink-0">
-              <span className="text-xs font-bold text-zinc-500">
-                {activeTab === 'website'
-                  ? (webUrl.trim() ? '1 web link ready' : '0 item(s) selected')
-                  : `${selectedItemIds.length} item(s) selected`}
-              </span>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleImportAction()}
-                  disabled={isFetchingUrl || (activeTab === 'website' ? !webUrl.trim() : selectedItemIds.length === 0)}
-                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
-                >
-                  {isFetchingUrl ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Fetching...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={15} />
-                      <span>Import</span>
-                    </>
-                  )}
-                </button>
-              </div>
+        {/* Right Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 p-6 space-y-4 overflow-y-auto custom-scrollbar">
+          {/* Repository Search Bar Header */}
+          {activeTab !== 'upload' && activeTab !== 'website' && (
+            <div className="relative w-full shrink-0">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+              <input
+                type="text"
+                placeholder={`Search ${activeTab === 'kb' ? 'Knowledge Base' : activeTab === 'drive' ? 'Aurora Drive' : 'Apps & Reports'} sources...`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
           )}
-        </motion.div>
 
+          {/* Active Tab Body Content */}
+          {activeTab === 'website' ? (
+            <form onSubmit={handleImportAction} className="border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-5 bg-zinc-50/70 dark:bg-zinc-950/40">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">
+                  <Globe size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Add Website or Online Documentation Link</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Ground solution architecture on external web specs, API guides, or online documentation pages.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-4 pt-1">
+                <div>
+                  <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
+                    <Link2 size={13} className="text-sky-600 dark:text-sky-400" /> Website URL <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    disabled={isFetchingUrl}
+                    value={webUrl}
+                    onChange={(e) => {
+                      setWebUrl(e.target.value);
+                      if (webError) setWebError(null);
+                    }}
+                    placeholder="https://docs.stripe.com/api or https://en.wikipedia.org/wiki/..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-sky-500 transition-colors disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Source Name / Title <span className="text-zinc-400 dark:text-zinc-500 font-normal">(Optional — auto-detected from page)</span>
+                  </label>
+                  <input
+                    type="text"
+                    disabled={isFetchingUrl}
+                    value={webTitle}
+                    onChange={(e) => setWebTitle(e.target.value)}
+                    placeholder="e.g. Stripe API Integration Reference"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-sky-500 transition-colors disabled:opacity-60"
+                  />
+                </div>
+
+                {webError && (
+                  <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300">
+                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                    <span>{webError}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pt-1">
+                  <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Fetched read-only on the server with private-network blocking and prompt-injection isolation.</span>
+                </div>
+              </div>
+            </form>
+          ) : activeTab === 'upload' ? (
+            <div className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-2xl p-10 text-center flex flex-col items-center justify-center space-y-4 hover:border-indigo-500 dark:hover:border-indigo-400 transition-colors bg-zinc-50/70 dark:bg-zinc-950/40 my-auto">
+              <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Upload size={24} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Upload Specification Documents</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-sm">
+                  Drag and drop your local DOCX, PDF, PNG wireframes, TXT, or JSON files.
+                </p>
+              </div>
+              <label className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs shadow-sm transition-colors cursor-pointer">
+                <span>Browse Local Files</span>
+                <input
+                  type="file"
+                  className="hidden"
+                  multiple
+                  accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.txt,.md,.json"
+                  onChange={(e) => {
+                    if (e.target.files) {
+                      onAddLocalFiles(e.target.files);
+                      onClose();
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {(() => {
+                let items: AppContextItem[] = [];
+                if (activeTab === 'kb') items = kbArticles;
+                else if (activeTab === 'drive') items = driveDocs;
+                else items = appSources;
+
+                const filtered = items.filter(item => 
+                  item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  item.typeLabel.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  item.content.toLowerCase().includes(searchQuery.toLowerCase())
+                );
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="text-center py-12 text-zinc-500 dark:text-zinc-400 text-xs">
+                      No context items found for &quot;{searchQuery}&quot;.
+                    </div>
+                  );
+                }
+
+                return filtered.map((item) => {
+                  const isSelected = selectedItemIds.includes(item.id);
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => handleToggleItem(item.id)}
+                      className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                        isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-400 dark:border-indigo-500/50 text-zinc-900 dark:text-white shadow-xs'
+                          : 'bg-zinc-50/60 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/40'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className={`p-2 rounded-xl border shrink-0 ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+                        }`}>
+                          {activeTab === 'kb' ? <BookOpen size={16} /> : activeTab === 'drive' ? <HardDrive size={16} /> : <BarChart2 size={16} />}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h4 className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{item.title}</h4>
+                            <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0">
+                              {item.typeLabel}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-1 leading-relaxed">
+                            {item.content}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ml-3 ${
+                        isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-zinc-300 dark:border-zinc-700'
+                      }`}>
+                        {isSelected && <Check size={12} />}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          )}
+        </div>
       </div>
-    </AnimatePresence>
-  );
 
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
+      {/* Modal Footer */}
+      {activeTab !== 'upload' && (
+        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-white dark:bg-zinc-900 shrink-0">
+          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            {activeTab === 'website'
+              ? (webUrl.trim() ? '1 web link ready' : '0 item(s) selected')
+              : `${selectedItemIds.length} item(s) selected`}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => handleImportAction()}
+              disabled={isFetchingUrl || (activeTab === 'website' ? !webUrl.trim() : selectedItemIds.length === 0)}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-medium transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              {isFetchingUrl ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Fetching...</span>
+                </>
+              ) : (
+                <>
+                  <Plus size={14} />
+                  <span>Import</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+    </AuroraModal>
+  );
 };

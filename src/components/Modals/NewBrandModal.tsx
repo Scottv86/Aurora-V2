@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Layers, 
@@ -21,6 +19,7 @@ import { generateBrandLogoSuite, LogoMarkType } from '../../services/logoGenerat
 import { usePlatform } from '../../hooks/usePlatform';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
 import { toast } from 'sonner';
+import { AuroraModal } from '../UI/AuroraModal';
 
 interface NewBrandModalProps {
   isOpen: boolean;
@@ -481,319 +480,332 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[88vh]"
+    >
+      {/* Header */}
+      <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Palette size={18} />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
+              {view === 'templates'
+                ? 'Brand Template Library'
+                : view === 'blank_form'
+                ? 'Configure Blank Brand'
+                : view === 'ai_prompt'
+                ? 'Build Brand with AI'
+                : 'Create Brand Profile'}
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {view === 'templates'
+                ? 'Choose a curated design system to customize in the brand studio.'
+                : view === 'blank_form'
+                ? 'Name your brand profile to start configuring tokens from scratch.'
+                : view === 'ai_prompt'
+                ? 'Describe your brand identity and let Aurora AI generate design tokens.'
+                : "Select how you would like to scaffold your organization's brand kit and design system."}
+            </p>
+          </div>
+        </div>
 
-  return createPortal(
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.96 }}
-          className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        <button
+          onClick={onClose}
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          title="Close modal"
         >
-          {/* Header */}
-          <div className="p-6 md:p-8 pb-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <Palette size={20} />
+          <X size={16} />
+        </button>
+      </div>
+
+      {/* Body Content */}
+      <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">
+        {/* VIEW 1: CHOICES GRID */}
+        {view === 'choices' && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* 1. Blank Canvas */}
+            <div
+              onClick={() => setView('blank_form')}
+              className="group relative rounded-xl p-5 bg-zinc-50/70 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            >
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <Layers size={18} />
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/25 text-[11px] font-medium">
+                    Manual
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Start Blank</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
+                    Build your brand profile from scratch. Define custom hex tokens, typography scales, and voice guidelines step-by-step.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Create Brand Profile</h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Select how you would like to scaffold your organization's brand kit and design system.
-                </p>
+              <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
+                <span>Start Blank Canvas</span>
+                <ArrowRight size={14} className="ml-1.5" />
               </div>
             </div>
 
-            <button
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            {/* 2. Template Library */}
+            <div
+              onClick={() => setView('templates')}
+              className="group relative rounded-xl p-5 bg-zinc-50/70 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
             >
-              <X size={20} />
-            </button>
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                    <LayoutGrid size={18} />
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25 text-[11px] font-medium">
+                    Prebuilt
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Start from Template</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
+                    Select from curated production design systems (Cloud SaaS, BioTech, Cyberpunk, Luxury Slate) and customize.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-amber-600 dark:text-amber-400 group-hover:translate-x-0.5 transition-transform">
+                <span>Browse Templates</span>
+                <ArrowRight size={14} className="ml-1.5" />
+              </div>
+            </div>
+
+            {/* 3. AI Architect */}
+            <div
+              onClick={() => setView('ai_prompt')}
+              className="group relative rounded-xl p-5 bg-zinc-50/70 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            >
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <Cpu size={18} />
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25 text-[11px] font-medium">
+                    AI Powered
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Build with AI</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
+                    Describe your brand identity, industry, or vibe in plain English and let Aurora AI generate tokens and tone guidelines for you.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
+                <span>Generate with AI</span>
+                <ArrowRight size={14} className="ml-1.5" />
+              </div>
+            </div>
           </div>
+        )}
 
-          {/* Body Content */}
-          <div className="px-6 md:px-8 py-6 flex-1 overflow-y-auto custom-scrollbar">
-            {/* VIEW 1: CHOICES GRID (Matching Module & Site Builder) */}
-            {view === 'choices' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
-                {/* 1. Blank Canvas */}
-                <div 
-                  onClick={() => setView('blank_form')}
-                  className="group relative p-6 bg-zinc-50/50 dark:bg-zinc-950/50 hover:bg-emerald-500/5 dark:hover:bg-emerald-500/10 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-emerald-500/30 dark:hover:border-emerald-500/30 rounded-3xl transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Layers size={24} />
-                    </div>
-                    <div>
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold tracking-wider uppercase mb-2">
-                        Manual
-                      </span>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Start Blank</h3>
-                      <p className="text-xs text-zinc-500 leading-relaxed mt-1">
-                        Build your brand profile from scratch. Define custom hex tokens, typography scales, and voice guidelines step-by-step.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-6 flex items-center text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:translate-x-1 transition-transform">
-                    <span>Start Blank Canvas</span>
-                    <ArrowRight size={14} className="ml-1" />
-                  </div>
-                </div>
+        {/* VIEW 2: BLANK FORM */}
+        {view === 'blank_form' && (
+          <div className="space-y-4">
+            <button
+              onClick={() => setView('choices')}
+              className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={15} />
+              <span>Back to Options</span>
+            </button>
 
-                {/* 2. Template Library */}
-                <div 
-                  onClick={() => setView('templates')}
-                  className="group relative p-6 bg-zinc-50/50 dark:bg-zinc-950/50 hover:bg-amber-500/5 dark:hover:bg-amber-500/10 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-amber-500/30 dark:hover:border-amber-500/30 rounded-3xl transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <LayoutGrid size={24} />
-                    </div>
-                    <div>
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold tracking-wider uppercase mb-2">
-                        Prebuilt
-                      </span>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Start from Template</h3>
-                      <p className="text-xs text-zinc-500 leading-relaxed mt-1">
-                        Select from curated production design systems (Cloud SaaS, BioTech, Cyberpunk, Luxury Slate) and customize.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-6 flex items-center text-xs font-bold text-amber-600 dark:text-amber-400 group-hover:translate-x-1 transition-transform">
-                    <span>Browse Templates</span>
-                    <ArrowRight size={14} className="ml-1" />
-                  </div>
-                </div>
-
-                {/* 3. AI Architect */}
-                <div 
-                  onClick={() => setView('ai_prompt')}
-                  className="group relative p-6 bg-indigo-500/10 dark:bg-indigo-500/15 hover:bg-indigo-500/20 border border-indigo-500/30 dark:border-indigo-500/40 rounded-3xl transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Cpu size={24} />
-                    </div>
-                    <div>
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold tracking-wider uppercase mb-2">
-                        AI Powered
-                      </span>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Build with AI</h3>
-                      <p className="text-xs text-zinc-500 leading-relaxed mt-1">
-                        Describe your brand identity, industry, or vibe in plain English and let Aurora AI generate tokens and tone guidelines for you.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-6 flex items-center text-xs font-bold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-1 transition-transform">
-                    <span>Generate with AI</span>
-                    <ArrowRight size={14} className="ml-1" />
-                  </div>
-                </div>
+            <div className="p-5 bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Brand Profile Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Acme Health, Aurora Enterprise"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  autoFocus
+                  required
+                />
               </div>
-            )}
 
-            {/* VIEW 2: BLANK FORM */}
-            {view === 'blank_form' && (
-              <div className="space-y-5 pt-2">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Description / Scope
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Provide a short summary of this brand profile's purpose and target audience..."
+                  value={description}
+                  onChange={e => setNewDescription(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end">
                 <button
-                  onClick={() => setView('choices')}
-                  className="flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                  onClick={handleCreateBlank}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
                 >
-                  <ArrowLeft size={16} />
-                  <span>Back to Options</span>
+                  <Layers size={15} />
+                  <span>Create Blank Brand & Open Studio</span>
                 </button>
-
-                <div className="p-6 bg-zinc-50/50 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800/80 rounded-3xl space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                      Brand Profile Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Acme Health, Aurora Enterprise"
-                      value={name}
-                      onChange={e => setName(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                      autoFocus
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                      Description / Scope
-                    </label>
-                    <textarea
-                      rows={3}
-                      placeholder="Provide a short summary of this brand profile's purpose and target audience..."
-                      value={description}
-                      onChange={e => setNewDescription(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
-                    />
-                  </div>
-
-                  <div className="pt-3 flex justify-end">
-                    <button
-                      onClick={handleCreateBlank}
-                      className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Layers size={16} />
-                      <span>Create Blank Brand & Open Studio</span>
-                    </button>
-                  </div>
-                </div>
               </div>
-            )}
+            </div>
+          </div>
+        )}
 
-            {/* VIEW 3: TEMPLATES */}
-            {view === 'templates' && (
-              <div className="space-y-6 pt-2">
-                <div className="flex items-center justify-between gap-4">
-                  <button
-                    onClick={() => setView('choices')}
-                    className="flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+        {/* VIEW 3: TEMPLATES */}
+        {view === 'templates' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <button
+                onClick={() => setView('choices')}
+                className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft size={15} />
+                <span>Back to Options</span>
+              </button>
+
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+                <input
+                  type="text"
+                  placeholder="Search design templates..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3.5 py-1.5 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[52vh] overflow-y-auto pr-1 custom-scrollbar">
+              {filteredTemplates.map(template => {
+                return (
+                  <div
+                    key={template.id}
+                    className="rounded-xl p-5 bg-zinc-50/70 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 hover:shadow-sm flex flex-col justify-between gap-4 transition-all"
                   >
-                    <ArrowLeft size={16} />
-                    <span>Back to Options</span>
-                  </button>
-
-                  <div className="relative w-64">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
-                    <input
-                      type="text"
-                      placeholder="Search design templates..."
-                      value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-4 py-1.5 bg-zinc-100 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/60 rounded-xl text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[50vh] overflow-y-auto pr-1 custom-scrollbar">
-                  {filteredTemplates.map(template => {
-                    return (
-                      <div
-                        key={template.id}
-                        className="p-5 bg-zinc-50/50 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl flex flex-col justify-between gap-4 hover:border-amber-500/40 transition-all"
-                      >
-                        <div className="space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 font-mono">
-                                {template.category}
-                              </span>
-                              <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                                {template.name}
-                              </h4>
-                            </div>
-
-                            {/* Color Swatch Preview */}
-                            <div className="flex items-center gap-1">
-                              <div className="h-4 w-4 rounded-full shadow-sm" style={{ backgroundColor: template.colors.primary }} />
-                              <div className="h-4 w-4 rounded-full shadow-sm" style={{ backgroundColor: template.colors.secondary }} />
-                              <div className="h-4 w-4 rounded-full shadow-sm" style={{ backgroundColor: template.colors.accent }} />
-                            </div>
-                          </div>
-
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
-                            {template.description}
-                          </p>
-
-                          <div className="flex items-center gap-2 text-[10px] text-zinc-400 font-mono pt-1">
-                            <span className="px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                              {template.typography.headingFont}
-                            </span>
-                            <span className="px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                              {template.voiceAndTone.tone}
-                            </span>
-                          </div>
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                            {template.category}
+                          </span>
+                          <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                            {template.name}
+                          </h4>
                         </div>
 
-                        <button
-                          onClick={() => handleInstallTemplate(template)}
-                          className="w-full py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:shadow-amber-500/10"
-                        >
-                          <LayoutGrid size={14} />
-                          <span>Use Template & Open Studio</span>
-                        </button>
+                        {/* Color Swatch Preview */}
+                        <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                          <div className="h-4 w-4 rounded-full ring-1 ring-black/10 dark:ring-white/10" style={{ backgroundColor: template.colors.primary }} />
+                          <div className="h-4 w-4 rounded-full ring-1 ring-black/10 dark:ring-white/10" style={{ backgroundColor: template.colors.secondary }} />
+                          <div className="h-4 w-4 rounded-full ring-1 ring-black/10 dark:ring-white/10" style={{ backgroundColor: template.colors.accent }} />
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
 
-            {/* VIEW 4: AI PROMPT */}
-            {view === 'ai_prompt' && (
-              <div className="space-y-5 pt-2">
-                <button
-                  onClick={() => setView('choices')}
-                  className="flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
-                >
-                  <ArrowLeft size={16} />
-                  <span>Back to Options</span>
-                </button>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                        {template.description}
+                      </p>
 
-                <div className="p-6 bg-gradient-to-br from-indigo-500/5 to-purple-500/5 border border-indigo-500/20 rounded-3xl space-y-4">
-                  <div className="flex items-center gap-2.5 text-indigo-600 dark:text-indigo-400">
-                    <Wand2 size={20} />
-                    <h4 className="text-sm font-bold">Describe Your Brand Identity</h4>
-                  </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300 font-medium">
+                          {template.typography.headingFont}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300 font-medium">
+                          {template.voiceAndTone.tone}
+                        </span>
+                      </div>
+                    </div>
 
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                    Tell Aurora AI what kind of brand profile you're creating. Include industry, desired color vibes, mood, or audience persona.
-                  </p>
-
-                  <textarea
-                    rows={4}
-                    placeholder="e.g. A cutting-edge sustainable fintech brand with deep forest emeralds, electric mint accents, clean Swiss typography, and an authoritative yet approachable tone of voice."
-                    value={aiPrompt}
-                    onChange={e => setAiPrompt(e.target.value)}
-                    className="w-full px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    autoFocus
-                  />
-
-                  {/* Vibe Quick Chips */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 font-mono">Try:</span>
-                    {[
-                      'Modern B2B SaaS in Deep Indigo',
-                      'Minimalist Scandinavian Slate Agency',
-                      'High-Performance Cyber AI Platform',
-                      'Clean Organic Wellness & BioTech'
-                    ].map(preset => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setAiPrompt(preset)}
-                        className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-indigo-500 transition-colors cursor-pointer"
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
                     <button
-                      onClick={handleGenerateAI}
-                      disabled={aiGenerating || !aiPrompt.trim()}
-                      className="px-6 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                      onClick={() => handleInstallTemplate(template)}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      {aiGenerating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                      <span>{aiGenerating ? 'Generating Design System...' : 'Generate Brand & Open Studio'}</span>
+                      <LayoutGrid size={14} />
+                      <span>Use Template & Open Studio</span>
                     </button>
                   </div>
-                </div>
-              </div>
-            )}
+                );
+              })}
+            </div>
           </div>
-        </motion.div>
+        )}
+
+        {/* VIEW 4: AI PROMPT */}
+        {view === 'ai_prompt' && (
+          <div className="space-y-4">
+            <button
+              onClick={() => setView('choices')}
+              className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={15} />
+              <span>Back to Options</span>
+            </button>
+
+            <div className="p-5 bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-4">
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
+                <Wand2 size={16} />
+                <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">Describe Your Brand Identity</h4>
+              </div>
+
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                Tell Aurora AI what kind of brand profile you're creating. Include industry, desired color vibes, mood, or audience persona.
+              </p>
+
+              <textarea
+                rows={4}
+                placeholder="e.g. A cutting-edge sustainable fintech brand with deep forest emeralds, electric mint accents, clean Swiss typography, and an authoritative yet approachable tone of voice."
+                value={aiPrompt}
+                onChange={e => setAiPrompt(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
+                autoFocus
+              />
+
+              {/* Vibe Quick Chips */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Try:</span>
+                {[
+                  'Modern B2B SaaS in Deep Indigo',
+                  'Minimalist Scandinavian Slate Agency',
+                  'High-Performance Cyber AI Platform',
+                  'Clean Organic Wellness & BioTech'
+                ].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAiPrompt(preset)}
+                    className="px-2.5 py-1 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  onClick={handleGenerateAI}
+                  disabled={aiGenerating || !aiPrompt.trim()}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {aiGenerating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  <span>{aiGenerating ? 'Generating Design System...' : 'Generate Brand & Open Studio'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </AnimatePresence>,
-    document.body
+    </AuroraModal>
   );
 };

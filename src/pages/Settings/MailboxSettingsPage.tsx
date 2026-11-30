@@ -742,7 +742,7 @@ export const MailboxSettingsPage: React.FC = () => {
                                       "inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 shadow-2xs text-left transition-all",
                                       ownerInfo.memberId && "hover:bg-zinc-200/80 dark:hover:bg-zinc-700/80 hover:border-zinc-300 dark:hover:border-zinc-600 cursor-pointer"
                                     )}
-                                    title={ownerInfo.memberId ? "Click to view member mailboxes in Workforce & Access" : undefined}
+                                    title={ownerInfo.memberId ? "Click to view member mailboxes in Workforce" : undefined}
                                   >
                                     {ownerInfo.avatarUrl ? (
                                       <img 

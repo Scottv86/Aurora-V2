@@ -34,7 +34,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
   },
   {
     id: 'workforce-management',
-    label: 'Workforce & Access',
+    label: 'Workforce',
     description: 'Organize workspace members, teams, positions, and control access permissions.',
     icon: 'Users',
     to: '/workspace/settings/platform-modules/workforce-management',

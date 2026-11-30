@@ -47,12 +47,15 @@ import { SqlEditor } from './SqlEditor';
 import { JsonViewerModal, FieldMetaInfo } from './JsonViewerModal';
 import { JsonCellRenderer } from './JsonCellRenderer';
 import { ReferencingRecordPopover } from '../../UI/ReferencingRecordPopover';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 
 interface QueryBuilderProps {
   initialQuery?: SavedQueryEntity | null;
   onClose: () => void;
   onSaveSuccess?: (saved: SavedQueryEntity) => void;
   draftMode?: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 interface ColumnSchema {
@@ -92,7 +95,8 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
   initialQuery,
   onClose,
   onSaveSuccess,
-  draftMode = false
+  draftMode = false,
+  onDirtyChange
 }) => {
   const { tenant, modules = [] } = usePlatform();
   const { session } = useAuth();
@@ -865,149 +869,127 @@ LIMIT 50;`
     toast.success('Results exported to CSV');
   };
 
-  return (
-    <div className={cn(
-      "fixed inset-0 z-[9999] flex flex-col w-screen h-screen bg-zinc-950 text-zinc-100 overflow-hidden font-sans",
-      "selection:bg-indigo-500/30 selection:text-indigo-200"
-    )}>
-      {/* Top Header / Action Bar */}
-      <header className="flex items-center justify-between px-6 py-3.5 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800/80 shrink-0 z-20">
-        {/* Left Title & Status */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => {
-              if (isDirty) {
-                setShowUnsavedConfirm(true);
-              } else {
-                onClose();
-              }
-            }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all text-xs font-semibold border border-zinc-800"
-            title="Back to Queries Library"
-          >
-            <ArrowLeft size={15} />
-            <span>Library</span>
-          </button>
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty]);
 
-          <div className="h-4 w-px bg-zinc-800" />
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(onClose);
+  const requestClose = () => {
+    if (isDirty) setShowUnsavedConfirm(true);
+    else if (draftMode) onClose();
+    else triggerExit(onClose);
+  };
 
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 text-indigo-400">
-              <Database size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="Query View Name..."
-                  className="bg-transparent text-sm font-bold text-white focus:outline-none focus:ring-1 focus:ring-indigo-500/50 rounded px-1.5 py-0.5 hover:bg-zinc-800/50 transition-colors w-64 md:w-80"
-                />
-                <span className={cn(
-                  "px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase tracking-wider",
-                  status === 'PUBLISHED' 
-                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" 
-                    : "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                )}>
-                  {status}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400 px-1.5">
-                {description || 'No description provided (click Settings on left to edit)'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Toolbar Actions */}
-        <div className="flex items-center gap-3">
-          {/* Test Run Button */}
-          <Button
-            onClick={() => handleRunQuery()}
-            disabled={executing}
-            className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs px-4 py-2 rounded-xl font-bold shadow-lg shadow-indigo-500/20 border border-indigo-400/30 transition-all active:scale-95"
-          >
-            {executing ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Play size={14} className="fill-current" />
-            )}
-            <span>{executing ? 'Executing...' : 'Run Query'}</span>
-            <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/60 border border-indigo-400/20 text-indigo-200">
-              ⌘↵
-            </span>
-          </Button>
-
-          <div className="h-4 w-px bg-zinc-800" />
-
-          {/* Business Search Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsSearchEnabled(!isSearchEnabled);
-              setIsDirty(true);
-              toast.info(isSearchEnabled ? 'Business Search view disabled' : 'Business Search view enabled for this query');
-            }}
+  const studioContent = (
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-200">
+      {/* Unified Google-Style Top Bar */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Query Builder'}
+        builderIcon={draftMode ? undefined : Database}
+        onClose={draftMode ? undefined : requestClose}
+        isDirty={!draftMode && isDirty}
+        titleNode={
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => { setName(e.target.value); setIsDirty(true); }}
+            placeholder="Untitled Query"
+            className="bg-transparent text-sm font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors min-w-[140px] max-w-[260px] truncate"
+          />
+        }
+        leftExtra={
+          <span
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all",
-              isSearchEnabled
-                ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
-                : "bg-zinc-800/80 text-zinc-400 border-zinc-700 hover:text-zinc-200"
+              "px-2 py-0.5 text-[10px] font-semibold rounded-full border uppercase tracking-wider shrink-0",
+              status === 'PUBLISHED'
+                ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30"
+                : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
             )}
-            title="Expose this query as a self-service search for business users"
           >
-            <Search size={13} className={isSearchEnabled ? "text-indigo-400" : "text-zinc-400"} />
-            <span>Search View: {isSearchEnabled ? 'ON' : 'OFF'}</span>
-          </button>
+            {status}
+          </span>
+        }
+        right={
+          <>
+            <button
+              type="button"
+              onClick={() => handleRunQuery()}
+              disabled={executing}
+              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {executing ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Play size={13} className="fill-current" />
+              )}
+              <span>{executing ? 'Running...' : 'Run Query'}</span>
+              <span className="hidden xl:inline-block text-[10px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/20">
+                ⌘↵
+              </span>
+            </button>
 
-          {/* Save Draft */}
-          <Button
-            variant="secondary"
-            onClick={() => handleSave('DRAFT')}
-            disabled={isSaving}
-            className="text-xs px-3.5 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700/60"
-          >
-            Save Draft
-          </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsSearchEnabled(!isSearchEnabled);
+                setIsDirty(true);
+                toast.info(isSearchEnabled ? 'Business Search view disabled' : 'Business Search view enabled for this query');
+              }}
+              className={cn(
+                "h-8 hidden sm:inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer",
+                isSearchEnabled
+                  ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30"
+                  : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              )}
+              title="Expose this query as a self-service search for business users"
+            >
+              <Search size={12} />
+              <span>Search: {isSearchEnabled ? 'ON' : 'OFF'}</span>
+            </button>
 
-          {/* Publish Dataset */}
-          <Button
-            onClick={() => handleSave('PUBLISHED')}
-            disabled={isSaving}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-4 py-2 rounded-xl font-bold shadow-lg shadow-emerald-500/20 border border-emerald-400/30 transition-all"
-          >
-            <CheckCircle2 size={14} />
-            <span>{isSaving ? 'Publishing...' : 'Publish Dataset'}</span>
-          </Button>
-        </div>
-      </header>
+            {!draftMode && (
+              <button
+                type="button"
+                onClick={() => handleSave('DRAFT')}
+                disabled={isSaving}
+                className="h-8 inline-flex items-center px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+              >
+                Save Draft
+              </button>
+            )}
+          </>
+        }
+        onSave={() => handleSave(draftMode ? 'DRAFT' : 'PUBLISHED')}
+        saveLabel={draftMode ? 'Save & Close' : 'Publish Dataset'}
+        isSaving={isSaving}
+      />
 
       {/* Main Workspace Layout */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left Glassmorphic Drawer */}
-        <aside className="w-80 border-r border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md flex flex-col shrink-0">
+        {/* Left Schema & Params Drawer */}
+        <aside className="w-80 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col shrink-0">
           {/* Left Drawer Navigation Tabs */}
-          <div className="flex items-center border-b border-zinc-800/80 bg-zinc-950/40 p-1">
+          <div className="flex items-center border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 p-1 gap-0.5">
             <button
               onClick={() => setLeftTab('schema')}
               className={cn(
-                "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg transition-all",
+                "flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer",
                 leftTab === 'schema' 
-                  ? "bg-zinc-800 text-white shadow-sm" 
-                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
+                  ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold" 
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
               )}
             >
-              <Database size={14} />
+              <Database size={13} />
               <span>Schema</span>
             </button>
             <button
               onClick={() => setLeftTab('params')}
               className={cn(
-                "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg transition-all relative",
+                "flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-lg transition-colors relative cursor-pointer",
                 leftTab === 'params' 
-                  ? "bg-zinc-800 text-white shadow-sm" 
-                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
+                  ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold" 
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
               )}
             >
               <Sliders size={14} />
@@ -1021,10 +1003,10 @@ LIMIT 50;`
             <button
               onClick={() => setLeftTab('settings')}
               className={cn(
-                "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg transition-all",
+                "flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer",
                 leftTab === 'settings' 
-                  ? "bg-zinc-800 text-white shadow-sm" 
-                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
+                  ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold" 
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
               )}
             >
               <Tag size={14} />
@@ -1038,54 +1020,54 @@ LIMIT 50;`
             {leftTab === 'schema' && (
               <div className="space-y-3">
                 <div className="relative">
-                  <Search size={14} className="absolute left-3 top-2.5 text-zinc-500" />
+                  <Search size={14} className="absolute left-3 top-2.5 text-zinc-400 dark:text-zinc-500" />
                   <input
                     type="text"
                     value={schemaSearch}
                     onChange={e => setSchemaSearch(e.target.value)}
                     placeholder="Search tables & fields..."
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider px-1">
                     <span>Database Entities</span>
-                    <span className="text-[10px] text-zinc-500 font-normal">Click to insert</span>
+                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-normal">Click to insert</span>
                   </div>
 
                   {schemaLoading ? (
-                    <div className="flex items-center justify-center py-8 text-zinc-500 text-xs gap-2">
+                    <div className="flex items-center justify-center py-8 text-zinc-500 dark:text-zinc-400 text-xs gap-2">
                       <Loader2 size={14} className="animate-spin" />
                       <span>Loading schema definitions...</span>
                     </div>
                   ) : (
                     <div className="space-y-1">
                       {/* Physical Tables */}
-                      <div className="rounded-xl border border-zinc-800/60 bg-zinc-950/40 overflow-hidden">
+                      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 overflow-hidden">
                         <button
                           onClick={() => setExpandedNodes(prev => ({ ...prev, 'tables-folder': !prev['tables-folder'] }))}
-                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/40"
+                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
                             {expandedNodes['tables-folder'] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            <TableIcon size={14} className="text-indigo-400" />
+                            <TableIcon size={14} className="text-indigo-600 dark:text-indigo-400" />
                             <span>System Tables ({schema.physicalTables.length})</span>
                           </div>
                         </button>
 
                         {expandedNodes['tables-folder'] && (
-                          <div className="p-2 space-y-1 bg-zinc-950/60 border-t border-zinc-800/60">
+                          <div className="p-2 space-y-1 bg-white dark:bg-zinc-950/60 border-t border-zinc-200 dark:border-zinc-800">
                             {schema.physicalTables
                               .filter((t: TableSchema) => !schemaSearch || t.name.toLowerCase().includes(schemaSearch.toLowerCase()))
                               .map((table: TableSchema) => (
                                 <div key={table.name} className="space-y-0.5">
                                   <button
                                     onClick={() => insertTextAtCursor(table.name)}
-                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/80 group transition-all"
+                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 group transition-colors cursor-pointer"
                                   >
-                                    <span className="font-mono text-indigo-300 font-medium">{table.name}</span>
-                                    <span className="text-[10px] text-zinc-500 group-hover:text-zinc-300">{table.columns.length} cols</span>
+                                    <span className="font-mono text-indigo-600 dark:text-indigo-400 font-medium">{table.name}</span>
+                                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300">{table.columns.length} cols</span>
                                   </button>
                                   <div className="pl-4 space-y-0.5">
                                     {table.columns
@@ -1094,13 +1076,13 @@ LIMIT 50;`
                                         <button
                                           key={col.name}
                                           onClick={() => insertTextAtCursor(col.name)}
-                                          className="w-full flex items-center justify-between px-2 py-1 rounded text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50"
+                                          className="w-full flex items-center justify-between px-2 py-1 rounded text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 cursor-pointer"
                                         >
                                           <div className="flex items-center gap-1.5">
-                                            {col.isPrimary && <KeyIcon size={11} className="text-amber-400" />}
+                                            {col.isPrimary && <KeyIcon size={11} className="text-amber-500 dark:text-amber-400" />}
                                             <span className="font-mono">{col.name}</span>
                                           </div>
-                                          <span className="text-[9px] text-zinc-600 uppercase font-mono">{col.type}</span>
+                                          <span className="text-[9px] text-zinc-400 dark:text-zinc-500 uppercase font-mono">{col.type}</span>
                                         </button>
                                       ))}
                                   </div>
@@ -1111,40 +1093,40 @@ LIMIT 50;`
                       </div>
 
                       {/* Custom Modules */}
-                      <div className="rounded-xl border border-zinc-800/60 bg-zinc-950/40 overflow-hidden">
+                      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 overflow-hidden">
                         <button
                           onClick={() => setExpandedNodes(prev => ({ ...prev, 'modules-folder': !prev['modules-folder'] }))}
-                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/40"
+                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
                             {expandedNodes['modules-folder'] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            <Layers size={14} className="text-purple-400" />
+                            <Layers size={14} className="text-purple-600 dark:text-purple-400" />
                             <span>Custom Modules ({schema.customModules.length})</span>
                           </div>
                         </button>
 
                         {expandedNodes['modules-folder'] && (
-                          <div className="p-2 space-y-1 bg-zinc-950/60 border-t border-zinc-800/60">
+                          <div className="p-2 space-y-1 bg-white dark:bg-zinc-950/60 border-t border-zinc-200 dark:border-zinc-800">
                             {schema.customModules
                               .filter((m: TableSchema) => !schemaSearch || (m.displayName || m.name).toLowerCase().includes(schemaSearch.toLowerCase()))
                               .map((mod: TableSchema) => (
                                 <div key={mod.name} className="space-y-0.5">
                                   <button
                                     onClick={() => insertTextAtCursor(`"${mod.displayName || mod.name}"`)}
-                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/80 group transition-all"
+                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 group transition-colors cursor-pointer"
                                   >
-                                    <span className="font-mono text-purple-300 font-medium">{mod.displayName || mod.name}</span>
-                                    <span className="text-[10px] text-zinc-500 group-hover:text-zinc-300">{mod.columns.length} fields</span>
+                                    <span className="font-mono text-purple-600 dark:text-purple-400 font-medium">{mod.displayName || mod.name}</span>
+                                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300">{mod.columns.length} fields</span>
                                   </button>
                                   <div className="pl-4 space-y-0.5">
                                     {mod.columns.map((col: ColumnSchema) => (
                                       <button
                                         key={col.name}
                                         onClick={() => insertTextAtCursor(col.name)}
-                                        className="w-full flex items-center justify-between px-2 py-1 rounded text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50"
+                                        className="w-full flex items-center justify-between px-2 py-1 rounded text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 cursor-pointer"
                                       >
                                         <span className="font-mono">{col.name}</span>
-                                        <span className="text-[9px] text-zinc-600 uppercase font-mono">{col.type}</span>
+                                        <span className="text-[9px] text-zinc-400 dark:text-zinc-500 uppercase font-mono">{col.type}</span>
                                       </button>
                                     ))}
                                   </div>
@@ -1163,47 +1145,47 @@ LIMIT 50;`
             {leftTab === 'params' && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+                  <div className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
                     Query Variables
                   </div>
                   <button
                     onClick={handleAddParameter}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-xs font-semibold border border-indigo-500/30"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/35 text-indigo-600 dark:text-indigo-300 text-xs font-semibold border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer"
                   >
                     <Plus size={13} />
                     <span>Add Param</span>
                   </button>
                 </div>
 
-                <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Parameters allow you to inject dynamic runtime values into your query via <code className="text-indigo-300 bg-zinc-800 px-1 py-0.5 rounded">:param_name</code>.
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  Parameters allow you to inject dynamic runtime values into your query via <code className="text-indigo-600 dark:text-indigo-300 bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded">:param_name</code>.
                 </p>
 
                 {parameters.length === 0 ? (
-                  <div className="text-center py-8 border border-dashed border-zinc-800 rounded-xl p-4">
-                    <Sliders size={20} className="mx-auto text-zinc-600 mb-2" />
-                    <p className="text-xs text-zinc-400 font-medium">No parameters defined</p>
-                    <p className="text-[11px] text-zinc-500 mt-1">Add variables like date ranges or status filters.</p>
+                  <div className="text-center py-8 border border-dashed border-zinc-300 dark:border-zinc-800 rounded-xl p-4 bg-zinc-50/50 dark:bg-transparent">
+                    <Sliders size={20} className="mx-auto text-zinc-400 dark:text-zinc-600 mb-2" />
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 font-medium">No parameters defined</p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Add variables like date ranges or status filters.</p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     {parameters.map((param, _idx) => (
-                      <div key={param.id} className="p-3 rounded-xl border border-zinc-800 bg-zinc-950/60 space-y-2 relative group">
+                      <div key={param.id} className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 space-y-2 relative group">
                         <button
                           onClick={() => {
                             setParameters(prev => prev.filter(p => p.id !== param.id));
                             toast.info(`Removed :${param.name}`);
                           }}
-                          className="absolute right-2.5 top-2.5 text-zinc-500 hover:text-rose-400 transition-colors p-1"
+                          className="absolute right-2.5 top-2.5 text-zinc-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1 cursor-pointer"
                           title="Delete Parameter"
                         >
                           <Trash2 size={13} />
                         </button>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Token Name</label>
-                          <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1">
-                            <span className="text-indigo-400 font-mono text-xs font-bold">:</span>
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Token Name</label>
+                          <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 focus-within:border-indigo-500">
+                            <span className="text-indigo-600 dark:text-indigo-400 font-mono text-xs font-bold">:</span>
                             <input
                               type="text"
                               value={param.name}
@@ -1211,7 +1193,7 @@ LIMIT 50;`
                                 const newName = e.target.value.replace(/[^a-zA-Z0-9_]/g, '');
                                 setParameters(prev => prev.map(p => p.id === param.id ? { ...p, name: newName } : p));
                               }}
-                              className="bg-transparent text-xs font-mono text-white focus:outline-none w-full"
+                              className="bg-transparent text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none w-full"
                               placeholder="param_name"
                             />
                           </div>
@@ -1219,7 +1201,7 @@ LIMIT 50;`
 
                         <div className="grid grid-cols-2 gap-2">
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Label</label>
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Label</label>
                             <input
                               type="text"
                               value={param.label}
@@ -1227,20 +1209,20 @@ LIMIT 50;`
                                 const newLabel = e.target.value;
                                 setParameters(prev => prev.map(p => p.id === param.id ? { ...p, label: newLabel } : p));
                               }}
-                              className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-white focus:outline-none w-full"
+                              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 w-full"
                               placeholder="Friendly Label"
                             />
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Data Type</label>
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Data Type</label>
                             <select
                               value={param.type}
                               onChange={e => {
                                 const newType = e.target.value as any;
                                 setParameters(prev => prev.map(p => p.id === param.id ? { ...p, type: newType } : p));
                               }}
-                              className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-200 focus:outline-none w-full"
+                              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 w-full"
                             >
                               <option value="string">Text String</option>
                               <option value="number">Number</option>
@@ -1252,7 +1234,7 @@ LIMIT 50;`
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Default Value</label>
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Default Value</label>
                           <input
                             type="text"
                             value={param.defaultValue ?? ''}
@@ -1261,7 +1243,7 @@ LIMIT 50;`
                               setParameters(prev => prev.map(p => p.id === param.id ? { ...p, defaultValue: newDef } : p));
                               setTestParamValues(prev => ({ ...prev, [param.name]: newDef }));
                             }}
-                            className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-300 focus:outline-none w-full font-mono"
+                            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 w-full font-mono"
                             placeholder="Default runtime value"
                           />
                         </div>
@@ -1276,22 +1258,22 @@ LIMIT 50;`
             {leftTab === 'settings' && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Description</label>
+                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Description</label>
                   <textarea
                     value={description}
                     onChange={e => setDescription(e.target.value)}
                     rows={3}
                     placeholder="Provide context on what this dataset represents and which dashboards rely on it..."
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Category</label>
+                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Category</label>
                   <select
                     value={category}
                     onChange={e => setCategory(e.target.value)}
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="General">General Data View</option>
                     <option value="Sales & Revenue">Sales & Revenue</option>
@@ -1303,11 +1285,11 @@ LIMIT 50;`
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Cache Policy (TTL)</label>
+                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Cache Policy (TTL)</label>
                   <select
                     value={cacheTtl}
                     onChange={e => setCacheTtl(Number(e.target.value))}
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                   >
                     <option value={0}>Real-time (No Caching)</option>
                     <option value={60}>1 Minute Cache</option>
@@ -1318,12 +1300,12 @@ LIMIT 50;`
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Search Tags</label>
+                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Search Tags</label>
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {tags.map(t => (
-                      <span key={t} className="px-2 py-0.5 rounded-lg bg-zinc-800 border border-zinc-700 text-xs text-zinc-300 flex items-center gap-1">
+                      <span key={t} className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
                         #{t}
-                        <button onClick={() => setTags(tags.filter(item => item !== t))} className="hover:text-rose-400">×</button>
+                        <button onClick={() => setTags(tags.filter(item => item !== t))} className="hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer">×</button>
                       </span>
                     ))}
                   </div>
@@ -1333,7 +1315,7 @@ LIMIT 50;`
                     onChange={e => setNewTagInput(e.target.value)}
                     onKeyDown={handleAddTag}
                     placeholder="Type tag and press Enter..."
-                    className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -1342,23 +1324,23 @@ LIMIT 50;`
         </aside>
 
         {/* Center Workspace & Bottom Output Dock */}
-        <main className="flex-1 flex flex-col overflow-hidden bg-zinc-950/40">
+        <main className="flex-1 flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950">
           {/* Parameter Live-Test Bar (if parameters exist) */}
           {parameters.length > 0 && (
-            <div className="px-6 py-2.5 bg-zinc-900/40 border-b border-zinc-800/80 flex items-center gap-4 flex-wrap shrink-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-400">
+            <div className="px-6 py-2.5 bg-white dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-4 flex-wrap shrink-0">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                 <Sliders size={13} />
                 <span>Test Parameters:</span>
               </div>
               {parameters.map(p => (
-                <div key={p.id} className="flex items-center gap-2 bg-zinc-950/80 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs">
-                  <span className="font-mono text-zinc-400 font-medium">:{p.name}=</span>
+                <div key={p.id} className="flex items-center gap-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 text-xs focus-within:border-indigo-500">
+                  <span className="font-mono text-zinc-500 dark:text-zinc-400 font-medium">:{p.name}=</span>
                   <input
                     type="text"
                     value={testParamValues[p.name] ?? ''}
                     onChange={e => setTestParamValues(prev => ({ ...prev, [p.name]: e.target.value }))}
                     placeholder={p.defaultValue || 'value'}
-                    className="bg-transparent text-white font-mono text-xs focus:outline-none w-24"
+                    className="bg-transparent text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 font-mono text-xs focus:outline-none w-24"
                   />
                 </div>
               ))}
@@ -1368,11 +1350,11 @@ LIMIT 50;`
           {/* SQL Editor Area with Colourised Syntax & IntelliSense */}
           <div className="flex-1 flex flex-col min-h-[140px] relative">
             {/* Editor Top Bar */}
-            <div className="flex items-center justify-between px-4 py-1.5 bg-zinc-900/60 border-b border-zinc-800/60 text-xs text-zinc-400">
+            <div className="flex items-center justify-between px-4 py-1.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
               <div className="flex items-center gap-2">
-                <Code size={13} className="text-indigo-400" />
-                <span className="font-semibold text-zinc-300">SQL Definition</span>
-                <span className="text-[10px] text-zinc-500">PostgreSQL • IntelliSense Active (Tab / ↵)</span>
+                <Code size={13} className="text-indigo-600 dark:text-indigo-400" />
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">SQL Definition</span>
+                <span className="text-[10px] text-zinc-400 dark:text-zinc-500">PostgreSQL • IntelliSense Active (Tab / ↵)</span>
               </div>
 
               <div className="flex items-center gap-3">
@@ -1381,9 +1363,9 @@ LIMIT 50;`
                     setSqlQuery(prev => prev.trim());
                     toast.success('Query formatted');
                   }}
-                  className="hover:text-white flex items-center gap-1 text-[11px] cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 text-[11px] transition-colors cursor-pointer"
                 >
-                  <Sparkles size={12} className="text-indigo-400" />
+                  <Sparkles size={12} className="text-indigo-600 dark:text-indigo-400" />
                   <span>Format</span>
                 </button>
               </div>
@@ -1406,49 +1388,49 @@ LIMIT 50;`
           <div
             onMouseDown={handleStartBottomResize}
             onDoubleClick={() => setBottomPaneHeight(300)}
-            className="h-2 bg-zinc-950 border-y border-zinc-800/80 hover:bg-indigo-600/30 active:bg-indigo-600/50 transition-colors cursor-row-resize select-none shrink-0 relative group flex items-center justify-center z-10"
+            className="h-2 bg-zinc-100 dark:bg-zinc-950 border-y border-zinc-200 dark:border-zinc-800 hover:bg-indigo-500/20 dark:hover:bg-indigo-600/30 active:bg-indigo-500/30 dark:active:bg-indigo-600/50 transition-colors cursor-row-resize select-none shrink-0 relative group flex items-center justify-center z-10"
             title="Drag to resize results pane (Double-click to reset height)"
           >
-            <div className="w-10 h-1 rounded-full bg-zinc-700 group-hover:bg-indigo-400 transition-colors" />
+            <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 group-hover:bg-indigo-500 dark:group-hover:bg-indigo-400 transition-colors" />
           </div>
 
           {/* Bottom Results & Output Configuration Dock */}
           <div 
             style={{ height: bottomPaneHeight }}
-            className="flex flex-col bg-zinc-900/70 backdrop-blur-md shrink-0 overflow-hidden"
+            className="flex flex-col bg-white dark:bg-zinc-900 shrink-0 overflow-hidden"
           >
             {/* Bottom Tabs Bar */}
-            <div className="flex items-center justify-between px-4 py-2 bg-zinc-950/60 border-b border-zinc-800/80 text-xs shrink-0">
+            <div className="flex items-center justify-between px-4 py-2 bg-zinc-50/70 dark:bg-zinc-950/60 border-b border-zinc-200 dark:border-zinc-800 text-xs shrink-0">
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setBottomTab('results')}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all",
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer",
                     bottomTab === 'results'
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
                   )}
                 >
                   <TableIcon size={14} />
                   <span>Live Preview ({rowCount} rows)</span>
                   {durationMs > 0 && (
-                    <span className="text-[10px] text-emerald-400 font-mono">⚡{durationMs}ms</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">⚡{durationMs}ms</span>
                   )}
                 </button>
 
                 <button
                   onClick={() => setBottomTab('columns')}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all relative",
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors relative cursor-pointer",
                     bottomTab === 'columns'
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
                   )}
                 >
                   <ColumnsIcon size={14} />
                   <span>Output Column Types</span>
                   {columnsConfig.length > 0 && (
-                    <span className="w-4 h-4 rounded-full bg-zinc-700 text-[9px] font-bold flex items-center justify-center text-zinc-300">
+                    <span className="w-4 h-4 rounded-full bg-zinc-200 dark:bg-zinc-700 text-[9px] font-bold flex items-center justify-center text-zinc-700 dark:text-zinc-300">
                       {columnsConfig.length}
                     </span>
                   )}
@@ -1457,10 +1439,10 @@ LIMIT 50;`
                 <button
                   onClick={() => setBottomTab('explain')}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all",
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer",
                     bottomTab === 'explain'
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
                   )}
                 >
                   <Info size={14} />
@@ -1474,8 +1456,8 @@ LIMIT 50;`
                   <div className="flex items-center gap-2">
                     {/* JSON Column Unpacker Quick Summary */}
                     {Object.keys(jsonColumnMeta).length > 0 && (
-                      <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-400">
-                        <span className="text-zinc-500 font-mono">JSON:</span>
+                      <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span className="text-zinc-400 dark:text-zinc-500 font-mono">JSON:</span>
                         {Object.entries(jsonColumnMeta).map(([cName, meta]: [string, { isJson: boolean; keys: string[] }]) => {
                           const isUnpacked = unpackedColumns[cName]?.enabled;
                           return (
@@ -1484,10 +1466,10 @@ LIMIT 50;`
                               type="button"
                               onClick={() => toggleUnpackColumn(cName)}
                               className={cn(
-                                "px-1.5 py-0.5 rounded text-[10px] font-mono transition-all flex items-center gap-1 cursor-pointer",
+                                "px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors flex items-center gap-1 cursor-pointer",
                                 isUnpacked
                                   ? "bg-indigo-600 text-white font-semibold"
-                                  : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700"
+                                  : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700"
                               )}
                               title={isUnpacked ? `Collapse ${cName}` : `Unpack ${cName} (${meta.keys.length} keys)`}
                             >
@@ -1501,7 +1483,7 @@ LIMIT 50;`
 
                     <button
                       onClick={exportToCSV}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs border border-zinc-700 transition-all"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-xs border border-zinc-200 dark:border-zinc-700 transition-colors cursor-pointer"
                     >
                       <Download size={13} />
                       <span>Export CSV</span>
@@ -1509,12 +1491,12 @@ LIMIT 50;`
                   </div>
                 )}
 
-                <div className="flex items-center gap-1 pl-2 border-l border-zinc-800 text-zinc-400">
+                <div className="flex items-center gap-1 pl-2 border-l border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
                   <button
                     type="button"
                     onClick={() => setBottomPaneHeight(prev => (prev < 420 ? 550 : 250))}
                     title={bottomPaneHeight < 420 ? "Maximize Results Pane" : "Restore Results Pane"}
-                    className="p-1.5 hover:text-zinc-200 hover:bg-zinc-800 rounded-lg transition-colors"
+                    className="p-1.5 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
                   >
                     {bottomPaneHeight < 420 ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
                   </button>
@@ -1525,8 +1507,8 @@ LIMIT 50;`
             {/* Bottom Content Views */}
             <div className="flex-1 min-h-0 overflow-hidden p-3 flex flex-col">
               {queryError ? (
-                <div className="flex-1 overflow-auto flex items-start gap-3 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-                  <AlertTriangle size={18} className="shrink-0 text-rose-400" />
+                <div className="flex-1 overflow-auto flex items-start gap-3 p-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
+                  <AlertTriangle size={18} className="shrink-0 text-rose-600 dark:text-rose-400" />
                   <div>
                     <h4 className="font-bold mb-1">SQL Execution Error</h4>
                     <pre className="font-mono whitespace-pre-wrap">{queryError}</pre>
@@ -1534,24 +1516,24 @@ LIMIT 50;`
                 </div>
               ) : bottomTab === 'results' ? (
                 results.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-zinc-400 text-xs gap-3 p-6 text-center max-w-md mx-auto">
-                    <div className="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-400 shadow-sm">
+                  <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 text-xs gap-3 p-6 text-center max-w-md mx-auto">
+                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-500 shadow-xs">
                       <Database size={24} className="opacity-50" />
                     </div>
                     <div>
-                      <p className="font-semibold text-zinc-200 text-sm">
+                      <p className="font-semibold text-zinc-900 dark:text-zinc-200 text-sm">
                         {hasExecuted ? '0 Records Returned' : 'No Records Loaded'}
                       </p>
-                      <p className="text-zinc-500 text-xs mt-1 leading-relaxed">
+                      <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-1 leading-relaxed">
                         {hasExecuted
                           ? `Query executed in ⚡${durationMs}ms, but returned 0 rows for the active tenant (${tenant?.name || 'Current Tenant'}).`
                           : 'Run the query to preview live records from your PostgreSQL database.'}
                       </p>
                       {hasExecuted && (
-                        <div className="text-[11px] text-zinc-400 mt-3 bg-zinc-900/60 border border-zinc-800/80 rounded-xl p-3 text-left space-y-1">
-                          <p className="font-semibold text-zinc-300">💡 Why are no rows returned?</p>
-                          <p className="text-zinc-500 leading-normal">
-                            Multi-tenant Row Level Security (RLS) is active. Tables like <code className="text-indigo-300 font-mono">records</code> isolate rows by tenant (<span className="text-zinc-300 font-mono">{tenant?.id || 'active'}</span>). If this tenant has no records, this query will return an empty set.
+                        <div className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-left space-y-1">
+                          <p className="font-semibold text-zinc-800 dark:text-zinc-300">💡 Why are no rows returned?</p>
+                          <p className="text-zinc-500 dark:text-zinc-400 leading-normal">
+                            Multi-tenant Row Level Security (RLS) is active. Tables like <code className="text-indigo-600 dark:text-indigo-300 font-mono">records</code> isolate rows by tenant (<span className="text-zinc-700 dark:text-zinc-300 font-mono">{tenant?.id || 'active'}</span>). If this tenant has no records, this query will return an empty set.
                           </p>
                         </div>
                       )}
@@ -1568,10 +1550,10 @@ LIMIT 50;`
                     )}
                   </div>
                 ) : (
-                  <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-zinc-800/80 bg-zinc-950/60 custom-scrollbar">
+                  <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 custom-scrollbar">
                     <table className="min-w-full w-max text-left text-xs border-collapse font-sans">
-                      <thead className="sticky top-0 bg-zinc-950 text-zinc-400 font-semibold border-b border-zinc-800 z-10 select-none">
-                        <tr className="border-b border-zinc-800 bg-zinc-900/60 text-zinc-400 font-semibold">
+                      <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 font-semibold border-b border-zinc-200 dark:border-zinc-800 z-10 select-none">
+                        <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 font-semibold">
                           {displayColumns.map((col: DisplayColumn) => {
                             const isJson = jsonColumnMeta[col.baseCol]?.isJson;
                             const isUnpacked = unpackedColumns[col.baseCol]?.enabled;
@@ -1582,17 +1564,17 @@ LIMIT 50;`
                               return (
                                 <th 
                                   key={col.id} 
-                                  className="px-3 py-2 whitespace-nowrap font-mono text-[11px] bg-indigo-950/30 border-b border-indigo-800/40 text-indigo-200"
+                                  className="px-3 py-2 whitespace-nowrap font-mono text-[11px] bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-200 dark:border-indigo-800/40 text-indigo-700 dark:text-indigo-200"
                                 >
                                   <div className="flex items-center justify-between gap-2.5">
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="text-[9px] px-1 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-sans uppercase font-bold tracking-wider">
+                                      <span className="text-[9px] px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-sans uppercase font-bold tracking-wider">
                                         JSON
                                       </span>
-                                      <span className="text-zinc-500 font-mono text-[10px]">{col.baseCol}.</span>
-                                      <span className="font-bold text-white font-sans">{col.label}</span>
+                                      <span className="text-zinc-400 dark:text-zinc-500 font-mono text-[10px]">{col.baseCol}.</span>
+                                      <span className="font-bold text-zinc-900 dark:text-white font-sans">{col.label}</span>
                                       {col.slug && col.slug !== col.label && (
-                                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/70 border border-indigo-800/40 text-indigo-300 font-mono">
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800/40 text-indigo-700 dark:text-indigo-300 font-mono">
                                           {col.slug}
                                         </span>
                                       )}
@@ -1606,7 +1588,7 @@ LIMIT 50;`
                                           handlePromoteToSql(col.baseCol, [col.subKey!], alias);
                                         }}
                                         title={`Add to SQL SELECT: ${col.baseCol}->>'${col.subKey}' AS ${col.slug || col.subKey}`}
-                                        className="px-1.5 py-0.5 text-[10px] bg-indigo-600/30 hover:bg-indigo-600/60 text-indigo-200 rounded border border-indigo-500/30 flex items-center gap-0.5 transition-colors cursor-pointer"
+                                        className="px-1.5 py-0.5 text-[10px] bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-600/30 dark:hover:bg-indigo-600/60 text-indigo-700 dark:text-indigo-200 rounded border border-indigo-200 dark:border-indigo-500/30 flex items-center gap-0.5 transition-colors cursor-pointer"
                                       >
                                         <Plus size={10} />
                                         <span>SQL</span>
@@ -1615,7 +1597,7 @@ LIMIT 50;`
                                         type="button"
                                         onClick={() => toggleSubKey(col.baseCol, col.subKey!)}
                                         title="Hide this column"
-                                        className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 rounded transition-colors cursor-pointer"
+                                        className="p-1 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded transition-colors cursor-pointer"
                                       >
                                         <X size={11} />
                                       </button>
@@ -1631,15 +1613,15 @@ LIMIT 50;`
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="flex items-center gap-1.5">
                                     {meta.isPrimary ? (
-                                      <span title="Primary Key" className="inline-flex items-center shrink-0"><KeyIcon size={10} className="text-yellow-500 shrink-0" /></span>
+                                      <span title="Primary Key" className="inline-flex items-center shrink-0"><KeyIcon size={10} className="text-amber-500 dark:text-yellow-500 shrink-0" /></span>
                                     ) : meta.foreignKey ? (
-                                      <span title={`Foreign Key -> ${meta.foreignKey.targetTable}.${meta.foreignKey.targetColumn}`} className="inline-flex items-center shrink-0"><Link2 size={10} className="text-emerald-400 shrink-0" /></span>
+                                      <span title={`Foreign Key -> ${meta.foreignKey.targetTable}.${meta.foreignKey.targetColumn}`} className="inline-flex items-center shrink-0"><Link2 size={10} className="text-emerald-600 dark:text-emerald-400 shrink-0" /></span>
                                     ) : null}
-                                    <span className={cn(isJson && "text-indigo-300 font-semibold")}>
+                                    <span className={cn(isJson && "text-indigo-600 dark:text-indigo-300 font-semibold")}>
                                       {col.label}
                                     </span>
                                     {meta.type && !isJson && (
-                                      <span className="text-[10px] text-zinc-500 font-normal lowercase">{meta.type}</span>
+                                      <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-normal lowercase">{meta.type}</span>
                                     )}
                                   </div>
 
@@ -1649,10 +1631,10 @@ LIMIT 50;`
                                         type="button"
                                         onClick={() => toggleUnpackColumn(col.baseCol)}
                                         className={cn(
-                                          "px-2 py-0.5 rounded text-[10px] font-semibold transition-all flex items-center gap-1 cursor-pointer",
+                                          "px-2 py-0.5 rounded text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer",
                                           isUnpacked
                                             ? "bg-indigo-600 text-white shadow-xs"
-                                            : "bg-zinc-800 hover:bg-indigo-600/30 text-zinc-300 hover:text-indigo-200 border border-zinc-700"
+                                            : "bg-white hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-600/30 text-zinc-700 dark:text-zinc-300 hover:text-indigo-700 dark:hover:text-indigo-200 border border-zinc-200 dark:border-zinc-700"
                                         )}
                                         title={isUnpacked ? "Collapse back into single JSON cell" : `Unpack ${availableKeys.length} JSON properties into columns`}
                                       >
@@ -1665,16 +1647,16 @@ LIMIT 50;`
                                           <button
                                             type="button"
                                             onClick={() => setActiveUnpackDropdown(activeUnpackDropdown === col.baseCol ? null : col.baseCol)}
-                                            className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 cursor-pointer"
+                                            className="p-1 rounded bg-white hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 cursor-pointer"
                                             title="Configure visible sub-columns"
                                           >
                                             <ChevronDown size={11} />
                                           </button>
 
                                           {activeUnpackDropdown === col.baseCol && (
-                                            <div className="absolute right-0 top-full mt-1.5 z-30 w-72 p-2.5 rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl space-y-2 text-left">
-                                              <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800 text-[10px] text-zinc-400">
-                                                <span className="font-semibold text-zinc-200">Visible Fields ({activeKeys.length}/{availableKeys.length})</span>
+                                            <div className="absolute right-0 top-full mt-1.5 z-30 w-72 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-lg space-y-2 text-left">
+                                              <div className="flex items-center justify-between pb-1.5 border-b border-zinc-200 dark:border-zinc-800 text-[10px] text-zinc-500 dark:text-zinc-400">
+                                                <span className="font-semibold text-zinc-900 dark:text-zinc-200">Visible Fields ({activeKeys.length}/{availableKeys.length})</span>
                                                 <button
                                                   type="button"
                                                   onClick={() => {
@@ -1686,7 +1668,7 @@ LIMIT 50;`
                                                       }
                                                     }));
                                                   }}
-                                                  className="text-indigo-400 hover:underline cursor-pointer font-medium"
+                                                  className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-medium"
                                                 >
                                                   {activeKeys.length === availableKeys.length ? 'Hide all' : 'Show all'}
                                                 </button>
@@ -1694,13 +1676,13 @@ LIMIT 50;`
 
                                               {/* Search in dropdown */}
                                               <div className="relative">
-                                                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                                                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                                                 <input
                                                   type="text"
                                                   value={unpackSearchFilter}
                                                   onChange={e => setUnpackSearchFilter(e.target.value)}
                                                   placeholder="Search label, slug, or ID..."
-                                                  className="w-full pl-7 pr-3 py-1 text-xs bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-sans"
+                                                  className="w-full pl-7 pr-3 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-200 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 font-sans"
                                                 />
                                               </div>
 
@@ -1721,26 +1703,26 @@ LIMIT 50;`
                                                     const isChecked = activeKeys.includes(k);
                                                     const meta = fieldDictionary[k];
                                                     return (
-                                                      <label key={k} className="flex items-start gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/80 cursor-pointer text-zinc-200 transition-colors">
+                                                      <label key={k} className="flex items-start gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/80 cursor-pointer text-zinc-700 dark:text-zinc-200 transition-colors">
                                                         <input
                                                           type="checkbox"
                                                           checked={isChecked}
                                                           onChange={() => toggleSubKey(col.baseCol, k)}
-                                                          className="mt-0.5 rounded border-zinc-700 bg-zinc-950 text-indigo-500 focus:ring-0"
+                                                          className="mt-0.5 rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-indigo-600 dark:text-indigo-500 focus:ring-0"
                                                         />
                                                         <div className="flex-1 min-w-0">
                                                           <div className="flex items-center justify-between gap-1">
-                                                            <span className="font-semibold text-xs text-white truncate font-sans">
+                                                            <span className="font-semibold text-xs text-zinc-900 dark:text-white truncate font-sans">
                                                               {meta?.label || k}
                                                             </span>
                                                             {meta?.moduleName && (
-                                                              <span className="text-[9px] px-1 py-0.2 rounded bg-zinc-800 text-zinc-400 shrink-0">
+                                                              <span className="text-[9px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0">
                                                                 {meta.moduleName}
                                                               </span>
                                                             )}
                                                           </div>
-                                                          <div className="flex items-center gap-1 text-[10px] text-zinc-500 font-mono truncate">
-                                                            {meta?.name && <span className="text-indigo-400">{meta.name}</span>}
+                                                          <div className="flex items-center gap-1 text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate">
+                                                            {meta?.name && <span className="text-indigo-600 dark:text-indigo-400">{meta.name}</span>}
                                                             {meta?.name && <span>•</span>}
                                                             <span>{k}</span>
                                                           </div>
@@ -1761,9 +1743,9 @@ LIMIT 50;`
                           })}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/60">
+                      <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/60">
                         {results.slice(0, 100).map((row, rIdx) => (
-                          <tr key={rIdx} className="hover:bg-zinc-800/40 transition-colors">
+                          <tr key={rIdx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
                             {displayColumns.map((col: DisplayColumn) => {
                               if (col.isVirtual && col.subKey) {
                                 let rawVal = row[col.baseCol];
@@ -1772,9 +1754,9 @@ LIMIT 50;`
                                 }
                                 const subVal = rawVal?.[col.subKey];
                                 return (
-                                  <td key={col.id} className="px-3 py-2 whitespace-nowrap text-zinc-300 font-mono text-[11px] bg-indigo-950/10">
+                                  <td key={col.id} className="px-3 py-2 whitespace-nowrap text-zinc-700 dark:text-zinc-300 font-mono text-[11px] bg-indigo-50/30 dark:bg-indigo-950/10">
                                     {subVal === null || subVal === undefined ? (
-                                      <span className="text-zinc-600 italic">null</span>
+                                      <span className="text-zinc-400 dark:text-zinc-600 italic">null</span>
                                     ) : typeof subVal === 'object' ? (
                                       <JsonCellRenderer
                                         value={subVal}
@@ -1798,9 +1780,9 @@ LIMIT 50;`
                               const isFk = !isColJson && typeof val !== 'object' && val !== null && val !== undefined && cellString !== '' && Boolean(meta.foreignKey);
 
                               return (
-                                <td key={col.id} className="px-3.5 py-2 whitespace-nowrap text-zinc-300 font-mono text-[11px] group/cell relative">
+                                <td key={col.id} className="px-3.5 py-2 whitespace-nowrap text-zinc-700 dark:text-zinc-300 font-mono text-[11px] group/cell relative">
                                   {val === null || val === undefined ? (
-                                    <span className="text-zinc-600 italic">null</span>
+                                    <span className="text-zinc-400 dark:text-zinc-600 italic">null</span>
                                   ) : isColJson || typeof val === 'object' || (typeof val === 'string' && (val.trim().startsWith('{') || val.trim().startsWith('['))) ? (
                                     <JsonCellRenderer
                                       value={val}
@@ -1826,12 +1808,12 @@ LIMIT 50;`
                                                 anchorRect: e.currentTarget.getBoundingClientRect()
                                               });
                                             }}
-                                            className="p-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-all cursor-pointer border border-zinc-700/60 shadow-sm ml-1.5"
+                                            className="p-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all cursor-pointer border border-zinc-200 dark:border-zinc-700/60 shadow-xs ml-1.5"
                                             title="View referencing record"
                                           >
                                             <ArrowRight size={10} />
                                           </button>
-                                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/fk:flex items-center px-2 py-0.5 rounded bg-zinc-950 text-zinc-200 text-[10px] whitespace-nowrap border border-zinc-800 shadow-xl pointer-events-none z-30 font-sans">
+                                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/fk:flex items-center px-2 py-0.5 rounded bg-zinc-900 dark:bg-zinc-950 text-white dark:text-zinc-200 text-[10px] whitespace-nowrap border border-zinc-700 dark:border-zinc-800 shadow-lg pointer-events-none z-30 font-sans">
                                             View referencing record
                                           </div>
                                         </div>
@@ -1850,7 +1832,7 @@ LIMIT 50;`
               ) : bottomTab === 'columns' ? (
                 /* Output Column Types Configuration */
                 columnsConfig.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-zinc-500 text-xs gap-2">
+                  <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 text-xs gap-2">
                     <ColumnsIcon size={24} className="opacity-40" />
                     <span>Run the query first to auto-discover output column schemas</span>
                   </div>
@@ -1858,9 +1840,9 @@ LIMIT 50;`
                   <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {columnsConfig.map((col, idx) => (
-                        <div key={col.name} className="p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 flex items-center justify-between gap-2">
+                        <div key={col.name} className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 flex items-center justify-between gap-2">
                           <div className="space-y-1 min-w-0">
-                            <span className="font-mono text-xs text-indigo-300 font-bold block truncate">{col.name}</span>
+                            <span className="font-mono text-xs text-indigo-600 dark:text-indigo-300 font-bold block truncate">{col.name}</span>
                             <input
                               type="text"
                               value={col.label}
@@ -1868,7 +1850,7 @@ LIMIT 50;`
                                 const val = e.target.value;
                                 setColumnsConfig(prev => prev.map((c, i) => i === idx ? { ...c, label: val } : c));
                               }}
-                              className="bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none w-32"
+                              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 w-32"
                               placeholder="Display Label"
                             />
                           </div>
@@ -1880,7 +1862,7 @@ LIMIT 50;`
                                 const val = e.target.value as ColumnDisplayType;
                                 setColumnsConfig(prev => prev.map((c, i) => i === idx ? { ...c, type: val } : c));
                               }}
-                              className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none"
+                              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-300 focus:outline-none focus:border-indigo-500"
                             >
                               <option value="text">Text</option>
                               <option value="number">Number</option>
@@ -1900,21 +1882,21 @@ LIMIT 50;`
               ) : (
                 /* Governance & Isolation */
                 <div className="flex-1 min-h-0 overflow-auto custom-scrollbar space-y-3 p-2 text-xs">
-                  <div className="flex items-center gap-2 text-emerald-400 font-semibold">
+                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold">
                     <CheckCircle2 size={16} />
                     <span>Multi-Tenant RLS & Security Boundary Active</span>
                   </div>
-                  <p className="text-zinc-400">
-                    All executions automatically inject <code className="bg-zinc-800 px-1 py-0.5 rounded text-indigo-300">SET LOCAL app.current_tenant_id = '{tenant?.id}'</code> into the PostgreSQL transaction context to guarantee zero cross-tenant data leaks.
+                  <p className="text-zinc-600 dark:text-zinc-400">
+                    All executions automatically inject <code className="bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded text-indigo-600 dark:text-indigo-300">SET LOCAL app.current_tenant_id = '{tenant?.id}'</code> into the PostgreSQL transaction context to guarantee zero cross-tenant data leaks.
                   </p>
                   <div className="grid grid-cols-2 gap-3 mt-2">
-                    <div className="p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/40">
-                      <span className="text-zinc-500 font-bold uppercase text-[10px]">Active Tenant</span>
-                      <p className="font-mono text-zinc-200 font-semibold">{tenant?.name || 'Default Tenant'} ({tenant?.id || 't1'})</p>
+                    <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40">
+                      <span className="text-zinc-500 dark:text-zinc-400 font-bold uppercase text-[10px]">Active Tenant</span>
+                      <p className="font-mono text-zinc-900 dark:text-zinc-200 font-semibold">{tenant?.name || 'Default Tenant'} ({tenant?.id || 't1'})</p>
                     </div>
-                    <div className="p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/40">
-                      <span className="text-zinc-500 font-bold uppercase text-[10px]">Read-Only Mode</span>
-                      <p className="text-emerald-400 font-semibold">Enforced (Mutating queries blocked)</p>
+                    <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40">
+                      <span className="text-zinc-500 dark:text-zinc-400 font-bold uppercase text-[10px]">Read-Only Mode</span>
+                      <p className="text-emerald-600 dark:text-emerald-400 font-semibold">Enforced (Mutating queries blocked)</p>
                     </div>
                   </div>
                 </div>
@@ -1967,6 +1949,21 @@ LIMIT 50;`
         onOpenTable={handleOpenTableFromReference}
       />
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestClose}
+      onEscape={showUnsavedConfirm ? undefined : requestClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Query Builder..."
+      loaderIcon={Database}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowLeft,
   Boxes,
   Save,
   Rocket,
   Eye,
-  LayoutGrid,
+  Network,
+  FolderTree,
   History,
   RotateCcw,
   PanelLeftOpen,
@@ -17,6 +18,7 @@ import {
   SlidersHorizontal,
   Download,
   BookmarkPlus,
+  X,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -33,11 +35,14 @@ import {
 } from '../../../context/SolutionStudioContext';
 import { OrchestratorChatPanel } from './OrchestratorChatPanel';
 import {
-  SolutionComponentsGrid,
   SolutionAuditReportUI,
   SolutionAuditFindingUI,
 } from './SolutionComponentsGrid';
+import { SolutionArchitectureMap } from './SolutionArchitectureMap';
+import { SolutionExplorerTree, isArtifactPreviewable } from './SolutionExplorerTree';
+import { AddSolutionComponentModal } from './AddSolutionComponentModal';
 import { SolutionBuilderModalHost } from './SolutionBuilderModalHost';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 import { SolutionSandboxProvider } from './SolutionSandboxProvider';
 import { SolutionLivePreview } from './SolutionLivePreview';
 import {
@@ -90,7 +95,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const returnUrl = (location.state as any)?.returnUrl || searchParams.get('returnUrl');
-  const { setIsBuilderFullscreen, tenant, refreshModules } = usePlatform();
+  const { tenant, refreshModules } = usePlatform();
 
   const {
     solutionId,
@@ -126,10 +131,42 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
   } = useSolutionStudio();
 
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
+  const [isTreeOpen, setIsTreeOpen] = useState(true);
+  const [chatWidth, setChatWidth] = useState(340);
+  const [treeWidth, setTreeWidth] = useState(280);
+  const [resizingPanel, setResizingPanel] = useState<'chat' | 'tree' | null>(null);
+  const [selectedMapArtifactId, setSelectedMapArtifactId] = useState<string | null>(null);
+  const [isAddComponentModalOpen, setIsAddComponentModalOpen] = useState(false);
+  const [auditReport, setAuditReport] = useState<SolutionAuditReportUI | null>(null);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
+
+  const startResize = (panel: 'chat' | 'tree', e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = panel === 'chat' ? chatWidth : treeWidth;
+    setResizingPanel(panel);
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientX - startX;
+      if (panel === 'chat') {
+        setChatWidth(Math.min(560, Math.max(260, startWidth + delta)));
+      } else {
+        setTreeWidth(Math.min(480, Math.max(220, startWidth + delta)));
+      }
+    };
+
+    const onMouseUp = () => {
+      setResizingPanel(null);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
   const [previewMode, setPreviewMode] = useState<'interact' | 'select'>('interact');
   const [simulatedRole, setSimulatedRole] = useState('Manager');
-  const [selectedPreviewScreenId, setSelectedPreviewScreenId] = useState('__home__');
+  const [selectedPreviewScreenId, setSelectedPreviewScreenId] = useState('');
   const [isEditBuilderMenuOpen, setIsEditBuilderMenuOpen] = useState(false);
   const [isVersionsOpen, setIsVersionsOpen] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -154,11 +191,6 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
     const defaults = ['Manager', 'Operator', 'Client Portal'];
     return Array.from(new Set([...customRoles, ...defaults]));
   }, [artifacts]);
-
-  useEffect(() => {
-    setIsBuilderFullscreen(true);
-    return () => setIsBuilderFullscreen(false);
-  }, [setIsBuilderFullscreen]);
 
   // Preload tenant workspace config & Knowledge Base SOPs immediately when Solution Studio launches
   useEffect(() => {
@@ -778,12 +810,18 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
     handleSendMessage(`Please fix these Solution Audit findings:\n${summary}`, 'smart');
   };
 
-  const exitStudio = () => {
+  const performExitStudio = () => {
     setIsDirty(false);
     setShowUnsavedConfirm(false);
     if (onClose) onClose();
     else if (returnUrl) navigate(returnUrl);
     else navigate('/workspace/settings/platform-modules/solutions');
+  };
+
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performExitStudio);
+
+  const exitStudio = () => {
+    triggerExit(performExitStudio);
   };
 
   const handleBack = () => {
@@ -792,23 +830,28 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex flex-col w-screen h-screen bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans">
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      zIndex={9999}
+      onBackdropClick={handleBack}
+      onEscape={showUnsavedConfirm ? undefined : handleBack}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Solution Builder..."
+      loaderIcon={Boxes}
+    >
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans">
       {/* Google-Style Slim Top Bar (48px) — Matches ModuleEditor */}
       <header className="h-12 px-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0 z-30">
-        {/* Left: Back + Icon + Inline Editable Name + Dirty Dot + Version Pill */}
+        {/* Left: Icon + Builder Name + Inline Editable Name + Dirty Dot + Version Pill */}
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-            title="Back to Solutions"
-          >
-            <ArrowLeft size={16} />
-          </button>
-
           <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Boxes size={15} />
           </div>
+
+          <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+            Solution Builder
+          </span>
+          <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
           <input
             type="text"
@@ -930,8 +973,8 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             )}
           >
-            <LayoutGrid size={13} />
-            <span>Components</span>
+            <Network size={13} />
+            <span>Map</span>
             <span
               className={cn(
                 'inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-semibold',
@@ -976,78 +1019,208 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
             <Save size={13} />
             <span>{isSaving ? 'Saving...' : 'Save'}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={handleOpenDeployPreflight}
+            className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <Rocket size={13} />
+            <span>Deploy</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleBack}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title="Close (Esc)"
+          >
+            <X size={16} />
+          </button>
         </div>
       </header>
 
-      {/* Main 2-Panel Workspace (30% Left Chat + Sources | 70% Right Dynamic Canvas) */}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Panel: Solution Chat & Collapsible Sources */}
-        {!isPreviewExpanded && (
-          isChatCollapsed ? (
-            <div className="w-11 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col items-center py-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsChatCollapsed(false)}
-                className="p-2 rounded-lg text-zinc-500 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                title="Expand Solution Chat"
-              >
-                <PanelLeftOpen size={16} />
-              </button>
-            </div>
-          ) : (
-            <aside className="w-[30%] min-w-[310px] max-w-[420px] h-full shrink-0 flex flex-col min-h-0">
-              <OrchestratorChatPanel
-                messages={chatMessages}
-                sources={contextSources}
-                onAddSource={addSource}
-                onRemoveSource={(id) => {
-                  removeSource(id);
-                  toast.success('Source removed.');
-                }}
-                onSendMessage={handleSendMessage}
-                onApplySuggestedAction={handleApplySuggestedAction}
-                onAnswerGuidedDiscovery={handleAnswerGuidedDiscovery}
-                pinnedContext={pinnedContext}
-                onClearPinnedContext={clearPinnedContext}
-                onCollapsePanel={() => setIsChatCollapsed(true)}
-                isThinking={isThinking}
-                liveStatus={liveStatus}
-                liveTrace={liveTrace}
-                workspaceContextNote={workspaceContextNote}
-              />
-            </aside>
-          )
+      {/* Main Workspace (Resizable Animated Chat | Resizable Animated Tree | Dynamic Canvas) */}
+      <div
+        className={cn(
+          'flex-1 flex min-h-0 overflow-hidden relative',
+          resizingPanel && 'select-none cursor-col-resize'
         )}
+      >
+        {/* Left Panel: Solution Chat & Collapsible Sources */}
+        <AnimatePresence initial={false} mode="wait">
+          {!isPreviewExpanded && (
+            isChatCollapsed ? (
+              <motion.div
+                key="chat-collapsed-rail"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 44, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col items-center py-2 shrink-0 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsChatCollapsed(false)}
+                  className="h-8 w-8 rounded-lg text-zinc-500 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                  title="Expand Solution Chat"
+                >
+                  <PanelLeftOpen size={16} />
+                </button>
+              </motion.div>
+            ) : (
+              <motion.aside
+                key="chat-expanded-panel"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: chatWidth, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={
+                  resizingPanel === 'chat'
+                    ? { duration: 0 }
+                    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="h-full shrink-0 flex flex-col min-h-0 overflow-hidden relative"
+              >
+                <div className="h-full flex flex-col min-h-0" style={{ width: chatWidth }}>
+                  <OrchestratorChatPanel
+                    messages={chatMessages}
+                    sources={contextSources}
+                    onAddSource={addSource}
+                    onRemoveSource={(id) => {
+                      removeSource(id);
+                      toast.success('Source removed.');
+                    }}
+                    onSendMessage={handleSendMessage}
+                    onApplySuggestedAction={handleApplySuggestedAction}
+                    onAnswerGuidedDiscovery={handleAnswerGuidedDiscovery}
+                    pinnedContext={pinnedContext}
+                    onClearPinnedContext={clearPinnedContext}
+                    onCollapsePanel={() => setIsChatCollapsed(true)}
+                    isThinking={isThinking}
+                    liveStatus={liveStatus}
+                    liveTrace={liveTrace}
+                    workspaceContextNote={workspaceContextNote}
+                  />
+                </div>
+                <div
+                  onMouseDown={(e) => startResize('chat', e)}
+                  title="Drag to resize Solution Chat"
+                  className={cn(
+                    'absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors',
+                    resizingPanel === 'chat'
+                      ? 'bg-indigo-500/70'
+                      : 'hover:bg-indigo-500/40'
+                  )}
+                />
+              </motion.aside>
+            )
+          )}
+        </AnimatePresence>
 
-        {/* Right Panel: Dynamic Studio Canvas */}
-        <main className="flex-1 h-full min-w-0 min-h-0 flex flex-col relative bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
+        {/* Right Panel: Collapsible Resizable Solution Tree + Dynamic Studio Canvas */}
+        <main className="flex-1 h-full min-w-0 min-h-0 flex relative bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] overflow-hidden">
+          <AnimatePresence initial={false}>
+            {isTreeOpen && (
+              <motion.div
+                key="solution-explorer-tree-panel"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: treeWidth, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={
+                  resizingPanel === 'tree'
+                    ? { duration: 0 }
+                    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="h-full shrink-0 overflow-hidden relative"
+              >
+                <div className="h-full" style={{ width: treeWidth }}>
+                  <SolutionExplorerTree
+                    artifacts={artifacts}
+                    activeCanvasTab={activeCanvasTab === 'components' ? 'map' : 'preview'}
+                    selectedId={
+                      activeCanvasTab === 'components'
+                        ? selectedMapArtifactId
+                        : selectedPreviewScreenId
+                    }
+                    onSelectArtifact={(art) => {
+                      if (activeCanvasTab === 'components') {
+                        setSelectedMapArtifactId(art.id);
+                      } else if (isArtifactPreviewable(art)) {
+                        setSelectedPreviewScreenId(art.id);
+                      } else {
+                        handleEditInBuilder(art);
+                      }
+                    }}
+                    onEditInBuilder={handleEditInBuilder}
+                    onOpenAddModal={() => setIsAddComponentModalOpen(true)}
+                    onClose={() => setIsTreeOpen(false)}
+                    auditFindings={auditReport?.findings || []}
+                  />
+                </div>
+                <div
+                  onMouseDown={(e) => startResize('tree', e)}
+                  title="Drag to resize Solution Tree"
+                  className={cn(
+                    'absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors',
+                    resizingPanel === 'tree'
+                      ? 'bg-indigo-500/70'
+                      : 'hover:bg-indigo-500/40'
+                  )}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {activeCanvasTab === 'components' ? (
-            <SolutionComponentsGrid
+            <SolutionArchitectureMap
               artifacts={artifacts}
+              selectedArtifactId={selectedMapArtifactId}
+              onSelectArtifactId={setSelectedMapArtifactId}
+              onPreviewArtifact={(art) => {
+                setSelectedPreviewScreenId(art.id);
+                setActiveCanvasTab('preview');
+              }}
               onEditInBuilder={handleEditInBuilder}
               onAskAI={(ctx) => {
                 pinToChat(ctx);
                 setIsChatCollapsed(false);
                 toast.info(`Pinned @${ctx.label} to Solution Chat`);
               }}
-              onAddArtifact={(artifact) => {
-                upsertArtifact(artifact, 'USER');
-                toast.success(`Added "${artifact.name}" to Solution.`);
-              }}
               onRemoveArtifact={(id) => {
                 removeArtifact(id);
                 toast.success('Component removed from draft.');
               }}
+              onOpenAddModal={() => setIsAddComponentModalOpen(true)}
+              isTreeOpen={isTreeOpen}
+              onToggleTree={() => setIsTreeOpen((v) => !v)}
               onRunAudit={handleRunAudit}
               onApplyAutoFix={handleApplyAuditAutoFix}
               onAskAIToFixFindings={handleAskAIToFixFindings}
+              auditReport={auditReport}
+              onSetAuditReport={setAuditReport}
             />
           ) : (
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              {/* Preview Sub-Toolbar (Interact | Select · Simulate Role · Edit in Builder · Expand) */}
-              <div className="px-5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 flex items-center justify-between gap-3 shrink-0 flex-wrap">
-                {/* Interact | Select Toggle */}
-                <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+              {/* Preview Sub-Toolbar (Tree · Interact | Select · Simulate Role · Edit in Builder · Expand) */}
+              <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
+                {/* Left: Tree Toggle + Interact | Select Toggle */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsTreeOpen((v) => !v)}
+                    className={cn(
+                      'h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0',
+                      isTreeOpen
+                        ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                        : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                    )}
+                    title={isTreeOpen ? 'Hide Solution Tree' : 'Show Solution Tree'}
+                  >
+                    <FolderTree size={13} />
+                    <span className="hidden xl:inline">Tree</span>
+                  </button>
+
+                  <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setPreviewMode('interact')}
@@ -1074,6 +1247,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
                     <MousePointer2 size={12} />
                     <span>Select</span>
                   </button>
+                </div>
                 </div>
 
                 {/* Right Preview Controls */}
@@ -1178,7 +1352,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
               </div>
 
               {/* Live Interactive App Sandbox Canvas */}
-              <div className="flex-1 min-h-0 p-4 pb-24 overflow-hidden">
+              <div className="flex-1 min-h-0 p-4 overflow-hidden">
                 <SolutionLivePreview
                   previewMode={previewMode}
                   simulatedRole={simulatedRole}
@@ -1191,44 +1365,24 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
                     toast.info(`Pinned @${ctx.label} to Solution Chat`);
                   }}
                   onEditInBuilder={handleEditInBuilder}
-                  onSwitchToComponents={() => setActiveCanvasTab('components')}
+                  onSwitchToComponents={() => setIsAddComponentModalOpen(true)}
                 />
               </div>
             </div>
           )}
-
-          {/* Floating Bottom-Right Draft Status & Deploy Dock */}
-          <div className="fixed bottom-4 right-5 z-40">
-            <div className="p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl shadow-zinc-900/10 dark:shadow-black/40 flex flex-col gap-1.5 min-w-[200px]">
-              <button
-                type="button"
-                onClick={() => setIsVersionsOpen((v) => !v)}
-                className="px-2.5 py-1 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/70 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-                title="View draft status & snapshots"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="text-[11px] font-medium text-zinc-700 dark:text-zinc-200 truncate">
-                    Drafting: {solutionName}
-                  </span>
-                </span>
-                <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                  {solutionVersion}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenDeployPreflight}
-                className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Rocket size={13} />
-                <span>Deploy Solution</span>
-              </button>
-            </div>
-          </div>
         </main>
       </div>
+
+      <AddSolutionComponentModal
+        isOpen={isAddComponentModalOpen}
+        onClose={() => setIsAddComponentModalOpen(false)}
+        existingArtifacts={artifacts}
+        onAddArtifact={(artifact) => {
+          upsertArtifact(artifact, 'USER');
+          setSelectedMapArtifactId(artifact.id);
+          toast.success(`Added "${artifact.name}" to Solution.`);
+        }}
+      />
 
       <SolutionBuilderModalHost />
 
@@ -1260,6 +1414,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
         />
       )}
     </div>
+    </BuilderOverlayShell>
   );
 };
 

@@ -3644,7 +3644,7 @@ export const RecordDetailView = ({
                   isFieldAiUpdated(nestedField) && !isFieldAiModifying(nestedField) && "p-2 -m-2 ring-2 ring-emerald-500/70 shadow-[0_0_18px_rgba(16,185,129,0.25)] bg-emerald-50/40 dark:bg-emerald-950/20"
                 )}
               >
-                <label className={cn(ds.labelSize, "font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label")}>
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5 relative group/label">
                   {nestedField.label}
                   {nestedField.required && <span className="text-rose-500">*</span>}
                   {renderCollaboratorFieldBadge(nestedField)}
@@ -3848,7 +3848,7 @@ export const RecordDetailView = ({
                             isFieldAiUpdated(field) && !isFieldAiModifying(field) && "p-2 -m-2 ring-2 ring-emerald-500/70 shadow-[0_0_18px_rgba(16,185,129,0.25)] bg-emerald-50/40 dark:bg-emerald-950/20"
                           )}
                         >
-                          <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+                          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5 relative group/label">
                             {labelOverride}
                             {isRequired && <span className="text-rose-500">*</span>}
                             {renderCollaboratorFieldBadge(field)}
@@ -4578,10 +4578,11 @@ export const RecordDetailView = ({
         sticky={!isModal && !isEmbedded}
         isEmbedded={isEmbedded}
         leadingSlot={
-          isModal ? (
+          isModal || (isEmbedded && onClose) ? (
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 bg-zinc-100/80 hover:bg-zinc-200/80 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-all flex items-center justify-center shadow-xs shrink-0"
+              className="w-8 h-8 bg-zinc-100/80 hover:bg-zinc-200/80 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-all flex items-center justify-center shadow-xs shrink-0 cursor-pointer"
               title="Back"
             >
               <ArrowLeft size={14} />
@@ -5842,7 +5843,7 @@ export const RecordDetailView = ({
                                             return null;
                                           return (
                                             <div key={nestedField.id} className="flex flex-col">
-                                              <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5">
+                                              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5">
                                                 <span>
                                                   {nestedField.label}
                                                   {nestedField.required && (
@@ -5872,7 +5873,7 @@ export const RecordDetailView = ({
                                 })()
                               ) : (
                                 <>
-                                  <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
+                                  <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
                                     <span className="flex items-center gap-1.5">
                                       <span>{labelOverride}</span>
                                       {isRequired && <span className="text-rose-500 font-bold">*</span>}

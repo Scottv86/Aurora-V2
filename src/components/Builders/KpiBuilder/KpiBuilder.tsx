@@ -12,12 +12,15 @@ import { KpiService } from '../../../services/kpiService';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { cn } from '../../../lib/utils';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 
 export interface KpiBuilderProps {
   initialKpi?: KpiDefinition | null;
   onClose: () => void;
   onSaveSuccess?: (saved: KpiDefinition) => void;
   draftMode?: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const AVAILABLE_ICONS = [
@@ -46,7 +49,8 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
   initialKpi,
   onClose,
   onSaveSuccess,
-  draftMode = false
+  draftMode = false,
+  onDirtyChange
 }) => {
   const { tenant, modules = [] } = usePlatform();
   const tenantId = tenant?.id || 't1';
@@ -178,9 +182,15 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     return selectedModule?.fields || [];
   }, [sourceType, selectedModule]);
 
-  // Mark dirty
+  // Mark dirty (skip initial hydration render)
+  const hasHydratedRef = React.useRef(false);
   useEffect(() => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
     setIsDirty(true);
+    onDirtyChange?.(true);
   }, [name, description, category, iconName, sourceType, moduleId, aggregateType, aggregateField, timeHorizon, filters, targetValue, thresholds, format, currencyCode, decimalPrecision]);
 
   // Add Filter Rule
@@ -253,75 +263,58 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 lg:p-6 overflow-hidden">
-      <div className="flex flex-col w-full h-full max-w-7xl bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        
-        {/* Studio Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/90">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 rounded-xl">
-              <Target size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  className="text-lg font-bold text-white bg-transparent border-b border-transparent hover:border-zinc-700 focus:border-indigo-500 focus:outline-none px-1 rounded transition-colors"
-                  placeholder="Metric Name (e.g. Total Revenue Q3)"
-                />
-                <button
-                  type="button"
-                  onClick={() => setStatus(status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE')}
-                  className={cn(
-                    "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider cursor-pointer",
-                    status === 'ACTIVE' ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-zinc-800 text-zinc-400 border-zinc-700"
-                  )}
-                >
-                  {status}
-                </button>
-              </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Define calculations, targets, status rules, and preview live across surfaces.
-              </p>
-            </div>
-          </div>
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(onClose);
+  const requestClose = () => {
+    if (isDirty) setShowUnsavedModal(true);
+    else if (draftMode) onClose();
+    else triggerExit(onClose);
+  };
 
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (isDirty) setShowUnsavedModal(true);
-                else onClose();
-              }}
-              className="text-zinc-300 border-zinc-700 hover:bg-zinc-800"
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleSave}
-              disabled={isSaving}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-600/20"
-            >
-              {isSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
-              <span>Save Metric</span>
-            </Button>
-          </div>
-        </div>
+  const studioContent = (
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
+      {/* Unified Google-Style Studio Top Header */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Metric Builder'}
+        builderIcon={draftMode ? undefined : Target}
+        onClose={draftMode ? undefined : requestClose}
+        isDirty={!draftMode && isDirty}
+        titleNode={
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-b border-transparent hover:border-zinc-300 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none px-1.5 py-0.5 rounded-md transition-colors min-w-[160px] max-w-[260px]"
+            placeholder="Metric Name (e.g. Total Revenue Q3)"
+          />
+        }
+        leftExtra={
+          <button
+            type="button"
+            onClick={() => setStatus(status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE')}
+            className={cn(
+              "text-[10px] font-semibold px-2 py-0.5 rounded-full border uppercase tracking-wider cursor-pointer shrink-0",
+              status === 'ACTIVE'
+                ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30"
+                : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700"
+            )}
+          >
+            {status}
+          </button>
+        }
+        onSave={handleSave}
+        saveLabel={draftMode ? 'Save & Close' : 'Save Metric'}
+        isSaving={isSaving}
+      />
 
         {/* Studio Body: Split Left Config + Right Live Preview */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
           
           {/* Left Configuration Pane */}
-          <div className="flex-1 flex flex-col border-r border-zinc-800 bg-zinc-950 overflow-y-auto">
+          <div className="flex-1 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-y-auto">
             
             {/* Tabs Navigation */}
-            <div className="flex border-b border-zinc-800 bg-zinc-900/40 px-6 gap-6">
+            <div className="flex border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 px-6 gap-5 overflow-x-auto no-scrollbar shrink-0">
               {[
                 { id: 'source', label: 'Data Source & Math', icon: Database },
                 { id: 'targets', label: 'Targets & Thresholds', icon: Sliders },
@@ -335,13 +328,13 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as any)}
                     className={cn(
-                      "flex items-center gap-2 py-3.5 text-xs font-semibold border-b-2 transition-colors",
+                      "flex items-center gap-1.5 py-3 text-xs font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap",
                       isActive 
-                        ? "border-indigo-500 text-indigo-400" 
-                        : "border-transparent text-zinc-400 hover:text-zinc-200"
+                        ? "border-indigo-600 dark:border-indigo-500 text-indigo-600 dark:text-indigo-400 font-semibold" 
+                        : "border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
-                    <Icon size={15} />
+                    <Icon size={14} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -357,7 +350,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   
                   {/* Source Type Selector */}
                   <div>
-                    <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
                       Metric Source Type
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -374,17 +367,17 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                             key={st.id}
                             onClick={() => setSourceType(st.id as any)}
                             className={cn(
-                              "p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between",
+                              "p-3.5 rounded-xl border cursor-pointer transition-colors flex flex-col justify-between",
                               isSelected 
-                                ? "bg-indigo-600/10 border-indigo-500 text-white" 
-                                : "bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                                ? "bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-500 text-zinc-900 dark:text-white" 
+                                : "bg-zinc-50/70 dark:bg-zinc-900/60 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900"
                             )}
                           >
                             <div className="flex items-center gap-2 mb-1.5">
-                              <Icon size={16} className={isSelected ? "text-indigo-400" : "text-zinc-500"} />
-                              <span className="text-xs font-bold text-zinc-100">{st.label}</span>
+                              <Icon size={15} className={isSelected ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400 dark:text-zinc-500"} />
+                              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{st.label}</span>
                             </div>
-                            <span className="text-[11px] text-zinc-500 leading-snug">{st.desc}</span>
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">{st.desc}</span>
                           </div>
                         );
                       })}
@@ -393,15 +386,15 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
 
                   {/* Module / Service Desk & Field Selection */}
                   {(sourceType === 'module_record' || sourceType === 'service_desk') && (
-                    <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/40 space-y-4">
+                    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 space-y-4">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {sourceType === 'module_record' ? (
                           <div>
-                            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Target Module</label>
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Target Module</label>
                             <select
                               value={moduleId}
                               onChange={e => setModuleId(e.target.value)}
-                              className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                              className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                             >
                               {availableModules.map((m: any) => (
                                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -410,19 +403,19 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                           </div>
                         ) : (
                           <div>
-                            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Target Table</label>
-                            <div className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900/80 border border-zinc-800 text-indigo-300 font-medium">
+                            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Target Table</label>
+                            <div className="w-full px-3 py-2 text-xs rounded-lg bg-indigo-50/60 dark:bg-zinc-900/80 border border-indigo-200/70 dark:border-zinc-800 text-indigo-700 dark:text-indigo-300 font-medium">
                               Service Desk Sessions & Wrap-Up Dispositions
                             </div>
                           </div>
                         )}
 
                         <div>
-                          <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Aggregation Operation</label>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Aggregation Operation</label>
                           <select
                             value={aggregateType}
                             onChange={e => setAggregateType(e.target.value as any)}
-                            className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                            className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                           >
                             <option value="count">COUNT (Total Interactions / Records)</option>
                             <option value="sum">SUM (Total Amount / Duration)</option>
@@ -436,11 +429,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
 
                       {aggregateType !== 'count' && (
                         <div>
-                          <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Numeric Target Field</label>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Numeric Target Field</label>
                           <select
                             value={aggregateField}
                             onChange={e => setAggregateField(e.target.value)}
-                            className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                            className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                           >
                             <option value="">Select numeric field...</option>
                             {activeFilterFields.map((f: any) => (
@@ -451,11 +444,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                       )}
 
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Time Horizon</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Time Horizon</label>
                         <select
                           value={timeHorizon}
                           onChange={e => setTimeHorizon(e.target.value as any)}
-                          className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                         >
                           <option value="all_time">All Time (Cumulative)</option>
                           <option value="today">Today vs Yesterday</option>
@@ -472,30 +465,30 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   {/* Filter Conditions Builder */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                         Filter Criteria (Optional)
                       </label>
                       <button
                         type="button"
                         onClick={handleAddFilter}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1"
+                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium flex items-center gap-1 cursor-pointer"
                       >
                         <Plus size={14} /> Add Filter
                       </button>
                     </div>
 
                     {filters.length === 0 ? (
-                      <div className="p-4 rounded-xl border border-dashed border-zinc-800 text-center text-xs text-zinc-500">
+                      <div className="p-4 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500 dark:text-zinc-400">
                         No filters applied. Metric will calculate across all matching interactions or records.
                       </div>
                     ) : (
                       <div className="space-y-2">
                         {filters.map((filter) => (
-                          <div key={filter.id} className="flex items-center gap-2 p-2 rounded-lg bg-zinc-900/60 border border-zinc-800">
+                          <div key={filter.id} className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800">
                             <select
                               value={filter.fieldId}
                               onChange={e => handleUpdateFilter(filter.id, { fieldId: e.target.value })}
-                              className="px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200 max-w-[220px]"
+                              className="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 max-w-[220px]"
                             >
                               {activeFilterFields.map((f: any) => (
                                 <option key={f.id} value={f.id}>{f.label || f.name}</option>
@@ -505,7 +498,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                             <select
                               value={filter.operator}
                               onChange={e => handleUpdateFilter(filter.id, { operator: e.target.value as any })}
-                              className="px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200"
+                              className="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                             >
                               <option value="equals">equals</option>
                               <option value="not_equals">does not equal</option>
@@ -521,13 +514,13 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                               value={filter.value}
                               onChange={e => handleUpdateFilter(filter.id, { value: e.target.value })}
                               placeholder="Value..."
-                              className="flex-1 px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-indigo-500"
+                              className="flex-1 min-w-[120px] px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                             />
 
                             <button
                               type="button"
                               onClick={() => handleRemoveFilter(filter.id)}
-                              className="p-1.5 text-zinc-500 hover:text-rose-400 transition-colors"
+                              className="p-1.5 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
                             >
                               <Trash2 size={14} />
                             </button>
@@ -545,28 +538,28 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                 <div className="space-y-6 animate-in fade-in duration-150">
                   
                   {/* Target Goal Input */}
-                  <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/40 space-y-4">
+                  <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Target Value (Goal)</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Target Value (Goal)</label>
                         <input
                           type="number"
                           value={targetValue ?? ''}
                           onChange={e => setTargetValue(e.target.value === '' ? undefined : Number(e.target.value))}
                           placeholder="e.g. 100000"
-                          className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                         />
-                        <span className="text-[11px] text-zinc-500 mt-1 block">
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                           Used to render the target progress bar and calculate % achievement.
                         </span>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Trend Polarity</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Trend Polarity</label>
                         <select
                           value={trendDirection}
                           onChange={e => setTrendDirection(e.target.value as any)}
-                          className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                         >
                           <option value="higher_is_better">Higher is Better (e.g. Revenue, Closed Deals)</option>
                           <option value="lower_is_better">Lower is Better (e.g. Churn, Resolution Time, Backlog)</option>
@@ -580,17 +573,17 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <div>
-                        <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block">
                           Visual Status Thresholds
                         </label>
-                        <span className="text-[11px] text-zinc-500">
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                           Automatically tint card badges and trigger alerts when metric hits designated bounds.
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={handleAddThreshold}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1"
+                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <Plus size={14} /> Add Threshold
                       </button>
@@ -598,8 +591,8 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
 
                     <div className="space-y-2">
                       {thresholds.map((th, idx) => (
-                        <div key={th.id || idx} className="flex items-center gap-2 p-3 rounded-lg bg-zinc-900/60 border border-zinc-800">
-                          <span className="text-xs text-zinc-400 font-medium">When value is</span>
+                        <div key={th.id || idx} className="flex flex-wrap items-center gap-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800">
+                          <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">When value is</span>
                           
                           <select
                             value={th.condition}
@@ -608,7 +601,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                               updated[idx].condition = e.target.value as any;
                               setThresholds(updated);
                             }}
-                            className="px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200"
+                            className="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                           >
                             <option value="gte">≥</option>
                             <option value="gt">&gt;</option>
@@ -625,10 +618,10 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                               updated[idx].value = Number(e.target.value);
                               setThresholds(updated);
                             }}
-                            className="w-24 px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200"
+                            className="w-24 px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                           />
 
-                          <span className="text-xs text-zinc-400 font-medium">highlight as</span>
+                          <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">highlight as</span>
 
                           <select
                             value={th.color}
@@ -637,7 +630,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                               updated[idx].color = e.target.value as any;
                               setThresholds(updated);
                             }}
-                            className="px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200"
+                            className="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                           >
                             <option value="emerald">Emerald (Good / Target)</option>
                             <option value="rose">Rose (Critical Alert)</option>
@@ -654,13 +647,13 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                               setThresholds(updated);
                             }}
                             placeholder="Status Label"
-                            className="flex-1 px-2.5 py-1.5 text-xs rounded bg-zinc-800 border border-zinc-700 text-zinc-200"
+                            className="flex-1 min-w-[120px] px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                           />
 
                           <button
                             type="button"
                             onClick={() => handleRemoveThreshold(idx)}
-                            className="p-1.5 text-zinc-500 hover:text-rose-400 transition-colors"
+                            className="p-1.5 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -678,11 +671,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Category</label>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Category</label>
                       <select
                         value={category}
                         onChange={e => setCategory(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                        className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                       >
                         <option value="Sales">Sales & Revenue</option>
                         <option value="Support">Support & SLA</option>
@@ -694,11 +687,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Format Type</label>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Format Type</label>
                       <select
                         value={format}
                         onChange={e => setFormat(e.target.value as any)}
-                        className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 focus:outline-none focus:border-indigo-500"
+                        className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                       >
                         <option value="number">Number (1,234)</option>
                         <option value="currency">Currency ($1,234.00)</option>
@@ -710,13 +703,13 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   </div>
 
                   {format === 'currency' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl border border-zinc-800 bg-zinc-900/40">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40">
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Currency Code</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Currency Code</label>
                         <select
                           value={currencyCode}
                           onChange={e => setCurrencyCode(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100"
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                         >
                           <option value="USD">USD ($)</option>
                           <option value="AUD">AUD (A$)</option>
@@ -725,11 +718,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Decimal Precision</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Decimal Precision</label>
                         <select
                           value={decimalPrecision}
                           onChange={e => setDecimalPrecision(Number(e.target.value))}
-                          className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100"
+                          className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                         >
                           <option value="0">0 decimals ($1,000)</option>
                           <option value="2">2 decimals ($1,000.00)</option>
@@ -741,23 +734,23 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                   {/* Prefix & Suffix */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Custom Prefix</label>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Custom Prefix</label>
                       <input
                         type="text"
                         value={prefix}
                         onChange={e => setPrefix(e.target.value)}
                         placeholder="e.g. ~"
-                        className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100"
+                        className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Custom Suffix</label>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Custom Suffix</label>
                       <input
                         type="text"
                         value={suffix}
                         onChange={e => setSuffix(e.target.value)}
                         placeholder="e.g. / mo"
-                        className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100"
+                        className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
                   </div>
@@ -768,40 +761,40 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                       id="compactNotation"
                       checked={compactNotation}
                       onChange={e => setCompactNotation(e.target.checked)}
-                      className="rounded bg-zinc-900 border-zinc-700 text-indigo-600 focus:ring-indigo-500"
+                      className="rounded bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500"
                     />
-                    <label htmlFor="compactNotation" className="text-xs text-zinc-300 font-medium cursor-pointer">
+                    <label htmlFor="compactNotation" className="text-xs text-zinc-700 dark:text-zinc-300 font-medium cursor-pointer">
                       Use compact notation for thousands/millions (e.g. 1.2M, 45K)
                     </label>
                   </div>
 
                   {/* Description */}
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Metric Description & Intent</label>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Metric Description & Intent</label>
                     <textarea
                       value={description}
                       onChange={e => setDescription(e.target.value)}
                       placeholder="Explain how this metric is computed and why it matters..."
                       rows={2}
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   {/* Slug */}
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-300 mb-1.5">System Identifier Slug</label>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">System Identifier Slug</label>
                     <input
                       type="text"
                       value={slug}
                       onChange={e => setSlug(e.target.value)}
                       placeholder="e.g. mtd_sales_target"
-                      className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 font-mono text-zinc-400"
+                      className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 font-mono focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   {/* Icon Selector */}
                   <div>
-                    <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
                       Card Icon
                     </label>
                     <div className="grid grid-cols-6 sm:grid-cols-9 gap-2">
@@ -814,13 +807,13 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                             type="button"
                             onClick={() => setIconName(ic)}
                             className={cn(
-                              "p-2.5 rounded-xl border flex items-center justify-center transition-all",
+                              "p-2.5 rounded-lg border flex items-center justify-center transition-colors cursor-pointer",
                               isSelected 
-                                ? "bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/30" 
-                                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" 
+                                : "bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700"
                             )}
                           >
-                            <Icon size={18} />
+                            <Icon size={16} />
                           </button>
                         );
                       })}
@@ -833,37 +826,37 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
               {/* TAB 4: AUTOMATIONS & WORKFLOWS */}
               {activeTab === 'automations' && (
                 <div className="space-y-4 animate-in fade-in duration-150">
-                  <div className="p-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 space-y-2">
-                    <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm">
-                      <Sparkles size={18} />
+                  <div className="p-4 rounded-xl border border-indigo-200/70 dark:border-indigo-500/20 bg-indigo-50/60 dark:bg-indigo-500/5 space-y-1.5">
+                    <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-semibold text-sm">
+                      <Sparkles size={16} />
                       <span>Drive Automated Workflows with this Metric</span>
                     </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      You can use this KPI inside Aurora’s <strong>Automations Studio</strong> and <strong>Workflow Graph Builder</strong>.
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                      You can use this KPI inside Aurora’s <strong>Automation Builder</strong> and <strong>Workflow Builder</strong>.
                     </p>
                   </div>
 
                   <div className="space-y-3">
-                    <div className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/60 flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-zinc-800 text-zinc-300 mt-0.5">
-                        <AlertTriangle size={16} />
+                    <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 mt-0.5">
+                        <AlertTriangle size={15} />
                       </div>
                       <div>
-                        <h5 className="text-xs font-bold text-zinc-200">KPI Threshold Breach Trigger</h5>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                        <h5 className="text-xs font-semibold text-zinc-900 dark:text-zinc-200">KPI Threshold Breach Trigger</h5>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                           When this metric enters a designated Warning or Critical threshold band, automatically kick off an alert or re-balancing workflow.
                         </p>
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/60 flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-zinc-800 text-zinc-300 mt-0.5">
-                        <Code size={16} />
+                    <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 mt-0.5">
+                        <Code size={15} />
                       </div>
                       <div>
-                        <h5 className="text-xs font-bold text-zinc-200">Template Variable Tokens</h5>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">
-                          Use <code className="bg-zinc-800 text-indigo-300 px-1 py-0.5 rounded text-[10px]">{"{{kpi." + (slug || 'metric_slug') + ".value}}"}</code> and <code className="bg-zinc-800 text-indigo-300 px-1 py-0.5 rounded text-[10px]">{"{{kpi." + (slug || 'metric_slug') + ".target}}"}</code> in email and webhook notification templates.
+                        <h5 className="text-xs font-semibold text-zinc-900 dark:text-zinc-200">Template Variable Tokens</h5>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Use <code className="bg-zinc-100 dark:bg-zinc-800 text-indigo-600 dark:text-indigo-300 px-1 py-0.5 rounded text-[10px]">{"{{kpi." + (slug || 'metric_slug') + ".value}}"}</code> and <code className="bg-zinc-100 dark:bg-zinc-800 text-indigo-600 dark:text-indigo-300 px-1 py-0.5 rounded text-[10px]">{"{{kpi." + (slug || 'metric_slug') + ".target}}"}</code> in email and webhook notification templates.
                         </p>
                       </div>
                     </div>
@@ -875,20 +868,20 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
           </div>
 
           {/* Right Live Preview Pane */}
-          <div className="w-full lg:w-[420px] bg-zinc-900/70 p-6 flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-800 overflow-y-auto">
+          <div className="w-full lg:w-[420px] bg-zinc-50 dark:bg-zinc-900/70 p-6 flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 overflow-y-auto">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Live Sandbox Preview</span>
+                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Live Sandbox Preview</span>
                 </div>
                 <button
                   type="button"
                   onClick={runDraftEvaluation}
-                  className="p-1.5 text-zinc-400 hover:text-zinc-200 rounded hover:bg-zinc-800 transition-colors"
+                  className="p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                   title="Re-evaluate preview"
                 >
-                  <RefreshCw size={14} className={cn(isEvaluating && "animate-spin text-indigo-400")} />
+                  <RefreshCw size={14} className={cn(isEvaluating && "animate-spin text-indigo-500 dark:text-indigo-400")} />
                 </button>
               </div>
 
@@ -914,18 +907,18 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
               </div>
 
               {/* Evaluation Metrics Breakdown */}
-              <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-950/80 space-y-2.5 text-xs">
-                <div className="flex justify-between text-zinc-400">
+              <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/80 space-y-2.5 text-xs">
+                <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                   <span>Evaluated Records:</span>
-                  <span className="font-bold text-zinc-200">{previewResult?.matchedRecordCount ?? 0}</span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-200">{previewResult?.matchedRecordCount ?? 0}</span>
                 </div>
-                <div className="flex justify-between text-zinc-400">
+                <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                   <span>Computed Value:</span>
-                  <span className="font-bold text-zinc-100">{previewResult?.formattedValue ?? '--'}</span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{previewResult?.formattedValue ?? '--'}</span>
                 </div>
-                <div className="flex justify-between text-zinc-400">
+                <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                   <span>Status State:</span>
-                  <span className={cn("font-bold capitalize", previewResult?.statusColor === 'emerald' ? 'text-emerald-400' : 'text-zinc-300')}>
+                  <span className={cn("font-semibold capitalize", previewResult?.statusColor === 'emerald' ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-700 dark:text-zinc-300')}>
                     {previewResult?.statusLabel || 'Active'}
                   </span>
                 </div>
@@ -937,16 +930,15 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
             </div>
           </div>
 
-        </div>
-
       </div>
 
       <UnsavedChangesModal
         isOpen={showUnsavedModal}
-        entityName="KPI metric"
+        entityName="metric"
         onDiscardAndExit={() => {
           setShowUnsavedModal(false);
-          onClose();
+          if (draftMode) onClose();
+          else triggerExit(onClose);
         }}
         onCancel={() => setShowUnsavedModal(false)}
         onSaveAndExit={() => {
@@ -955,5 +947,20 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
         }}
       />
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestClose}
+      onEscape={showUnsavedModal ? undefined : requestClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Metric Builder..."
+      loaderIcon={Target}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };

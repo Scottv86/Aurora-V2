@@ -161,25 +161,25 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
           className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-auto select-none ${className}`}
         >
           {/* Main Floating Capsule Container */}
-          <div className="h-11 px-2.5 rounded-full bg-zinc-950/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-800/90 dark:border-white/10 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.85)] ring-1 ring-white/10 flex items-center gap-1.5 whitespace-nowrap">
+          <div className="h-11 px-2.5 rounded-full bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200/90 dark:border-white/10 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.14),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.85)] ring-1 ring-zinc-950/[0.04] dark:ring-white/10 flex items-center gap-1.5 whitespace-nowrap">
             
             {/* Selected Count Badge & Selection Info */}
             <div className="flex items-center gap-2 pl-1 pr-1.5 shrink-0">
-              <span className="flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-indigo-600 text-white font-black text-[11px] leading-none shadow-xs shadow-indigo-500/40">
+              <span className="flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-indigo-600 text-white font-semibold text-[11px] leading-none tabular-nums shadow-xs shadow-indigo-500/30">
                 {selectedCount}
               </span>
-              <span className="text-xs font-semibold text-zinc-200">
+              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
                 selected
               </span>
 
               {/* Select All shortcut */}
               {onSelectAll && totalCount && totalCount > selectedCount && (
                 <>
-                  <span className="text-zinc-600 text-xs">•</span>
+                  <span className="text-zinc-300 dark:text-zinc-600 text-xs">•</span>
                   <button
                     type="button"
                     onClick={onSelectAll}
-                    className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 hover:underline transition-colors cursor-pointer"
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 hover:underline transition-colors cursor-pointer"
                     title={`Select all ${totalCount} records`}
                   >
                     Select all {totalCount}
@@ -189,7 +189,7 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
             </div>
 
             {/* Vertical Divider */}
-            <div className="h-4 w-px bg-zinc-800 dark:bg-white/10 mx-0.5 shrink-0" />
+            <div className="h-4 w-px bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
             {/* Actions Row - strictly horizontal, never wraps */}
             <div className="flex items-center gap-0.5 shrink-0">
@@ -205,11 +205,11 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                     }}
                     className={`h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium transition-all cursor-pointer ${
                       showAssignMenu 
-                        ? 'bg-white/15 text-white' 
-                        : 'text-zinc-300 hover:text-white hover:bg-white/10'
+                        ? 'bg-zinc-100 dark:bg-white/15 text-zinc-950 dark:text-white' 
+                        : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10'
                     }`}
                   >
-                    <UserCheck size={14} className="text-zinc-400" />
+                    <UserCheck size={14} className="text-zinc-500 dark:text-zinc-400" />
                     <span>Assign</span>
                     <ChevronDown size={11} className={`text-zinc-400 transition-transform duration-150 ${showAssignMenu ? 'rotate-180' : ''}`} />
                   </button>
@@ -221,9 +221,9 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 6, scale: 0.96 }}
                         transition={{ duration: 0.12 }}
-                        className="absolute bottom-full mb-3 left-0 w-52 p-1.5 bg-zinc-950/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-800 dark:border-white/10 rounded-2xl shadow-2xl shadow-black/80 ring-1 ring-white/10 z-50 max-h-64 overflow-y-auto custom-scrollbar"
+                        className="absolute bottom-full mb-3 left-0 w-52 p-1.5 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl shadow-zinc-950/10 dark:shadow-black/80 ring-1 ring-zinc-950/[0.04] dark:ring-white/10 z-50 max-h-64 overflow-y-auto custom-scrollbar"
                       >
-                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-800/80 mb-1">
+                        <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
                           Assign To
                         </div>
                         {assigneeOptions.map((user) => (
@@ -234,12 +234,12 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                               onBulkAssign(selectedIds, selectedItems, user.id, onClearSelection);
                               setShowAssignMenu(false);
                             }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left rounded-xl hover:bg-white/10 text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                           >
                             {user.avatarUrl ? (
                               <img src={user.avatarUrl} alt={user.name} className="w-4 h-4 rounded-full object-cover shrink-0" />
                             ) : (
-                              <div className="w-4 h-4 rounded-full bg-indigo-500/20 text-indigo-400 font-bold text-[9px] flex items-center justify-center shrink-0">
+                              <div className="w-4 h-4 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-semibold text-[9px] flex items-center justify-center shrink-0">
                                 {user.name?.charAt(0).toUpperCase()}
                               </div>
                             )}
@@ -263,11 +263,11 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                     }}
                     className={`h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium transition-all cursor-pointer ${
                       showStatusMenu 
-                        ? 'bg-white/15 text-white' 
-                        : 'text-zinc-300 hover:text-white hover:bg-white/10'
+                        ? 'bg-zinc-100 dark:bg-white/15 text-zinc-950 dark:text-white' 
+                        : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10'
                     }`}
                   >
-                    <Tag size={14} className="text-zinc-400" />
+                    <Tag size={14} className="text-zinc-500 dark:text-zinc-400" />
                     <span>Status</span>
                     <ChevronDown size={11} className={`text-zinc-400 transition-transform duration-150 ${showStatusMenu ? 'rotate-180' : ''}`} />
                   </button>
@@ -279,9 +279,9 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 6, scale: 0.96 }}
                         transition={{ duration: 0.12 }}
-                        className="absolute bottom-full mb-3 left-0 w-48 p-1.5 bg-zinc-950/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-800 dark:border-white/10 rounded-2xl shadow-2xl shadow-black/80 ring-1 ring-white/10 z-50 max-h-64 overflow-y-auto custom-scrollbar"
+                        className="absolute bottom-full mb-3 left-0 w-48 p-1.5 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl shadow-zinc-950/10 dark:shadow-black/80 ring-1 ring-zinc-950/[0.04] dark:ring-white/10 z-50 max-h-64 overflow-y-auto custom-scrollbar"
                       >
-                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-800/80 mb-1">
+                        <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
                           Update Status
                         </div>
                         {statusOptions.map((opt, i) => {
@@ -295,7 +295,7 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                                 onBulkStatusChange(selectedIds, selectedItems, value, onClearSelection);
                                 setShowStatusMenu(false);
                               }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs text-left rounded-xl hover:bg-white/10 text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs text-left rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                             >
                               <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
                               <span className="truncate">{label}</span>
@@ -313,10 +313,10 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                 <button
                   type="button"
                   onClick={() => onBulkMove(selectedIds, selectedItems, onClearSelection)}
-                  className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                  className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-all cursor-pointer"
                   title="Move to another module"
                 >
-                  <FolderInput size={14} className="text-zinc-400" />
+                  <FolderInput size={14} className="text-zinc-500 dark:text-zinc-400" />
                   <span>Move</span>
                 </button>
               )}
@@ -326,10 +326,10 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
                 <button
                   type="button"
                   onClick={() => onBulkStar(selectedIds, selectedItems, true, onClearSelection)}
-                  className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300 hover:bg-amber-400/10 transition-all cursor-pointer"
+                  className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-400/10 transition-all cursor-pointer"
                   title="Star selected records"
                 >
-                  <Star size={14} className="fill-amber-400 text-amber-400" />
+                  <Star size={14} className="fill-amber-400 text-amber-500 dark:text-amber-400" />
                   <span>Star</span>
                 </button>
               )}
@@ -338,10 +338,10 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
               <button
                 type="button"
                 onClick={handleDefaultExport}
-                className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-all cursor-pointer"
                 title="Export selected as CSV"
               >
-                <Download size={14} className="text-zinc-400" />
+                <Download size={14} className="text-zinc-500 dark:text-zinc-400" />
                 <span>Export</span>
               </button>
 
@@ -353,11 +353,11 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
               {/* Delete Action */}
               {onBulkDelete && (
                 <>
-                  <div className="h-4 w-px bg-zinc-800 dark:bg-white/10 mx-0.5 shrink-0" />
+                  <div className="h-4 w-px bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
                   <button
                     type="button"
                     onClick={() => setShowBulkDeleteModal(true)}
-                    className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/15 transition-all cursor-pointer"
+                    className="h-8 px-2.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-all cursor-pointer"
                     title="Delete selected records"
                   >
                     <Trash2 size={14} />
@@ -368,13 +368,13 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
             </div>
 
             {/* Vertical Divider */}
-            <div className="h-4 w-px bg-zinc-800 dark:bg-white/10 mx-0.5 shrink-0" />
+            <div className="h-4 w-px bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
             {/* Dismiss / Deselect Close Button */}
             <button
               type="button"
               onClick={onClearSelection}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer shrink-0"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-all cursor-pointer shrink-0"
               title="Deselect all (Esc)"
             >
               <X size={14} />

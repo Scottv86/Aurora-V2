@@ -355,8 +355,10 @@ export const AutomationsPage: React.FC = () => {
             setIsStudioOpen(false);
             setSelectedRuleId(null);
           }}
-          title={selectedRule ? `Edit ${selectedRule.name}` : 'Create Automation Rule'}
-          subtitle="Automation Studio"
+          title={selectedRule ? selectedRule.name : 'New Automation'}
+          builderName="Automation Builder"
+          builderIcon={Zap}
+          backLabel="Back to Automations"
           builderContext={{ mode: 'global' }}
         >
           <div className="h-full w-full overflow-hidden">

@@ -323,8 +323,10 @@ export const ValidationsLibraryPage: React.FC = () => {
           setIsBuilderOpen(false);
           setSelectedRuleset(null);
         }}
-        title={selectedRuleset ? `Edit ${selectedRuleset.name}` : 'Create Validation Ruleset'}
-        subtitle="Validation Ruleset Studio"
+        title={selectedRuleset ? selectedRuleset.name : 'New Rule'}
+        builderName="Rule Builder"
+        builderIcon={ShieldCheck}
+        backLabel="Back to Rules"
         builderContext={{ mode: 'global' }}
       >
         <ValidationBuilder

@@ -561,8 +561,10 @@ export const FormsLibraryPage: React.FC = () => {
           setIsBuilderOpen(false);
           setSelectedForm(null);
         }}
-        title={selectedForm?.name ? `Edit ${selectedForm.name}` : 'Create New Form'}
-        subtitle="Unified Enterprise Form Studio"
+        title={selectedForm?.name || 'Untitled Form'}
+        builderName="Form Builder"
+        builderIcon={FileText}
+        backLabel="Back to Forms"
         builderContext={{ mode: 'global' }}
       >
         <FormBuilder

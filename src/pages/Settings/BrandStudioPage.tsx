@@ -19,6 +19,9 @@ import {
   Loader2
 } from 'lucide-react';
 import { Button, Input } from '../../components/UI/Primitives';
+import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
+import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { useBrandKits } from '../../hooks/useBrandKits';
 import { BrandKit } from '../../services/brandKitService';
 import { LogoStudioModal } from '../../components/Modals/LogoStudioModal';
@@ -173,12 +176,15 @@ export const BrandStudioPage: React.FC = () => {
     }
   };
 
+  const performBack = () => navigate('/workspace/settings/brand-builder');
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performBack);
+  const handleBack = () => triggerExit(performBack);
+
   if (kitsLoading || !brand) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-zinc-950 text-white gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-xs font-mono text-zinc-400">Loading Brand Studio...</p>
-      </div>
+      <BuilderOverlayShell isOpen={isVisible} onBackdropClick={handleBack} onEscape={handleBack} onExitComplete={handleExitComplete}>
+        <BuilderLoader label="Loading Brand Builder..." icon={Palette} />
+      </BuilderOverlayShell>
     );
   }
 
@@ -221,80 +227,73 @@ export const BrandStudioPage: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-zinc-950 text-zinc-100 select-none">
-      {/* Full-Screen Studio Header */}
-      <header className="h-14 border-b border-zinc-800/80 bg-zinc-900/90 backdrop-blur-md px-6 flex items-center justify-between shrink-0 z-30">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/workspace/settings/brand-builder')}
-            className="text-zinc-400 hover:text-white gap-1.5 px-2.5"
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={handleBack}
+      onEscape={handleBack}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Brand Builder..."
+      loaderIcon={Palette}
+      isLoading={kitsLoading || !brand}
+    >
+    <div className="h-full w-full flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 select-none">
+      {/* Unified Google-Style Full-Screen Studio Header */}
+      <BuilderTopBar
+        builderName="Brand Builder"
+        builderIconNode={
+          <div
+            className="w-7 h-7 rounded-lg flex items-center justify-center border border-zinc-200 dark:border-zinc-700 shadow-xs shrink-0"
+            style={{ backgroundColor: colors.primary }}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="text-xs font-semibold">Exit Studio</span>
-          </Button>
-
-          <div className="h-4 w-px bg-zinc-800" />
-
-          <div className="flex items-center gap-2.5">
-            <div 
-              className="h-3.5 w-3.5 rounded-full shadow-md"
-              style={{ backgroundColor: colors.primary }}
-            />
-            <span className="text-sm font-bold text-white tracking-tight">
-              {brand.name}
-            </span>
-            {brand.isDefault && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                <Star className="w-3 h-3 fill-current" /> Default Brand
-              </span>
-            )}
+            <Palette className="w-3.5 h-3.5 text-white" />
           </div>
-        </div>
+        }
+        onClose={handleBack}
+        title={brand.name}
+        leftExtra={
+          brand.isDefault ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20 shrink-0">
+              <Star className="w-3 h-3 fill-current" /> Default Brand
+            </span>
+          ) : undefined
+        }
+        right={
+          <>
+            {!brand.isDefault && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await setDefaultBrandKit(brand.id);
+                  setBrand({ ...brand, isDefault: true });
+                }}
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5" />
+                <span>Make Default</span>
+              </button>
+            )}
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-3">
-          {!brand.isDefault && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                await setDefaultBrandKit(brand.id);
-                setBrand({ ...brand, isDefault: true });
-              }}
-              className="text-xs text-zinc-400 hover:text-amber-400 gap-1.5"
+            <button
+              type="button"
+              onClick={() => setShowAiModal(true)}
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors cursor-pointer"
             >
-              <Star className="w-3.5 h-3.5" /> Make Default
-            </Button>
-          )}
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setShowAiModal(true)}
-            className="gap-2 text-indigo-400 font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> AI Palette Studio
-          </Button>
-
-          <Button
-            onClick={handleSave}
-            loading={isSaving}
-            size="sm"
-            className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-lg shadow-indigo-500/20"
-          >
-            <Save className="w-3.5 h-3.5" /> Save Changes
-          </Button>
-        </div>
-      </header>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Palette Studio</span>
+            </button>
+          </>
+        }
+        onSave={handleSave}
+        saveLabel="Save Changes"
+        isSaving={isSaving}
+      />
 
       {/* Main Split-Screen Canvas */}
       <div className="flex-1 flex overflow-hidden">
         {/* LEFT PANE: Brand Design Tokens & Controls */}
-        <div className="w-full lg:w-1/2 flex flex-col border-r border-zinc-800/80 bg-zinc-900/40 backdrop-blur-md overflow-hidden">
+        <div className="w-full lg:w-1/2 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
           {/* Studio Tab Bar */}
-          <div className="flex items-center border-b border-zinc-800/80 px-6 gap-6 bg-zinc-900/60 shrink-0 overflow-x-auto no-scrollbar">
+          <div className="h-11 flex items-center border-b border-zinc-200 dark:border-zinc-800 px-6 gap-6 bg-zinc-50/70 dark:bg-zinc-900/60 shrink-0 overflow-x-auto no-scrollbar">
             {[
               { id: 'colors', label: 'Color Tokens', icon: Palette },
               { id: 'assets', label: 'Logos & Assets', icon: ImageIcon },
@@ -308,10 +307,10 @@ export const BrandStudioPage: React.FC = () => {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex items-center gap-2 py-3.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`h-full flex items-center gap-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     isActive 
-                      ? 'border-indigo-500 text-indigo-400' 
-                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                      ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400' 
+                      : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -322,13 +321,13 @@ export const BrandStudioPage: React.FC = () => {
           </div>
 
           {/* Configuration Form Panes */}
-          <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6 custom-scrollbar text-zinc-200">
+          <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6 custom-scrollbar text-zinc-900 dark:text-zinc-100">
             {/* 1. COLOR TOKENS TAB */}
             {activeTab === 'colors' && (
               <div className="space-y-6">
                 {/* Presets Quick Picker */}
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 font-mono block mb-2.5">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-2.5">
                     Curated Harmonized Presets
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -336,28 +335,28 @@ export const BrandStudioPage: React.FC = () => {
                       <button
                         key={preset.name}
                         onClick={() => handleApplyPreset(preset)}
-                        className="p-3 rounded-2xl border border-zinc-800 hover:border-indigo-500/60 text-left bg-zinc-900/80 hover:bg-zinc-800/60 transition-all flex flex-col gap-2 cursor-pointer shadow-sm"
+                        className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/60 dark:hover:border-indigo-500/60 text-left bg-zinc-50/70 dark:bg-zinc-950/60 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all flex flex-col gap-2 cursor-pointer"
                       >
                         <div className="flex items-center gap-1.5">
                           <div className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.primary }} />
                           <div className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.secondary }} />
                           <div className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.accent }} />
                         </div>
-                        <span className="text-xs font-semibold text-zinc-300">{preset.name}</span>
+                        <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{preset.name}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Primary, Secondary, Accent Pickers */}
-                <div className="space-y-4 pt-4 border-t border-zinc-800">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Core Brand Colors
                   </h4>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-2">
-                      <label className="text-[11px] font-semibold text-zinc-400 block">Primary Color</label>
+                    <div className="p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block">Primary Color</label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -366,7 +365,7 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, primary: e.target.value }
                           })}
-                          className="h-8 w-8 rounded-xl cursor-pointer border-0 p-0 shadow-sm"
+                          className="h-8 w-8 rounded-lg cursor-pointer border-0 p-0 shadow-xs"
                         />
                         <Input
                           value={colors.primary}
@@ -374,13 +373,13 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, primary: e.target.value }
                           })}
-                          className="font-mono text-xs uppercase bg-zinc-950 border-zinc-700"
+                          className="font-mono text-xs uppercase bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                         />
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-2">
-                      <label className="text-[11px] font-semibold text-zinc-400 block">Secondary Color</label>
+                    <div className="p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block">Secondary Color</label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -389,7 +388,7 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, secondary: e.target.value }
                           })}
-                          className="h-8 w-8 rounded-xl cursor-pointer border-0 p-0 shadow-sm"
+                          className="h-8 w-8 rounded-lg cursor-pointer border-0 p-0 shadow-xs"
                         />
                         <Input
                           value={colors.secondary}
@@ -397,13 +396,13 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, secondary: e.target.value }
                           })}
-                          className="font-mono text-xs uppercase bg-zinc-950 border-zinc-700"
+                          className="font-mono text-xs uppercase bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                         />
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-2">
-                      <label className="text-[11px] font-semibold text-zinc-400 block">Accent Color</label>
+                    <div className="p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block">Accent Color</label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -412,7 +411,7 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, accent: e.target.value }
                           })}
-                          className="h-8 w-8 rounded-xl cursor-pointer border-0 p-0 shadow-sm"
+                          className="h-8 w-8 rounded-lg cursor-pointer border-0 p-0 shadow-xs"
                         />
                         <Input
                           value={colors.accent}
@@ -420,7 +419,7 @@ export const BrandStudioPage: React.FC = () => {
                             ...brand,
                             colors: { ...colors, accent: e.target.value }
                           })}
-                          className="font-mono text-xs uppercase bg-zinc-950 border-zinc-700"
+                          className="font-mono text-xs uppercase bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                         />
                       </div>
                     </div>
@@ -428,17 +427,17 @@ export const BrandStudioPage: React.FC = () => {
                 </div>
 
                 {/* 6-Color Chart & KPI Data Visualization Palette */}
-                <div className="space-y-4 pt-4 border-t border-zinc-800">
+                <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                    <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Chart & KPI Visualization Palette
                     </h4>
-                    <p className="text-xs text-zinc-400 mt-0.5">Used across dashboard metrics, bar charts, and reports.</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Used across dashboard metrics, bar charts, and reports.</p>
                   </div>
 
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
                     {(colors.chartPalette || ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']).map((cp, idx) => (
-                      <div key={idx} className="p-2.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-1.5 text-center">
+                      <div key={idx} className="p-2.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-1.5 text-center">
                         <input
                           type="color"
                           value={cp}
@@ -450,9 +449,9 @@ export const BrandStudioPage: React.FC = () => {
                               colors: { ...colors, chartPalette: newPalette }
                             });
                           }}
-                          className="h-8 w-full rounded-xl cursor-pointer border-0 p-0 shadow-sm"
+                          className="h-8 w-full rounded-lg cursor-pointer border-0 p-0 shadow-xs"
                         />
-                        <span className="text-[10px] font-mono text-zinc-400 uppercase block truncate">{cp}</span>
+                        <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase block truncate">{cp}</span>
                       </div>
                     ))}
                   </div>
@@ -464,23 +463,23 @@ export const BrandStudioPage: React.FC = () => {
             {activeTab === 'assets' && (
               <div className="space-y-6">
                 {/* Vector Logo Generator Action Bar */}
-                <div className="p-5 rounded-3xl bg-gradient-to-r from-indigo-500/15 via-purple-500/10 to-transparent border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg shadow-indigo-500/5">
+                <div className="p-5 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-400">
+                      <div className="p-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400">
                         <Wand2 size={16} />
                       </div>
-                      <h4 className="text-sm font-bold text-white">
+                      <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                         Vector Logo & App Mark Studio
                       </h4>
                     </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed max-w-xl">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-xl">
                       Generate crisp, resolution-independent vector marks, monograms, and dual-mode SVG logos (light & dark surfaces) with 1 click.
                     </p>
                   </div>
                   <Button
                     onClick={() => setIsLogoStudioOpen(true)}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 shrink-0 cursor-pointer shadow-md shadow-indigo-600/30"
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shrink-0 cursor-pointer"
                   >
                     <Wand2 size={14} />
                     <span>Open Logo Studio</span>
@@ -488,14 +487,14 @@ export const BrandStudioPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Brand Logo Variations
                   </h4>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Light Logo */}
-                    <div className="p-4 rounded-2xl border border-zinc-800 space-y-3 bg-zinc-900/60">
-                      <label className="text-xs font-semibold text-zinc-300 block">
+                    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3 bg-zinc-50/70 dark:bg-zinc-950/60">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block">
                         Light Mode Logo (for Dark surfaces)
                       </label>
                       <Input
@@ -505,7 +504,7 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           assets: { ...assets, logoLight: e.target.value }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                       {assets.logoLight && (
                         <div className="h-16 rounded-xl bg-zinc-950 p-2 border border-zinc-800 flex items-center justify-center">
@@ -515,8 +514,8 @@ export const BrandStudioPage: React.FC = () => {
                     </div>
 
                     {/* Dark Logo */}
-                    <div className="p-4 rounded-2xl border border-zinc-800 space-y-3 bg-zinc-900/60">
-                      <label className="text-xs font-semibold text-zinc-300 block">
+                    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3 bg-zinc-50/70 dark:bg-zinc-950/60">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block">
                         Dark Mode Logo (for White documents)
                       </label>
                       <Input
@@ -526,7 +525,7 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           assets: { ...assets, logoDark: e.target.value }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                       {assets.logoDark && (
                         <div className="h-16 rounded-xl bg-white p-2 border border-zinc-200 flex items-center justify-center">
@@ -538,14 +537,14 @@ export const BrandStudioPage: React.FC = () => {
                 </div>
 
                 {/* Favicon & Letterhead Banner */}
-                <div className="space-y-4 pt-4 border-t border-zinc-800">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Favicon & Letterhead Banner
                   </h4>
 
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         Favicon / App Mark URL
                       </label>
                       <Input
@@ -555,12 +554,12 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           assets: { ...assets, favicon: e.target.value }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         Official Letterhead Banner Image
                       </label>
                       <Input
@@ -570,7 +569,7 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           assets: { ...assets, letterheadBanner: e.target.value }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
                   </div>
@@ -582,13 +581,13 @@ export const BrandStudioPage: React.FC = () => {
             {activeTab === 'typography' && (
               <div className="space-y-6">
                 <div className="space-y-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Font Hierarchy
                   </h4>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         Heading Font
                       </label>
                       <select
@@ -597,7 +596,7 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           typography: { ...typography, headingFont: e.target.value }
                         })}
-                        className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-900 border border-zinc-800 text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2.5 text-xs rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
                       >
                         {GOOGLE_FONTS.map(font => (
                           <option key={font} value={font}>{font}</option>
@@ -606,7 +605,7 @@ export const BrandStudioPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         Body Font
                       </label>
                       <select
@@ -615,7 +614,7 @@ export const BrandStudioPage: React.FC = () => {
                           ...brand,
                           typography: { ...typography, bodyFont: e.target.value }
                         })}
-                        className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-900 border border-zinc-800 text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2.5 text-xs rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
                       >
                         {GOOGLE_FONTS.map(font => (
                           <option key={font} value={font}>{font}</option>
@@ -626,8 +625,8 @@ export const BrandStudioPage: React.FC = () => {
                 </div>
 
                 {/* Geometry & Border Radius */}
-                <div className="space-y-4 pt-4 border-t border-zinc-800">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Corner Geometry & Radius
                   </h4>
 
@@ -641,8 +640,8 @@ export const BrandStudioPage: React.FC = () => {
                         })}
                         className={`p-3 text-center border transition-all cursor-pointer ${
                           styling.borderRadius === r 
-                            ? 'border-indigo-500 bg-indigo-500/10 text-indigo-400 font-bold' 
-                            : 'border-zinc-800 text-zinc-400 hover:text-white bg-zinc-900/60'
+                            ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold' 
+                            : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 bg-zinc-50/70 dark:bg-zinc-950/60'
                         }`}
                         style={{ borderRadius: r }}
                       >
@@ -658,17 +657,17 @@ export const BrandStudioPage: React.FC = () => {
             {activeTab === 'voice' && (
               <div className="space-y-6">
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Brand Tone & Voice Guidelines
                   </h4>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                     Aurora AI copywriters and report generators will strictly follow these identity parameters.
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                       Tone of Voice
                     </label>
                     <Input
@@ -678,12 +677,12 @@ export const BrandStudioPage: React.FC = () => {
                         ...brand,
                         voiceAndTone: { ...voice, tone: e.target.value }
                       })}
-                      className="bg-zinc-950 border-zinc-800"
+                      className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                       Company Tagline / Value Proposition
                     </label>
                     <Input
@@ -693,12 +692,12 @@ export const BrandStudioPage: React.FC = () => {
                         ...brand,
                         voiceAndTone: { ...voice, tagline: e.target.value }
                       })}
-                      className="bg-zinc-950 border-zinc-800"
+                      className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                       Company Boilerplate / Mission Statement
                     </label>
                     <textarea
@@ -709,12 +708,12 @@ export const BrandStudioPage: React.FC = () => {
                         voiceAndTone: { ...voice, boilerplate: e.target.value }
                       })}
                       rows={3}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                       Restricted Words (comma-separated)
                     </label>
                     <Input
@@ -727,7 +726,7 @@ export const BrandStudioPage: React.FC = () => {
                           prohibitedWords: e.target.value.split(',').map((w: string) => w.trim()).filter(Boolean) 
                         }
                       })}
-                      className="bg-zinc-950 border-zinc-800"
+                      className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                     />
                   </div>
                 </div>
@@ -738,17 +737,17 @@ export const BrandStudioPage: React.FC = () => {
             {activeTab === 'email' && (
               <div className="space-y-6">
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono">
+                  <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Email & Comms Branding
                   </h4>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                     Standard corporate signature blocks and legal confidentiality notices.
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                       Legal Disclaimer
                     </label>
                     <textarea
@@ -759,13 +758,13 @@ export const BrandStudioPage: React.FC = () => {
                         emailDefaults: { ...email, disclaimer: e.target.value }
                       })}
                       rows={3}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         Corporate Website URL
                       </label>
                       <Input
@@ -778,12 +777,12 @@ export const BrandStudioPage: React.FC = () => {
                             socialLinks: { ...email.socialLinks, website: e.target.value } 
                           }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-zinc-300 block mb-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
                         LinkedIn Profile URL
                       </label>
                       <Input
@@ -796,7 +795,7 @@ export const BrandStudioPage: React.FC = () => {
                             socialLinks: { ...email.socialLinks, linkedin: e.target.value } 
                           }
                         })}
-                        className="bg-zinc-950 border-zinc-800"
+                        className="bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
                   </div>
@@ -807,17 +806,17 @@ export const BrandStudioPage: React.FC = () => {
         </div>
 
         {/* RIGHT PANE: Live Cascade Preview Canvas */}
-        <div className="hidden lg:flex lg:w-1/2 flex-col bg-black overflow-hidden">
+        <div className="hidden lg:flex lg:w-1/2 flex-col bg-zinc-100/80 dark:bg-zinc-950 overflow-hidden">
           {/* Preview Device Selector */}
-          <div className="h-14 border-b border-zinc-800/80 px-6 flex items-center justify-between bg-zinc-900/40 shrink-0">
+          <div className="h-11 border-b border-zinc-200 dark:border-zinc-800 px-6 flex items-center justify-between bg-white dark:bg-zinc-900 shrink-0">
             <div className="flex items-center gap-2">
-              <Eye className="w-4 h-4 text-zinc-400" />
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 font-mono">
+              <Eye className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                 Live Cascade Matrix
               </span>
             </div>
 
-            <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+            <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800">
               {[
                 { id: 'portal', label: 'Public Portal', icon: Globe },
                 { id: 'letterhead', label: 'Letterhead Doc', icon: FileText },
@@ -830,10 +829,10 @@ export const BrandStudioPage: React.FC = () => {
                   <button
                     key={device.id}
                     onClick={() => setActivePreviewDevice(device.id as any)}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
                       isSelected 
-                        ? 'bg-indigo-600 text-white shadow-md' 
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs' 
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -845,7 +844,7 @@ export const BrandStudioPage: React.FC = () => {
           </div>
 
           {/* Preview Canvas */}
-          <div className="flex-1 p-8 overflow-y-auto flex items-center justify-center custom-scrollbar">
+          <div className="flex-1 p-8 overflow-y-auto flex items-center justify-center custom-scrollbar bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]">
             {/* 1. PUBLIC PORTAL / SITE PREVIEW */}
             {activePreviewDevice === 'portal' && (
               <motion.div
@@ -1094,27 +1093,27 @@ export const BrandStudioPage: React.FC = () => {
       {/* Modal: AI Palette & Tone Generator */}
       <AnimatePresence>
         {showAiModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 dark:bg-black/70 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-3xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl space-y-6 text-zinc-100"
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 shadow-2xl space-y-6 text-zinc-900 dark:text-zinc-100"
             >
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/20">
                   <Wand2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">AI Brand Generator</h3>
-                  <p className="text-xs text-zinc-400">
+                  <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">AI Brand Generator</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     Generate an entire design system, color palette, and tone from a prompt.
                   </p>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 font-mono block mb-1.5">
+                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1.5">
                   Describe your brand or industry vibe
                 </label>
                 <textarea
@@ -1122,13 +1121,13 @@ export const BrandStudioPage: React.FC = () => {
                   value={aiPrompt}
                   onChange={e => setAiPrompt(e.target.value)}
                   rows={4}
-                  className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
                   autoFocus
                 />
               </div>
 
               <div className="flex items-center justify-end gap-3">
-                <Button variant="ghost" onClick={() => setShowAiModal(false)} className="text-zinc-400 hover:text-white">
+                <Button variant="ghost" onClick={() => setShowAiModal(false)} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">
                   Cancel
                 </Button>
                 <Button 
@@ -1161,6 +1160,7 @@ export const BrandStudioPage: React.FC = () => {
         />
       )}
     </div>
+    </BuilderOverlayShell>
   );
 };
 

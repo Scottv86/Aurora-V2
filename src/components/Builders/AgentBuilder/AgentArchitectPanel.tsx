@@ -201,8 +201,8 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
                 </div>
 
                 {msg.role === 'user' && (
-                  <div className="w-8 h-8 rounded-xl bg-zinc-800 text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
-                    <User size={16} />
+                  <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <User size={15} />
                   </div>
                 )}
               </div>
@@ -210,8 +210,8 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
 
             {isArchitectThinking && (
               <div className="flex gap-3">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shrink-0 animate-pulse">
-                  <Sparkles size={16} />
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 animate-pulse">
+                  <Sparkles size={15} />
                 </div>
                 <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 flex items-center gap-2">
                   <RefreshCw size={14} className="animate-spin text-indigo-500" />

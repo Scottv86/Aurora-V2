@@ -21,9 +21,11 @@ import {
   GitBranch,
   Globe,
   Trash2,
-  Code
+  Code,
+  X
 } from 'lucide-react';
 import { NexusSelectionModal } from '../../components/Builder/NexusSelectionModal';
+import { AuroraModal } from '../../components/UI/AuroraModal';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -799,156 +801,158 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
       )}
 
       {/* No-Code Custom REST / Webhook Builder Modal */}
-      {showRestBuilder && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-lg p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Custom REST Connector</h3>
-                <p className="text-xs text-zinc-500">Define an HTTP endpoint and auto-infer output fields from sample JSON.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRestBuilder(false)}
-                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 text-xs px-2 py-1 rounded-md cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={showRestBuilder}
+        onClose={() => setShowRestBuilder(false)}
+        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Custom REST Connector</h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Define an HTTP endpoint and auto-infer output fields from sample JSON.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowRestBuilder(false)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Connector Name</label>
-                <input
-                  type="text"
-                  value={restForm.name}
-                  onChange={(e) => setRestForm(prev => ({ ...prev, name: e.target.value }))}
-                  placeholder="e.g. Clearbit Enrichment"
-                  className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Auth Type</label>
-                <select
-                  value={restForm.authType}
-                  onChange={(e) => setRestForm(prev => ({ ...prev, authType: e.target.value as any }))}
-                  className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100"
-                >
-                  <option value="bearer">Bearer Token</option>
-                  <option value="apikey">API Key Header</option>
-                  <option value="basic">Basic Auth</option>
-                  <option value="none">None (Public)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Method</label>
-                <select
-                  value={restForm.method}
-                  onChange={(e) => setRestForm(prev => ({ ...prev, method: e.target.value }))}
-                  className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs font-mono text-zinc-900 dark:text-zinc-100"
-                >
-                  <option value="GET">GET</option>
-                  <option value="POST">POST</option>
-                  <option value="PUT">PUT</option>
-                  <option value="PATCH">PATCH</option>
-                </select>
-              </div>
-              <div className="col-span-3 space-y-1">
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Endpoint URL</label>
-                <input
-                  type="url"
-                  value={restForm.endpointUrl}
-                  onChange={(e) => setRestForm(prev => ({ ...prev, endpointUrl: e.target.value }))}
-                  placeholder="https://api.example.com/v1/lookup"
-                  className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs font-mono text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Sample JSON Response (for Output Schema)</label>
-              <textarea
-                rows={4}
-                value={restForm.sampleJson}
-                onChange={(e) => setRestForm(prev => ({ ...prev, sampleJson: e.target.value }))}
-                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-xs font-mono text-zinc-900 dark:text-zinc-100"
+        <div className="px-5 py-4 space-y-4 overflow-y-auto">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Connector Name</label>
+              <input
+                type="text"
+                value={restForm.name}
+                onChange={(e) => setRestForm(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="e.g. Clearbit Enrichment"
+                className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
               />
             </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="secondary" onClick={() => setShowRestBuilder(false)} className="text-xs px-3 py-1.5 rounded-lg">
-                Cancel
-              </Button>
-              <Button
-                disabled={creatingRest || !restForm.name.trim() || !restForm.endpointUrl.trim()}
-                onClick={async () => {
-                  setCreatingRest(true);
-                  try {
-                    let outputs: any[] = [];
-                    try {
-                      const parsed = JSON.parse(restForm.sampleJson || '{}');
-                      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                        outputs = Object.entries(parsed).map(([k, v]) => ({
-                          name: k,
-                          label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-                          type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : Array.isArray(v) ? 'array' : 'string'
-                        }));
-                      }
-                    } catch {
-                      toast.error('Invalid sample JSON');
-                      setCreatingRest(false);
-                      return;
-                    }
-                    const config =
-                      restForm.authType === 'bearer'
-                        ? [{ name: 'api_token', label: 'Bearer Token', type: 'password', description: 'Authorization Bearer token' }]
-                        : restForm.authType === 'apikey'
-                          ? [{ name: 'api_key', label: 'API Key', type: 'password', description: 'X-API-Key header value' }]
-                          : restForm.authType === 'basic'
-                            ? [
-                                { name: 'username', label: 'Username', type: 'text', description: 'Basic auth username' },
-                                { name: 'password', label: 'Password', type: 'password', description: 'Basic auth password' }
-                              ]
-                            : [];
-                    await handleCreateCustomConnector({
-                      name: restForm.name.trim(),
-                      category: restForm.category,
-                      description: `${restForm.method} ${restForm.endpointUrl.trim()}`,
-                      edgeFunctionUrl: '/api/nexus-proxy/execute',
-                      ioSchema: {
-                        method: restForm.method,
-                        endpointUrl: restForm.endpointUrl.trim(),
-                        authType: restForm.authType,
-                        config,
-                        inputs: [{ name: 'query', label: 'Query / Payload', type: 'string', required: false }],
-                        outputs
-                      }
-                    });
-                    setShowRestBuilder(false);
-                    setRestForm({
-                      name: '',
-                      category: 'Custom REST',
-                      method: 'POST',
-                      endpointUrl: '',
-                      authType: 'bearer',
-                      sampleJson: '{\n  "id": "123",\n  "status": "active",\n  "email": "user@example.com"\n}'
-                    });
-                    toast.success('Custom REST connector created');
-                  } finally {
-                    setCreatingRest(false);
-                  }
-                }}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-4 py-1.5 rounded-lg"
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Auth Type</label>
+              <select
+                value={restForm.authType}
+                onChange={(e) => setRestForm(prev => ({ ...prev, authType: e.target.value as any }))}
+                className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
               >
-                {creatingRest ? 'Creating...' : 'Create Connector'}
-              </Button>
+                <option value="bearer">Bearer Token</option>
+                <option value="apikey">API Key Header</option>
+                <option value="basic">Basic Auth</option>
+                <option value="none">None (Public)</option>
+              </select>
             </div>
           </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Method</label>
+              <select
+                value={restForm.method}
+                onChange={(e) => setRestForm(prev => ({ ...prev, method: e.target.value }))}
+                className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+              >
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+              </select>
+            </div>
+            <div className="col-span-3 space-y-1.5">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Endpoint URL</label>
+              <input
+                type="url"
+                value={restForm.endpointUrl}
+                onChange={(e) => setRestForm(prev => ({ ...prev, endpointUrl: e.target.value }))}
+                placeholder="https://api.example.com/v1/lookup"
+                className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Sample JSON Response (for Output Schema)</label>
+            <textarea
+              rows={4}
+              value={restForm.sampleJson}
+              onChange={(e) => setRestForm(prev => ({ ...prev, sampleJson: e.target.value }))}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            />
+          </div>
         </div>
-      )}
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <Button variant="secondary" onClick={() => setShowRestBuilder(false)} className="text-xs px-3 py-1.5 rounded-lg">
+            Cancel
+          </Button>
+          <Button
+            disabled={creatingRest || !restForm.name.trim() || !restForm.endpointUrl.trim()}
+            onClick={async () => {
+              setCreatingRest(true);
+              try {
+                let outputs: any[] = [];
+                try {
+                  const parsed = JSON.parse(restForm.sampleJson || '{}');
+                  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    outputs = Object.entries(parsed).map(([k, v]) => ({
+                      name: k,
+                      label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+                      type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : Array.isArray(v) ? 'array' : 'string'
+                    }));
+                  }
+                } catch {
+                  toast.error('Invalid sample JSON');
+                  setCreatingRest(false);
+                  return;
+                }
+                const config =
+                  restForm.authType === 'bearer'
+                    ? [{ name: 'api_token', label: 'Bearer Token', type: 'password', description: 'Authorization Bearer token' }]
+                    : restForm.authType === 'apikey'
+                      ? [{ name: 'api_key', label: 'API Key', type: 'password', description: 'X-API-Key header value' }]
+                      : restForm.authType === 'basic'
+                        ? [
+                            { name: 'username', label: 'Username', type: 'text', description: 'Basic auth username' },
+                            { name: 'password', label: 'Password', type: 'password', description: 'Basic auth password' }
+                          ]
+                        : [];
+                await handleCreateCustomConnector({
+                  name: restForm.name.trim(),
+                  category: restForm.category,
+                  description: `${restForm.method} ${restForm.endpointUrl.trim()}`,
+                  edgeFunctionUrl: '/api/nexus-proxy/execute',
+                  ioSchema: {
+                    method: restForm.method,
+                    endpointUrl: restForm.endpointUrl.trim(),
+                    authType: restForm.authType,
+                    config,
+                    inputs: [{ name: 'query', label: 'Query / Payload', type: 'string', required: false }],
+                    outputs
+                  }
+                });
+                setShowRestBuilder(false);
+                setRestForm({
+                  name: '',
+                  category: 'Custom REST',
+                  method: 'POST',
+                  endpointUrl: '',
+                  authType: 'bearer',
+                  sampleJson: '{\n  "id": "123",\n  "status": "active",\n  "email": "user@example.com"\n}'
+                });
+                toast.success('Custom REST connector created');
+              } finally {
+                setCreatingRest(false);
+              }
+            }}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-4 py-1.5 rounded-lg"
+          >
+            {creatingRest ? 'Creating...' : 'Create Connector'}
+          </Button>
+        </div>
+      </AuroraModal>
     </div>
   );
 };

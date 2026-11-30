@@ -30,6 +30,7 @@ import {
 import * as LucideIcons from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../components/UI/Primitives';
+import { AuroraModal } from '../../components/UI/AuroraModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { NavigationArchitect } from '../../components/Settings/NavigationArchitect';
@@ -38,6 +39,8 @@ import { cn, slugify } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
 import { PLATFORM_MODULES } from '../../config/platformModules';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { QueueBuilder } from '../../components/Builders/QueueBuilder/QueueBuilder';
 import { QueueEntity } from '../../types/platform';
 import { MenuItem, MenuSection } from '../../types/menu';
@@ -892,76 +895,76 @@ export const NavigationSettingsPage = () => {
     )
   );
 
+  const performExitMenu = () => {
+    setIsBuilderFullscreen(false);
+    if (returnUrl) {
+      navigate(returnUrl);
+    } else {
+      navigate('/workspace/settings/navigation');
+    }
+  };
+
+  const { isVisible: isOverlayVisible, triggerExit: triggerMenuExit, handleExitComplete: handleMenuExitComplete } = useBuilderExit(performExitMenu);
+
+  const requestExitMenu = () => {
+    if (isDirty) {
+      setShowUnsavedConfirm(true);
+    } else {
+      triggerMenuExit(performExitMenu);
+    }
+  };
+
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4 w-full h-full bg-white dark:bg-zinc-950">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-zinc-500 text-sm font-medium">Loading visual builder...</p>
-      </div>
+      <BuilderOverlayShell isOpen={isOverlayVisible} onBackdropClick={requestExitMenu} onEscape={requestExitMenu} onExitComplete={handleMenuExitComplete}>
+        <BuilderLoader label="Loading Menu Builder..." icon={Compass} />
+      </BuilderOverlayShell>
     );
   }
 
   return (
-    <div className={cn(
-      "flex flex-col w-full bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans select-none transition-all duration-300",
-      isBuilderFullscreen ? "h-screen" : "h-full"
-    )}>
+    <BuilderOverlayShell
+      isOpen={isOverlayVisible}
+      onBackdropClick={requestExitMenu}
+      onEscape={showUnsavedConfirm ? undefined : requestExitMenu}
+      onExitComplete={handleMenuExitComplete}
+      loaderLabel="Loading Menu Builder..."
+      loaderIcon={Compass}
+      isLoading={loading}
+    >
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans select-none">
       
-      {/* Top Header Bar (Unified Builder style) */}
-      <div className={cn(
-        "px-6 lg:px-12 py-5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between z-20 relative transition-all duration-300",
-        isBuilderFullscreen && "py-2 px-4 lg:px-6 bg-white dark:bg-zinc-900 shadow-sm"
-      )}>
+      {/* Unified Google-Style Top Header Bar (48px) */}
+      <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between gap-2 z-20 relative">
         
-        {/* Left: Back, Icon, Title, Subtitle */}
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => {
-              if (isDirty) {
-                setShowUnsavedConfirm(true);
-              } else {
-                setIsBuilderFullscreen(false);
-                if (returnUrl) {
-                  navigate(returnUrl);
-                } else {
-                  navigate('/workspace/settings/navigation');
-                }
-              }
-            }}
-            className={cn(
-              "rounded-xl border border-zinc-200 dark:border-white/5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors bg-white/50 dark:bg-white/[0.01]",
-              isBuilderFullscreen ? "p-1.5" : "p-2.5"
+        {/* Left: Builder Icon + Name / Asset Name */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Compass size={15} />
+          </div>
+          <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+            Menu Builder
+          </span>
+          <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <input
+              type="text"
+              placeholder="Untitled Menu"
+              value={navigationName}
+              onChange={(e) => setNavigationName(e.target.value)}
+              className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[120px] max-w-[200px] truncate"
+            />
+            {isDirty && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
             )}
-            title={returnUrl ? "Back to Workspace" : "Back to Navigation Settings"}
-          >
-            <ArrowLeft size={16} />
-          </button>
-          
-          <div>
-            <div className="flex items-center gap-2">
-              <Compass className="text-indigo-500 shrink-0" size={isBuilderFullscreen ? 16 : 18} />
-              <input
-                type="text"
-                placeholder="Enter Navigation Name..."
-                value={navigationName}
-                onChange={(e) => setNavigationName(e.target.value)}
-                className={cn(
-                  "font-black text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/20 rounded px-1 transition-all",
-                  isBuilderFullscreen ? "text-sm font-bold" : "text-lg"
-                )}
-              />
-              <span className={cn(
-                "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border ml-1 shrink-0",
-                isOverrideActive
-                  ? "bg-amber-500/10 text-amber-500 border-amber-500/30"
-                  : "bg-indigo-500/10 text-indigo-500 border-indigo-500/30"
-              )}>
-                {activeScope.type === 'default' ? 'Default Layout' : `${activeScope.type}: ${activeScope.id}`}
-              </span>
-            </div>
-            {!isBuilderFullscreen && (
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-0.5">Visual Navigation Builder</p>
-            )}
+            <span className={cn(
+              "hidden xl:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0",
+              isOverrideActive
+                ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
+                : "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30"
+            )}>
+              {activeScope.type === 'default' ? 'Default' : `${activeScope.type}: ${activeScope.id}`}
+            </span>
           </div>
         </div>
 
@@ -1018,24 +1021,24 @@ export const NavigationSettingsPage = () => {
           {/* Layout Presentation Toggle */}
           {!isOverrideActive && (
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl p-1 text-xs">
+              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl p-1 text-xs">
                 <button
                   onClick={() => setLayoutStyle('sidebar')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'sidebar' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5")}
+                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'sidebar' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
                   title="Standard Sidebar layout (Left)"
                 >
                   <PanelLeft size={15} />
                 </button>
                 <button
                   onClick={() => setLayoutStyle('slim')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'slim' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5")}
+                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'slim' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
                   title="Slim Sidebar layout (Compact left rail)"
                 >
                   <PanelLeftClose size={15} />
                 </button>
                 <button
                   onClick={() => setLayoutStyle('top')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'top' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5")}
+                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'top' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
                   title="Top Mega Menu layout (Horizontal top bar)"
                 >
                   <PanelTop size={15} />
@@ -1064,19 +1067,33 @@ export const NavigationSettingsPage = () => {
             </div>
           )}
 
-          <Button onClick={handleSave} loading={saving} className={cn("gap-2 shadow-lg shadow-indigo-500/10 font-bold", isBuilderFullscreen && "py-1.5 px-3 text-xs")}>
-            <Save size={16} />
-            Save Layout
-          </Button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <Save size={13} />
+            <span>{saving ? 'Saving...' : 'Save Layout'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={requestExitMenu}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title="Close (Esc)"
+          >
+            <X size={16} />
+          </button>
         </div>
       </div>
 
       {/* Main Split Screen Workspace */}
       <div className="flex-1 flex overflow-hidden min-h-0 relative">
         {/* LEFT SIDEBAR (Navigation Toolbox - Page Builder style) */}
-        <div className="w-72 border-r border-zinc-200 dark:border-zinc-800 p-4 bg-zinc-50 dark:bg-zinc-950 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
+        <div className="w-72 border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
           <div>
-            <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-250 uppercase tracking-widest">Navigation Toolbox</h3>
+            <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-widest">Navigation Toolbox</h3>
             <p className="text-[10px] text-zinc-500 mt-0.5">Click an item to add it to your navigation canvas.</p>
           </div>
 
@@ -1090,14 +1107,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'link' }));
               }}
               onClick={() => setActiveAddTool('link')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <ListPlus size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Custom Link</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Drag to canvas or click to add custom URL.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Custom Link</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Drag to canvas or click to add custom URL.</p>
               </div>
             </button>
 
@@ -1108,14 +1125,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'subtitle' }));
               }}
               onClick={() => setActiveAddTool('subtitle')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Sliders size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Subtitle / Label</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Drag section headers inside menu categories.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Subtitle / Label</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Drag section headers inside menu categories.</p>
               </div>
             </button>
 
@@ -1126,14 +1143,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'queue' }));
               }}
               onClick={() => setActiveAddTool('queue')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Cpu size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Work Queue</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Build filtered single or unified queues.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Work Queue</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Build filtered single or unified queues.</p>
               </div>
             </button>
 
@@ -1144,14 +1161,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'page' }));
               }}
               onClick={() => setActiveAddTool('page')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Layout size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Workspace Pages</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Embed published visual workspace pages.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Workspace Pages</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Embed published visual workspace pages.</p>
               </div>
             </button>
 
@@ -1162,14 +1179,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'system' }));
               }}
               onClick={() => setActiveAddTool('system')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Shield size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Platform System Panels</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Add core system modules like Records Management.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Platform System Panels</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Add core system modules like Records Management.</p>
               </div>
             </button>
 
@@ -1180,14 +1197,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'custom' }));
               }}
               onClick={() => setActiveAddTool('custom')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Layers size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Custom Modules</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Link custom modules created in Module Builder.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Custom Modules</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link custom modules created in Module Builder.</p>
               </div>
             </button>
 
@@ -1198,14 +1215,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'app' }));
               }}
               onClick={() => setActiveAddTool('app')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <LayoutGrid size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Catalog Apps</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Add enabled apps from tenant catalog.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Catalog Apps</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Add enabled apps from tenant catalog.</p>
               </div>
             </button>
 
@@ -1216,14 +1233,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'site' }));
               }}
               onClick={() => setActiveAddTool('site')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-emerald-500 group-hover:scale-105 transition-all">
                 <Globe size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Sites & Portals</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Link published websites, portals, and domains.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Sites & Portals</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link published websites, portals, and domains.</p>
               </div>
             </button>
 
@@ -1234,14 +1251,14 @@ export const NavigationSettingsPage = () => {
                 e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'search' }));
               }}
               onClick={() => setActiveAddTool('search')}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
                 <Search size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Saved Searches</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Pin federated cross-module searches from library.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Saved Searches</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Pin federated cross-module searches from library.</p>
               </div>
             </button>
 
@@ -1255,14 +1272,14 @@ export const NavigationSettingsPage = () => {
                 setActiveAddTool('report');
                 if (reportsList.length === 0) fetchReports();
               }}
-              className="flex items-start gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-white/5 bg-white/40 dark:bg-white/[0.01] hover:border-indigo-500/40 hover:bg-indigo-500/[0.01] transition-all text-left group cursor-grab active:cursor-grabbing"
+              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
             >
               <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-amber-500 group-hover:scale-105 transition-all">
                 <BarChart3 size={16} />
               </div>
               <div>
-                <h4 className="font-bold text-zinc-850 dark:text-white">Reports & Dashboards</h4>
-                <p className="text-[10px] text-zinc-450 dark:text-zinc-550 leading-normal mt-0.5">Pin BI charts and analytics dashboards.</p>
+                <h4 className="font-bold text-zinc-800 dark:text-white">Reports & Dashboards</h4>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Pin BI charts and analytics dashboards.</p>
               </div>
             </button>
 
@@ -1271,7 +1288,7 @@ export const NavigationSettingsPage = () => {
 
         {/* CENTER CANVAS AREA */}
         <div 
-          className="flex-1 p-6 overflow-y-auto bg-zinc-50/10 dark:bg-white/[0.005] relative custom-scrollbar select-none z-10"
+          className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] relative custom-scrollbar select-none z-10"
           onClick={() => setSelectedItemId(null)}
         >
           {/* Tree Architect Canvas */}
@@ -1287,7 +1304,7 @@ export const NavigationSettingsPage = () => {
         </div>
 
         {/* RIGHT SIDEBAR (Properties Panel - Page Builder style) */}
-        <div className="w-80 border-l border-zinc-200/50 dark:border-white/10 p-5 bg-white/20 dark:bg-zinc-900/10 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
+        <div className="w-80 border-l border-zinc-200 dark:border-zinc-800 p-5 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
           {selectedItemInfo ? (
             <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
               <div className="flex items-center justify-between border-b border-zinc-100 dark:border-white/5 pb-2">
@@ -1695,7 +1712,7 @@ export const NavigationSettingsPage = () => {
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
-              <Settings size={28} className="text-zinc-300 dark:text-zinc-650" />
+              <Settings size={28} className="text-zinc-300 dark:text-zinc-500" />
               <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300">No Item Selected</h4>
               <p className="text-[10px] text-zinc-500 leading-normal">Click on any menu item on the canvas to configure its settings.</p>
             </div>
@@ -1704,697 +1721,785 @@ export const NavigationSettingsPage = () => {
       </div>
 
       {/* QUICK ADD MODAL DRAWERS FOR TOOLBOX ITEMS */}
-      {activeAddTool === 'link' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <ListPlus size={18} className="text-indigo-500" /> Add Custom Link
-            </h3>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-zinc-500 uppercase block mb-1">Label</label>
-                <input
-                  type="text"
-                  placeholder="E.g., Client Portal"
-                  value={customLabel}
-                  onChange={(e) => setCustomLabel(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-500 uppercase block mb-1">Route Path</label>
-                <input
-                  type="text"
-                  placeholder="E.g., /workspace/custom"
-                  value={customPath}
-                  onChange={(e) => setCustomPath(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500 font-mono"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-500 uppercase block mb-1">Icon</label>
-                <select
-                  value={customIcon}
-                  onChange={(e) => setCustomIcon(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none"
-                >
-                  {COMMON_ICONS.map(i => (
-                    <option key={i} value={i} className="bg-white dark:bg-zinc-900">{i}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-              <Button onClick={() => handleAddCustomItem('link')}>Add to Canvas</Button>
-            </div>
-          </div>
+      <AuroraModal
+        isOpen={activeAddTool === 'link'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <ListPlus size={16} className="text-indigo-500" /> Add Custom Link
+          </h3>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
         </div>
-      )}
 
-      {activeAddTool === 'subtitle' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Sliders size={18} className="text-indigo-500" /> Add Subtitle Header
-            </h3>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-zinc-500 uppercase block mb-1">Subtitle Text</label>
-                <input
-                  type="text"
-                  placeholder="E.g., MANAGEMENT PANELS"
-                  value={customLabel}
-                  onChange={(e) => setCustomLabel(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-              <Button onClick={() => handleAddCustomItem('subtitle')}>Add Subtitle</Button>
-            </div>
+        <div className="px-5 py-4 space-y-4 overflow-y-auto text-xs">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Label</label>
+            <input
+              type="text"
+              placeholder="E.g., Client Portal"
+              value={customLabel}
+              onChange={(e) => setCustomLabel(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            />
           </div>
-        </div>
-      )}
-
-      {activeAddTool === 'queue' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200 max-h-[85vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <ListPlus size={18} className="text-indigo-500" /> Add Work Queue
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Select an existing queue from your library or build a new one in the Queue Studio.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveAddTool(null)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-3 pt-2">
-              <div>
-                <label className="font-bold text-zinc-500 uppercase block mb-1 text-[11px]">Select Queue from Library</label>
-                <select
-                  value={selectedLibraryQueueId}
-                  onChange={(e) => setSelectedLibraryQueueId(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-500"
-                >
-                  <option value="">Choose a queue...</option>
-                  {allAvailableLibraryQueues.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.name} ({q.isUnifiedQueue ? 'Unified Multi-Module' : 'Single Module'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedLibraryQueueId && (() => {
-                const selectedQ = allAvailableLibraryQueues.find(q => q.id === selectedLibraryQueueId);
-                if (!selectedQ) return null;
-                const ruleCount = selectedQ.queueConfig?.conditions?.rules?.length || 0;
-                const colCount = selectedQ.queueConfig?.columns?.length || 0;
-                return (
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-zinc-800 dark:text-zinc-200">{selectedQ.name}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                        {selectedQ.isUnifiedQueue ? 'Unified' : 'Single Module'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{selectedQ.description || 'Dynamic work queue with visual condition filtering.'}</p>
-                    <div className="flex items-center gap-3 pt-1 text-[10px] text-zinc-400">
-                      <span>{ruleCount} {ruleCount === 1 ? 'Rule' : 'Rules'}</span>
-                      <span>•</span>
-                      <span>{colCount} Columns</span>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="relative flex py-2 items-center">
-                <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
-                <span className="flex-shrink mx-3 text-[10px] font-bold text-zinc-400 uppercase tracking-widest">or</span>
-                <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingQueueForStudio(null);
-                  setIsQueueStudioOpen(true);
-                }}
-                className="w-full flex items-center justify-center gap-2 p-3 border-2 border-dashed border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/50 hover:bg-indigo-500/[0.02] rounded-2xl text-xs font-bold text-indigo-600 dark:text-indigo-400 transition-all cursor-pointer"
-              >
-                <Plus size={16} /> Create New in Queue Studio
-              </button>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-              <Button onClick={() => handleAddQueueItem()} disabled={!selectedLibraryQueueId}>
-                Add to Navigation
-              </Button>
-            </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Route Path</label>
+            <input
+              type="text"
+              placeholder="E.g., /workspace/custom"
+              value={customPath}
+              onChange={(e) => setCustomPath(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all font-mono"
+            />
           </div>
-        </div>
-      )}
-
-      {activeAddTool === 'page' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Layout size={18} className="text-indigo-500" /> Select Workspace Page
-            </h3>
-            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
-              {modules.filter((mod: any) => mod.type === 'PAGE' && (mod.status === 'ACTIVE' || mod.enabled)).map(page => (
-                <button
-                  key={page.id}
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `module:${page.id}`,
-                      label: page.name,
-                      iconName: (page as any).iconName || (page as any).icon || 'Layers',
-                      to: `/workspace/pages/${slugify(page.name)}`,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                  }}
-                  className="w-full flex items-center justify-between p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 hover:bg-indigo-500/5 text-left transition-all group"
-                >
-                  <span className="font-bold text-xs">{page.name}</span>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-                </button>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Icon</label>
+            <select
+              value={customIcon}
+              onChange={(e) => setCustomIcon(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            >
+              {COMMON_ICONS.map(i => (
+                <option key={i} value={i} className="bg-white dark:bg-zinc-900">{i}</option>
               ))}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-            </div>
+            </select>
           </div>
         </div>
-      )}
 
-      {activeAddTool === 'system' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Shield size={18} className="text-indigo-500" /> Select Platform Module
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+          <Button onClick={() => handleAddCustomItem('link')}>Add to Canvas</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'subtitle'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Sliders size={16} className="text-indigo-500" /> Add Subtitle Header
+          </h3>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3 overflow-y-auto text-xs">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Subtitle Text</label>
+            <input
+              type="text"
+              placeholder="E.g., MANAGEMENT PANELS"
+              value={customLabel}
+              onChange={(e) => setCustomLabel(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+          <Button onClick={() => handleAddCustomItem('subtitle')}>Add Subtitle</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'queue'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+              <ListPlus size={16} className="text-indigo-500" /> Add Work Queue
             </h3>
-            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
-              {PLATFORM_MODULES_LIST.map(mod => (
-                <button
-                  key={mod.path}
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `platform-${mod.path.split('/').pop()}-${Date.now()}`,
-                      label: mod.label,
-                      iconName: mod.icon,
-                      to: mod.path,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                  }}
-                  className="w-full flex items-center justify-between p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 hover:bg-indigo-500/5 text-left transition-all group"
-                >
-                  <span className="font-bold text-xs">{mod.label}</span>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-                </button>
-              ))}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Select an existing queue from your library or build a new one in the Queue Studio.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
         </div>
-      )}
 
-      {activeAddTool === 'custom' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Layers size={18} className="text-indigo-500" /> Select Custom Module
-            </h3>
-            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
-              {activeCustomModules.map(mod => (
-                <button
-                  key={mod.id}
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `module:${mod.id}`,
-                      label: mod.name,
-                      iconName: mod.icon || 'Box',
-                      to: `/workspace/modules/${mod.id}`,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                  }}
-                  className="w-full flex items-center justify-between p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 hover:bg-indigo-500/5 text-left transition-all group"
-                >
-                  <span className="font-bold text-xs">{mod.name}</span>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-                </button>
+        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Select Queue from Library</label>
+            <select
+              value={selectedLibraryQueueId}
+              onChange={(e) => setSelectedLibraryQueueId(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            >
+              <option value="">Choose a queue...</option>
+              {allAvailableLibraryQueues.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.name} ({q.isUnifiedQueue ? 'Unified Multi-Module' : 'Single Module'})
+                </option>
               ))}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-            </div>
+            </select>
           </div>
-        </div>
-      )}
 
-      {activeAddTool === 'app' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-2xl w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <LayoutGrid size={18} className="text-indigo-500" /> Select Catalog App
-                </h3>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Pin Aurora workspace suite apps directly into your navigation menu.
-                </p>
-              </div>
-              <button onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Search Filter & Category Tabs */}
-            <div className="space-y-2.5">
-              <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-                <input
-                  type="text"
-                  placeholder="Search catalog apps (e.g. Searches, Query, Drive, Docs)..."
-                  value={appSearchQuery}
-                  onChange={(e) => setAppSearchQuery(e.target.value)}
-                  autoFocus
-                  className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/60 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-white"
-                />
-              </div>
-
-              {/* Category Pills */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-semibold custom-scrollbar">
-                {(['All', 'Productivity', 'Data & Search', 'Communication', 'Creation & Tools'] as const).map(cat => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setAppCategoryFilter(cat)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap cursor-pointer",
-                      appCategoryFilter === cat
-                        ? "bg-indigo-600 text-white shadow-xs"
-                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700"
-                    )}
-                  >
-                    {cat}
-                  </button>
-                ))}
-                <span className="text-[10px] text-zinc-400 ml-auto pl-2 shrink-0">
-                  {filteredCatalogApps.length} apps
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto custom-scrollbar pr-1">
-              {filteredCatalogApps.length === 0 ? (
-                <div className="col-span-2 py-8 text-center text-xs text-zinc-400">
-                  No catalog apps matching "{appSearchQuery}" in {appCategoryFilter}
+          {selectedLibraryQueueId && (() => {
+            const selectedQ = allAvailableLibraryQueues.find(q => q.id === selectedLibraryQueueId);
+            if (!selectedQ) return null;
+            const ruleCount = selectedQ.queueConfig?.conditions?.rules?.length || 0;
+            const colCount = selectedQ.queueConfig?.columns?.length || 0;
+            return (
+              <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{selectedQ.name}</span>
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                    {selectedQ.isUnifiedQueue ? 'Unified' : 'Single Module'}
+                  </span>
                 </div>
-              ) : (
-                filteredCatalogApps.map((app) => {
-                  const IconComp = (LucideIcons as any)[app.iconName] || LucideIcons.Layout;
-                  return (
-                    <button
-                      key={app.id}
-                      onClick={() => {
-                        addItemToActiveSection({
-                          id: `app:${app.id}-${Date.now()}`,
-                          label: app.label,
-                          iconName: app.iconName,
-                          to: app.to,
-                          isVisible: true
-                        });
-                        setActiveAddTool(null);
-                        setAppSearchQuery('');
-                        setAppCategoryFilter('All');
-                      }}
-                      className="flex items-start justify-between p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40 hover:border-indigo-500 hover:bg-indigo-500/5 text-left transition-all group cursor-pointer"
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <div className={cn(
-                          "p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/50 shrink-0 group-hover:scale-105 transition-all shadow-xs",
-                          app.color || "text-indigo-500"
-                        )}>
-                          <IconComp size={16} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-xs truncate text-zinc-800 dark:text-zinc-200">{app.label}</span>
-                            {app.category && (
-                              <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-                                {app.category}
-                              </span>
-                            )}
-                            {app.status === 'coming_soon' && (
-                              <span className="text-[8px] font-bold px-1 py-0.2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 uppercase tracking-tighter">
-                                Preview
-                              </span>
-                            )}
-                          </div>
-                          {app.description && (
-                            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 line-clamp-1 mt-0.5">
-                              {app.description}
-                            </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{selectedQ.description || 'Dynamic work queue with visual condition filtering.'}</p>
+                <div className="flex items-center gap-3 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span>{ruleCount} {ruleCount === 1 ? 'Rule' : 'Rules'}</span>
+                  <span>•</span>
+                  <span>{colCount} Columns</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="relative flex py-2 items-center">
+            <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
+            <span className="flex-shrink mx-3 text-xs font-medium text-zinc-400 dark:text-zinc-500">or</span>
+            <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingQueueForStudio(null);
+              setIsQueueStudioOpen(true);
+            }}
+            className="w-full flex items-center justify-center gap-2 p-3 border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-500/60 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 rounded-xl text-xs font-medium text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
+          >
+            <Plus size={16} /> Create New in Queue Studio
+          </button>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+          <Button onClick={() => handleAddQueueItem()} disabled={!selectedLibraryQueueId}>
+            Add to Navigation
+          </Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'page'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Layout size={16} className="text-indigo-500" /> Select Workspace Page
+          </h3>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+          {modules.filter((mod: any) => mod.type === 'PAGE' && (mod.status === 'ACTIVE' || mod.enabled)).map(page => (
+            <button
+              key={page.id}
+              type="button"
+              onClick={() => {
+                addItemToActiveSection({
+                  id: `module:${page.id}`,
+                  label: page.name,
+                  iconName: (page as any).iconName || (page as any).icon || 'Layers',
+                  to: `/workspace/pages/${slugify(page.name)}`,
+                  isVisible: true
+                });
+                setActiveAddTool(null);
+              }}
+              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
+            >
+              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{page.name}</span>
+              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
+            </button>
+          ))}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'system'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Shield size={16} className="text-indigo-500" /> Select Platform Module
+          </h3>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+          {PLATFORM_MODULES_LIST.map(mod => (
+            <button
+              key={mod.path}
+              type="button"
+              onClick={() => {
+                addItemToActiveSection({
+                  id: `platform-${mod.path.split('/').pop()}-${Date.now()}`,
+                  label: mod.label,
+                  iconName: mod.icon,
+                  to: mod.path,
+                  isVisible: true
+                });
+                setActiveAddTool(null);
+              }}
+              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
+            >
+              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{mod.label}</span>
+              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
+            </button>
+          ))}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'custom'}
+        onClose={() => setActiveAddTool(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Layers size={16} className="text-indigo-500" /> Select Custom Module
+          </h3>
+          <button
+            type="button"
+            onClick={() => setActiveAddTool(null)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+          {activeCustomModules.map(mod => (
+            <button
+              key={mod.id}
+              type="button"
+              onClick={() => {
+                addItemToActiveSection({
+                  id: `module:${mod.id}`,
+                  label: mod.name,
+                  iconName: mod.icon || 'Box',
+                  to: `/workspace/modules/${mod.id}`,
+                  isVisible: true
+                });
+                setActiveAddTool(null);
+              }}
+              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
+            >
+              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{mod.name}</span>
+              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
+            </button>
+          ))}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'app'}
+        onClose={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}
+        className="max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+              <LayoutGrid size={16} className="text-indigo-500" /> Select Catalog App
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Pin Aurora workspace suite apps directly into your navigation menu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-4 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+          {/* Search Filter & Category Tabs */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
+              <input
+                type="text"
+                placeholder="Search catalog apps (e.g. Searches, Query, Drive, Docs)..."
+                value={appSearchQuery}
+                onChange={(e) => setAppSearchQuery(e.target.value)}
+                autoFocus
+                className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              />
+            </div>
+
+            {/* Category Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-medium custom-scrollbar">
+              {(['All', 'Productivity', 'Data & Search', 'Communication', 'Creation & Tools'] as const).map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setAppCategoryFilter(cat)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap cursor-pointer",
+                    appCategoryFilter === cat
+                      ? "bg-indigo-600 text-white"
+                      : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                  )}
+                >
+                  {cat}
+                </button>
+              ))}
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 ml-auto pl-2 shrink-0">
+                {filteredCatalogApps.length} apps
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {filteredCatalogApps.length === 0 ? (
+              <div className="col-span-2 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                No catalog apps matching &quot;{appSearchQuery}&quot; in {appCategoryFilter}
+              </div>
+            ) : (
+              filteredCatalogApps.map((app) => {
+                const IconComp = (LucideIcons as any)[app.iconName] || LucideIcons.Layout;
+                return (
+                  <button
+                    key={app.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `app:${app.id}-${Date.now()}`,
+                        label: app.label,
+                        iconName: app.iconName,
+                        to: app.to,
+                        isVisible: true
+                      });
+                      setActiveAddTool(null);
+                      setAppSearchQuery('');
+                      setAppCategoryFilter('All');
+                    }}
+                    className="flex items-start justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className={cn(
+                        "p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shrink-0 group-hover:scale-105 transition-all",
+                        app.color || "text-indigo-500"
+                      )}>
+                        <IconComp size={16} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-xs truncate text-zinc-900 dark:text-zinc-100">{app.label}</span>
+                          {app.category && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                              {app.category}
+                            </span>
+                          )}
+                          {app.status === 'coming_soon' && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+                              Preview
+                            </span>
                           )}
                         </div>
-                      </div>
-                      <Plus size={14} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-1.5 mt-0.5" />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <Button variant="ghost" onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}>Close</Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeAddTool === 'site' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Globe size={18} className="text-emerald-500" /> Select Site or Portal
-              </h3>
-              <button onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Search Filter */}
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search published sites & portals..."
-                value={siteSearchQuery}
-                onChange={(e) => setSiteSearchQuery(e.target.value)}
-                autoFocus
-                className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/60 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-white"
-              />
-            </div>
-
-            <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-              {loadingSites ? (
-                <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
-                  <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-                  <span>Loading sites...</span>
-                </div>
-              ) : filteredSites.length === 0 ? (
-                <div className="py-8 text-center text-xs text-zinc-400 space-y-2">
-                  <p>No sites found matching "{siteSearchQuery}"</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setActiveAddTool(null);
-                      navigate('/workspace/settings/platform-modules/sites');
-                    }}
-                    className="gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
-                  >
-                    <Plus size={13} /> Create Site in Site Builder
-                  </Button>
-                </div>
-              ) : (
-                filteredSites.map((site) => (
-                  <button
-                    key={site.id}
-                    onClick={() => {
-                      addItemToActiveSection({
-                        id: `site:${site.id}-${Date.now()}`,
-                        label: site.name,
-                        iconName: 'Globe',
-                        to: `/public/portal/${site.id}`,
-                        isVisible: true
-                      });
-                      setActiveAddTool(null);
-                      setSiteSearchQuery('');
-                    }}
-                    className="w-full flex items-center justify-between p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40 hover:border-emerald-500 hover:bg-emerald-500/5 text-left transition-all group"
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/50 text-emerald-500 shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors mt-0.5">
-                        <Globe size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200 truncate">{site.name}</span>
-                          <span className={cn(
-                            "text-[9px] font-bold px-1.5 py-0.2 rounded uppercase tracking-wider",
-                            site.status === 'active' ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20" : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500"
-                          )}>
-                            {site.status || 'draft'}
-                          </span>
-                          <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 capitalize">
-                            {site.category || 'public'}
-                          </span>
-                        </div>
-                        {site.description && (
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{site.description}</p>
+                        {app.description && (
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
+                            {app.description}
+                          </p>
                         )}
-                        <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/public/portal/{site.id}</p>
                       </div>
                     </div>
-                    <Plus size={16} className="text-zinc-400 group-hover:text-emerald-500 shrink-0 ml-2" />
+                    <Plus size={14} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-1.5 mt-0.5" />
                   </button>
-                ))
-              )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}>Close</Button>
-            </div>
+                );
+              })
+            )}
           </div>
         </div>
-      )}
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}>Close</Button>
+        </div>
+      </AuroraModal>
+
+      <AuroraModal
+        isOpen={activeAddTool === 'site'}
+        onClose={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}
+        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+            <Globe size={16} className="text-emerald-500" /> Select Site or Portal
+          </h3>
+          <button
+            type="button"
+            onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+          {/* Search Filter */}
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
+            <input
+              type="text"
+              placeholder="Search published sites & portals..."
+              value={siteSearchQuery}
+              onChange={(e) => setSiteSearchQuery(e.target.value)}
+              autoFocus
+              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+            />
+          </div>
+
+          <div className="space-y-2">
+            {loadingSites ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
+                <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
+                <span>Loading sites...</span>
+              </div>
+            ) : filteredSites.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
+                <p>No sites found matching &quot;{siteSearchQuery}&quot;</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setActiveAddTool(null);
+                    navigate('/workspace/settings/platform-modules/sites');
+                  }}
+                  className="gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
+                >
+                  <Plus size={13} /> Create Site in Site Builder
+                </Button>
+              </div>
+            ) : (
+              filteredSites.map((site) => (
+                <button
+                  key={site.id}
+                  type="button"
+                  onClick={() => {
+                    addItemToActiveSection({
+                      id: `site:${site.id}-${Date.now()}`,
+                      label: site.name,
+                      iconName: 'Globe',
+                      to: `/public/portal/${site.id}`,
+                      isVisible: true
+                    });
+                    setActiveAddTool(null);
+                    setSiteSearchQuery('');
+                  }}
+                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 text-left transition-all group cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-emerald-500 shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors mt-0.5">
+                      <Globe size={16} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{site.name}</span>
+                        <span className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded capitalize",
+                          site.status === 'active'
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                            : "bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                        )}>
+                          {site.status || 'draft'}
+                        </span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize">
+                          {site.category || 'public'}
+                        </span>
+                      </div>
+                      {site.description && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{site.description}</p>
+                      )}
+                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/public/portal/{site.id}</p>
+                    </div>
+                  </div>
+                  <Plus size={16} className="text-zinc-400 group-hover:text-emerald-500 shrink-0 ml-2" />
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}>Close</Button>
+        </div>
+      </AuroraModal>
 
       {/* SEARCH TOOL MODAL */}
-      {activeAddTool === 'search' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <Search size={18} className="text-indigo-500" /> Select Saved Search
-                </h3>
-                {activeSections.find(s => s.id === selectedSectionId) && (
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Adding to Category: <span className="font-semibold text-indigo-600 dark:text-indigo-400">{activeSections.find(s => s.id === selectedSectionId)?.title}</span>
-                  </p>
-                )}
+      <AuroraModal
+        isOpen={activeAddTool === 'search'}
+        onClose={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}
+        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+              <Search size={16} className="text-indigo-500" /> Select Saved Search
+            </h3>
+            {activeSections.find(s => s.id === selectedSectionId) && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Adding to Category: <span className="font-medium text-indigo-600 dark:text-indigo-400">{activeSections.find(s => s.id === selectedSectionId)?.title}</span>
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+          {/* Search Filter */}
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
+            <input
+              type="text"
+              placeholder="Search across saved searches..."
+              value={searchFilterQuery}
+              onChange={(e) => setSearchFilterQuery(e.target.value)}
+              autoFocus
+              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+            />
+          </div>
+
+          <div className="space-y-2">
+            {loadingSearches ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
+                <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
+                <span>Loading searches...</span>
               </div>
-              <button onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Search Filter */}
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search across saved searches..."
-                value={searchFilterQuery}
-                onChange={(e) => setSearchFilterQuery(e.target.value)}
-                autoFocus
-                className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/60 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-white"
-              />
-            </div>
-
-            <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-              {loadingSearches ? (
-                <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
-                  <span>Loading searches...</span>
-                </div>
-              ) : filteredSavedSearches.length === 0 ? (
-                <div className="py-8 text-center text-xs text-zinc-400 space-y-2">
-                  <p>No searches found matching "{searchFilterQuery}"</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setActiveAddTool(null);
-                      navigate('/workspace/settings/platform-modules/searches-library');
-                    }}
-                    className="gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
-                  >
-                    <Plus size={13} /> Create in Searches Studio
-                  </Button>
-                </div>
-              ) : (
-                filteredSavedSearches.map((search) => (
-                  <button
-                    key={search.id}
-                    onClick={() => {
-                      addItemToActiveSection({
-                        id: `search:${search.id}-${Date.now()}`,
-                        label: search.name,
-                        iconName: search.iconName || 'Search',
-                        description: search.description,
-                        to: `/workspace/searches/${search.id}`,
-                        isVisible: true
-                      });
-                      setActiveAddTool(null);
-                      setSearchFilterQuery('');
-                      toast.success(`Added "${search.name}" to navigation`);
-                    }}
-                    className="w-full flex items-center justify-between p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40 hover:border-indigo-500 hover:bg-indigo-500/5 text-left transition-all group"
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/50 text-indigo-500 shrink-0 group-hover:bg-indigo-500 group-hover:text-white transition-colors mt-0.5">
-                        <Search size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200 truncate">{search.name}</span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-600 border border-indigo-500/20 uppercase tracking-wider">
-                            {search.category || 'Operations'}
-                          </span>
-                          <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400">
-                            {search.targetModuleIds?.length || 0} modules
-                          </span>
-                        </div>
-                        {search.description && (
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{search.description}</p>
-                        )}
-                        <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/workspace/searches/{search.id}</p>
-                      </div>
+            ) : filteredSavedSearches.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
+                <p>No searches found matching &quot;{searchFilterQuery}&quot;</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setActiveAddTool(null);
+                    navigate('/workspace/settings/platform-modules/searches-library');
+                  }}
+                  className="gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
+                >
+                  <Plus size={13} /> Create in Searches Studio
+                </Button>
+              </div>
+            ) : (
+              filteredSavedSearches.map((search) => (
+                <button
+                  key={search.id}
+                  type="button"
+                  onClick={() => {
+                    addItemToActiveSection({
+                      id: `search:${search.id}-${Date.now()}`,
+                      label: search.name,
+                      iconName: search.iconName || 'Search',
+                      description: search.description,
+                      to: `/workspace/searches/${search.id}`,
+                      isVisible: true
+                    });
+                    setActiveAddTool(null);
+                    setSearchFilterQuery('');
+                    toast.success(`Added "${search.name}" to navigation`);
+                  }}
+                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-indigo-500 shrink-0 group-hover:bg-indigo-500 group-hover:text-white transition-colors mt-0.5">
+                      <Search size={16} />
                     </div>
-                    <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-2" />
-                  </button>
-                ))
-              )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}>Close</Button>
-            </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{search.name}</span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                          {search.category || 'Operations'}
+                        </span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                          {search.targetModuleIds?.length || 0} modules
+                        </span>
+                      </div>
+                      {search.description && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{search.description}</p>
+                      )}
+                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/workspace/searches/{search.id}</p>
+                    </div>
+                  </div>
+                  <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-2" />
+                </button>
+              ))
+            )}
           </div>
         </div>
-      )}
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}>Close</Button>
+        </div>
+      </AuroraModal>
 
       {/* Select Report Modal */}
-      {activeAddTool === 'report' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <BarChart3 size={18} className="text-amber-500" /> Select Report / Dashboard
-                </h3>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Pin BI charts, operational reports, or cross-module KPI dashboards to your menu.
-                </p>
+      <AuroraModal
+        isOpen={activeAddTool === 'report'}
+        onClose={() => { setActiveAddTool(null); setReportFilterQuery(''); }}
+        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+              <BarChart3 size={16} className="text-amber-500" /> Select Report / Dashboard
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Pin BI charts, operational reports, or cross-module KPI dashboards to your menu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
+            <input
+              type="text"
+              placeholder="Search across reports..."
+              value={reportFilterQuery}
+              onChange={(e) => setReportFilterQuery(e.target.value)}
+              autoFocus
+              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+            />
+          </div>
+
+          <div className="space-y-2">
+            {loadingReports ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
+                <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
+                <span>Loading reports...</span>
               </div>
-              <button onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search across reports..."
-                value={reportFilterQuery}
-                onChange={(e) => setReportFilterQuery(e.target.value)}
-                autoFocus
-                className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/60 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-white"
-              />
-            </div>
-
-            <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-              {loadingReports ? (
-                <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
-                  <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
-                  <span>Loading reports...</span>
-                </div>
-              ) : filteredReports.length === 0 ? (
-                <div className="py-8 text-center text-xs text-zinc-400 space-y-2">
-                  <p>No reports found matching "{reportFilterQuery}"</p>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setActiveAddTool(null);
-                      navigate('/workspace/settings/platform-modules/reports-management');
-                    }}
-                    className="gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-                  >
-                    <Plus size={13} /> Open Report Builder
-                  </Button>
-                </div>
-              ) : (
-                filteredReports.map((report) => (
-                  <button
-                    key={report.id}
-                    onClick={() => {
-                      addItemToActiveSection({
-                        id: `report:${report.id}-${Date.now()}`,
-                        label: report.name,
-                        iconName: 'BarChart2',
-                        description: report.description,
-                        to: `/workspace/settings/platform-modules/reports-management?reportId=${report.id}`,
-                        isVisible: true
-                      });
-                      setActiveAddTool(null);
-                      setReportFilterQuery('');
-                      toast.success(`Added "${report.name}" to navigation`);
-                    }}
-                    className="w-full flex items-center justify-between p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/40 hover:border-amber-500 hover:bg-amber-500/5 text-left transition-all group"
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/50 text-amber-500 shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors mt-0.5">
-                        <BarChart3 size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200 truncate">{report.name}</span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20 uppercase tracking-wider">
-                            {report.status || 'Report'}
-                          </span>
-                        </div>
-                        {report.description && (
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{report.description}</p>
-                        )}
-                        <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">
-                          {report.config?.widgets?.length || 0} Widgets
-                        </p>
-                      </div>
+            ) : filteredReports.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
+                <p>No reports found matching &quot;{reportFilterQuery}&quot;</p>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setActiveAddTool(null);
+                    navigate('/workspace/settings/platform-modules/reports-management');
+                  }}
+                  className="gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                >
+                  <Plus size={13} /> Open Report Builder
+                </Button>
+              </div>
+            ) : (
+              filteredReports.map((report) => (
+                <button
+                  key={report.id}
+                  type="button"
+                  onClick={() => {
+                    addItemToActiveSection({
+                      id: `report:${report.id}-${Date.now()}`,
+                      label: report.name,
+                      iconName: 'BarChart2',
+                      description: report.description,
+                      to: `/workspace/settings/platform-modules/reports-management?reportId=${report.id}`,
+                      isVisible: true
+                    });
+                    setActiveAddTool(null);
+                    setReportFilterQuery('');
+                    toast.success(`Added "${report.name}" to navigation`);
+                  }}
+                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-amber-500 hover:bg-amber-50/50 dark:hover:bg-amber-500/10 text-left transition-all group cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-amber-500 shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors mt-0.5">
+                      <BarChart3 size={16} />
                     </div>
-                    <Plus size={16} className="text-zinc-400 group-hover:text-amber-500 shrink-0 ml-2" />
-                  </button>
-                ))
-              )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <Button variant="ghost" onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }}>Close</Button>
-            </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{report.name}</span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 capitalize">
+                          {report.status || 'Report'}
+                        </span>
+                      </div>
+                      {report.description && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{report.description}</p>
+                      )}
+                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">
+                        {report.config?.widgets?.length || 0} Widgets
+                      </p>
+                    </div>
+                  </div>
+                  <Plus size={16} className="text-zinc-400 group-hover:text-amber-500 shrink-0 ml-2" />
+                </button>
+              ))
+            )}
           </div>
         </div>
-      )}
+
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
+          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }}>Close</Button>
+        </div>
+      </AuroraModal>
 
       {/* In-Context Queue Studio Modal */}
       {isQueueStudioOpen && (
@@ -2405,7 +2510,9 @@ export const NavigationSettingsPage = () => {
             setEditingQueueForStudio(null);
           }}
           builderContext={{ mode: 'global' }}
-          title={editingQueueForStudio ? `Edit ${editingQueueForStudio.name}` : 'Create New Work Queue'}
+          builderName="Queue Builder"
+          backLabel="Back to Menus"
+          title={editingQueueForStudio ? editingQueueForStudio.name : 'New Queue'}
         >
           <QueueBuilder
             initialQueue={editingQueueForStudio || undefined}
@@ -2427,26 +2534,17 @@ export const NavigationSettingsPage = () => {
             await handleSave();
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/navigation');
-            }
+            triggerMenuExit(performExitMenu);
           }}
           onDiscardAndExit={() => {
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/navigation');
-            }
+            triggerMenuExit(performExitMenu);
           }}
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
     </div>
+    </BuilderOverlayShell>
   );
 };

@@ -3,6 +3,7 @@ import { Radio } from 'lucide-react';
 import { StandaloneBuilderContext } from '../../../types/platform';
 import { ConnectorsTab } from '../../Builder/ConnectorsTab';
 import { ConnectorModal } from '../../Builder/ConnectorModal';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { API_BASE_URL } from '../../../config';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -129,23 +130,13 @@ export const ConnectorBuilder: React.FC<ConnectorBuilderProps> = ({
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden">
-      <div className="h-12 px-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/50 rounded-lg flex items-center justify-center shrink-0">
-            <Radio size={15} />
-          </div>
-          <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-              Connector Mapping Studio
-            </h3>
-            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:inline">
-              {builderContext.mode === 'global'
-                ? 'Global Connector Registry'
-                : `${builderContext.hostType?.toUpperCase()} Mappings`}
-            </span>
-          </div>
-        </div>
-      </div>
+      {builderContext.mode !== 'in_context' && (
+        <BuilderTopBar
+          builderName="Connector Builder"
+          builderIcon={Radio}
+          title="Global Connector Registry"
+        />
+      )}
 
       <div className="flex-1 overflow-hidden">
         <ConnectorsTab

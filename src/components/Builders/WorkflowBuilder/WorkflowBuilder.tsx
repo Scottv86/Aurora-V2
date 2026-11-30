@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { GitBranch, Save, Bug } from 'lucide-react';
+import { GitBranch, Bug } from 'lucide-react';
 import { Workflow, WorkflowEntity, StandaloneBuilderContext } from '../../../types/platform';
 import { WorkflowGraphEditor } from '../../Builder/Workflow/GraphEditor';
-import { Button } from '../../UI/Primitives';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { API_BASE_URL } from '../../../config';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -156,12 +156,11 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
   return (
     <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
 
-      {/* Workflow Builder Header (48px, matching Module Builder) */}
-      <div className="h-12 flex items-center justify-between px-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <GitBranch size={15} />
-          </div>
+      {/* Compact Workflow Action Sub-Bar (modal host provides top BuilderTopBar) */}
+      <BuilderTopBar
+        compact
+        builderName=""
+        titleNode={
           <div className="flex items-center gap-2 min-w-0">
             <input
               type="text"
@@ -178,52 +177,47 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
               placeholder="Add description..."
             />
           </div>
-        </div>
+        }
+        right={
+          <>
+            {builderContext.mode === 'global' && (
+              <select
+                value={associatedModuleId}
+                onChange={(e) => setAssociatedModuleId(e.target.value)}
+                className="h-8 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
+                title="Associate Workflow with a Module or keep Global"
+              >
+                <option value="">Global (Cross-Module Flow)</option>
+                <optgroup label="Custom Modules">
+                  {(modules || []).filter(m => (m as any).type !== 'PAGE').map(m => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Platform Modules">
+                  {PLATFORM_MODULES.map(pm => (
+                    <option key={pm.id} value={pm.id}>{pm.name}</option>
+                  ))}
+                </optgroup>
+              </select>
+            )}
 
-        <div className="flex items-center gap-2">
-          {builderContext.mode === 'global' && (
-            <select
-              value={associatedModuleId}
-              onChange={(e) => setAssociatedModuleId(e.target.value)}
-              className="px-2.5 py-1 text-xs font-medium rounded-lg bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 focus:outline-none cursor-pointer transition-colors"
-              title="Associate Workflow with a Module or keep Global"
+            <button
+              type="button"
+              onClick={() => {
+                setRightSidebarTab('debugger');
+                setShowDebugger(true);
+              }}
+              className="h-8 flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
-              <option value="">Global (Cross-Module Flow)</option>
-              <optgroup label="Custom Modules">
-                {(modules || []).filter(m => (m as any).type !== 'PAGE').map(m => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </optgroup>
-              <optgroup label="Platform Modules">
-                {PLATFORM_MODULES.map(pm => (
-                  <option key={pm.id} value={pm.id}>{pm.name}</option>
-                ))}
-              </optgroup>
-            </select>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setRightSidebarTab('debugger');
-              setShowDebugger(true);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <Bug size={14} className="text-indigo-500" />
-            <span>Test & Runs</span>
-          </button>
-
-          <Button
-            onClick={handleSaveWorkflow}
-            disabled={saving}
-            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-3.5 py-1.5 rounded-lg font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <Save size={14} />
-            <span>{saving ? 'Saving...' : 'Save'}</span>
-          </Button>
-        </div>
-      </div>
+              <Bug size={14} className="text-indigo-500" />
+              <span>Test & Runs</span>
+            </button>
+          </>
+        }
+        onSave={handleSaveWorkflow}
+        saveLabel={draftMode ? 'Save & Close' : 'Save'}
+        isSaving={saving}
+      />
 
       {/* Visual Canvas */}
       <div className="flex-1 relative overflow-hidden">

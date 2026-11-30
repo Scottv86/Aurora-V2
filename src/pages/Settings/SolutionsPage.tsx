@@ -170,25 +170,6 @@ export const SolutionsPage: React.FC = () => {
     }
   };
 
-  if (isStudioActive) {
-    return (
-      <div className="fixed inset-0 z-[9999] bg-zinc-950 w-screen h-screen overflow-hidden">
-        <NewSolutionModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSelectBlank={handleSelectBlank}
-          onSelectTemplate={handleSelectTemplate}
-        />
-        <SolutionBuilderStudio
-          initialSolution={activeSolution}
-          onClose={handleCloseStudio}
-          onSaveSuccess={fetchSolutions}
-        />
-      </div>
-    );
-  }
-
-
   return (
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       {/* New Solution Modal */}
@@ -401,6 +382,14 @@ export const SolutionsPage: React.FC = () => {
           isDeleting={isDeleting}
         />
       </div>
+
+      {isStudioActive && (
+        <SolutionBuilderStudio
+          initialSolution={activeSolution}
+          onClose={handleCloseStudio}
+          onSaveSuccess={fetchSolutions}
+        />
+      )}
     </div>
   );
 };

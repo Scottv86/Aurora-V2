@@ -26,6 +26,9 @@ import { SearchRenderer } from '../../components/Search/SearchRenderer';
 import { FormBuilder } from '../../components/Builders/FormBuilder/FormBuilder';
 import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
+import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { fetchSavedSearches } from '../../services/searchService';
 import { SavedSearchEntity } from '../../types/searchBuilder';
 import { builderCache } from '../../utils/builderCache';
@@ -128,7 +131,7 @@ const BuilderWorkflowsPreview: React.FC<{ widget: any }> = ({ widget }) => {
                 <Icons.Workflow size={11} className="text-zinc-500" />
               </div>
               <div className="truncate">
-                <p className="text-[11px] font-bold text-zinc-850 dark:text-white truncate">{wf.name}</p>
+                <p className="text-[11px] font-bold text-zinc-800 dark:text-white truncate">{wf.name}</p>
                 <p className="text-[9px] text-zinc-400">{wf.items} cases in queue</p>
               </div>
             </div>
@@ -656,11 +659,11 @@ const BuilderFaqPreview: React.FC<{ widget: any }> = ({ widget }) => {
       </div>
       <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar text-xs">
         <div className="p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-          <p className="font-semibold text-[10px] text-zinc-850 dark:text-white">Q: How do I customize this page?</p>
+          <p className="font-semibold text-[10px] text-zinc-800 dark:text-white">Q: How do I customize this page?</p>
           <p className="text-[9px] text-zinc-500">Drag and drop widgets from the toolbox and configure properties on the right.</p>
         </div>
         <div className="p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-          <p className="font-semibold text-[10px] text-zinc-850 dark:text-white">Q: Can I embed custom forms and tables?</p>
+          <p className="font-semibold text-[10px] text-zinc-800 dark:text-white">Q: Can I embed custom forms and tables?</p>
           <p className="text-[9px] text-zinc-500">Yes, select any custom module or form from your workspace library.</p>
         </div>
       </div>
@@ -755,7 +758,7 @@ const BuilderAccessibleModulesPreview: React.FC<{ widget: any; modules: any[] }>
                       <IconComp size={11} />
                     </div>
                     <div className="truncate">
-                      <p className="text-[10px] font-bold text-zinc-850 dark:text-white truncate">{m.name}</p>
+                      <p className="text-[10px] font-bold text-zinc-800 dark:text-white truncate">{m.name}</p>
                       {showDescription && displayStyle === 'list' && m.description && (
                         <p className="text-[8px] text-zinc-400 truncate">{m.description}</p>
                       )}
@@ -783,7 +786,7 @@ const BuilderAccessibleModulesPreview: React.FC<{ widget: any; modules: any[] }>
                         <span className="text-[8px] font-bold px-1 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">{m.category}</span>
                       )}
                     </div>
-                    <p className="text-[10px] font-bold text-zinc-850 dark:text-white truncate">{m.name}</p>
+                    <p className="text-[10px] font-bold text-zinc-800 dark:text-white truncate">{m.name}</p>
                     {showDescription && m.description && (
                       <p className="text-[8px] text-zinc-400 line-clamp-1 mt-0.5">{m.description}</p>
                     )}
@@ -1290,109 +1293,91 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-zinc-500 text-sm">Loading visual builder...</p>
-      </div>
-    );
-  }
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty]);
+
+  const performExitPage = () => {
+    setIsBuilderFullscreen(false);
+    if (returnUrl) {
+      navigate(returnUrl);
+    } else {
+      navigate('/workspace/settings/pages');
+    }
+  };
+
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performExitPage);
+
+  const requestExitPage = () => {
+    if (isDirty) {
+      setShowUnsavedConfirm(true);
+    } else {
+      triggerExit(performExitPage);
+    }
+  };
 
   const PageIcon = (Icons as any)[iconName] || Icons.Layout;
 
-  return (
-    <div className={cn(
-      "flex flex-col w-full bg-transparent overflow-hidden transition-all duration-300",
-      isBuilderFullscreen ? "h-screen" : "h-[calc(100vh-4rem)]"
-    )}>
-      {/* Top Header */}
-      <div className={cn(
-        "px-6 lg:px-12 py-5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between z-10 relative transition-all duration-300",
-        isBuilderFullscreen && "py-2 px-4 lg:px-6 bg-white dark:bg-zinc-900 shadow-sm"
-      )}>
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => {
-              if (isDirty) {
-                setShowUnsavedConfirm(true);
-              } else {
-                setIsBuilderFullscreen(false);
-                if (returnUrl) {
-                  navigate(returnUrl);
-                } else {
-                  navigate('/workspace/settings/pages');
-                }
-              }
-            }}
-            className={cn(
-              "rounded-xl border border-zinc-200 dark:border-white/5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors bg-white/50 dark:bg-white/[0.01]",
-              isBuilderFullscreen ? "p-1.5" : "p-2.5"
-            )}
-            title={returnUrl ? "Back to Workspace" : "Back to Pages"}
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <PageIcon className="text-indigo-500" size={isBuilderFullscreen ? 16 : 18} />
-              <input
-                type="text"
-                placeholder="Enter Page Name..."
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className={cn(
-                  "font-black text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/20 rounded px-1 transition-all",
-                  isBuilderFullscreen ? "text-sm font-bold" : "text-lg"
-                )}
-              />
+  const studioContent = loading ? (
+    <BuilderLoader label="Loading Page Builder..." icon={Layout} />
+  ) : (
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden transition-all duration-300">
+      {/* Unified Google-Style Top Header */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Page Builder'}
+        builderIconNode={
+          !draftMode ? (
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <PageIcon size={15} />
             </div>
-            {!isBuilderFullscreen && (
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-0.5">Visual Page Builder</p>
+          ) : undefined
+        }
+        onClose={draftMode ? undefined : requestExitPage}
+        isDirty={!draftMode && isDirty}
+        titleNode={
+          <input
+            type="text"
+            placeholder="Untitled Page"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[240px] truncate"
+          />
+        }
+        right={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowAIModal(true)}
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors cursor-pointer"
+            >
+              <Sparkles size={13} />
+              <span>Build with AI</span>
+            </button>
+
+            {!draftMode && (
+              <button
+                type="button"
+                onClick={() => navigate(`/workspace/pages/${slugify(name)}`)}
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <Eye size={14} />
+                <span>Preview</span>
+              </button>
             )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-
-          <Button 
-            onClick={() => setShowAIModal(true)}
-            variant="secondary"
-            className={cn(
-              "gap-2 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/5 hover:bg-indigo-500/10 font-bold",
-              isBuilderFullscreen && "py-1.5 px-3 text-xs"
-            )}
-          >
-            <Sparkles size={16} />
-            Build with AI
-          </Button>
-
-          <Button 
-            onClick={() => navigate(`/workspace/pages/${slugify(name)}`)}
-            variant="secondary"
-            className={cn("gap-2 font-bold", isBuilderFullscreen && "py-1.5 px-3 text-xs")}
-          >
-            <Eye size={16} />
-            Preview Page
-          </Button>
-
-          <Button 
-            onClick={handleSave} 
-            loading={saving} 
-            className={cn("gap-2 shadow-lg shadow-indigo-500/10 font-bold", isBuilderFullscreen && "py-1.5 px-3 text-xs")}
-          >
-            <Save size={16} />
-            Save Layout
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+        onSave={handleSave}
+        saveLabel={draftMode ? 'Save & Close' : 'Save Layout'}
+        isSaving={saving}
+      />
 
       {/* Main Split Screen Workspace */}
       <div className="flex-1 flex overflow-hidden min-h-0 relative">
         {/* Left Sidebar (Widget Toolbox) */}
         <div className="w-64 border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
           <div>
-            <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-250 uppercase tracking-widest">Widget Toolbox</h3>
+            <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-widest">Widget Toolbox</h3>
             <p className="text-[10px] text-zinc-500 mt-0.5">Click a widget to place it on the layout canvas.</p>
           </div>
 
@@ -1421,7 +1406,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                     {React.createElement(item.icon, { size: 16 })}
                   </div>
                   <div>
-                    <h4 className="font-bold text-zinc-850 dark:text-white">{item.label}</h4>
+                    <h4 className="font-bold text-zinc-800 dark:text-white">{item.label}</h4>
                     <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">{item.desc}</p>
                   </div>
                 </button>
@@ -1433,14 +1418,14 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         {/* Center Canvas */}
         <div 
           ref={containerRef} 
-          className="flex-1 p-6 overflow-y-auto bg-zinc-50/50 dark:bg-zinc-950 relative custom-scrollbar select-none z-10"
+          className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] relative custom-scrollbar select-none z-10"
           onClick={() => setSelectedWidgetId(null)}
         >
           {widgets.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center border border-dashed border-zinc-300 dark:border-zinc-800 rounded-2xl text-center space-y-3 p-6 bg-white dark:bg-zinc-900 mt-10 shadow-2xs">
               <Layout size={40} className="text-zinc-300 dark:text-zinc-700" />
               <div>
-                <h4 className="text-sm font-bold text-zinc-650 dark:text-zinc-350">Canvas is empty</h4>
+                <h4 className="text-sm font-bold text-zinc-600 dark:text-zinc-300">Canvas is empty</h4>
                 <p className="text-xs text-zinc-500 mt-0.5">Use the widget toolbox on the left to add cards onto this page.</p>
               </div>
             </div>
@@ -1483,7 +1468,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                       {/* Widget Actions Top Panel */}
                       <div className="flex items-center justify-between mb-3 shrink-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <div className="drag-handle text-zinc-400 hover:text-zinc-600 dark:text-zinc-550 dark:hover:text-zinc-400 cursor-grab active:cursor-grabbing p-0.5 rounded flex items-center shrink-0">
+                          <div className="drag-handle text-zinc-400 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-400 cursor-grab active:cursor-grabbing p-0.5 rounded flex items-center shrink-0">
                             <GripVertical size={12} />
                           </div>
                           <span className="text-[9px] font-bold uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded text-zinc-500 dark:text-zinc-400">
@@ -1493,7 +1478,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                             type="text"
                             value={widget.title}
                             onChange={(e) => handleUpdateWidgetTitle(widget.id, e.target.value)}
-                            className="bg-transparent border-none outline-none font-bold text-xs text-zinc-850 dark:text-white w-40 focus:ring-1 focus:ring-indigo-500/30 rounded"
+                            className="bg-transparent border-none outline-none font-bold text-xs text-zinc-800 dark:text-white w-40 focus:ring-1 focus:ring-indigo-500/30 rounded"
                           />
                         </div>
 
@@ -1504,7 +1489,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                               e.stopPropagation();
                               handleDeleteWidget(widget.id);
                             }}
-                            className="p-1 rounded text-zinc-450 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            className="p-1 rounded text-zinc-500 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -1566,7 +1551,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                           return w;
                         }));
                       }}
-                      className="w-full bg-zinc-55 dark:bg-zinc-950 border border-zinc-205 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                      className="w-full bg-zinc-55 dark:bg-zinc-950 border border-zinc-205 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50"
                     >
                       <option value="">Select custom module...</option>
                       {modules
@@ -1743,7 +1728,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                           const val = e.target.value;
                           setWidgets((prev: any[]) => prev.map(w => w.id === selectedWidget.id ? { ...w, properties: { ...w.properties, subtitle: val } } : w));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50 text-xs"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50 text-xs"
                       />
                     </div>
 
@@ -1931,7 +1916,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                           const val = e.target.value;
                           setWidgets((prev: any[]) => prev.map(w => w.id === selectedWidget.id ? { ...w, properties: { ...w.properties, emptyMessage: val } } : w));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50 text-xs"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50 text-xs"
                       />
                     </div>
                   </div>
@@ -1984,7 +1969,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                           return w;
                         }));
                       }}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2.5 outline-none font-mono resize-none h-40 text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2.5 outline-none font-mono resize-none h-40 text-zinc-800 dark:text-white focus:border-indigo-500/50"
                     />
                   </div>
                 )}
@@ -2013,7 +1998,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                             return w;
                           }));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50"
                       />
                     </div>
                   </div>
@@ -2037,7 +2022,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                             return w;
                           }));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -2055,7 +2040,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                             return w;
                           }));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 outline-none text-zinc-800 dark:text-white focus:border-indigo-500/50"
                       />
                     </div>
                   </div>
@@ -2086,7 +2071,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                             return w;
                           }));
                         }}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-2 outline-none text-xs text-zinc-850 dark:text-white focus:border-indigo-500/50"
+                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-2 outline-none text-xs text-zinc-800 dark:text-white focus:border-indigo-500/50"
                       >
                         <option value="">Select a saved search...</option>
                         {availableSearches.map(s => (
@@ -2196,7 +2181,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                 {/* Grid Position Coordinates Info */}
                 <div className="border-t border-zinc-200/50 dark:border-white/5 pt-3 mt-3 space-y-1 text-[10px] text-zinc-400">
-                  <span className="font-bold uppercase tracking-widest text-zinc-450 block">Layout Geometry</span>
+                  <span className="font-bold uppercase tracking-widest text-zinc-500 block">Layout Geometry</span>
                   <div className="grid grid-cols-2 gap-2 font-mono">
                     <div>X Pos: {selectedWidget.x}</div>
                     <div>Y Pos: {selectedWidget.y}</div>
@@ -2208,7 +2193,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
-              <Settings size={28} className="text-zinc-300 dark:text-zinc-650" />
+              <Settings size={28} className="text-zinc-300 dark:text-zinc-600" />
               <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300">No Widget Selected</h4>
               <p className="text-[10px] text-zinc-500 leading-normal">Click on any widget on the canvas to configure its settings.</p>
             </div>
@@ -2233,27 +2218,33 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
             await handleSave();
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/pages');
-            }
+            triggerExit(performExitPage);
           }}
           onDiscardAndExit={() => {
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/pages');
-            }
+            triggerExit(performExitPage);
           }}
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestExitPage}
+      onEscape={showUnsavedConfirm ? undefined : requestExitPage}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Page Builder..."
+      loaderIcon={Layout}
+      isLoading={loading}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };
 
@@ -2582,8 +2573,9 @@ const FormSelectorAndInContextBuilder: React.FC<{
       <InContextBuilderModal
         isOpen={isBuilderOpen}
         onClose={() => setIsBuilderOpen(false)}
-        title={selectedFormObj ? `Edit ${selectedFormObj.name}` : 'Build Form In-Context'}
-        subtitle="Workspace Page Embedded Form Studio"
+        title={selectedFormObj ? selectedFormObj.name : 'New Form'}
+        builderName="Form Builder"
+        backLabel="Back to Page"
         builderContext={{
           mode: 'in_context',
           hostType: 'workspace',

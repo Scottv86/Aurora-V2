@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Badge } from '../../UI/Primitives';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderLoader } from '../Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { usePermissionGroups } from '../../../hooks/usePermissionGroups';
@@ -188,6 +191,7 @@ export interface RoleBuilderStudioProps {
 export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   draftMode = false,
   initialDraftRole,
+  draftModules,
   onSaveDraft,
   onDirtyChange,
 }) => {
@@ -195,7 +199,13 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   const id = draftMode ? (initialDraftRole?.id || 'draft_role') : routeId;
   const navigate = useNavigate();
   const location = useLocation();
-  const { tenant, modules } = usePlatform();
+  const { tenant, modules: platformContextModules } = usePlatform();
+  const modules = useMemo(() => {
+    if (draftMode && Array.isArray(draftModules) && draftModules.length > 0) {
+      return draftModules;
+    }
+    return platformContextModules;
+  }, [draftMode, draftModules, platformContextModules]);
   const { session } = useAuth();
   const { groups, fetchRoleById, createGroup, updateGroup, simulateGroup } = usePermissionGroups();
 
@@ -598,71 +608,70 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     { id: 'simulator', label: 'Access Simulator', icon: Play },
   ];
 
-  if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <div className="text-sm font-medium text-zinc-500">Loading Role Builder Studio...</div>
-      </div>
-    );
-  }
+  const hasHydratedRef = React.useRef(false);
+  useEffect(() => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
+    onDirtyChange?.(true);
+  }, [name, slug, description, type, status, color, parentGroupId, capabilities, modulePolicies, workflowPolicies, aiPolicies]);
 
-  return (
-    <div className="flex h-screen flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-      {/* Top Studio Header */}
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-6">
-        <div className="flex items-center gap-4 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/workspace/settings/platform-modules/roles-library')}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            title="Back to Roles Library"
-          >
-            <ArrowLeft size={16} />
-          </button>
+  const performBack = () => navigate('/workspace/settings/platform-modules/roles-library');
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performBack);
+  const handleBack = () => triggerExit(performBack);
 
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
-            style={{ backgroundColor: color }}
-          >
-            <Shield size={19} />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                {name || 'Untitled Role'}
-              </h1>
-              <Badge variant={status === 'ACTIVE' ? 'green' : 'zinc'} className="text-[10px] font-bold uppercase">
-                {status}
-              </Badge>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              {inheritanceChainPreview.join(' → ')}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {!isNew && (
-            <Button
-              variant="secondary"
-              onClick={() => setActiveTab('members')}
+  const studioContent = loading ? (
+    <BuilderLoader label="Loading Role Builder..." icon={Shield} />
+  ) : (
+    <div className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
+      {/* Unified Google-Style Top Studio Header */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Role Builder'}
+        builderIconNode={
+          !draftMode ? (
+            <div
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-xs"
+              style={{ backgroundColor: color }}
             >
-              <Users size={14} className="mr-1.5" />
-              {assignedMembers.length} Assigned
-            </Button>
-          )}
-          <Button variant="primary" onClick={handleSave} disabled={saving}>
-            <Save size={14} className="mr-1.5" />
-            {saving ? 'Saving...' : isNew ? 'Create Role' : 'Save Role'}
-          </Button>
-        </div>
-      </header>
+              <Shield size={14} />
+            </div>
+          ) : undefined
+        }
+        onClose={draftMode ? undefined : handleBack}
+        title={name || 'Untitled Role'}
+        leftExtra={
+          <div className="flex items-center gap-2 min-w-0">
+            <Badge variant={status === 'ACTIVE' ? 'green' : 'zinc'} className="text-[10px] font-semibold uppercase shrink-0">
+              {status}
+            </Badge>
+            <span className="hidden lg:inline text-[11px] text-zinc-400 dark:text-zinc-500 truncate max-w-[260px]">
+              {inheritanceChainPreview.join(' → ')}
+            </span>
+          </div>
+        }
+        right={
+          !isNew && !draftMode ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('members')}
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+            >
+              <Users size={13} />
+              <span>{assignedMembers.length} Assigned</span>
+            </button>
+          ) : undefined
+        }
+        onSave={handleSave}
+        saveLabel={draftMode ? 'Save & Close' : isNew ? 'Create Role' : 'Save Role'}
+        isSaving={saving}
+      />
 
       {/* Main Studio Body */}
       <div className="flex flex-1 min-h-0">
         {/* Left Navigation Rail */}
-        <aside className="w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-4 flex flex-col justify-between overflow-y-auto">
+        <aside className="w-60 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-3 flex flex-col justify-between overflow-y-auto">
           <nav className="space-y-1">
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -672,10 +681,10 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all ${
+                  className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                      ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-semibold'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -1566,5 +1575,21 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
         </main>
       </div>
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={handleBack}
+      onEscape={handleBack}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Role Builder..."
+      loaderIcon={Shield}
+      isLoading={loading}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };

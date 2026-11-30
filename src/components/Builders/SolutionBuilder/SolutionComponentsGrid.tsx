@@ -128,7 +128,7 @@ export const SolutionComponentsGrid: React.FC<SolutionComponentsGridProps> = ({
   }, [filteredArtifacts]);
 
   return (
-    <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] overflow-hidden">
       <AddSolutionComponentModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
@@ -137,7 +137,7 @@ export const SolutionComponentsGrid: React.FC<SolutionComponentsGridProps> = ({
       />
 
       {/* Top Filter & Add Action Row */}
-      <div className="px-6 pt-5 pb-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shrink-0 space-y-3">
+      <div className="px-6 pt-5 pb-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 space-y-3">
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -286,7 +286,7 @@ export const SolutionComponentsGrid: React.FC<SolutionComponentsGridProps> = ({
       </div>
 
       {/* 3-Column Visual Card Grid */}
-      <div className="flex-1 overflow-y-auto px-6 pt-5 pb-28 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto px-6 pt-5 pb-6 custom-scrollbar">
         {artifacts.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto py-12">
             <div className="w-12 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 mb-3 shadow-xs">

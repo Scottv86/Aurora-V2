@@ -67,6 +67,7 @@ import { useBrandKits } from '../hooks/useBrandKits';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from './Common/UnsavedChangesModal';
+import { BuilderOverlayShell, useBuilderExit } from './Builders/Common/BuilderOverlayShell';
 import { BlockCanvas } from './ContentBuilder/BlockCanvas';
 import { BlockSettingsDrawer } from './ContentBuilder/BlockSettingsDrawer';
 import { 
@@ -644,37 +645,49 @@ Rule: ${typeInstructions[contentType]}`;
   const smsCharCount = compiledContent.replace(/<[^>]*>?/gm, '').length;
   const smsSegments = Math.ceil(smsCharCount / 160) || 1;
 
-  return (
-    <div className="flex flex-col bg-zinc-950 text-zinc-200 h-screen overflow-hidden">
-      {/* 1. Header Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur-md shadow-sm shrink-0 z-30">
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => {
-              if (isDirty) setShowUnsavedConfirm(true);
-              else onCancel?.();
-            }}
-            className="p-2 hover:bg-zinc-800 rounded-xl transition-colors text-zinc-400 hover:text-white cursor-pointer"
-            title="Close Builder"
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(() => onCancel?.());
+  const requestClose = () => {
+    if (isDirty) setShowUnsavedConfirm(true);
+    else triggerExit(() => onCancel?.());
+  };
 
-          <div className="flex flex-col">
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestClose}
+      onEscape={showUnsavedConfirm ? undefined : requestClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Content Builder..."
+      loaderIcon={Mail}
+    >
+    <div className="flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 h-full overflow-hidden">
+      {/* 1. Unified Google-Style Header Toolbar (48px) */}
+      <div className="h-12 flex items-center justify-between px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 z-30 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Mail size={14} />
+          </div>
+
+          <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+            Content Builder
+          </span>
+          <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+
+          <div className="flex items-center gap-2 min-w-0">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Content Title or Name..."
-              className="font-bold text-white bg-transparent border-none focus:ring-0 p-0 placeholder-zinc-600 text-base transition-all focus:outline-none"
+              placeholder="Untitled Content"
+              className="font-semibold text-zinc-900 dark:text-white bg-transparent border-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 placeholder:text-zinc-400 text-sm transition-all focus:outline-none min-w-[120px] max-w-[200px] truncate"
             />
-            <span className="text-[10px] text-zinc-500 font-mono">
-              Type: {contentType.toUpperCase()} • {blocks.length} Blocks • v{template?.version || 1}
-            </span>
+            {isDirty && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
+            )}
           </div>
 
           {/* Type Switcher Pills */}
-          <div className="hidden lg:flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-1 rounded-xl ml-2">
+          <div className="hidden lg:flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg ml-1">
             {[
               { id: 'email', label: 'Email', icon: Mail },
               { id: 'letter', label: 'Letter / Doc', icon: FileText },
@@ -688,13 +701,13 @@ Rule: ${typeInstructions[contentType]}`;
                   key={item.id}
                   onClick={() => handleTypeChange(item.id as ContentType)}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer",
+                    "flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
                     isActive 
-                      ? "bg-indigo-600 text-white shadow-sm" 
-                      : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800"
+                      ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold" 
+                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                   )}
                 >
-                  <Icon size={13} />
+                  <Icon size={12} />
                   <span>{item.label}</span>
                 </button>
               );
@@ -703,17 +716,17 @@ Rule: ${typeInstructions[contentType]}`;
         </div>
 
         {/* Header Right Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Global Font Family Selector */}
-          <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 px-2 py-1.5 rounded-lg" title="Document Font Family">
-            <TypeIcon size={13} className="text-zinc-400 shrink-0" />
+          <div className="flex items-center gap-1.5 h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 px-2 rounded-lg shrink-0" title="Document Font Family">
+            <TypeIcon size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
             <select
               value={globalFont}
               onChange={(e) => setGlobalFont(e.target.value)}
-              className="bg-transparent text-xs font-bold text-zinc-200 border-none focus:outline-none cursor-pointer pr-2"
+              className="bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 border-none focus:outline-none cursor-pointer pr-1 max-w-[100px] xl:max-w-none"
             >
               {FONT_FAMILIES.map(f => (
-                <option key={f.id} value={f.id} className="bg-zinc-900 text-zinc-200">
+                <option key={f.id} value={f.id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
                   {f.label}
                 </option>
               ))}
@@ -722,10 +735,15 @@ Rule: ${typeInstructions[contentType]}`;
 
           {/* Viewport controls for Email & Page */}
           {(contentType === 'email' || contentType === 'page') && (
-            <div className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 p-1 rounded-lg">
+            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 p-0.5 rounded-lg shrink-0">
               <button
                 onClick={() => setViewport('desktop')}
-                className={cn("p-1.5 rounded text-xs transition-colors cursor-pointer", viewport === 'desktop' ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300")}
+                className={cn(
+                  "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
+                  viewport === 'desktop'
+                    ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                )}
                 title="Desktop View"
               >
                 <Monitor size={14} />
@@ -733,7 +751,12 @@ Rule: ${typeInstructions[contentType]}`;
               {contentType === 'page' && (
                 <button
                   onClick={() => setViewport('tablet')}
-                  className={cn("p-1.5 rounded text-xs transition-colors cursor-pointer", viewport === 'tablet' ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300")}
+                  className={cn(
+                    "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
+                    viewport === 'tablet'
+                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                  )}
                   title="Tablet View"
                 >
                   <Tablet size={14} />
@@ -741,7 +764,12 @@ Rule: ${typeInstructions[contentType]}`;
               )}
               <button
                 onClick={() => setViewport('mobile')}
-                className={cn("p-1.5 rounded text-xs transition-colors cursor-pointer", viewport === 'mobile' ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300")}
+                className={cn(
+                  "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
+                  viewport === 'mobile'
+                    ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                )}
                 title="Mobile View"
               >
                 <Smartphone size={14} />
@@ -752,23 +780,18 @@ Rule: ${typeInstructions[contentType]}`;
           {/* Canvas Preview Theme Toggle */}
           <button
             onClick={() => setPreviewMode(prev => prev === 'dark' ? 'light' : 'dark')}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer",
-              previewMode === 'dark' 
-                ? "bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700" 
-                : "bg-white border-zinc-300 text-zinc-700 hover:text-zinc-900 shadow-sm"
-            )}
+            className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer shrink-0 bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             title={`Toggle Canvas Preview Mode (currently ${previewMode})`}
           >
             {previewMode === 'dark' ? (
               <>
-                <Moon size={13} className="text-indigo-400" />
-                <span>Dark Canvas</span>
+                <Moon size={13} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
+                <span className="hidden xl:inline">Dark Canvas</span>
               </>
             ) : (
               <>
-                <Sun size={13} className="text-amber-500" />
-                <span>Light Canvas</span>
+                <Sun size={13} className="text-amber-500 shrink-0" />
+                <span className="hidden xl:inline">Light Canvas</span>
               </>
             )}
           </button>
@@ -777,24 +800,26 @@ Rule: ${typeInstructions[contentType]}`;
           <button
             onClick={() => setShowAiSidebar(prev => !prev)}
             className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer",
-              showAiSidebar 
-                ? "bg-indigo-600/20 text-indigo-300 border-indigo-500/50 shadow-sm" 
-                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800"
+              "h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer shrink-0",
+              showAiSidebar
+                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30"
+                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100"
             )}
             title="Toggle AI Content Assistant Sidebar"
           >
-            <Sparkles size={13} className={showAiSidebar ? "text-indigo-400" : "text-zinc-400"} />
-            <span>AI Assistant</span>
+            <Sparkles size={13} className={cn("shrink-0", showAiSidebar ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-500 dark:text-zinc-400")} />
+            <span className="hidden xl:inline">AI Assistant</span>
           </button>
 
           {/* Mode Switcher */}
-          <div className="flex bg-zinc-900 p-1 rounded-lg border border-zinc-800">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
             <button
               onClick={() => setActiveTab('editor')}
               className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer",
-                activeTab === 'editor' ? "bg-zinc-800 text-white shadow-md" : "text-zinc-500 hover:text-zinc-300"
+                "px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
+                activeTab === 'editor'
+                  ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs font-semibold"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
               )}
             >
               Editor
@@ -802,8 +827,10 @@ Rule: ${typeInstructions[contentType]}`;
             <button
               onClick={() => setActiveTab('preview')}
               className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer",
-                activeTab === 'preview' ? "bg-zinc-800 text-white shadow-md" : "text-zinc-500 hover:text-zinc-300"
+                "px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
+                activeTab === 'preview'
+                  ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs font-semibold"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
               )}
             >
               Preview
@@ -812,70 +839,79 @@ Rule: ${typeInstructions[contentType]}`;
 
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value as any)}
-            className="text-xs font-bold bg-zinc-900 border-zinc-800 text-zinc-300 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+            onChange={(e) => setStatus(e.target.value as 'draft' | 'published')}
+            className="h-8 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shrink-0"
           >
-            <option value="Draft">Draft</option>
-            <option value="Published">Published</option>
-            <option value="Archived">Archived</option>
+            <option value="draft" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Draft</option>
+            <option value="published" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Published</option>
           </select>
 
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-all font-bold text-xs shadow-lg shadow-indigo-600/30 cursor-pointer"
+            className="h-8 flex items-center gap-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors font-medium text-xs shadow-xs cursor-pointer shrink-0"
           >
-            <Save className="w-4 h-4" />
-            <span>Save Content</span>
+            <Save className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">Save Content</span>
+            <span className="xl:hidden">Save</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={requestClose}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title="Close (Esc)"
+          >
+            <X size={16} />
           </button>
         </div>
       </div>
 
       {/* 2. Secondary Context Metadata Bar (Type-Specific) */}
-      <div className="bg-zinc-900/60 border-b border-zinc-800/80 px-6 py-2 flex items-center justify-between gap-4 text-xs">
+      <div className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 px-5 py-2 flex items-center justify-between gap-4 text-xs shrink-0">
         {contentType === 'email' && (
           <div className="flex items-center gap-4 flex-1">
             <div className="flex items-center gap-2 flex-1 max-w-xl">
-              <span className="text-zinc-400 font-bold uppercase tracking-wider text-[10px]">Subject:</span>
+              <span className="text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider text-[10px]">Subject:</span>
               <input
                 type="text"
                 value={metadata.subject || ''}
                 onChange={(e) => setMetadata(prev => ({ ...prev, subject: e.target.value }))}
                 placeholder="e.g. Welcome to {{tenant_name}} — Setup Instructions"
-                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-zinc-400 font-bold uppercase tracking-wider text-[10px]">From:</span>
+              <span className="text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider text-[10px]">From:</span>
               <input
                 type="text"
                 value={metadata.senderName || ''}
                 onChange={(e) => setMetadata(prev => ({ ...prev, senderName: e.target.value }))}
                 placeholder="Sender Display Name"
-                className="bg-zinc-950/80 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-indigo-500 w-44"
+                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 w-44"
               />
             </div>
           </div>
         )}
 
         {contentType === 'letter' && (
-          <div className="flex items-center gap-6 text-xs text-zinc-400">
+          <div className="flex items-center gap-6 text-xs text-zinc-500 dark:text-zinc-400">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[10px] uppercase tracking-wider">Format:</span>
+              <span className="font-semibold text-[10px] uppercase tracking-wider">Format:</span>
               <select
                 value={metadata.paperSize || 'A4'}
                 onChange={(e) => setMetadata(prev => ({ ...prev, paperSize: e.target.value as any }))}
-                className="bg-zinc-950 border border-zinc-800 text-zinc-200 rounded px-2 py-1 text-xs"
+                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="A4">A4 (210 × 297 mm)</option>
                 <option value="Letter">US Letter (8.5 × 11 in)</option>
               </select>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[10px] uppercase tracking-wider">Orientation:</span>
+              <span className="font-semibold text-[10px] uppercase tracking-wider">Orientation:</span>
               <select
                 value={metadata.orientation || 'portrait'}
                 onChange={(e) => setMetadata(prev => ({ ...prev, orientation: e.target.value as any }))}
-                className="bg-zinc-950 border border-zinc-800 text-zinc-200 rounded px-2 py-1 text-xs"
+                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="portrait">Portrait</option>
                 <option value="landscape">Landscape</option>
@@ -887,24 +923,24 @@ Rule: ${typeInstructions[contentType]}`;
         {contentType === 'page' && (
           <div className="flex items-center gap-4 flex-1">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[10px] uppercase tracking-wider text-zinc-400">Slug:</span>
-              <div className="flex items-center bg-zinc-950/80 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs">
-                <span className="text-zinc-500">/pages/</span>
+              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Slug:</span>
+              <div className="flex items-center bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 text-xs focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/20">
+                <span className="text-zinc-400 dark:text-zinc-500">/pages/</span>
                 <input
                   type="text"
                   value={metadata.slug || ''}
                   onChange={(e) => setMetadata(prev => ({ ...prev, slug: e.target.value }))}
                   placeholder="portal-announcement"
-                  className="bg-transparent border-none text-white focus:outline-none p-0 ml-0.5 text-xs w-48"
+                  className="bg-transparent border-none text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none p-0 ml-0.5 text-xs w-48"
                 />
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[10px] uppercase tracking-wider text-zinc-400">Layout Width:</span>
+              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Layout Width:</span>
               <select
                 value={metadata.containerWidth || 'contained'}
                 onChange={(e) => setMetadata(prev => ({ ...prev, containerWidth: e.target.value as any }))}
-                className="bg-zinc-950 border border-zinc-800 text-zinc-200 rounded px-2 py-1 text-xs"
+                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="contained">Contained (1200px)</option>
                 <option value="full">Full Width</option>
@@ -916,16 +952,16 @@ Rule: ${typeInstructions[contentType]}`;
         {contentType === 'message' && (
           <div className="flex items-center justify-between w-full">
             <div className="flex items-center gap-3">
-              <span className="font-bold text-[10px] uppercase tracking-wider text-zinc-400">Channel:</span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[11px] font-bold">
+              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Channel:</span>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 text-[11px] font-semibold">
                 SMS Transactional Gateway
               </span>
             </div>
             <div className="flex items-center gap-4 font-mono text-xs">
-              <span className={cn(smsCharCount > 160 ? "text-amber-400 font-bold" : "text-zinc-400")}>
+              <span className={cn(smsCharCount > 160 ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-zinc-500 dark:text-zinc-400")}>
                 Characters: <strong>{smsCharCount}</strong>/160
               </span>
-              <span className="text-zinc-400">
+              <span className="text-zinc-500 dark:text-zinc-400">
                 Segments: <strong>{smsSegments}</strong>
               </span>
             </div>
@@ -936,33 +972,33 @@ Rule: ${typeInstructions[contentType]}`;
       {/* 3. Main Workspace */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Sidebar */}
-        <div className="w-80 border-r border-zinc-800 bg-zinc-950 overflow-y-auto p-4 space-y-4 shrink-0">
+        <div className="w-80 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-4 space-y-4 shrink-0">
           {activeTab === 'editor' ? (
             <>
               {/* Sidebar Navigation Tabs */}
-              <div className="grid grid-cols-2 p-1 bg-zinc-900/90 rounded-xl border border-zinc-800 text-xs">
+              <div className="grid grid-cols-2 p-1 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/80 dark:border-zinc-800 text-xs">
                 <button
                   onClick={() => setLeftSidebarTab('blocks')}
                   className={cn(
-                    "py-1.5 px-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                    "py-1.5 px-2.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
                     leftSidebarTab === 'blocks'
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                   )}
                 >
-                  <Layers size={13} className="text-indigo-400" />
+                  <Layers size={13} className="text-indigo-600 dark:text-indigo-400" />
                   <span>Block Library</span>
                 </button>
                 <button
                   onClick={() => setLeftSidebarTab('schema')}
                   className={cn(
-                    "py-1.5 px-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                    "py-1.5 px-2.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
                     leftSidebarTab === 'schema'
-                      ? "bg-zinc-800 text-white shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                   )}
                 >
-                  <Database size={13} className="text-indigo-400" />
+                  <Database size={13} className="text-indigo-600 dark:text-indigo-400" />
                   <span>Schema & Tags</span>
                 </button>
               </div>
@@ -971,10 +1007,10 @@ Rule: ${typeInstructions[contentType]}`;
               {leftSidebarTab === 'blocks' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                    <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
                       Available Blocks
                     </span>
-                    <span className="text-[10px] text-zinc-500 font-mono">{blocks.length} on canvas</span>
+                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">{blocks.length} on canvas</span>
                   </div>
 
                   <div className="grid grid-cols-1 gap-1.5">
@@ -984,16 +1020,16 @@ Rule: ${typeInstructions[contentType]}`;
                         <button
                           key={m.type}
                           onClick={() => handleInsertBlock(m.type)}
-                          className="flex items-center gap-2.5 p-2 bg-zinc-900/60 border border-zinc-800/80 rounded-xl hover:border-indigo-500/50 hover:bg-zinc-900 transition-all text-left group cursor-pointer"
+                          className="flex items-center gap-2.5 p-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-pointer"
                         >
-                          <div className="p-1.5 bg-zinc-800 rounded-lg group-hover:bg-indigo-500/20 text-zinc-400 group-hover:text-indigo-400 transition-colors shrink-0">
+                          <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-lg group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/15 group-hover:border-indigo-200 dark:group-hover:border-indigo-500/30 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors shrink-0">
                             <Icon className="w-3.5 h-3.5" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-semibold text-zinc-300 group-hover:text-white truncate">{m.label}</p>
-                            <p className="text-[10px] text-zinc-500 truncate">{m.description}</p>
+                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white truncate">{m.label}</p>
+                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{m.description}</p>
                           </div>
-                          <Plus size={12} className="text-zinc-600 group-hover:text-indigo-400 shrink-0" />
+                          <Plus size={12} className="text-zinc-400 dark:text-zinc-600 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0" />
                         </button>
                       );
                     })}
@@ -1006,31 +1042,31 @@ Rule: ${typeInstructions[contentType]}`;
                 <div className="space-y-4">
                   {/* Search Bar */}
                   <div className="relative">
-                    <Search size={13} className="absolute left-3 top-2.5 text-zinc-500" />
+                    <Search size={13} className="absolute left-3 top-2.5 text-zinc-400 dark:text-zinc-500" />
                     <input
                       type="text"
                       value={schemaSearchQuery}
                       onChange={(e) => setSchemaSearchQuery(e.target.value)}
                       placeholder="Search schema fields..."
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
                     />
                   </div>
 
                   {/* Format Pipe Modifier Picker */}
-                  <div className="p-3 bg-zinc-900/70 rounded-xl border border-zinc-800 space-y-2">
+                  <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                        <Filter size={11} className="text-indigo-400" />
+                      <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+                        <Filter size={11} className="text-indigo-600 dark:text-indigo-400" />
                         <span>Format Pipe Preset</span>
                       </span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono font-bold">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-mono font-semibold">
                         {PIPE_PRESETS.find(p => p.id === selectedPipePreset)?.label}
                       </span>
                     </div>
                     <select
                       value={selectedPipePreset}
                       onChange={(e) => setSelectedPipePreset(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
                       {PIPE_PRESETS.map(p => (
                         <option key={p.id} value={p.id}>
@@ -1054,18 +1090,18 @@ Rule: ${typeInstructions[contentType]}`;
                       if (filteredFields.length === 0 && schemaSearchQuery) return null;
 
                       return (
-                        <div key={category.id} className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 overflow-hidden">
+                        <div key={category.id} className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
                           {/* Group Header */}
                           <button
                             onClick={() => toggleSchemaGroup(category.id)}
-                            className="w-full px-3 py-2 bg-zinc-900/60 hover:bg-zinc-900 flex items-center justify-between text-left transition-colors cursor-pointer"
+                            className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-900 flex items-center justify-between text-left transition-colors cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
-                              <Icon size={13} className="text-indigo-400 shrink-0" />
-                              <span className="text-xs font-bold text-zinc-300">{category.title}</span>
-                              <span className="text-[10px] text-zinc-500 font-mono">({filteredFields.length})</span>
+                              <Icon size={13} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{category.title}</span>
+                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">({filteredFields.length})</span>
                             </div>
-                            <ChevronDown size={13} className={cn("text-zinc-500 transition-transform", isExpanded ? "transform rotate-180" : "")} />
+                            <ChevronDown size={13} className={cn("text-zinc-400 dark:text-zinc-500 transition-transform", isExpanded ? "transform rotate-180" : "")} />
                           </button>
 
                           {/* Field Nodes */}
@@ -1078,19 +1114,19 @@ Rule: ${typeInstructions[contentType]}`;
                                 return (
                                   <div
                                     key={field.key}
-                                    className="p-2 bg-zinc-950/60 hover:bg-zinc-900/90 rounded-lg border border-zinc-800/60 flex items-center justify-between gap-2 group transition-all"
+                                    className="p-2 bg-white dark:bg-zinc-900/80 hover:bg-zinc-50 dark:hover:bg-zinc-900 rounded-lg border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2 group transition-all"
                                   >
                                     <div className="min-w-0 flex-1">
-                                      <p className="text-[11px] font-semibold text-zinc-200 truncate">{field.label}</p>
-                                      <p className="text-[10px] font-mono text-indigo-400 truncate">{tokenPreview}</p>
+                                      <p className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">{field.label}</p>
+                                      <p className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 truncate">{tokenPreview}</p>
                                     </div>
                                     <button
                                       onClick={() => copyMergeTag(field.key)}
-                                      className="p-1.5 rounded-lg bg-zinc-800 hover:bg-indigo-600 text-zinc-300 hover:text-white transition-colors shrink-0 cursor-pointer shadow-sm"
+                                      className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-indigo-600 text-zinc-600 dark:text-zinc-300 hover:text-white transition-colors shrink-0 cursor-pointer"
                                       title={`Insert ${tokenPreview}`}
                                     >
                                       {copiedTag === field.key ? (
-                                        <Check size={12} className="text-emerald-400" />
+                                        <Check size={12} className="text-emerald-500 dark:text-emerald-400" />
                                       ) : (
                                         <Plus size={12} />
                                       )}
@@ -1112,8 +1148,8 @@ Rule: ${typeInstructions[contentType]}`;
             <div className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.2em] flex items-center gap-1.5">
-                    <Sliders size={13} className="text-indigo-400" />
+                  <h3 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] flex items-center gap-1.5">
+                    <Sliders size={13} className="text-indigo-600 dark:text-indigo-400" />
                     <span>Preview Engine</span>
                   </h3>
                 </div>
@@ -1122,19 +1158,19 @@ Rule: ${typeInstructions[contentType]}`;
                 <button
                   onClick={() => setHighlightVariables(prev => !prev)}
                   className={cn(
-                    "w-full py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-between cursor-pointer mb-2",
+                    "w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer mb-2",
                     highlightVariables
-                      ? "bg-indigo-600/20 text-indigo-300 border-indigo-500/50 shadow-sm"
-                      : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800"
+                      ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40"
+                      : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   )}
                 >
                   <span className="flex items-center gap-2">
-                    <Tag size={13} className="text-indigo-400" />
+                    <Tag size={13} className="text-indigo-600 dark:text-indigo-400" />
                     <span>Highlight Merge Tags</span>
                   </span>
                   <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-bold",
-                    highlightVariables ? "bg-indigo-500 text-white" : "bg-zinc-800 text-zinc-500"
+                    "text-[10px] px-2 py-0.5 rounded-full font-semibold",
+                    highlightVariables ? "bg-indigo-600 text-white" : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
                   )}>
                     {highlightVariables ? "ON" : "OFF"}
                   </span>
@@ -1144,19 +1180,19 @@ Rule: ${typeInstructions[contentType]}`;
                 <button
                   onClick={() => setEvaluateConditionLogic(prev => !prev)}
                   className={cn(
-                    "w-full py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-between cursor-pointer",
+                    "w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer",
                     evaluateConditionLogic
-                      ? "bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm"
-                      : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800"
+                      ? "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40"
+                      : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   )}
                 >
                   <span className="flex items-center gap-2">
-                    <Zap size={13} className={cn(evaluateConditionLogic ? "text-amber-400 fill-amber-400" : "text-zinc-500")} />
+                    <Zap size={13} className={cn(evaluateConditionLogic ? "text-amber-500 dark:text-amber-400 fill-amber-500 dark:fill-amber-400" : "text-zinc-400 dark:text-zinc-500")} />
                     <span>Evaluate Condition Rules</span>
                   </span>
                   <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-bold",
-                    evaluateConditionLogic ? "bg-amber-500 text-zinc-950 font-black" : "bg-zinc-800 text-zinc-500"
+                    "text-[10px] px-2 py-0.5 rounded-full font-semibold",
+                    evaluateConditionLogic ? "bg-amber-500 text-white dark:text-zinc-950 font-bold" : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
                   )}>
                     {evaluateConditionLogic ? "ACTIVE" : "OFF"}
                   </span>
@@ -1164,10 +1200,10 @@ Rule: ${typeInstructions[contentType]}`;
               </div>
 
               {/* Sample Test Data Editor */}
-              <div className="space-y-3 pt-2 border-t border-zinc-800">
+              <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                    <Variable size={12} className="text-indigo-400" />
+                  <h4 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+                    <Variable size={12} className="text-indigo-600 dark:text-indigo-400" />
                     <span>Live Simulation Data</span>
                   </h4>
                   <button
@@ -1235,7 +1271,7 @@ Rule: ${typeInstructions[contentType]}`;
                       'items.item_total': '2400',
                       unsubscribe_url: '#',
                     })}
-                    className="text-[10px] text-zinc-500 hover:text-zinc-300 flex items-center gap-1 cursor-pointer"
+                    className="text-[10px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 flex items-center gap-1 cursor-pointer"
                     title="Reset simulation values"
                   >
                     <RotateCcw size={10} />
@@ -1245,7 +1281,7 @@ Rule: ${typeInstructions[contentType]}`;
 
                 <div className="space-y-2.5">
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
                       Recipient / Customer Name
                     </label>
                     <input
@@ -1258,18 +1294,18 @@ Rule: ${typeInstructions[contentType]}`;
                         name: e.target.value,
                         'contact.first_name': e.target.value.split(' ')[0] || e.target.value
                       }))}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
                       Account Tier (for conditional rules)
                     </label>
                     <select
                       value={sampleData['account.tier'] || 'Enterprise'}
                       onChange={(e) => setSampleData(prev => ({ ...prev, 'account.tier': e.target.value }))}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="Enterprise">Enterprise</option>
                       <option value="Growth">Growth</option>
@@ -1278,37 +1314,37 @@ Rule: ${typeInstructions[contentType]}`;
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
                       Deal Amount ($)
                     </label>
                     <input
                       type="text"
                       value={sampleData['deal.amount']}
                       onChange={(e) => setSampleData(prev => ({ ...prev, 'deal.amount': e.target.value }))}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 font-mono focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
                       Company / Organization
                     </label>
                     <input
                       type="text"
                       value={sampleData.tenant_name}
                       onChange={(e) => setSampleData(prev => ({ ...prev, tenant_name: e.target.value, organization: e.target.value, 'tenant.name': e.target.value }))}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
                       Record Status
                     </label>
                     <select
                       value={sampleData.status || 'Active'}
                       onChange={(e) => setSampleData(prev => ({ ...prev, status: e.target.value }))}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="Active">Active</option>
                       <option value="Pending">Pending</option>
@@ -1320,32 +1356,32 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Letter Options in Preview */}
               {contentType === 'letter' && (
-                <div className="p-3 bg-zinc-900/60 rounded-xl border border-zinc-800/80 space-y-2">
-                  <h4 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Document Layout</h4>
-                  <label className="flex items-center justify-between text-xs text-zinc-300 cursor-pointer">
+                <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <h4 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Document Layout</h4>
+                  <label className="flex items-center justify-between text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
                     <span>Show Official Letterhead</span>
                     <input
                       type="checkbox"
                       checked={metadata.showLetterhead !== false}
                       onChange={(e) => setMetadata(prev => ({ ...prev, showLetterhead: e.target.checked }))}
-                      className="rounded border-zinc-700 bg-zinc-950 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      className="rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                     />
                   </label>
                 </div>
               )}
 
               {/* Quick Actions */}
-              <div className="space-y-2 pt-2 border-t border-zinc-800">
+              <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   onClick={() => window.print()}
-                  className="w-full py-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Printer size={13} />
                   <span>Print / Export PDF</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('editor')}
-                  className="w-full py-2 bg-indigo-600/10 hover:bg-indigo-600/20 border border-indigo-500/30 text-indigo-300 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Return to Editor</span>
                 </button>
@@ -1356,8 +1392,10 @@ Rule: ${typeInstructions[contentType]}`;
 
         {/* Canvas & Editor Workspace */}
         <div className={cn(
-          "flex-1 overflow-y-auto p-8 flex items-start justify-center transition-colors duration-200",
-          previewMode === 'dark' ? "bg-zinc-950" : "bg-slate-200/90"
+          "flex-1 overflow-y-auto p-8 flex items-start justify-center transition-colors duration-200 [background-size:24px_24px]",
+          previewMode === 'dark'
+            ? "bg-zinc-950 bg-[radial-gradient(#27272a_1px,transparent_1px)]"
+            : "bg-zinc-100/70 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)]"
         )}>
           {/* A. EMAIL CANVAS */}
           {contentType === 'email' && (
@@ -1698,22 +1736,22 @@ Rule: ${typeInstructions[contentType]}`;
             onUpdateConditions={(newConditions) => handleUpdateBlockConditions(selectedBlock.id, newConditions)}
           />
         ) : showAiSidebar ? (
-          <div className="w-80 border-l border-zinc-800 bg-zinc-950 overflow-y-auto p-5 flex flex-col justify-between shrink-0 transition-all duration-300">
+          <div className="w-80 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-5 flex flex-col justify-between shrink-0 transition-all duration-300">
             <div className="space-y-5">
               {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-zinc-800/80">
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                  <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25">
                     <Sparkles size={14} />
                   </div>
                   <div>
-                    <h3 className="text-xs font-bold text-white tracking-tight">AI Content Assistant</h3>
-                    <span className="text-[10px] text-zinc-500 font-mono">Aurora Intelligence</span>
+                    <h3 className="text-xs font-semibold text-zinc-900 dark:text-white tracking-tight">AI Content Assistant</h3>
+                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">Aurora Intelligence</span>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowAiSidebar(false)}
-                  className="p-1.5 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                  className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
                   title="Collapse AI Assistant"
                 >
                   <PanelRightClose size={14} />
@@ -1722,8 +1760,8 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Quick Starters */}
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-2 flex items-center gap-1">
-                  <Sparkles size={11} className="text-amber-400" />
+                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                  <Sparkles size={11} className="text-amber-500 dark:text-amber-400" />
                   <span>Quick Starters</span>
                 </label>
                 <div className="flex flex-wrap gap-1.5">
@@ -1731,7 +1769,7 @@ Rule: ${typeInstructions[contentType]}`;
                     <button
                       key={idx}
                       onClick={() => setAiPrompt(item.prompt)}
-                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800/90 text-zinc-300 hover:text-white hover:border-indigo-500/50 hover:bg-zinc-800 transition-all text-left cursor-pointer"
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer"
                     >
                       {item.label}
                     </button>
@@ -1741,7 +1779,7 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Tone & Style Selector */}
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1.5">
+                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1.5">
                   Tone & Style
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1755,10 +1793,10 @@ Rule: ${typeInstructions[contentType]}`;
                       key={t.id}
                       onClick={() => setAiTone(t.id as any)}
                       className={cn(
-                        "px-2.5 py-1.5 text-[11px] font-medium rounded-lg border transition-all text-center cursor-pointer",
+                        "px-2.5 py-1.5 text-[11px] font-medium rounded-lg border transition-colors text-center cursor-pointer",
                         aiTone === t.id
-                          ? "bg-indigo-600/20 text-indigo-300 border-indigo-500/50 shadow-sm"
-                          : "bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-200"
+                          ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40 font-semibold"
+                          : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                       )}
                     >
                       {t.label}
@@ -1769,7 +1807,7 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Prompt Area */}
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1.5">
+                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1.5">
                   Prompt Instructions
                 </label>
                 <textarea
@@ -1777,7 +1815,7 @@ Rule: ${typeInstructions[contentType]}`;
                   onChange={(e) => setAiPrompt(e.target.value)}
                   placeholder={`Describe the ${contentType} content, required clauses, or key details for AI to draft...`}
                   rows={4}
-                  className="w-full bg-zinc-900/80 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 resize-none font-sans leading-relaxed transition-colors"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 resize-none font-sans leading-relaxed transition-colors"
                 />
               </div>
 
@@ -1785,7 +1823,7 @@ Rule: ${typeInstructions[contentType]}`;
               <button
                 onClick={handleAIGenerate}
                 disabled={isGenerating}
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-indigo-600/30 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isGenerating ? (
                   <>
@@ -1802,57 +1840,57 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Quick Refine Tools (When Blocks Exist) */}
               {blocks.length > 0 && (
-                <div className="pt-2 border-t border-zinc-800/80 space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
                     1-Click Refinement
                   </label>
                   <div className="grid grid-cols-1 gap-1.5">
                     <button
                       onClick={() => handleAIRefine('Improve flow, clarity, and grammatical precision while preserving format')}
                       disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white text-[11px] font-medium rounded-lg transition-all flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
                     >
                       <span className="flex items-center gap-1.5">
-                        <Sparkles size={12} className="text-indigo-400" />
+                        <Sparkles size={12} className="text-indigo-600 dark:text-indigo-400" />
                         <span>Enhance Writing & Flow</span>
                       </span>
-                      <ChevronRight size={12} className="text-zinc-500" />
+                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
                     </button>
 
                     <button
                       onClick={() => handleAIRefine('Elevate the formality, structure, and legal precision of the text')}
                       disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white text-[11px] font-medium rounded-lg transition-all flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
                     >
                       <span className="flex items-center gap-1.5">
-                        <Scale size={12} className="text-amber-400" />
+                        <Scale size={12} className="text-amber-600 dark:text-amber-400" />
                         <span>Make More Formal / Legal</span>
                       </span>
-                      <ChevronRight size={12} className="text-zinc-500" />
+                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
                     </button>
 
                     <button
                       onClick={() => handleAIRefine('Make the content more concise and punchy without losing essential meaning')}
                       disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white text-[11px] font-medium rounded-lg transition-all flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
                     >
                       <span className="flex items-center gap-1.5">
-                        <Scissors size={12} className="text-rose-400" />
+                        <Scissors size={12} className="text-rose-600 dark:text-rose-400" />
                         <span>Shorten & Condense</span>
                       </span>
-                      <ChevronRight size={12} className="text-zinc-500" />
+                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
                     </button>
 
                     <button
                       onClick={() => handleAIRefine('Ensure dynamic placeholders like {{first_name}}, {{recipient_name}}, {{tenant_name}}, {{createdAt}} are used appropriately throughout')}
                       disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white text-[11px] font-medium rounded-lg transition-all flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
                     >
                       <span className="flex items-center gap-1.5">
-                        <Tag size={12} className="text-emerald-400" />
+                        <Tag size={12} className="text-emerald-600 dark:text-emerald-400" />
                         <span>Optimize Merge Variables</span>
                       </span>
-                      <ChevronRight size={12} className="text-zinc-500" />
+                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
                     </button>
                   </div>
                 </div>
@@ -1860,7 +1898,7 @@ Rule: ${typeInstructions[contentType]}`;
             </div>
 
             {/* Footer Info */}
-            <div className="pt-4 border-t border-zinc-800/80 text-[10px] text-zinc-500 flex items-center justify-between">
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 text-[10px] text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
               <span>AI Assistant active</span>
               <span className="font-mono">v2.4</span>
             </div>
@@ -1877,16 +1915,17 @@ Rule: ${typeInstructions[contentType]}`;
             await handleSave();
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            onCancel?.();
+            triggerExit(() => onCancel?.());
           }}
           onDiscardAndExit={() => {
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            onCancel?.();
+            triggerExit(() => onCancel?.());
           }}
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
     </div>
+    </BuilderOverlayShell>
   );
 };

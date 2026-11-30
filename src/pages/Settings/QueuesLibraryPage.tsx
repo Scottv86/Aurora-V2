@@ -717,7 +717,10 @@ export const QueuesLibraryPage: React.FC = () => {
           setSelectedQueue(null);
         }}
         builderContext={{ mode: 'global' }}
-        title={selectedQueue ? `Edit ${selectedQueue.name}` : 'Create New Work Queue'}
+        builderName="Queue Builder"
+        builderIcon={ListOrdered}
+        backLabel="Back to Queues"
+        title={selectedQueue ? selectedQueue.name : 'New Queue'}
       >
         <QueueBuilder
           initialQueue={selectedQueue}

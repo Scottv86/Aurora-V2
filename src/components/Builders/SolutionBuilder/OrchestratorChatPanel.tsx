@@ -19,6 +19,7 @@ import {
 } from '../../../types/solutions';
 import { CollapsibleSourcesTray } from './CollapsibleSourcesTray';
 import { AgentExecutionTrace } from '../../AI/AgentExecutionTrace';
+import { UserAvatarWithPresence } from '../../Common/UserPresenceBadge';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
@@ -351,11 +352,19 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
   const [openCustomCardId, setOpenCustomCardId] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isThinking]);
+
+  // Auto-resize composer textarea upwards as the prompt grows
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [inputText]);
 
   // Focus input automatically when an element is pinned via Select -> Ask AI
   useEffect(() => {
@@ -371,10 +380,13 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
       : inputText.trim();
     onSendMessage(finalPrompt, 'default');
     setInputText('');
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
     if (onClearPinnedContext) onClearPinnedContext();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -383,32 +395,24 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 overflow-hidden">
-      {/* Slim Panel Header */}
-      <div className="h-11 px-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <Sparkles size={14} className="text-indigo-600 dark:text-indigo-400" />
-          <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-            Solution Chat
-          </h3>
-        </div>
-        {onCollapsePanel && (
-          <button
-            type="button"
-            onClick={onCollapsePanel}
-            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="Collapse Chat Panel"
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
-
-      {/* Collapsible Sources Tray */}
+      {/* Collapsible Sources Tray (aligned to Preview sub-toolbar) */}
       {onAddSource && onRemoveSource && (
         <CollapsibleSourcesTray
           sources={sources}
           onAddSource={onAddSource}
           onRemoveSource={onRemoveSource}
+          trailingAction={
+            onCollapsePanel ? (
+              <button
+                type="button"
+                onClick={onCollapsePanel}
+                className="h-8 w-8 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Collapse Chat Panel"
+              >
+                <X size={14} />
+              </button>
+            ) : undefined
+          }
         />
       )}
 
@@ -430,22 +434,22 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
               className={cn('flex items-start gap-2.5', !isAurora && 'flex-row-reverse')}
             >
               {/* Avatar */}
-              <div
-                className={cn(
-                  'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-[11px] font-semibold border overflow-hidden',
-                  isAurora
-                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
-                    : 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-900'
-                )}
-              >
-                {isAurora ? (
+              {isAurora ? (
+                <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400">
                   <Sparkles size={13} />
-                ) : userAvatarUrl ? (
-                  <img src={userAvatarUrl} alt={userName} className="w-full h-full object-cover" />
-                ) : (
-                  userInitials
-                )}
-              </div>
+                </div>
+              ) : (
+                <UserAvatarWithPresence
+                  avatarUrl={userAvatarUrl}
+                  name={userName}
+                  userId={currentUser?.id}
+                  memberId={currentUser?.memberId}
+                  size="sm"
+                  showPresence={true}
+                  enableProfileCard={true}
+                  className="shrink-0"
+                />
+              )}
 
               {/* Message Content */}
               <div className={cn('max-w-[86%] space-y-2 min-w-0', !isAurora && 'items-end flex flex-col')}>
@@ -714,11 +718,11 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all">
-          <Paperclip size={14} className="text-zinc-400 shrink-0" />
-          <input
+        <div className="flex items-end gap-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all">
+          <Paperclip size={14} className="text-zinc-400 shrink-0 mb-1.5" />
+          <textarea
             ref={inputRef}
-            type="text"
+            rows={1}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -727,19 +731,19 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
                 ? `Ask AI to update ${pinnedContext.label}...`
                 : 'Describe your system or request a change...'
             }
-            className="flex-1 bg-transparent border-none outline-none text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 py-1"
+            className="flex-1 bg-transparent border-none outline-none text-xs leading-relaxed text-zinc-900 dark:text-white placeholder:text-zinc-400 py-1 resize-none max-h-40 overflow-y-auto custom-scrollbar"
           />
           <button
             type="button"
             onClick={handleSend}
             disabled={!inputText.trim() || isThinking}
             className={cn(
-              'p-1.5 rounded-lg transition-colors shrink-0',
+              'p-1.5 rounded-lg transition-colors shrink-0 mb-0.5',
               inputText.trim() && !isThinking
                 ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
                 : 'text-zinc-400 cursor-not-allowed'
             )}
-            title="Send message"
+            title="Send message (Enter to send, Shift+Enter for new line)"
           >
             <Send size={13} />
           </button>

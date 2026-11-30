@@ -10,12 +10,14 @@ import {
   Trash2, 
   Edit3, 
   Layers,
-  Search
+  Search,
+  X
 } from 'lucide-react';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
-import { motion, AnimatePresence } from 'motion/react';
+import { AuroraModal } from '../../components/UI/AuroraModal';
+import { motion } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
@@ -418,127 +420,152 @@ export const NavigationManagementPage = () => {
       </div>
 
       {/* CREATE NAVIGATION OVERRIDE MODAL */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5"
-            >
-              <form onSubmit={handleCreateOverride} className="space-y-5">
-                <div>
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                    <Plus size={18} className="text-indigo-500" /> Create Navigation Override
-                  </h3>
-                  <p className="text-xs text-zinc-500 mt-1">Select a role, team, position, or specific member to create a targeted menu override.</p>
-                </div>
-
-                <div className="space-y-4 text-xs">
-                  {/* Target Type selector */}
-                  <div>
-                    <label className="font-bold text-zinc-500 uppercase block mb-1.5">Target Type</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setTargetType('role'); setTargetId(''); }}
-                        className={cn("py-2 px-3 rounded-xl border text-center font-bold uppercase transition-all", targetType === 'role' ? "bg-indigo-600 text-white border-indigo-600" : "border-zinc-200 dark:border-zinc-800 text-zinc-400")}
-                      >
-                        Role
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setTargetType('team'); setTargetId(''); }}
-                        className={cn("py-2 px-3 rounded-xl border text-center font-bold uppercase transition-all", targetType === 'team' ? "bg-indigo-600 text-white border-indigo-600" : "border-zinc-200 dark:border-zinc-800 text-zinc-400")}
-                      >
-                        Team
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setTargetType('position'); setTargetId(''); }}
-                        className={cn("py-2 px-3 rounded-xl border text-center font-bold uppercase transition-all", targetType === 'position' ? "bg-indigo-600 text-white border-indigo-600" : "border-zinc-200 dark:border-zinc-800 text-zinc-400")}
-                      >
-                        Position
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setTargetType('user'); setTargetId(''); }}
-                        className={cn("py-2 px-3 rounded-xl border text-center font-bold uppercase transition-all", targetType === 'user' ? "bg-indigo-600 text-white border-indigo-600" : "border-zinc-200 dark:border-zinc-800 text-zinc-400")}
-                      >
-                        Specific Member
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Target Value dropdown */}
-                  <div>
-                    <label className="font-bold text-zinc-500 uppercase block mb-1.5">Select Target</label>
-                    {targetType === 'role' && (
-                      <select
-                        value={targetId}
-                        onChange={(e) => setTargetId(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 outline-none font-medium"
-                      >
-                        <option value="">Select Role...</option>
-                        <option value="Admin">Role: Admin</option>
-                        <option value="Developer">Role: Developer</option>
-                        <option value="Standard">Role: Standard</option>
-                      </select>
-                    )}
-
-                    {targetType === 'team' && (
-                      <select
-                        value={targetId}
-                        onChange={(e) => setTargetId(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 outline-none font-medium"
-                      >
-                        <option value="">Select Team...</option>
-                        {teams.map(t => (
-                          <option key={t.id} value={t.id}>Team: {t.name}</option>
-                        ))}
-                      </select>
-                    )}
-
-                    {targetType === 'position' && (
-                      <select
-                        value={targetId}
-                        onChange={(e) => setTargetId(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 outline-none font-medium"
-                      >
-                        <option value="">Select Position...</option>
-                        {positions.map(p => (
-                          <option key={p.id} value={p.id}>Position: {p.title}</option>
-                        ))}
-                      </select>
-                    )}
-
-                    {targetType === 'user' && (
-                      <select
-                        value={targetId}
-                        onChange={(e) => setTargetId(e.target.value)}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 outline-none font-medium"
-                      >
-                        <option value="">Select Member...</option>
-                        {members.map(m => (
-                          <option key={m.id} value={m.id}>Member: {m.name}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)}>Cancel</Button>
-                  <Button type="submit" className="gap-1.5">
-                    <Edit3 size={14} /> Create & Open Builder
-                  </Button>
-                </div>
-              </form>
-            </motion.div>
+      <AuroraModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+      >
+        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+              <Plus size={16} className="text-indigo-500" />
+              Create Navigation Override
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Select a role, team, position, or specific member to create a targeted menu override.
+            </p>
           </div>
-        )}
-      </AnimatePresence>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(false)}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateOverride} className="flex flex-col min-h-0 flex-1">
+          <div className="px-5 py-4 space-y-4 overflow-y-auto text-xs">
+            {/* Target Type selector */}
+            <div>
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">Target Type</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setTargetType('role'); setTargetId(''); }}
+                  className={cn(
+                    "py-2 px-3 rounded-xl border text-center text-xs font-medium transition-all cursor-pointer",
+                    targetType === 'role'
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  )}
+                >
+                  Role
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTargetType('team'); setTargetId(''); }}
+                  className={cn(
+                    "py-2 px-3 rounded-xl border text-center text-xs font-medium transition-all cursor-pointer",
+                    targetType === 'team'
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  )}
+                >
+                  Team
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTargetType('position'); setTargetId(''); }}
+                  className={cn(
+                    "py-2 px-3 rounded-xl border text-center text-xs font-medium transition-all cursor-pointer",
+                    targetType === 'position'
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  )}
+                >
+                  Position
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTargetType('user'); setTargetId(''); }}
+                  className={cn(
+                    "py-2 px-3 rounded-xl border text-center text-xs font-medium transition-all cursor-pointer",
+                    targetType === 'user'
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  )}
+                >
+                  Specific Member
+                </button>
+              </div>
+            </div>
+
+            {/* Target Value dropdown */}
+            <div>
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">Select Target</label>
+              {targetType === 'role' && (
+                <select
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+                >
+                  <option value="">Select Role...</option>
+                  <option value="Admin">Role: Admin</option>
+                  <option value="Developer">Role: Developer</option>
+                  <option value="Standard">Role: Standard</option>
+                </select>
+              )}
+
+              {targetType === 'team' && (
+                <select
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+                >
+                  <option value="">Select Team...</option>
+                  {teams.map(t => (
+                    <option key={t.id} value={t.id}>Team: {t.name}</option>
+                  ))}
+                </select>
+              )}
+
+              {targetType === 'position' && (
+                <select
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+                >
+                  <option value="">Select Position...</option>
+                  {positions.map(p => (
+                    <option key={p.id} value={p.id}>Position: {p.title}</option>
+                  ))}
+                </select>
+              )}
+
+              {targetType === 'user' && (
+                <select
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+                >
+                  <option value="">Select Member...</option>
+                  {members.map(m => (
+                    <option key={m.id} value={m.id}>Member: {m.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+            <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)}>Cancel</Button>
+            <Button type="submit" className="gap-1.5">
+              <Edit3 size={14} /> Create & Open Builder
+            </Button>
+          </div>
+        </form>
+      </AuroraModal>
 
     </div>
   );

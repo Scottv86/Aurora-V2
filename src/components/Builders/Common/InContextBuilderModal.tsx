@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { Save, ArrowLeft, X, ChevronDown, Check, Lock, ExternalLink } from 'lucide-react';
+import { ChevronDown, Check, Lock, ExternalLink, LucideIcon } from 'lucide-react';
 
-import { Button } from '../../UI/Primitives';
 import { StandaloneBuilderContext } from '../../../types/platform';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
+import { BuilderTopBar } from './BuilderTopBar';
+import { BuilderOverlayShell } from './BuilderOverlayShell';
 import { cn } from '../../../lib/utils';
 
 export interface SiblingSwitcherItem {
@@ -18,6 +18,10 @@ export interface InContextBuilderModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
+  /** Canonical builder name shown in the shared top bar, e.g. "Module Builder" */
+  builderName?: string;
+  /** Builder icon shown in the shared top bar */
+  builderIcon?: LucideIcon;
   backLabel?: string;
   saveLabel?: string;
   builderContext: StandaloneBuilderContext;
@@ -42,8 +46,11 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   onClose,
   title,
   subtitle,
-  backLabel = 'Back to Solution',
+  builderName,
+  builderIcon,
+  backLabel,
   saveLabel = 'Save & Close',
+  builderContext,
   children,
   onSave,
   isSaving = false,
@@ -56,6 +63,27 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   isCoreExtensionOnly = false,
   onOpenCoreGlobal,
 }) => {
+  const resolvedBackLabel =
+    backLabel ||
+    (builderContext?.hostType === 'solution'
+      ? 'Back to Solution'
+      : builderContext?.hostType === 'module'
+      ? 'Back to Module'
+      : builderContext?.hostType === 'site'
+      ? 'Back to Site'
+      : builderContext?.hostType === 'page' || builderContext?.hostType === 'workspace'
+      ? 'Back to Page'
+      : 'Back');
+
+  const resolvedBuilderName =
+    builderName ||
+    (subtitle && subtitle.length <= 24
+      ? /builder$/i.test(subtitle)
+        ? subtitle
+        : /studio$/i.test(subtitle)
+        ? subtitle.replace(/studio$/i, 'Builder')
+        : `${subtitle} Builder`
+      : 'Builder');
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [isSiblingMenuOpen, setIsSiblingMenuOpen] = useState(false);
   const siblingMenuRef = useRef<HTMLDivElement>(null);
@@ -89,8 +117,6 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
     };
   }, [isOpen, isDirty, showUnsavedModal, isSiblingMenuOpen]);
 
-  if (!isOpen) return null;
-
   const handleSaveAndExit = async () => {
     if (onSaveAndExit) {
       await onSaveAndExit();
@@ -114,32 +140,26 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
 
   const hasSiblings = siblings.length > 1 && Boolean(onSelectSibling);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[10040] flex items-center justify-center bg-zinc-950/45 backdrop-blur-[2px] p-2.5 sm:p-4"
-      onClick={handleAttemptClose}
-    >
-      <div
-        className="w-full h-full max-w-[1680px] flex flex-col bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+  return (
+    <>
+      <BuilderOverlayShell
+        isOpen={isOpen}
+        zIndex={10040}
+        onBackdropClick={handleAttemptClose}
+        loaderLabel={`Loading ${resolvedBuilderName}...`}
+        loaderIcon={builderIcon}
       >
-        {/* Google-Style Slim Top Bar (48px) */}
-        <div className="h-12 flex items-center justify-between px-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={handleAttemptClose}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-xs font-medium cursor-pointer shrink-0"
-              title={backLabel}
-            >
-              <ArrowLeft size={14} />
-              <span>{backLabel}</span>
-            </button>
-
-            <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
-
-            {/* Title or Sibling Switcher */}
-            {hasSiblings ? (
+        {/* Unified Google-Style Slim Top Bar (48px) */}
+        <BuilderTopBar
+          builderName={resolvedBuilderName}
+          builderIcon={builderIcon}
+          isDirty={isDirty}
+          onSave={onSave}
+          saveLabel={saveLabel}
+          isSaving={isSaving}
+          onClose={handleAttemptClose}
+          titleNode={
+            hasSiblings ? (
               <div className="relative min-w-0" ref={siblingMenuRef}>
                 <button
                   type="button"
@@ -184,46 +204,12 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
                 )}
               </div>
             ) : (
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-[260px]">
                 {title}
               </h2>
-            )}
-
-            {subtitle && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-                {subtitle}
-              </span>
-            )}
-
-            {isDirty && (
-              <span
-                className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
-                title="Unsaved changes"
-              />
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {onSave && (
-              <Button
-                onClick={onSave}
-                disabled={isSaving}
-                className="h-8 flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3.5 rounded-lg font-medium shadow-xs transition-colors cursor-pointer"
-              >
-                <Save size={13} />
-                <span>{isSaving ? 'Saving...' : saveLabel}</span>
-              </Button>
-            )}
-            <button
-              type="button"
-              onClick={handleAttemptClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Close (Esc)"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
+            )
+          }
+        />
 
         {/* Extension-Only Platform Core Banner */}
         {isCoreExtensionOnly && (
@@ -252,7 +238,7 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
         <div className="flex-1 overflow-hidden bg-zinc-50/40 dark:bg-zinc-950 relative">
           {children}
         </div>
-      </div>
+      </BuilderOverlayShell>
 
       {/* Unsaved Changes Confirmation Modal */}
       {showUnsavedModal && (
@@ -265,7 +251,6 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
           onCancel={() => setShowUnsavedModal(false)}
         />
       )}
-    </div>,
-    document.body
+    </>
   );
 };

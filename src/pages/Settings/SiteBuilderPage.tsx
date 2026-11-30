@@ -83,6 +83,8 @@ import { Modal } from '../../components/UI/TabsAndModal';
 import { toast } from 'sonner';
 import { ComponentPickerModal } from '../../components/Builders/Common/ComponentPickerModal';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
+import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { FormBuilder } from '../../components/Builders/FormBuilder/FormBuilder';
 import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer';
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
@@ -653,12 +655,29 @@ export const SiteBuilderPage: React.FC = () => {
     return pages.find(p => p.id === activePageId) || pages[0];
   }, [pages, activePageId]);
 
+  const performExitSite = () => {
+    if (returnUrl) {
+      navigate(returnUrl);
+    } else {
+      navigate('/workspace/settings/platform-modules/sites');
+    }
+  };
+
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performExitSite);
+
+  const requestExitSite = () => {
+    if (isDirty) {
+      setShowUnsavedConfirm(true);
+    } else {
+      triggerExit(performExitSite);
+    }
+  };
+
   if (loading) {
     return (
-      <div className={`min-h-screen flex flex-col items-center justify-center p-6 ${isLight ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-950 text-white'}`}>
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-indigo-500 border-t-transparent mb-3" />
-        <p className={`text-xs font-semibold ${isLight ? 'text-zinc-600' : 'text-zinc-400'}`}>Loading Multi-Page Site Builder Studio...</p>
-      </div>
+      <BuilderOverlayShell isOpen={isVisible} onBackdropClick={requestExitSite} onEscape={requestExitSite} onExitComplete={handleExitComplete}>
+        <BuilderLoader label="Loading Site Builder..." icon={Globe} />
+      </BuilderOverlayShell>
     );
   }
 
@@ -1326,46 +1345,36 @@ export const SiteBuilderPage: React.FC = () => {
   const getChildPages = (parentId: string) => pages.filter(p => p.parentId === parentId);
 
   return (
-    <div className={`h-screen w-screen flex flex-col overflow-hidden font-sans ${editorBgClass}`}>
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestExitSite}
+      onEscape={showUnsavedConfirm ? undefined : requestExitSite}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Site Builder..."
+      loaderIcon={Globe}
+      isLoading={loading}
+    >
+    <div className={`h-full w-full flex flex-col overflow-hidden font-sans ${editorBgClass}`}>
       
-      {/* FULL-SCREEN BUILDER TOP TOOLBAR */}
-      <header className={`h-16 border-b px-6 flex items-center justify-between shrink-0 z-30 ${editorHeaderClass}`}>
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => {
-              if (isDirty) {
-                setShowUnsavedConfirm(true);
-              } else {
-                if (returnUrl) {
-                  navigate(returnUrl);
-                } else {
-                  navigate('/workspace/settings/platform-modules/sites');
-                }
-              }
-            }}
-            className="p-2 opacity-70 hover:opacity-100 hover:bg-indigo-500/10 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-semibold"
-            title={returnUrl ? "Back to Workspace" : "Back to Sites"}
-          >
-            <ArrowLeft size={16} />
-            <span className="hidden sm:inline">{returnUrl ? "Back" : "Back to Sites"}</span>
-          </button>
-
-          <div className="h-5 w-px bg-zinc-700/40 hidden sm:block" />
-
-          {/* Site Title & Page Selector Dropdown */}
-          <div className="flex items-center gap-3">
+      {/* UNIFIED GOOGLE-STYLE FULL-SCREEN BUILDER TOP TOOLBAR (48px) */}
+      <header className="h-12 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 px-3.5 flex items-center justify-between gap-2 shrink-0 z-30">
+        <div className="flex items-center gap-2 min-w-0">
+          {/* Site Builder Identity & Title */}
+          <div className="flex items-center gap-2 min-w-0">
             <div 
-              className="h-8 w-8 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow-sm shrink-0"
+              className="h-7 w-7 rounded-lg flex items-center justify-center font-semibold text-white text-xs shadow-xs shrink-0"
               style={{ backgroundColor: accentColor }}
             >
               {headerTitle ? headerTitle.charAt(0) : 'S'}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold leading-none">{name}</h1>
-              </div>
-              <p className="text-[11px] opacity-60 font-mono mt-0.5">{domain} &bull; {activePage?.slug}</p>
-            </div>
+            <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+              Site Builder
+            </span>
+            <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+            <h1 className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-[180px]">{name}</h1>
+            <span className="hidden xl:inline text-[11px] text-zinc-400 font-mono truncate max-w-[160px]">
+              {domain} · {activePage?.slug}
+            </span>
           </div>
         </div>
 
@@ -1416,30 +1425,28 @@ export const SiteBuilderPage: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => setIsTemplateModalOpen(true)}
-            className="px-3 py-2 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-500 border border-indigo-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
             title="Browse Enterprise Site Templates"
           >
-            <Sparkles size={14} className="text-indigo-500" />
+            <Sparkles size={13} className="text-indigo-500" />
             <span className="hidden sm:inline">Templates</span>
           </button>
 
           <button
             onClick={handleSave}
             disabled={saving}
-            className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Save size={14} />
+            <Save size={13} />
             <span>{saving ? 'Saving...' : 'Save'}</span>
           </button>
 
           <button
             onClick={() => window.open(`/public/portal/${site.id}`, '_blank')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              isLight ? 'bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-800' : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700/60 text-white'
-            }`}
+            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <span>Launch</span>
             <ExternalLink size={13} />
@@ -1447,10 +1454,19 @@ export const SiteBuilderPage: React.FC = () => {
 
           <button
             onClick={() => setIsExportModalOpen(true)}
-            className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-purple-500/20 flex items-center gap-2 cursor-pointer"
+            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <Smartphone size={14} />
+            <Smartphone size={13} />
             <span>Export</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={requestExitSite}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title="Close (Esc)"
+          >
+            <X size={16} />
           </button>
         </div>
       </header>
@@ -1508,8 +1524,8 @@ export const SiteBuilderPage: React.FC = () => {
                       size={20} 
                       className={`transition-colors duration-200 ${
                         isActive 
-                          ? 'drop-shadow-[0_0_8px_rgba(99,102,241,0.4)]' 
-                          : 'text-zinc-400 group-hover:text-zinc-200'
+                          ? '' 
+                          : 'text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100'
                       }`}
                       style={isActive ? { color: accentColor || '#6366f1' } : undefined}
                     />
@@ -1541,6 +1557,8 @@ export const SiteBuilderPage: React.FC = () => {
                 {activeTab === 'typography' && <><Type size={14} className="text-indigo-500" /> Typography & Theme</>}
                 {activeTab === 'localization' && <><Globe size={14} className="text-indigo-500" /> Multi-Language & Locales</>}
                 {activeTab === 'access' && <><ShieldCheck size={14} className="text-indigo-500" /> Access & Governance</>}
+                {activeTab === 'analytics' && <><BarChart3 size={14} className="text-indigo-500" /> Site Analytics</>}
+                {activeTab === 'history' && <><History size={14} className="text-indigo-500" /> Version History</>}
               </h3>
             </div>
 
@@ -1551,17 +1569,14 @@ export const SiteBuilderPage: React.FC = () => {
               {/* TAB 1: PAGES MANAGER (WITH DRAG & DROP REORDERING AND NESTING) */}
               {activeTab === 'pages' && (
                 <div className="space-y-5">
-                  <div>
-                    <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Drag & Drop Pages Manager</h4>
-                    <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Drag items to reorder pages or select a Parent page to nest sub-pages.</p>
-                  </div>
+                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Drag items to reorder pages or select a Parent page to nest sub-pages.</p>
 
 
                 {/* Add Page Button (Triggers Aurora Premium Modal) */}
                 <button
                   type="button"
                   onClick={() => setIsAddPageModalOpen(true)}
-                  className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl shadow-md hover:shadow-indigo-500/20 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus size={16} /> Add New Page
                 </button>
@@ -2881,7 +2896,7 @@ export const SiteBuilderPage: React.FC = () => {
         {/* RIGHT LIVE WYSIWYG PREVIEW CANVAS */}
         <main 
           onClick={() => setSelectedElement(null)}
-          className={`flex-1 flex flex-col items-center justify-start p-4 sm:p-6 overflow-y-auto relative min-h-0 cursor-pointer ${editorCanvasBgClass}`}
+          className="flex-1 flex flex-col items-center justify-start p-4 sm:p-6 overflow-y-auto relative min-h-0 cursor-pointer bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]"
         >
 
           {/* Viewport Frame Container */}
@@ -4715,27 +4730,27 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {(selWidget.type === 'hero' || selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
                       <div>
-                        <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
                           Subtitle / Description
                         </label>
                         <textarea
                           rows={2}
                           value={selWidget.subtitle || ''}
                           onChange={e => handleUpdateWidgetProp(selWidget.id, 'subtitle', e.target.value)}
-                          className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 resize-none"
+                          className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 resize-none"
                         />
                       </div>
                     )}
 
                     {(selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
                       <div>
-                        <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
                           Bound Workspace Module
                         </label>
                         <select
                           value={selWidget.targetModuleId || ''}
                           onChange={e => handleUpdateWidgetProp(selWidget.id, 'targetModuleId', e.target.value)}
-                          className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white"
+                          className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                         >
                           {availableModules.map(m => (
                             <option key={m.id} value={m.id}>
@@ -4947,14 +4962,14 @@ export const SiteBuilderPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="space-y-2 pt-2 border-t border-zinc-500/20">
+                        <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                           <label className="flex items-center justify-between text-xs cursor-pointer">
                             <span className="font-medium opacity-80">Display KPI Stat Counters</span>
                             <input
                               type="checkbox"
                               checked={selWidget.showSearchKpis !== false}
                               onChange={e => handleUpdateWidgetProp(selWidget.id, 'showSearchKpis', e.target.checked)}
-                              className="rounded bg-zinc-900 border-zinc-700 text-indigo-600 focus:ring-0 cursor-pointer"
+                              className="rounded bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-indigo-600 focus:ring-0 cursor-pointer"
                             />
                           </label>
                           <label className="flex items-center justify-between text-xs cursor-pointer">
@@ -4963,7 +4978,7 @@ export const SiteBuilderPage: React.FC = () => {
                               type="checkbox"
                               checked={selWidget.allowSearchExport !== false}
                               onChange={e => handleUpdateWidgetProp(selWidget.id, 'allowSearchExport', e.target.checked)}
-                              className="rounded bg-zinc-900 border-zinc-700 text-indigo-600 focus:ring-0 cursor-pointer"
+                              className="rounded bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-indigo-600 focus:ring-0 cursor-pointer"
                             />
                           </label>
                         </div>
@@ -5031,7 +5046,7 @@ export const SiteBuilderPage: React.FC = () => {
                           </select>
                         </div>
 
-                        <div className="space-y-2 pt-2 border-t border-zinc-800">
+                        <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                           <label className="block text-[10px] font-bold text-indigo-400 uppercase tracking-wider">
                             Dynamic Repeater Field Mapping
                           </label>
@@ -5122,9 +5137,9 @@ export const SiteBuilderPage: React.FC = () => {
                     )}
 
                     {(selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
-                      <div className="space-y-3 pt-2 border-t border-zinc-800">
+                      <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                         <div className="flex items-center justify-between">
-                          <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                          <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
                             Form Fields Builder
                           </label>
                           <button
@@ -5719,7 +5734,7 @@ export const SiteBuilderPage: React.FC = () => {
                   type="checkbox"
                   checked={pushEnabled}
                   onChange={e => setPushEnabled(e.target.checked)}
-                  className="rounded bg-zinc-900 border-zinc-700 text-indigo-600"
+                  className="rounded bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-indigo-600 cursor-pointer"
                 />
               </label>
             </div>
@@ -5877,8 +5892,9 @@ export const SiteBuilderPage: React.FC = () => {
       <InContextBuilderModal
         isOpen={isInContextFormBuilderOpen}
         onClose={() => setIsInContextFormBuilderOpen(false)}
-        title="In-Context Form Builder"
-        subtitle="Designing custom form for current Site Page"
+        title={`${site?.name || 'Portal'} Intake Form`}
+        builderName="Form Builder"
+        backLabel="Back to Site"
         builderContext={{
           mode: 'in_context',
           hostType: 'site',
@@ -5938,25 +5954,18 @@ export const SiteBuilderPage: React.FC = () => {
             await handleSave();
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/platform-modules/sites');
-            }
+            triggerExit(performExitSite);
           }}
           onDiscardAndExit={() => {
             setIsDirty(false);
             setShowUnsavedConfirm(false);
-            if (returnUrl) {
-              navigate(returnUrl);
-            } else {
-              navigate('/workspace/settings/platform-modules/sites');
-            }
+            triggerExit(performExitSite);
           }}
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
     </div>
+    </BuilderOverlayShell>
   );
 };
 

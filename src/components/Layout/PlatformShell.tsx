@@ -148,19 +148,19 @@ const SidebarSectionRenderer = ({
   const sectionKey = section.id || section.title;
 
   return (
-    <div className={cn("space-y-1", collapsed && "space-y-0")}>
+    <div className={cn("space-y-0.5", collapsed && "space-y-0")}>
       {!collapsed && (
         <div className="flex items-center group/section">
           <button
             type="button"
             onClick={() => onToggleSectionCollapse(sectionKey)}
-            className="flex items-center justify-between w-full px-3 py-1 -my-0.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors group/header select-none text-left cursor-pointer"
+            className="flex items-center justify-between w-full px-2.5 py-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors group/header select-none text-left cursor-pointer"
           >
-            <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-colors truncate">
+            <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-colors truncate">
               {section.title}
             </span>
             <ChevronDown 
-              size={13} 
+              size={12} 
               className={cn(
                 "text-zinc-400 dark:text-zinc-500 group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-transform duration-200 shrink-0",
                 isSectionCollapsed ? "-rotate-90" : "rotate-0"
@@ -597,7 +597,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       items: [
         { label: 'Overview', icon: LayoutDashboard, to: '/workspace/settings' },
         { label: 'Organisation', icon: Building, to: '/workspace/settings/organization' },
-        { label: 'Workforce & Access', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/workforce-management' },
+        { label: 'Workforce', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/workforce-management' },
         { label: 'Subscription', icon: CreditCard, to: '/workspace/settings/subscription' },
         { label: 'AI Services', icon: Sparkles, to: '/workspace/settings/ai-services' },
         { label: 'Email & Inboxes', icon: LucideIcons.Mail, to: '/workspace/settings/email-connections' },
@@ -952,7 +952,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                 )}
 
                 {!isAdminPath && !isSettingsMode && resolvedConfig && (
-                  <div className={cn(collapsed ? "space-y-1" : "space-y-6")}>
+                  <div className={cn(collapsed ? "space-y-0.5" : "space-y-3.5")}>
                     {resolvedConfig.sections.map((section) => (
                       <SidebarSectionRenderer 
                         key={section.id}

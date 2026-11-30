@@ -314,8 +314,10 @@ export const WorkflowsLibraryPage: React.FC = () => {
           setIsBuilderOpen(false);
           setSelectedWorkflow(null);
         }}
-        title={selectedWorkflow ? `Edit ${selectedWorkflow.name}` : 'Create New Workflow'}
-        subtitle="Visual Workflow Graph Canvas"
+        title={selectedWorkflow ? selectedWorkflow.name : 'New Workflow'}
+        builderName="Workflow Builder"
+        builderIcon={GitBranch}
+        backLabel="Back to Workflows"
         builderContext={{ mode: 'global' }}
       >
         <WorkflowBuilder

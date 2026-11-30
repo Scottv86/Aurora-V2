@@ -23,6 +23,8 @@ import { useUsers } from '../../../hooks/useUsers';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 
 export interface AgentBuilderStudioProps {
   initialAgent?: AgentBlueprint | null;
@@ -153,7 +155,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     }
   };
 
-  const exitStudio = () => {
+  const performExit = () => {
     setIsDirty(false);
     setShowUnsavedConfirm(false);
     if (onClose) {
@@ -161,7 +163,17 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     } else if (returnUrl) {
       navigate(returnUrl);
     } else {
-      navigate('/workspace/settings/platform-modules/workforce-management?tab=agents');
+      navigate('/workspace/settings/platform-modules/agents');
+    }
+  };
+
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performExit);
+
+  const exitStudio = () => {
+    if (draftMode) {
+      performExit();
+    } else {
+      triggerExit(performExit);
     }
   };
 
@@ -173,8 +185,8 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[100] flex flex-col w-screen h-screen bg-white dark:bg-zinc-950 overflow-hidden font-sans text-zinc-900 dark:text-white select-none">
+  const studioContent = (
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans text-zinc-900 dark:text-white select-none">
       <ImportAgentModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
@@ -183,110 +195,116 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
         }}
       />
 
-      {/* Top Navigation Bar */}
-      <header className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 flex items-center justify-between shrink-0 z-10">
-        {/* Left Side: Back, Breadcrumbs, Agent Name */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleClose}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all text-xs font-bold"
-            title={returnUrl ? "Back to Workspace" : "Back to Workforce"}
-          >
-            <ArrowLeft size={16} />
-            <span>{returnUrl ? "Back" : "Workforce"}</span>
-          </button>
-
-          <div className="h-4 w-px bg-zinc-200 dark:border-zinc-800" />
-
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
-              <Bot size={16} />
-            </div>
-            <input
-              type="text"
-              value={blueprint.name}
-              onChange={(e) => handleUpdateBlueprint({ name: e.target.value })}
-              className="font-bold text-sm bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2 py-1 rounded-lg border border-transparent focus:border-indigo-500 focus:outline-none transition-all"
-            />
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+      {/* Unified Google-Style Top Bar */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Agent Builder'}
+        builderIcon={draftMode ? undefined : Bot}
+        onClose={draftMode ? undefined : handleClose}
+        titleNode={
+          <input
+            type="text"
+            value={blueprint.name}
+            onChange={(e) => handleUpdateBlueprint({ name: e.target.value })}
+            placeholder="Untitled Agent"
+            className="font-semibold text-sm bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2 py-0.5 rounded-md border border-transparent focus:border-indigo-500 focus:outline-none transition-colors text-zinc-900 dark:text-white min-w-[140px] max-w-[220px] truncate"
+          />
+        }
+        leftExtra={
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
               {blueprint.status}
             </span>
             <button
+              type="button"
               onClick={handleVersionBump}
-              className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-all flex items-center gap-1"
+              className="hidden sm:inline-flex text-[10px] font-mono px-2 py-0.5 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors items-center gap-1 cursor-pointer"
               title="Click to bump version snapshot"
             >
               <Tag size={10} />
               <span>{blueprint.version || 'v1.0.0'}</span>
             </button>
           </div>
-        </div>
+        }
+        right={
+          <>
+            {/* Pane Visibility Toggles */}
+            <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 rounded-lg p-0.5 mr-1">
+              <button
+                type="button"
+                onClick={() => setIsLeftPaneCollapsed(!isLeftPaneCollapsed)}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  !isLeftPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-600'
+                }`}
+                title={isLeftPaneCollapsed ? 'Open Capabilities Pane' : 'Collapse Left Pane'}
+              >
+                {isLeftPaneCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRightPaneCollapsed(!isRightPaneCollapsed)}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  !isRightPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-600'
+                }`}
+                title={isRightPaneCollapsed ? 'Open Sandbox Pane' : 'Collapse Right Pane'}
+              >
+                {isRightPaneCollapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
+              </button>
+            </div>
 
-        {/* Right Side: Pane Toggles, Export/Import, Fullscreen, Save & Deploy */}
-        <div className="flex items-center gap-2">
-          {/* Pane Visibility Toggles */}
-          <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 rounded-xl p-0.5 mr-2">
             <button
-              onClick={() => setIsLeftPaneCollapsed(!isLeftPaneCollapsed)}
-              className={`p-1.5 rounded-lg transition-colors ${
-                !isLeftPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-600'
-              }`}
-              title={isLeftPaneCollapsed ? 'Open Capabilities Pane' : 'Collapse Left Pane'}
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="Import Blueprint JSON"
             >
-              {isLeftPaneCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              <Upload size={14} />
             </button>
+
             <button
-              onClick={() => setIsRightPaneCollapsed(!isRightPaneCollapsed)}
-              className={`p-1.5 rounded-lg transition-colors ${
-                !isRightPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-600'
-              }`}
-              title={isRightPaneCollapsed ? 'Open Sandbox Pane' : 'Collapse Right Pane'}
+              type="button"
+              onClick={handleExportBlueprint}
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="Export Blueprint JSON"
             >
-              {isRightPaneCollapsed ? <PanelRightOpen size={15} /> : <PanelRightClose size={15} />}
+              <Download size={14} />
             </button>
-          </div>
 
-          <button
-            onClick={() => setIsImportModalOpen(true)}
-            className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
-            title="Import Blueprint JSON"
-          >
-            <Upload size={15} />
-          </button>
+            {!draftMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  disabled={isSaving}
+                  className="h-8 flex items-center gap-1.5 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <Save size={13} />
+                  <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
+                </button>
 
-          <button
-            onClick={handleExportBlueprint}
-            className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
-            title="Export Blueprint JSON"
-          >
-            <Download size={15} />
-          </button>
-
-          <button
-            onClick={handleSaveDraft}
-            disabled={isSaving}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-bold transition-all"
-          >
-            <Save size={14} />
-            <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
-          </button>
-
-          <button
-            onClick={handleDeployToWorkforce}
-            disabled={isDeploying}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all"
-          >
-            <Rocket size={14} />
-            <span>{isDeploying ? 'Deploying...' : 'Deploy to Workforce'}</span>
-          </button>
-        </div>
-      </header>
+                <button
+                  type="button"
+                  onClick={handleDeployToWorkforce}
+                  disabled={isDeploying}
+                  className="h-8 flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
+                >
+                  <Rocket size={13} />
+                  <span>{isDeploying ? 'Deploying...' : 'Deploy to Workforce'}</span>
+                </button>
+              </>
+            )}
+          </>
+        }
+        onSave={draftMode ? handleSaveDraft : undefined}
+        saveLabel="Save & Close"
+        isSaving={isSaving}
+      />
 
       {/* 3-Pane Main Work Area */}
       <main className="flex-1 flex overflow-hidden">
         {/* Left Pane: Knowledge, Tools & Guardrails */}
         {!isLeftPaneCollapsed && (
-          <div className="w-80 lg:w-96 shrink-0 h-full overflow-hidden transition-all">
+          <div className="w-72 xl:w-80 shrink-0 h-full overflow-hidden transition-all">
             <AgentKnowledgePanel
               blueprint={blueprint}
               onChange={handleUpdateBlueprint}
@@ -305,7 +323,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
 
         {/* Right Pane: Live Test Sandbox, Analytics & Architecture Topology */}
         {!isRightPaneCollapsed && (
-          <div className="w-96 lg:w-[480px] shrink-0 h-full overflow-hidden transition-all">
+          <div className="w-80 xl:w-[420px] shrink-0 h-full overflow-hidden transition-all">
             <AgentSandboxStudio
               blueprint={blueprint}
               onChange={handleUpdateBlueprint}
@@ -330,5 +348,20 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
         />
       )}
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={handleClose}
+      onEscape={showUnsavedConfirm ? undefined : handleClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Agent Builder..."
+      loaderIcon={Bot}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };

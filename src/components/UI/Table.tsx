@@ -621,10 +621,11 @@ export function Table<T extends { id: string | number }>({
   };
 
   // Density styles
-  const paddingClass = density === 'compact' ? 'px-3 py-1.5' : density === 'spacious' ? 'px-6 py-4' : 'px-4 py-2.5';
-  const checkboxPaddingClass = density === 'compact' ? 'py-1.5' : density === 'spacious' ? 'py-4' : 'py-2.5';
-  const headerTextSize = density === 'compact' ? 'text-[10px]' : 'text-xs';
-  const bodyTextSize = density === 'compact' ? 'text-xs' : 'text-sm';
+  const paddingClass = density === 'compact' ? 'px-3.5 py-2' : density === 'spacious' ? 'px-6 py-3.5' : 'px-4 py-2.5';
+  const headerPaddingClass = density === 'compact' ? 'px-3.5 py-2' : density === 'spacious' ? 'px-6 py-3' : 'px-4 py-2.5';
+  const checkboxPaddingClass = density === 'compact' ? 'py-2' : density === 'spacious' ? 'py-3.5' : 'py-2.5';
+  const headerTextSize = 'text-[11px]';
+  const bodyTextSize = density === 'compact' ? 'text-xs' : density === 'spacious' ? 'text-sm' : 'text-[13px]';
 
   // Pagination bounds
   const startIndex = (currentPage - 1) * currentPageSize;
@@ -874,14 +875,14 @@ export function Table<T extends { id: string | number }>({
         <div className="overflow-auto custom-scrollbar flex-1 min-h-0 relative bg-white dark:bg-[#101010]">
           <table className={cn("w-full text-left border-separate border-spacing-0", bodyTextSize)}>
             <thead className={cn(
-              "bg-zinc-100 dark:bg-zinc-900 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500",
+              "bg-zinc-50 dark:bg-zinc-900/95 font-semibold uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-400",
               stickyHeader && "sticky top-0 z-20",
               headerTextSize
             )}>
               <tr>
                 {/* Selection Checkbox */}
                 {enableSelection && (
-                  <th className={cn("w-12 py-2 text-center transition-colors relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200/50 dark:after:bg-zinc-800/50 after:pointer-events-none", noContainer ? "pl-6 pr-2" : "px-3", stickyHeader && "sticky top-0")}>
+                  <th className={cn("w-12 py-2.5 text-center transition-colors relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none", noContainer ? "pl-5 pr-2" : "px-3", stickyHeader && "sticky top-0 bg-zinc-50 dark:bg-zinc-900/95")}>
                     <div className="flex items-center justify-center">
                       <GlassCheckbox
                         checked={isPageFullySelected}
@@ -897,7 +898,6 @@ export function Table<T extends { id: string | number }>({
                   const isSortable = col.sortable && (col.sortKey || typeof col.accessor === 'string');
                   const sortKey = col.sortKey || (typeof col.accessor === 'string' ? col.accessor as keyof T : null);
                   const isSorted = sortConfig?.key === sortKey;
-                  const hasCustomPadding = col.className && (col.className.includes('px-') || col.className.includes('py-'));
                   const isFirstCol = idx === 0 && !enableSelection;
                   const isLastCol = idx === columns.length - 1 && !headerActions && !rowActions;
 
@@ -912,14 +912,14 @@ export function Table<T extends { id: string | number }>({
                     <th 
                       key={idx} 
                       className={cn(
-                        !hasCustomPadding && paddingClass,
-                        isFirstCol && noContainer && !hasCustomPadding && "pl-6",
-                        isLastCol && noContainer && !hasCustomPadding && "pr-6",
+                        headerPaddingClass,
+                        isFirstCol && noContainer && "pl-5",
+                        isLastCol && noContainer && "pr-5",
                         col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
-                        'transition-colors text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 select-none group relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200/50 dark:after:bg-zinc-800/50 after:pointer-events-none',
+                        'transition-colors text-[11px] font-semibold uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-400 select-none whitespace-nowrap group relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none',
                         isSortable && 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200',
-                        isStickyRight && "sticky right-0 bg-zinc-100 dark:bg-zinc-900 z-20 shadow-[-4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
-                        isStickyLeft && "sticky left-0 bg-zinc-100 dark:bg-zinc-900 z-20 shadow-[4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
+                        isStickyRight && "sticky right-0 bg-zinc-50 dark:bg-zinc-900/95 z-20 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
+                        isStickyLeft && "sticky left-0 bg-zinc-50 dark:bg-zinc-900/95 z-20 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                       )}
                       style={{ 
                         width: col.width, 
@@ -1047,7 +1047,7 @@ export function Table<T extends { id: string | number }>({
                           >
                             {enableSelection && (
                               <td 
-                                className={cn("w-12 text-center align-middle border-b border-zinc-200/50 dark:border-zinc-800/50", checkboxPaddingClass, noContainer ? "pl-6 pr-2" : "px-3")}
+                                className={cn("w-12 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-5 pr-2" : "px-3")}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center justify-center">
@@ -1068,10 +1068,10 @@ export function Table<T extends { id: string | number }>({
                                   className={cn(
                                     paddingClass,
                                     col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
-                                    'text-zinc-700 dark:text-zinc-300 align-middle border-b border-zinc-200/50 dark:border-zinc-800/50', 
+                                    'text-zinc-700 dark:text-zinc-300 align-middle leading-5 border-b border-zinc-100 dark:border-zinc-800/70', 
                                     col.className,
-                                    isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
-                                    isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
+                                    isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
+                                    isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                                   )} 
                                   style={{ 
                                     width: col.width, 
@@ -1157,7 +1157,7 @@ export function Table<T extends { id: string | number }>({
                     >
                       {enableSelection && (
                         <td 
-                          className={cn("w-12 text-center align-middle border-b border-zinc-200/50 dark:border-zinc-800/50", checkboxPaddingClass, noContainer ? "pl-6 pr-2" : "px-3")}
+                          className={cn("w-12 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-5 pr-2" : "px-3")}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-center">
@@ -1178,10 +1178,10 @@ export function Table<T extends { id: string | number }>({
                             className={cn(
                               paddingClass,
                               col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
-                              'text-zinc-700 dark:text-zinc-300 align-middle border-b border-zinc-200/50 dark:border-zinc-800/50', 
+                              'text-zinc-700 dark:text-zinc-300 align-middle leading-5 border-b border-zinc-100 dark:border-zinc-800/70', 
                               col.className,
-                              isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
-                              isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.04)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
+                              isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
+                              isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                             )} 
                             style={{ 
                               width: col.width, 
@@ -1260,16 +1260,16 @@ export function Table<T extends { id: string | number }>({
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="sticky bottom-4 left-0 right-0 z-30 mx-auto w-fit max-w-[95%] sm:max-w-xl"
           >
-            <div className="flex items-center gap-2 p-1.5 px-3 rounded-xl bg-zinc-950/95 dark:bg-zinc-900/95 text-zinc-200 backdrop-blur-xl border border-zinc-800 shadow-2xl shadow-black/60">
-              <div className="flex items-center gap-1.5 pr-2.5 border-r border-zinc-800">
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-md bg-zinc-800 text-zinc-200 text-[11px] font-semibold">
+            <div className="flex items-center gap-2 p-1.5 px-3 rounded-xl bg-white/95 dark:bg-zinc-900/95 text-zinc-700 dark:text-zinc-200 backdrop-blur-xl border border-zinc-200/90 dark:border-zinc-800 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.14),0_4px_12px_-2px_rgba(0,0,0,0.06)] dark:shadow-2xl dark:shadow-black/60">
+              <div className="flex items-center gap-1.5 pr-2.5 border-r border-zinc-200 dark:border-zinc-800">
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-md bg-indigo-600 text-white text-[11px] font-semibold tabular-nums">
                   {selectedCount}
                 </span>
-                <span className="text-xs font-medium text-zinc-300 hidden sm:inline">Selected</span>
+                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 hidden sm:inline">Selected</span>
                 <button
                   type="button"
                   onClick={clearSelection}
-                  className="p-1 text-zinc-400 hover:text-zinc-200 rounded-md hover:bg-zinc-800 transition-colors"
+                  className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                   title="Deselect all"
                 >
                   <X size={13} />
@@ -1285,13 +1285,13 @@ export function Table<T extends { id: string | number }>({
                         setShowAssignMenu(!showAssignMenu);
                         setShowStatusMenu(false);
                       }}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 transition-colors"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
                     >
-                      <UserCheck size={13} className="text-zinc-400" />
+                      <UserCheck size={13} className="text-zinc-500 dark:text-zinc-400" />
                       <span>Assign</span>
                     </button>
                     {showAssignMenu && (
-                      <div className="absolute bottom-full mb-2 left-0 w-48 p-1.5 bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl z-50">
+                      <div className="absolute bottom-full mb-2 left-0 w-48 p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl dark:shadow-2xl z-50">
                         {assigneeOptions.map((user) => (
                           <button
                             key={user.id}
@@ -1300,9 +1300,9 @@ export function Table<T extends { id: string | number }>({
                               onBulkAssign(Array.from(selectedSet), selectedItems, user.id, clearSelection);
                               setShowAssignMenu(false);
                             }}
-                            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-left rounded-lg hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors"
+                            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-left rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
                             <span className="truncate">{user.name}</span>
                           </button>
                         ))}
@@ -1319,13 +1319,13 @@ export function Table<T extends { id: string | number }>({
                         setShowStatusMenu(!showStatusMenu);
                         setShowAssignMenu(false);
                       }}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 transition-colors"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
                     >
-                      <Tag size={13} className="text-zinc-400" />
+                      <Tag size={13} className="text-zinc-500 dark:text-zinc-400" />
                       <span>Status</span>
                     </button>
                     {showStatusMenu && (
-                      <div className="absolute bottom-full mb-2 left-0 w-44 p-1.5 bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl z-50">
+                      <div className="absolute bottom-full mb-2 left-0 w-44 p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl dark:shadow-2xl z-50">
                         {statusOptions.map((opt, i) => {
                           const label = typeof opt === 'string' ? opt : opt.label;
                           const value = typeof opt === 'string' ? opt : opt.value;
@@ -1337,9 +1337,9 @@ export function Table<T extends { id: string | number }>({
                                 onBulkStatusChange(Array.from(selectedSet), selectedItems, value, clearSelection);
                                 setShowStatusMenu(false);
                               }}
-                              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-left rounded-lg hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors"
+                              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-left rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
                               <span className="truncate">{label}</span>
                             </button>
                           );
@@ -1353,10 +1353,10 @@ export function Table<T extends { id: string | number }>({
                   <button
                     type="button"
                     onClick={() => onBulkMove(Array.from(selectedSet), selectedItems, clearSelection)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 transition-colors"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
                     title="Move selected to another module"
                   >
-                    <FolderInput size={13} className="text-zinc-400" />
+                    <FolderInput size={13} className="text-zinc-500 dark:text-zinc-400" />
                     <span>Move</span>
                   </button>
                 )}
@@ -1365,10 +1365,10 @@ export function Table<T extends { id: string | number }>({
                   <button
                     type="button"
                     onClick={() => onBulkStar(Array.from(selectedSet), selectedItems, true, clearSelection)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 transition-colors"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
                     title="Star selected records"
                   >
-                    <Star size={13} className="fill-amber-400 text-amber-400" />
+                    <Star size={13} className="fill-amber-400 text-amber-500 dark:text-amber-400" />
                     <span className="hidden sm:inline">Star</span>
                   </button>
                 )}
@@ -1376,10 +1376,10 @@ export function Table<T extends { id: string | number }>({
                 <button
                   type="button"
                   onClick={handleDefaultExport}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800/80 transition-colors"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
                   title="Export selected as CSV"
                 >
-                  <Download size={13} className="text-zinc-400" />
+                  <Download size={13} className="text-zinc-500 dark:text-zinc-400" />
                   <span className="hidden sm:inline">Export</span>
                 </button>
 
@@ -1391,7 +1391,7 @@ export function Table<T extends { id: string | number }>({
                   <button
                     type="button"
                     onClick={() => setShowBulkDeleteModal(true)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors ml-0.5"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors ml-0.5 cursor-pointer"
                   >
                     <Trash2 size={13} />
                     <span className="hidden sm:inline">Delete</span>
@@ -1407,29 +1407,29 @@ export function Table<T extends { id: string | number }>({
       {pagination && activeViewMode === 'table' && (
         totalItems > 0 ? (
           <div className={cn(
-            "flex flex-row items-center justify-between border-t border-zinc-200 dark:border-zinc-800 gap-2 bg-zinc-50 dark:bg-zinc-900 shrink-0 select-none",
-            density === 'compact' ? "h-9 px-3 text-[10px]" : "h-12 px-6"
+            "flex flex-row items-center justify-between border-t border-zinc-200 dark:border-zinc-800 gap-2 bg-zinc-50/80 dark:bg-zinc-900/90 shrink-0 select-none",
+            density === 'compact' ? "h-9 px-3.5 text-xs" : "h-11 px-5"
           )}>
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider truncate">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
                 {density === 'compact' ? (
                   <>
-                    <span className="text-zinc-900 dark:text-zinc-100">{startIndex + 1}–{endIndex}</span> of <span className="text-zinc-900 dark:text-zinc-100">{totalItems}</span>
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-zinc-800 dark:text-zinc-200">{totalItems}</span>
                   </>
                 ) : (
                   <>
-                    Showing <span className="text-zinc-900 dark:text-zinc-100">{startIndex + 1}</span> to <span className="text-zinc-900 dark:text-zinc-100">{endIndex}</span> of <span className="text-zinc-900 dark:text-zinc-100">{totalItems}</span> records
+                    Showing <span className="font-semibold text-zinc-800 dark:text-zinc-200">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-zinc-800 dark:text-zinc-200">{totalItems}</span> records
                   </>
                 )}
               </div>
 
               {normalizedPageSizeOptions.length > 1 && (
-                <div className="flex items-center gap-1 text-xs text-zinc-400 shrink-0">
-                  <span className="text-[9px] font-bold uppercase tracking-wider hidden sm:inline">Per page:</span>
+                <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+                  <span className="hidden sm:inline">Per page</span>
                   <select
                     value={currentPageSize}
                     onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                    className="bg-white/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-md px-1.5 py-0.5 text-[11px] text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
+                    className="bg-white dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/80 rounded-md px-2 py-0.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 tabular-nums outline-none focus:border-indigo-500 cursor-pointer"
                   >
                     {normalizedPageSizeOptions.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>

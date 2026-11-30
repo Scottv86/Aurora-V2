@@ -13,6 +13,7 @@ import { QueueRenderer } from './QueueRenderer';
 import { ConditionalFormattingModal } from '../../Builder/ConditionalFormattingModal';
 import { flattenFields, slugify, cn, PRESET_FORMATTING_MAP } from '../../../lib/utils';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { toast } from 'sonner';
 
 export interface QueueBuilderProps {
@@ -21,6 +22,7 @@ export interface QueueBuilderProps {
   onCancel?: () => void;
   isSaving?: boolean;
   onDirtyChange?: (isDirty: boolean) => void;
+  draftMode?: boolean;
 }
 
 const POPULAR_ICONS = [
@@ -33,7 +35,8 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   onSave,
   onCancel,
   isSaving = false,
-  onDirtyChange
+  onDirtyChange,
+  draftMode = false
 }) => {
   const { tenant, modules } = usePlatform();
 
@@ -312,85 +315,74 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   }), [initialQueue, tenant?.id, name, description, iconName, isUnifiedQueue, moduleId, currentTargetModuleIds, rules, selectedColumns, defaultSortKey, defaultSortDir, formattingRules, listLayout, kanbanGroupBy, cardFields, tableDensity, detailViewMode, detailLayoutType, showKpis]);
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white select-none">
-      {/* Studio Header */}
-      <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-white dark:bg-zinc-900 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            <DynamicIcon name={iconName} size={20} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold flex items-center gap-2">
-              {name || 'Untitled Queue'}
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                {isUnifiedQueue ? `Unified (${currentTargetModuleIds.length} modules)` : 'Single Module'}
-              </span>
-            </h2>
-            <p className="text-[11px] text-zinc-400">Configure query rules, target schemas, and display columns.</p>
-          </div>
+    <div className="flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white select-none overflow-hidden">
+      {/* Unified Slim Tab & Action Bar (44px) — Modal host provides the top BuilderTopBar */}
+      <div className="h-11 flex items-center justify-between gap-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+          {[
+            { id: 'general', label: 'General & Scope', icon: Settings },
+            { id: 'filters', label: 'Filter Rules & Sort', icon: Filter, count: rules.length },
+            { id: 'columns', label: 'Display Columns', icon: TableIcon, count: selectedColumns.length },
+            { id: 'layouts', label: 'Layouts & Views', icon: Layout, badge: listLayout.toUpperCase() },
+            { id: 'formatting', label: 'Formatting', icon: Palette, count: formattingRules.length },
+            { id: 'preview', label: 'Live Preview', icon: Play }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as any)}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                activeTab === tab.id
+                  ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-semibold"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+              )}
+            >
+              <tab.icon size={13} />
+              <span>{tab.label}</span>
+              {tab.count !== undefined && tab.count > 0 && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 font-semibold leading-none">
+                  {tab.count}
+                </span>
+              )}
+              {tab.badge && (
+                <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 leading-none">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-2">
-          {onCancel && (
-            <Button variant="ghost" size="sm" onClick={onCancel} className="text-xs">
-              <X size={14} className="mr-1" /> Cancel
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="hidden xl:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+            {isUnifiedQueue ? `Unified (${currentTargetModuleIds.length} modules)` : 'Single Module'}
+          </span>
+          <button
+            type="button"
             onClick={handleSaveClick}
             disabled={isSaving}
-            className="text-xs font-bold gap-1.5 shadow-md shadow-indigo-500/20"
+            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
           >
-            <Save size={14} /> {isSaving ? 'Saving...' : 'Save Queue'}
-          </Button>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 px-6 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 text-xs font-bold overflow-x-auto custom-scrollbar">
-        {[
-          { id: 'general', label: '1. General & Scope', icon: Settings },
-          { id: 'filters', label: '2. Filter Rules & Sort', icon: Filter, count: rules.length },
-          { id: 'columns', label: '3. Display Columns', icon: TableIcon, count: selectedColumns.length },
-          { id: 'layouts', label: '4. Layouts & Views', icon: Layout, badge: listLayout.toUpperCase() },
-          { id: 'formatting', label: '5. Conditional Formatting', icon: Palette, count: formattingRules.length },
-          { id: 'preview', label: '6. Live Preview', icon: Play }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={cn(
-              "flex items-center gap-2 py-3 px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap",
-              activeTab === tab.id
-                ? "border-indigo-500 text-indigo-600 dark:text-indigo-400"
-                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
-            )}
-          >
-            <tab.icon size={14} />
-            <span>{tab.label}</span>
-            {tab.count !== undefined && tab.count > 0 && (
-              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                {tab.count}
-              </span>
-            )}
-            {tab.badge && (
-              <span className="text-[8px] font-black uppercase px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                {tab.badge}
-              </span>
-            )}
+            <Save size={13} />
+            <span>{isSaving ? 'Saving...' : draftMode ? 'Save & Close' : 'Save Queue'}</span>
           </button>
-        ))}
+        </div>
       </div>
 
       {/* Tab Canvas Body */}
-      <div className="flex-1 overflow-y-auto p-6 bg-zinc-100 dark:bg-zinc-950 custom-scrollbar">
+      <div
+        className={`flex-1 overflow-y-auto p-6 custom-scrollbar ${
+          activeTab === 'preview'
+            ? 'bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]'
+            : 'bg-zinc-50 dark:bg-zinc-950'
+        }`}
+      >
         
         {/* TAB 1: General & Scope */}
         {activeTab === 'general' && (
           <div className="max-w-2xl mx-auto space-y-6">
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 shadow-xs space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2">
                 <Settings size={14} /> Queue Information
               </h3>
@@ -1185,24 +1177,12 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
 
         {/* TAB 6: Live Preview */}
         {activeTab === 'preview' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4 text-xs">
-              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
-                <Sparkles size={16} />
-                <span className="font-bold">Live Simulation Mode:</span>
-                <span className="text-zinc-600 dark:text-zinc-300">
-                  Showing live data with {formattingRules.filter(r => r.enabled).length} active formatting rules matching {rules.length} query conditions.
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-sm">
-              <QueueRenderer
-                queue={previewDraftQueue}
-                showHeader={true}
-                readOnly={false}
-              />
-            </div>
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm">
+            <QueueRenderer
+              queue={previewDraftQueue}
+              showHeader={true}
+              readOnly={false}
+            />
           </div>
         )}
 

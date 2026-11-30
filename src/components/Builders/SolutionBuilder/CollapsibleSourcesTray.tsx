@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Paperclip,
   ChevronDown,
@@ -24,12 +25,14 @@ export interface CollapsibleSourcesTrayProps {
   sources: ContextSource[];
   onAddSource: (source: ContextSource) => void;
   onRemoveSource: (id: string) => void;
+  trailingAction?: React.ReactNode;
 }
 
 export const CollapsibleSourcesTray: React.FC<CollapsibleSourcesTrayProps> = ({
   sources,
   onAddSource,
   onRemoveSource,
+  trailingAction,
 }) => {
   const { tenant } = usePlatform();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -163,7 +166,7 @@ export const CollapsibleSourcesTray: React.FC<CollapsibleSourcesTrayProps> = ({
   };
 
   return (
-    <div className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 shrink-0">
+    <div className="bg-white dark:bg-zinc-900 shrink-0">
       <input
         ref={fileInputRef}
         type="file"
@@ -180,12 +183,12 @@ export const CollapsibleSourcesTray: React.FC<CollapsibleSourcesTrayProps> = ({
         onAddContextSource={onAddSource}
       />
 
-      {/* Compact Collapsible Trigger Row */}
-      <div className="px-3 py-2 flex items-center justify-between gap-2">
+      {/* Compact Collapsible Trigger Row (exact 48px border-box match to Preview Sub-Toolbar) */}
+      <div className="h-12 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setIsExpanded((v) => !v)}
-          className="flex-1 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+          className="h-8 flex-1 flex items-center justify-between px-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
         >
           <span className="flex items-center gap-2 min-w-0">
             {ingestingCount > 0 ? (
@@ -217,51 +220,63 @@ export const CollapsibleSourcesTray: React.FC<CollapsibleSourcesTrayProps> = ({
           <Plus size={13} />
           <span>Add</span>
         </button>
+
+        {trailingAction}
       </div>
 
       {/* Expandable Sources List */}
-      {isExpanded && (
-        <div className="px-3 pb-3 space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
-          {sources.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(true)}
-              className="w-full py-3 px-3 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer text-center"
-            >
-              Attach PDFs, DOCX SOPs, CSV spreadsheets, or wireframe images
-            </button>
-          ) : (
-            sources.map((src) => (
-              <div
-                key={src.id}
-                className={cn(
-                  'group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800'
-                )}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="shrink-0">{renderSourceIcon(src)}</div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-100 truncate" title={src.name}>
-                      {src.name}
-                    </p>
-                    <p className="text-[10px] text-zinc-400 truncate">
-                      {src.size} · {src.contentSummary || src.uploadedAt}
-                    </p>
-                  </div>
-                </div>
+      <AnimatePresence initial={false}>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40"
+          >
+            <div className="px-3 py-2.5 space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
+              {sources.length === 0 ? (
                 <button
                   type="button"
-                  onClick={() => onRemoveSource(src.id)}
-                  className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
-                  title="Remove source"
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="w-full py-3 px-3 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer text-center"
                 >
-                  <Trash2 size={12} />
+                  Attach PDFs, DOCX SOPs, CSV spreadsheets, or wireframe images
                 </button>
-              </div>
-            ))
-          )}
-        </div>
-      )}
+              ) : (
+                sources.map((src) => (
+                  <div
+                    key={src.id}
+                    className={cn(
+                      'group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800'
+                    )}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="shrink-0">{renderSourceIcon(src)}</div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-zinc-800 dark:text-zinc-100 truncate" title={src.name}>
+                          {src.name}
+                        </p>
+                        <p className="text-[10px] text-zinc-400 truncate">
+                          {src.size} · {src.contentSummary || src.uploadedAt}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveSource(src.id)}
+                      className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
+                      title="Remove source"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

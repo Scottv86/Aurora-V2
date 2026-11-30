@@ -21,6 +21,8 @@ import { saveSavedSearch, compileSearchSql } from '../../../services/searchServi
 import { flattenFields } from '../../../lib/utils';
 import { extractWorkflowStatusesFromModules } from '../../../utils/workflowStatusExtractor';
 import { SearchRenderer } from '../../Search/SearchRenderer';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 import { cn } from '../../../lib/utils';
 
 const DEFAULT_SYSTEM_COLUMNS: QueryColumnConfig[] = [
@@ -49,6 +51,7 @@ export interface SearchBuilderProps {
   onSaveSuccess?: (saved: SavedSearchEntity) => void;
   onOpenInQueryBuilder?: (sql: string, search: SavedSearchEntity) => void;
   draftMode?: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 export const SearchBuilder: React.FC<SearchBuilderProps> = ({
@@ -56,7 +59,8 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
   onClose,
   onSaveSuccess,
   onOpenInQueryBuilder,
-  draftMode = false
+  draftMode = false,
+  onDirtyChange
 }) => {
   const { tenant, modules } = usePlatform();
   const { session } = useAuth();
@@ -614,56 +618,54 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     updatedAt: new Date().toISOString()
   };
 
-  return (
-    <div className={cn(
-      "fixed inset-0 z-[9999] flex flex-col w-screen h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans"
-    )}>
-      {/* Top Header Bar */}
-      <div className="px-6 py-3 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={onClose}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-all text-xs font-semibold border border-zinc-200 dark:border-zinc-800"
-            title="Back to Searches Library"
-          >
-            <ArrowLeft size={15} />
-            <span>Library</span>
-          </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md">
-                Search Studio
-              </span>
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">{name}</h2>
-            </div>
-            <p className="text-xs text-zinc-400 mt-0.5">Configure reusable, cross-module business user searches</p>
-          </div>
-        </div>
+  const hasHydratedRef = React.useRef(false);
+  useEffect(() => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
+    onDirtyChange?.(true);
+  }, [name, description, category, entityTarget]);
 
-        <div className="flex items-center gap-3">
-          {onOpenInQueryBuilder && (
-            <Button
-              variant="secondary"
-              size="sm"
+  const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(onClose);
+  const requestClose = () => {
+    if (draftMode) onClose();
+    else triggerExit(onClose);
+  };
+
+  const studioContent = (
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans">
+      {/* Unified Google-Style Top Header Bar */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName={draftMode ? '' : 'Search Builder'}
+        builderIcon={draftMode ? undefined : Search}
+        onClose={draftMode ? undefined : requestClose}
+        titleNode={
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Untitled Search"
+            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[260px] truncate"
+          />
+        }
+        right={
+          onOpenInQueryBuilder ? (
+            <button
+              type="button"
               onClick={() => onOpenInQueryBuilder(generatedSql, draftEntity)}
-              className="gap-1.5 text-xs text-purple-600 border-purple-200 dark:border-purple-800/60 hover:bg-purple-50 dark:hover:bg-purple-950/40"
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
             >
               <Code size={13} />
               <span>Open in Query Builder</span>
-            </Button>
-          )}
-
-          <Button
-            size="sm"
-            onClick={handleSave}
-            disabled={isSaving}
-            className="gap-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs"
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : 'Publish Search'}</span>
-          </Button>
-        </div>
-      </div>
+            </button>
+          ) : undefined
+        }
+        onSave={handleSave}
+        saveLabel={draftMode ? 'Save & Close' : 'Publish Search'}
+        isSaving={isSaving}
+      />
 
       {/* Tabs Navigation */}
       <div className="px-6 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-6 shrink-0 text-xs font-semibold overflow-x-auto">
@@ -697,7 +699,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
           <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
             <div className="max-w-4xl mx-auto space-y-6">
               {/* Search Metadata */}
-              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xs space-y-4">
+              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-4">
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Search Overview</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div>
@@ -734,7 +736,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
               </div>
 
               {/* Target Scoping & Modules Picker */}
-              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xs space-y-4">
+              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-4">
                 <div>
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Module Scoping</h3>
                   <p className="text-xs text-zinc-400 mt-0.5">Select which custom modules this search indexes and queries across</p>
@@ -815,7 +817,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
               </div>
 
               {/* Access & Visibility (Governance & RBAC) */}
-              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xs space-y-4">
+              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
@@ -1050,7 +1052,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                             <div className="min-w-0 pr-2">
                               <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
                                 <span className="truncate">{field.label}</span>
-                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase shrink-0">
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase shrink-0">
                                   {field.options && field.options.length > 0 ? `choice (${field.options.length})` : (field.type || 'text')}
                                 </span>
                               </div>
@@ -1098,7 +1100,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                 </div>
 
                 {exposedControls.length === 0 ? (
-                  <div className="p-12 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl bg-white/50 dark:bg-zinc-900/30 space-y-3">
+                  <div className="p-12 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-white/50 dark:bg-zinc-900/30 space-y-3">
                     <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 mx-auto flex items-center justify-center">
                       <Sliders size={22} />
                     </div>
@@ -1322,12 +1324,12 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                           <div className="min-w-0 pr-2">
                             <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
                               <span>{sysCol.label}</span>
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase">
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase">
                                 {sysCol.type || 'text'}
                               </span>
                             </div>
                             <div className="text-[10px] text-zinc-400 truncate mt-0.5">
-                              <code className="bg-zinc-100 dark:bg-zinc-800 px-1 py-0.2 rounded">{sysCol.name}</code>
+                              <code className="bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded">{sysCol.name}</code>
                             </div>
                           </div>
                           {isIncluded ? (
@@ -1381,7 +1383,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                             <div className="min-w-0 pr-2">
                               <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
                                 <span className="truncate">{field.label}</span>
-                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase shrink-0">
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-normal uppercase shrink-0">
                                   {field.type || 'text'}
                                 </span>
                               </div>
@@ -1439,7 +1441,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                 </div>
 
                 {columnsConfig.length === 0 ? (
-                  <div className="p-12 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl bg-white/50 dark:bg-zinc-900/30 space-y-3">
+                  <div className="p-12 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl bg-white/50 dark:bg-zinc-900/30 space-y-3">
                     <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 mx-auto flex items-center justify-center">
                       <Columns size={22} />
                     </div>
@@ -1488,7 +1490,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                             !isDragging && !isDragOver && (
                               col.visible !== false
                                 ? "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
-                                : "bg-zinc-100/60 dark:bg-zinc-950/40 border-dashed border-zinc-200 dark:border-zinc-850 opacity-60"
+                                : "bg-zinc-100/60 dark:bg-zinc-950/40 border-dashed border-zinc-200 dark:border-zinc-800 opacity-60"
                             )
                           )}
                         >
@@ -1548,15 +1550,15 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                                 placeholder="Column Header Label"
                               />
                               <div className="flex items-center gap-1.5 mt-1 text-[10px] text-zinc-400">
-                                <code className="font-mono bg-zinc-100 dark:bg-zinc-800 px-1 py-0.2 rounded">
+                                <code className="font-mono bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded">
                                   {col.name}
                                 </code>
                                 {col.isCustom ? (
-                                  <span className="text-[9px] bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-semibold px-1.5 py-0.2 rounded">
+                                  <span className="text-[9px] bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-semibold px-1.5 py-0.5 rounded">
                                     {col.moduleName || 'Custom'}
                                   </span>
                                 ) : (
-                                  <span className="text-[9px] bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium px-1.5 py-0.2 rounded">
+                                  <span className="text-[9px] bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium px-1.5 py-0.5 rounded">
                                     System
                                   </span>
                                 )}
@@ -1607,7 +1609,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
         {activeTab === 'layout' && (
           <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
             <div className="max-w-4xl mx-auto space-y-6">
-              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xs space-y-4">
+              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-4">
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Default Presentation Layout</h3>
                 
                 <div className="grid grid-cols-3 gap-3">
@@ -1686,7 +1688,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
               </div>
 
               {/* Generated SQL Preview Box */}
-              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xs space-y-3">
+              <div className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Code size={16} className="text-purple-500" />
@@ -1707,7 +1709,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
         {/* TAB 5: LIVE CONSUMER PREVIEW */}
         {activeTab === 'preview' && (
           <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-            <div className="max-w-5xl mx-auto h-[600px]">
+            <div className="max-w-5xl mx-auto h-full min-h-[520px]">
               <SearchRenderer
                 initialSearch={draftEntity}
                 title={name}
@@ -1719,5 +1721,20 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
         )}
       </div>
     </div>
+  );
+
+  if (draftMode) return studioContent;
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestClose}
+      onEscape={requestClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Search Builder..."
+      loaderIcon={Search}
+    >
+      {studioContent}
+    </BuilderOverlayShell>
   );
 };

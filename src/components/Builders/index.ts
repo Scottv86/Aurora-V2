@@ -1,3 +1,6 @@
+export * from './Common/BuilderTopBar';
+export * from './Common/BuilderLoader';
+export * from './Common/BuilderOverlayShell';
 export * from './Common/ComponentPickerModal';
 export * from './Common/InContextBuilderModal';
 export * from './FormBuilder/FormRenderer';

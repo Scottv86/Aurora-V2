@@ -199,6 +199,11 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [stageErrors, setStageErrors] = useState<string[]>([]);
 
+  React.useEffect(() => {
+    setActiveRecordId(null);
+    setStageErrors([]);
+  }, [selectedScreenId]);
+
   // Extract draft brand primary color if present
   const brandArtifact = useMemo(
     () => artifacts.find((a) => normalizeArtifactType(a.type) === 'BRAND'),
@@ -239,20 +244,17 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
       label: string;
       kind: 'home' | 'artifact';
       artifact?: SolutionArtifact;
-    }> = [{ id: '__home__', label: 'Home Overview', kind: 'home' }];
+    }> = [];
 
     // If a real Menus (NAVIGATION) artifact defines explicit items, render those first
     const menuItems = Array.isArray(navArtifact?.content?.items) ? navArtifact.content.items : [];
     if (menuItems.length > 0) {
       const resolved: typeof items = [];
       for (const m of menuItems) {
-        if (m.targetId === '__home__' || m.id === '__home__') {
-          resolved.push({ id: '__home__', label: m.label || 'Home Overview', kind: 'home' });
-        } else {
-          const target = artifacts.find((a) => a.id === (m.targetId || m.id));
-          if (target) {
-            resolved.push({ id: target.id, label: m.label || target.name, kind: 'artifact', artifact: target });
-          }
+        if (m.targetId === '__home__' || m.id === '__home__') continue;
+        const target = artifacts.find((a) => a.id === (m.targetId || m.id));
+        if (target) {
+          resolved.push({ id: target.id, label: m.label || target.name, kind: 'artifact', artifact: target });
         }
       }
       if (resolved.length > 0) return resolved;
@@ -276,7 +278,7 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
   const effectiveScreenId =
     selectedScreenId && navItems.some((i) => i.id === selectedScreenId)
       ? selectedScreenId
-      : '__home__';
+      : navItems[0]?.id || '__home__';
 
   const activeNavItem = navItems.find((i) => i.id === effectiveScreenId) || navItems[0];
   const activeArtifact = activeNavItem?.artifact;
@@ -284,8 +286,8 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
   // Empty state when a brand-new blank Solution has no components yet
   if (artifacts.length === 0) {
     return (
-      <div className="h-full flex flex-col items-center justify-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center shadow-xs">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
+      <div className="h-full flex flex-col items-center justify-center p-8 text-center">
+        <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 shadow-xs">
           <Boxes size={22} />
         </div>
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
@@ -1086,127 +1088,34 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
   return (
     <div
       onClick={() => setSelectedBlockId(null)}
-      className="h-full flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden"
+      className="relative h-full flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden"
     >
-      {/* Framed Live App Top Bar */}
-      <div className="h-11 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[11px] font-bold shrink-0"
-            style={{ backgroundColor: brandPrimary }}
-          >
-            {(solutionName || 'A').slice(0, 1).toUpperCase()}
-          </div>
-          <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
-            {solutionName}
-          </span>
-          {/* Compact screen switcher when no NAVIGATION (Menus) artifact is present */}
-          {!navArtifact && navItems.length > 1 && (
-            <div className="flex items-center gap-1.5 pl-2 border-l border-zinc-200 dark:border-zinc-800">
-              <select
-                value={effectiveScreenId}
-                onChange={(e) => {
-                  setActiveRecordId(null);
-                  onSelectScreen(e.target.value);
-                }}
-                className="text-xs font-medium bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md px-2 py-0.5 text-zinc-700 dark:text-zinc-200 outline-none cursor-pointer max-w-[200px]"
-                title="Switch active preview screen"
-              >
-                {navItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-            Role: {simulatedRole}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {mutationCount > 0 && (
-            <button
-              type="button"
-              onClick={resetSandbox}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Reset in-memory sandbox records"
-            >
-              <RotateCcw size={11} />
-              <span>Reset Data ({mutationCount})</span>
-            </button>
-          )}
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Draft Sandbox</span>
-          </span>
-        </div>
+      {/* Active Screen Viewport (full-bleed inside preview frame) */}
+      <div className="flex-1 min-w-0 min-h-0 overflow-hidden bg-zinc-50/70 dark:bg-zinc-950">
+        {effectiveScreenId === '__home__' || !activeArtifact
+          ? renderHomeOverview()
+          : normalizeArtifactType(activeArtifact.type) === 'MODULE'
+          ? renderModuleScreen(activeArtifact)
+          : normalizeArtifactType(activeArtifact.type) === 'FORM'
+          ? renderFormScreen(activeArtifact)
+          : renderGenericScreen(activeArtifact)}
       </div>
 
-      {/* Framed Live App Body: Menu Sidebar (only when NAVIGATION artifact exists) + Active Screen */}
-      <div className="flex-1 flex min-h-0 overflow-hidden bg-zinc-50/70 dark:bg-zinc-950">
-        {navArtifact && (
-          <SelectablePreviewBlock
-            artifact={navArtifact}
-            label={navArtifact.name}
-            previewMode={previewMode}
-            isSelected={selectedBlockId === navArtifact.id}
-            onSelect={() => setSelectedBlockId(navArtifact.id)}
-            onAskAI={() =>
-              onAskAI({
-                artifactId: navArtifact.id,
-                artifactName: navArtifact.name,
-                artifactType: navArtifact.type,
-                label: navArtifact.name,
-              })
-            }
-            onEditInBuilder={() => onEditInBuilder(navArtifact)}
-            className="w-48 shrink-0 hidden sm:flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60"
-          >
-            <aside className="flex-1 p-2.5 space-y-1 overflow-y-auto">
-              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 truncate">
-                {navArtifact.name}
-              </div>
-
-              {navItems.map((item) => {
-                const isActive = item.id === effectiveScreenId;
-                const Icon = item.kind === 'home' ? Home : getComponentMeta(item.artifact!.type).icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveRecordId(null);
-                      onSelectScreen(item.id);
-                    }}
-                    className={cn(
-                      'w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left',
-                      isActive
-                        ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100'
-                    )}
-                  >
-                    <Icon size={13} className="shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </aside>
-          </SelectablePreviewBlock>
-        )}
-
-        {/* Active Screen Viewport */}
-        <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
-          {effectiveScreenId === '__home__' || !activeArtifact
-            ? renderHomeOverview()
-            : normalizeArtifactType(activeArtifact.type) === 'MODULE'
-            ? renderModuleScreen(activeArtifact)
-            : normalizeArtifactType(activeArtifact.type) === 'FORM'
-            ? renderFormScreen(activeArtifact)
-            : renderGenericScreen(activeArtifact)}
-        </div>
-      </div>
+      {/* Subtle floating Reset Data pill only after sandbox mutations */}
+      {mutationCount > 0 && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            resetSandbox();
+          }}
+          className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/95 dark:bg-zinc-900/95 backdrop-blur border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white shadow-sm transition-colors cursor-pointer"
+          title="Reset in-memory sandbox records"
+        >
+          <RotateCcw size={11} />
+          <span>Reset Data ({mutationCount})</span>
+        </button>
+      )}
     </div>
   );
 };

@@ -71,11 +71,26 @@ function artifactToDraftModule(
     ? c.fields
     : [];
 
+  const tabs =
+    Array.isArray(c.tabs) && c.tabs.length > 0
+      ? c.tabs.map((t: any, idx: number) => ({
+          ...t,
+          id: t.id || `tab_${idx}`,
+          label: t.label || t.name || `Tab ${idx + 1}`,
+          iconName: t.iconName || 'Layout',
+        }))
+      : [{ id: 'overview', label: 'Details', iconName: 'Layout' }];
+
+  const validTabIds = new Set(tabs.map((t: any) => t.id));
+  const defaultTabId = tabs[0].id;
+
   const layout = rawFields.map((f: any, idx: number) => ({
+    ...f,
     id: f.id || `field_${idx}`,
     label: f.label || f.name || `Field ${idx + 1}`,
     type: normalizeFieldType(f.type),
     required: Boolean(f.required),
+    tabId: f.tabId && validTabIds.has(f.tabId) ? f.tabId : defaultTabId,
     options: Array.isArray(f.options)
       ? f.options
       : normalizeFieldType(f.type) === 'select'
@@ -134,6 +149,7 @@ function artifactToDraftModule(
     type: c.type || 'REGISTRY',
     enabled: true,
     status: 'ACTIVE',
+    tabs,
     layout,
     forms: linkedForms,
     workflow: linkedWorkflow?.content || undefined,

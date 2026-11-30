@@ -102,23 +102,23 @@ export const AgentSandboxStudio: React.FC<AgentSandboxStudioProps> = ({
 
         <div className="flex items-center gap-2">
           {/* 3 View Tabs */}
-          <div className="flex items-center p-0.5 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl text-xs font-bold">
+          <div className="flex items-center p-0.5 bg-zinc-100 dark:bg-zinc-800/80 rounded-lg text-xs font-medium">
             <button
               onClick={() => setActiveTab('sandbox')}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                 activeTab === 'sandbox'
-                  ? 'bg-white dark:bg-zinc-700 text-emerald-600 dark:text-white shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-900'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               Test Chat
             </button>
             <button
               onClick={() => setActiveTab('analytics')}
-              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 cursor-pointer ${
                 activeTab === 'analytics'
-                  ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-900'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               <BarChart2 size={12} />
@@ -126,10 +126,10 @@ export const AgentSandboxStudio: React.FC<AgentSandboxStudioProps> = ({
             </button>
             <button
               onClick={() => setActiveTab('blueprint')}
-              className={`px-2.5 py-1 rounded-lg transition-all ${
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                 activeTab === 'blueprint'
-                  ? 'bg-white dark:bg-zinc-700 text-emerald-600 dark:text-white shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-900'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
               }`}
             >
               Blueprint
@@ -386,9 +386,9 @@ export const AgentSandboxStudio: React.FC<AgentSandboxStudioProps> = ({
           </div>
 
           {/* Raw JSON Spec */}
-          <div className="p-4 rounded-2xl bg-zinc-900 text-zinc-300 font-mono text-[10px] space-y-2 border border-zinc-800">
-            <div className="flex items-center justify-between text-zinc-400 pb-2 border-b border-zinc-800">
-              <span className="font-bold flex items-center gap-1.5">
+          <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 font-mono text-[10px] space-y-2 border border-zinc-200 dark:border-zinc-800">
+            <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 pb-2 border-b border-zinc-200 dark:border-zinc-800">
+              <span className="font-semibold flex items-center gap-1.5">
                 <Code size={13} />
                 Raw Agent Blueprint Spec
               </span>

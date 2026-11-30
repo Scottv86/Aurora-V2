@@ -341,23 +341,23 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
 
       // 1. Comments
       if (token.startsWith('--') || token.startsWith('/*')) {
-        return <span key={i} className="text-zinc-500 italic font-mono">{token}</span>;
+        return <span key={i} className="text-zinc-400 dark:text-zinc-500 italic font-mono">{token}</span>;
       }
 
       // 2. Strings
       if (token.startsWith("'") && token.endsWith("'")) {
-        return <span key={i} className="text-emerald-400 font-mono font-medium">{token}</span>;
+        return <span key={i} className="text-emerald-700 dark:text-emerald-400 font-mono font-medium">{token}</span>;
       }
 
       // 3. Double-quoted identifiers (Custom modules)
       if (token.startsWith('"') && token.endsWith('"')) {
-        return <span key={i} className="text-purple-300 font-mono font-semibold">{token}</span>;
+        return <span key={i} className="text-purple-700 dark:text-purple-300 font-mono font-semibold">{token}</span>;
       }
 
       // 4. Dynamic Parameters (:param_name)
       if (token.startsWith(':')) {
         return (
-          <span key={i} className="text-amber-400 font-mono font-bold bg-amber-500/10 px-1 py-0.5 rounded border border-amber-500/30 shadow-xs">
+          <span key={i} className="text-amber-700 dark:text-amber-400 font-mono font-semibold bg-amber-50 dark:bg-amber-500/10 px-1 py-0.5 rounded border border-amber-200 dark:border-amber-500/30">
             {token}
           </span>
         );
@@ -365,46 +365,46 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
 
       // 5. Numbers
       if (/^\d+(?:\.\d+)?$/.test(token)) {
-        return <span key={i} className="text-cyan-400 font-mono">{token}</span>;
+        return <span key={i} className="text-cyan-700 dark:text-cyan-400 font-mono">{token}</span>;
       }
 
       // 6. Keywords
       const upperToken = token.toUpperCase();
       if (kwSet.has(upperToken)) {
-        return <span key={i} className="text-indigo-400 dark:text-indigo-300 font-mono font-bold">{token}</span>;
+        return <span key={i} className="text-indigo-700 dark:text-indigo-300 font-mono font-bold">{token}</span>;
       }
 
       // 7. SQL Functions
       if (funcSet.has(upperToken)) {
-        return <span key={i} className="text-pink-400 font-mono font-semibold">{token}</span>;
+        return <span key={i} className="text-pink-700 dark:text-pink-400 font-mono font-semibold">{token}</span>;
       }
 
       // 8. Known Tables / Custom Modules
       const lowerToken = token.toLowerCase();
       if (tableSet.has(lowerToken)) {
-        return <span key={i} className="text-sky-300 font-mono font-semibold underline decoration-sky-500/30">{token}</span>;
+        return <span key={i} className="text-sky-700 dark:text-sky-300 font-mono font-semibold underline decoration-sky-500/30">{token}</span>;
       }
       if (moduleSet.has(lowerToken)) {
-        return <span key={i} className="text-purple-300 font-mono font-semibold">{token}</span>;
+        return <span key={i} className="text-purple-700 dark:text-purple-300 font-mono font-semibold">{token}</span>;
       }
 
       // 9. Punctuation & Operators
       if (/^[(),;=+\-*/%<>]$/.test(token) || token === '!=' || token === '<=' || token === '>=' || token === '<>') {
-        return <span key={i} className="text-zinc-400 font-mono font-bold">{token}</span>;
+        return <span key={i} className="text-zinc-500 dark:text-zinc-400 font-mono font-bold">{token}</span>;
       }
 
       // 10. Default Identifiers
-      return <span key={i} className="text-zinc-200 font-mono">{token}</span>;
+      return <span key={i} className="text-zinc-800 dark:text-zinc-200 font-mono">{token}</span>;
     });
   }, [value, tables, customModules]);
 
   return (
-    <div className={cn("relative flex-1 flex flex-col w-full h-full bg-zinc-950 overflow-hidden font-mono text-xs select-text", className)}>
+    <div className={cn("relative flex-1 flex flex-col w-full h-full bg-white dark:bg-zinc-950 overflow-hidden font-mono text-xs select-text", className)}>
       <div className="flex-1 relative flex overflow-hidden">
         {/* Line Numbers Gutter */}
         <div
           ref={gutterRef}
-          className="w-12 bg-zinc-950/90 border-r border-zinc-800/80 text-zinc-600 select-none py-3 text-right pr-3 font-mono overflow-hidden shrink-0 pointer-events-none"
+          className="w-12 bg-zinc-50 dark:bg-zinc-950/90 border-r border-zinc-200 dark:border-zinc-800/80 text-zinc-400 dark:text-zinc-600 select-none py-3 text-right pr-3 font-mono overflow-hidden shrink-0 pointer-events-none"
         >
           {lineNumbers.map(n => (
             <div key={n} className="leading-6 text-[11px]">{n}</div>
@@ -434,7 +434,7 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
               setShowSuggestions(false);
             }}
             spellCheck={false}
-            className="absolute inset-0 w-full h-full p-3 bg-transparent text-transparent caret-white leading-6 font-mono text-xs resize-none focus:outline-none whitespace-pre overflow-auto selection:bg-indigo-500/30 selection:text-transparent"
+            className="absolute inset-0 w-full h-full p-3 bg-transparent text-transparent caret-zinc-900 dark:caret-white leading-6 font-mono text-xs resize-none focus:outline-none whitespace-pre overflow-auto selection:bg-indigo-500/20 dark:selection:bg-indigo-500/30 selection:text-transparent"
             placeholder="-- Write your SQL query here..."
           />
 
@@ -446,11 +446,11 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
                 top: `${suggestionCoords.top}px`,
                 left: `${suggestionCoords.left}px`
               }}
-              className="absolute z-50 w-72 max-h-60 bg-zinc-900/95 backdrop-blur-2xl border border-zinc-700/80 shadow-2xl rounded-2xl overflow-y-auto p-1.5 space-y-0.5 font-mono text-xs animate-in fade-in zoom-in-95 duration-100"
+              className="absolute z-50 w-72 max-h-60 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl rounded-xl overflow-y-auto p-1.5 space-y-0.5 font-mono text-xs animate-in fade-in zoom-in-95 duration-100"
             >
-              <div className="px-2 py-1 text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center justify-between border-b border-zinc-800 mb-1">
+              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 mb-1">
                 <span>IntelliSense Suggestions</span>
-                <span className="text-[9px] text-zinc-500">Tab / ↵ to insert</span>
+                <span className="text-[9px] text-zinc-400 dark:text-zinc-500">Tab / ↵ to insert</span>
               </div>
 
               {suggestions.map((item, idx) => (
@@ -459,19 +459,19 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
                   type="button"
                   onClick={() => applySuggestion(item)}
                   className={cn(
-                    "w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-xs transition-all cursor-pointer",
+                    "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer",
                     selectedIndex === idx 
-                      ? "bg-indigo-600 text-white font-bold shadow-md shadow-indigo-500/20" 
-                      : "text-zinc-300 hover:bg-zinc-800/80 hover:text-white"
+                      ? "bg-indigo-600 text-white font-semibold shadow-xs" 
+                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-white"
                   )}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    {item.kind === 'parameter' && <Sliders size={13} className={selectedIndex === idx ? "text-white" : "text-amber-400"} />}
-                    {item.kind === 'table' && <Database size={13} className={selectedIndex === idx ? "text-white" : "text-sky-400"} />}
-                    {item.kind === 'module' && <Layers size={13} className={selectedIndex === idx ? "text-white" : "text-purple-400"} />}
+                    {item.kind === 'parameter' && <Sliders size={13} className={selectedIndex === idx ? "text-white" : "text-amber-600 dark:text-amber-400"} />}
+                    {item.kind === 'table' && <Database size={13} className={selectedIndex === idx ? "text-white" : "text-sky-600 dark:text-sky-400"} />}
+                    {item.kind === 'module' && <Layers size={13} className={selectedIndex === idx ? "text-white" : "text-purple-600 dark:text-purple-400"} />}
                     {item.kind === 'column' && <ColumnsIcon size={13} className={selectedIndex === idx ? "text-white" : "text-zinc-400"} />}
-                    {item.kind === 'function' && <Zap size={13} className={selectedIndex === idx ? "text-white" : "text-pink-400"} />}
-                    {item.kind === 'keyword' && <Code size={13} className={selectedIndex === idx ? "text-white" : "text-indigo-400"} />}
+                    {item.kind === 'function' && <Zap size={13} className={selectedIndex === idx ? "text-white" : "text-pink-600 dark:text-pink-400"} />}
+                    {item.kind === 'keyword' && <Code size={13} className={selectedIndex === idx ? "text-white" : "text-indigo-600 dark:text-indigo-400"} />}
 
                     <span className="truncate">{item.label}</span>
                   </div>
@@ -479,7 +479,7 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
                   {item.detail && (
                     <span className={cn(
                       "text-[10px] ml-2 shrink-0 truncate",
-                      selectedIndex === idx ? "text-indigo-200" : "text-zinc-500"
+                      selectedIndex === idx ? "text-indigo-100" : "text-zinc-400 dark:text-zinc-500"
                     )}>
                       {item.detail}
                     </span>

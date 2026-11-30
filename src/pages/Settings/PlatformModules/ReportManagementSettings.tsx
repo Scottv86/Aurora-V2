@@ -3,7 +3,7 @@ import {
   BarChart2, Plus, ArrowLeft, ArrowRight, Trash2, Edit2, Eye, 
   Save, Check, BarChart, LineChart, 
   PieChart, Layers, Table, Activity, TrendingUp, Info, Printer,
-  GripVertical, Search, Layout
+  GripVertical, Search, Layout, X
 } from 'lucide-react';
 
 
@@ -39,6 +39,7 @@ import { createFormulaContext } from '../../../lib/formulaEngine';
 import { VisualSkeleton } from '../../WorkspacePage/WorkspacePageView';
 import { NewReportModal } from '../../../components/Modals/NewReportModal';
 import { EmbedReportInPageModal } from '../../../components/Modals/EmbedReportInPageModal';
+import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
 
 // Types
 export interface ReportWidget {
@@ -655,6 +656,36 @@ export const ReportManagementSettings: React.FC = () => {
   const [embeddingReport, setEmbeddingReport] = useState<Report | null>(null);
   const [isReportDirty, setIsReportDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(272);
+  const [rightPanelWidth, setRightPanelWidth] = useState(320);
+  const [resizingPanel, setResizingPanel] = useState<'left' | 'right' | null>(null);
+
+  const startPanelResize = (panel: 'left' | 'right', e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = panel === 'left' ? leftPanelWidth : rightPanelWidth;
+    setResizingPanel(panel);
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const delta = panel === 'left'
+        ? moveEvent.clientX - startX
+        : startX - moveEvent.clientX;
+      if (panel === 'left') {
+        setLeftPanelWidth(Math.min(480, Math.max(220, startWidth + delta)));
+      } else {
+        setRightPanelWidth(Math.min(520, Math.max(260, startWidth + delta)));
+      }
+    };
+
+    const onMouseUp = () => {
+      setResizingPanel(null);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
   const isReportInitializedRef = React.useRef(false);
 
   // Track report modifications
@@ -1816,7 +1847,7 @@ export const ReportManagementSettings: React.FC = () => {
                   onClick={() => {
                     setCurrentReport(report);
                     setSelectedWidgetId(null);
-                    setIsPreview(true);
+                    setIsPreview(false);
                     navigate('?mode=builder');
                   }}
                   className="group p-6 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 rounded-3xl transition-[border-color,box-shadow,background-color] duration-200 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-indigo-500/10 cursor-pointer flex flex-col justify-between h-full relative overflow-hidden min-h-[220px]"
@@ -1936,9 +1967,34 @@ export const ReportManagementSettings: React.FC = () => {
       </div>
     ) : (
 
-        /* VISUAL BUILDER CANVAS (PowerBI / Tableau inspired layout) */
+        /* VISUAL BUILDER CANVAS (Unified Floating Overlay) */
         currentReport && (
-          <div className="flex flex-col h-full w-full bg-white/40 dark:bg-white/[0.02] backdrop-blur-xl rounded-none border-none overflow-hidden animate-fade-in">
+          <BuilderOverlayShell
+            isOpen={Boolean(currentReport)}
+            loaderLabel="Loading Report Builder..."
+            loaderIcon={BarChart2}
+            onBackdropClick={() => {
+              if (isReportDirty) setShowUnsavedConfirm(true);
+              else {
+                setIsBuilderFullscreen(false);
+                navigate('?');
+                fetchReports();
+              }
+            }}
+            onEscape={
+              showUnsavedConfirm
+                ? undefined
+                : () => {
+                    if (isReportDirty) setShowUnsavedConfirm(true);
+                    else {
+                      setIsBuilderFullscreen(false);
+                      navigate('?');
+                      fetchReports();
+                    }
+                  }
+            }
+          >
+          <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
             <style dangerouslySetInnerHTML={{ __html: `
               @media print {
                 body * {
@@ -1967,13 +2023,97 @@ export const ReportManagementSettings: React.FC = () => {
                 }
               }
             ` }} />
-            {/* Top Toolbar */}
-            <div className={cn(
-              "px-6 py-4 border-b border-zinc-200/50 dark:border-white/10 bg-white/40 dark:bg-white/[0.02] backdrop-blur-xl flex justify-between items-center shrink-0 transition-all duration-300",
-              isBuilderFullscreen && "py-2 px-4 bg-white/80 dark:bg-zinc-950/80 shadow-sm"
-            )}>
-              <div className="flex items-center gap-3">
-                <button 
+            {/* Unified Google-Style Top Toolbar (48px) */}
+            <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex justify-between items-center gap-2 shrink-0 z-30">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <BarChart2 size={15} />
+                </div>
+                <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+                  Report Builder
+                </span>
+                <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <input
+                    type="text"
+                    value={currentReport.name}
+                    onChange={(e) => setCurrentReport(prev => prev ? { ...prev, name: e.target.value } : null)}
+                    placeholder="Untitled Report"
+                    className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[240px] truncate"
+                  />
+                  {isReportDirty && (
+                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
+                  )}
+                  <span className={cn(
+                    "text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase tracking-wider shrink-0",
+                    currentReport.status === 'Published' 
+                      ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" 
+                      : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  )}>
+                    {currentReport.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsPreview(!isPreview)}
+                  className="gap-1.5 font-medium print-hide text-xs"
+                  title={isPreview ? 'Design Mode' : 'Preview Mode'}
+                >
+                  {isPreview ? <Edit2 size={14} /> : <Eye size={14} />}
+                  <span className="hidden xl:inline">{isPreview ? 'Design Mode' : 'Preview Mode'}</span>
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setEmbeddingReport(currentReport)}
+                  className="gap-1.5 font-medium print-hide text-xs"
+                  title="Embed in Workspace Page"
+                >
+                  <Layout size={14} />
+                  <span className="hidden xl:inline">Embed in Page</span>
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => window.print()}
+                  className="gap-1.5 font-medium print-hide text-xs"
+                  title="Export PDF"
+                >
+                  <Printer size={14} />
+                  <span className="hidden xl:inline">Export PDF</span>
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleSaveReport('Draft')}
+                  loading={savingReport}
+                  className="gap-1.5 font-medium text-xs"
+                  title="Save Draft"
+                >
+                  <Save size={14} />
+                  <span className="hidden xl:inline">Save Draft</span>
+                </Button>
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleSaveReport('Published')}
+                  loading={savingReport}
+                  className="gap-1.5 font-medium text-xs"
+                >
+                  <Check size={13} /> Publish
+                </Button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     if (isReportDirty) {
                       setShowUnsavedConfirm(true);
@@ -1983,100 +2123,16 @@ export const ReportManagementSettings: React.FC = () => {
                       fetchReports();
                     }
                   }}
-                  className={cn(
-                    "rounded-xl border border-zinc-200/50 dark:border-white/10 hover:bg-zinc-150 dark:hover:bg-zinc-800 text-zinc-500 transition-colors",
-                    isBuilderFullscreen ? "p-1.5" : "p-2"
-                  )}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0 print-hide"
+                  title="Close (Esc)"
                 >
-                  <ArrowLeft size={16} />
+                  <X size={16} />
                 </button>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={currentReport.name}
-                      onChange={(e) => setCurrentReport(prev => prev ? { ...prev, name: e.target.value } : null)}
-                      className={cn(
-                        "font-bold text-zinc-950 dark:text-white bg-transparent outline-none border-b border-transparent hover:border-zinc-300 focus:border-indigo-500 px-1 transition-all",
-                        isBuilderFullscreen ? "text-xs font-semibold" : "text-sm font-bold"
-                      )}
-                    />
-                    <span className={cn(
-                      "text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider",
-                      currentReport.status === 'Published' 
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" 
-                        : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                    )}>
-                      {currentReport.status}
-                    </span>
-                  </div>
-                  {!isBuilderFullscreen && (
-                    <input
-                      type="text"
-                      value={currentReport.description || ''}
-                      placeholder="Add report description..."
-                      onChange={(e) => setCurrentReport(prev => prev ? { ...prev, description: e.target.value } : null)}
-                      className="text-[10px] text-zinc-450 dark:text-zinc-500 bg-transparent outline-none w-80 block px-1"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsPreview(!isPreview)}
-                  className="gap-1.5 font-bold print-hide text-xs"
-                >
-                  {isPreview ? <Edit2 size={14} /> : <Eye size={14} />}
-                  {isPreview ? 'Design Mode' : 'Preview Mode'}
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setEmbeddingReport(currentReport)}
-                  className="gap-1.5 font-bold print-hide text-xs"
-                  title="Embed in Workspace Page"
-                >
-                  <Layout size={14} /> Embed in Page
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => window.print()}
-                  className="gap-1.5 font-bold print-hide text-xs"
-                >
-                  <Printer size={14} /> Export PDF
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleSaveReport('Draft')}
-                  loading={savingReport}
-                  className="font-bold text-xs"
-                >
-                  <Save size={14} className="mr-1.5" /> Save Draft
-                </Button>
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => handleSaveReport('Published')}
-                  loading={savingReport}
-                  className="font-bold shadow-lg shadow-indigo-500/10 text-xs"
-                >
-                  <Check size={14} className="mr-1.5" /> Publish
-                </Button>
               </div>
             </div>
 
             {/* Split Screen Workspace */}
-            <div className="flex flex-1 overflow-hidden min-h-0">
+            <div className={`flex flex-1 overflow-hidden min-h-0 ${resizingPanel ? 'select-none cursor-col-resize' : ''}`}>
               
               {/* Left Sidebar (Data Schema Selection) */}
               {!isPreview && (() => {
@@ -2101,9 +2157,12 @@ export const ReportManagementSettings: React.FC = () => {
                 const joinKeyFields = newRelJoinTable ? getAvailableFields([newRelJoinTable]) : [];
 
                 return (
-                  <div className="w-64 border-r border-zinc-200/50 dark:border-white/10 p-4 bg-white/20 dark:bg-zinc-900/10 flex flex-col gap-4 overflow-y-auto shrink-0">
+                  <div
+                    style={{ width: leftPanelWidth }}
+                    className="border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0"
+                  >
                     <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Dataset Origin</label>
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Dataset Origin</label>
                       <select
                         value={currentReport.config.dataSource.type}
                         onChange={(e) => {
@@ -2137,7 +2196,7 @@ export const ReportManagementSettings: React.FC = () => {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
                         {currentReport.config.dataSource.type === 'saved_query' ? 'Select Published Query' : 'Source Database Table'}
                       </label>
                       {currentReport.config.dataSource.type === 'local' ? (
@@ -2239,9 +2298,9 @@ export const ReportManagementSettings: React.FC = () => {
 
                     {/* Relational Joins & Data Modeling Panel */}
                     {currentReport.config.dataSource.type === 'local' && (
-                      <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
+                      <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
                         <div className="flex justify-between items-center">
-                          <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Data Relationships</span>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Data Relationships</span>
                           {!isAddingRel && availableTablesToJoin.length > 0 && (
                             <button
                               onClick={() => {
@@ -2254,7 +2313,7 @@ export const ReportManagementSettings: React.FC = () => {
                                 setNewRelType('left');
                                 setIsAddingRel(true);
                               }}
-                              className="text-[10px] text-indigo-500 hover:text-indigo-400 font-bold flex items-center gap-1 cursor-pointer"
+                              className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
                             >
                               <Plus size={10} /> Add Join
                             </button>
@@ -2274,14 +2333,14 @@ export const ReportManagementSettings: React.FC = () => {
                                 tableLabel = tableLabel.replace('tenant_members', 'workforce');
                               }
                               return (
-                                <div key={rel.id} className="p-2 bg-white/40 dark:bg-zinc-955/20 border border-zinc-200/20 dark:border-white/5 rounded-xl text-[10px] flex justify-between items-center group/join">
+                                <div key={rel.id} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/join">
                                   <div className="space-y-0.5">
-                                    <div className="flex items-center gap-1 font-bold text-zinc-700 dark:text-zinc-300">
-                                      <span className="capitalize text-zinc-450 dark:text-zinc-550 text-[9px] font-black">{rel.type} Join</span>
+                                    <div className="flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
+                                      <span className="capitalize text-zinc-500 dark:text-zinc-400 text-[10px] font-semibold">{rel.type} Join</span>
                                       <span>➔</span>
                                       <span className="text-indigo-500">{tableLabel}</span>
                                     </div>
-                                    <div className="text-[9px] text-zinc-450 dark:text-zinc-550 font-mono">
+                                    <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono">
                                       {rel.primaryKey} = {tableLabel.toLowerCase().replace(/\s+/g, '_')}.{rel.foreignKey}
                                     </div>
                                   </div>
@@ -2299,11 +2358,11 @@ export const ReportManagementSettings: React.FC = () => {
 
                         {/* Add Join Form */}
                         {isAddingRel && (
-                          <div className="p-3 bg-zinc-50/50 dark:bg-zinc-950/30 border border-zinc-200/50 dark:border-zinc-800/80 rounded-2xl space-y-3">
-                            <span className="text-[9px] font-black uppercase text-zinc-400 block">Configure Join</span>
+                          <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Join</span>
                             
                             <div className="space-y-1">
-                              <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Target Table</label>
+                              <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Target Table</label>
                               <select
                                 value={newRelJoinTable}
                                 onChange={(e) => {
@@ -2321,7 +2380,7 @@ export const ReportManagementSettings: React.FC = () => {
 
                             <div className="grid grid-cols-2 gap-2">
                               <div className="space-y-1">
-                                <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Primary Key</label>
+                                <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Primary Key</label>
                                 <select
                                   value={newRelPrimaryKey}
                                   onChange={(e) => setNewRelPrimaryKey(e.target.value)}
@@ -2333,7 +2392,7 @@ export const ReportManagementSettings: React.FC = () => {
                                 </select>
                               </div>
                               <div className="space-y-1">
-                                <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Foreign Key</label>
+                                <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Foreign Key</label>
                                 <select
                                   value={newRelForeignKey}
                                   onChange={(e) => setNewRelForeignKey(e.target.value)}
@@ -2347,7 +2406,7 @@ export const ReportManagementSettings: React.FC = () => {
                             </div>
 
                             <div className="space-y-1">
-                              <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Join Type</label>
+                              <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Join Type</label>
                               <select
                                 value={newRelType}
                                 onChange={(e) => setNewRelType(e.target.value as 'left' | 'inner')}
@@ -2364,13 +2423,13 @@ export const ReportManagementSettings: React.FC = () => {
                                   handleAddRelationship(newRelJoinTable, newRelPrimaryKey, newRelForeignKey, newRelType);
                                   setIsAddingRel(false);
                                 }}
-                                className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                                className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                               >
                                 Confirm
                               </button>
                               <button
                                 onClick={() => setIsAddingRel(false)}
-                                className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                                className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -2381,16 +2440,16 @@ export const ReportManagementSettings: React.FC = () => {
                     )}
 
                     {/* Dashboard Slicers Config Panel */}
-                    <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
+                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
                       <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Dashboard Slicers</span>
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Dashboard Slicers</span>
                         {!isAddingSlicer && availableFields.length > 0 && (
                           <button
                             onClick={() => {
                               setNewSlicerField(availableFields[0]?.name || '');
                               setIsAddingSlicer(true);
                             }}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-bold flex items-center gap-1 cursor-pointer"
+                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
                           >
                             <Plus size={10} /> Add Slicer
                           </button>
@@ -2402,12 +2461,12 @@ export const ReportManagementSettings: React.FC = () => {
                         <div className="space-y-1.5">
                           {(currentReport.config.slicers || []).map(field => {
                             return (
-                              <div key={field} className="p-2 bg-white/40 dark:bg-zinc-955/20 border border-zinc-200/20 dark:border-white/5 rounded-xl text-[10px] flex justify-between items-center group/slicer">
+                              <div key={field} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/slicer">
                                 <div className="space-y-0.5">
-                                  <div className="font-bold text-zinc-700 dark:text-zinc-300">
+                                  <div className="font-semibold text-zinc-700 dark:text-zinc-300">
                                     <span className="text-indigo-500 capitalize">{field.split('.').pop()}</span>
                                   </div>
-                                  <div className="text-[9px] text-zinc-450 dark:text-zinc-550 font-mono">
+                                  <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono">
                                     {field}
                                   </div>
                                 </div>
@@ -2425,11 +2484,11 @@ export const ReportManagementSettings: React.FC = () => {
 
                       {/* Add Slicer Form */}
                       {isAddingSlicer && (
-                        <div className="p-3 bg-zinc-50/50 dark:bg-zinc-950/30 border border-zinc-200/50 dark:border-zinc-800/80 rounded-2xl space-y-3">
-                          <span className="text-[9px] font-black uppercase text-zinc-400 block">Configure Slicer</span>
+                        <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Slicer</span>
                           
                           <div className="space-y-1">
-                            <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Filter Field</label>
+                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Filter Field</label>
                             <select
                               value={newSlicerField}
                               onChange={(e) => setNewSlicerField(e.target.value)}
@@ -2444,13 +2503,13 @@ export const ReportManagementSettings: React.FC = () => {
                           <div className="flex gap-2 pt-1">
                             <button
                               onClick={() => handleAddSlicer(newSlicerField)}
-                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                             >
                               Confirm
                             </button>
                             <button
                               onClick={() => setIsAddingSlicer(false)}
-                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -2459,9 +2518,9 @@ export const ReportManagementSettings: React.FC = () => {
                       )}
                     </div>
                     {/* Calculated Fields / Formulas Panel */}
-                    <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
+                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
                       <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Calculated Fields</span>
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Calculated Fields</span>
                         {!isAddingFormula && (
                           <button
                             onClick={() => {
@@ -2469,7 +2528,7 @@ export const ReportManagementSettings: React.FC = () => {
                               setNewFormulaBody('');
                               setIsAddingFormula(true);
                             }}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-bold flex items-center gap-1 cursor-pointer"
+                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
                           >
                             <Plus size={10} /> Add Formula
                           </button>
@@ -2481,12 +2540,12 @@ export const ReportManagementSettings: React.FC = () => {
                         <div className="space-y-1.5">
                           {(currentReport.config.calculatedFields || []).map(cf => {
                             return (
-                              <div key={cf.id} className="p-2 bg-white/40 dark:bg-zinc-955/20 border border-zinc-200/20 dark:border-white/5 rounded-xl text-[10px] flex justify-between items-center group/cf">
+                              <div key={cf.id} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/cf">
                                 <div className="space-y-0.5">
-                                  <div className="font-bold text-zinc-700 dark:text-zinc-300">
+                                  <div className="font-semibold text-zinc-700 dark:text-zinc-300">
                                     <span className="text-indigo-500 font-mono">{cf.name}</span>
                                   </div>
-                                  <div className="text-[9px] text-zinc-450 dark:text-zinc-550 font-mono truncate max-w-[180px]" title={cf.formula}>
+                                  <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono truncate max-w-[180px]" title={cf.formula}>
                                     {cf.formula}
                                   </div>
                                 </div>
@@ -2504,11 +2563,11 @@ export const ReportManagementSettings: React.FC = () => {
 
                       {/* Add Calculated Field Form */}
                       {isAddingFormula && (
-                        <div className="p-3 bg-zinc-50/50 dark:bg-zinc-950/30 border border-zinc-200/50 dark:border-zinc-800/80 rounded-2xl space-y-3">
-                          <span className="text-[9px] font-black uppercase text-zinc-400 block">Create Formula</span>
+                        <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Create Formula</span>
                           
                           <div className="space-y-1">
-                            <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Field Name</label>
+                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Field Name</label>
                             <input
                               type="text"
                               value={newFormulaName}
@@ -2519,7 +2578,7 @@ export const ReportManagementSettings: React.FC = () => {
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[9px] text-zinc-450 dark:text-zinc-550 uppercase font-black">Formula Expression</label>
+                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Formula Expression</label>
                             <textarea
                               value={newFormulaBody}
                               onChange={(e) => setNewFormulaBody(e.target.value)}
@@ -2530,8 +2589,8 @@ export const ReportManagementSettings: React.FC = () => {
                           </div>
 
                           {/* Quick syntax reference guide */}
-                          <div className="p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-xl text-[9px] text-zinc-500 space-y-1">
-                            <span className="font-bold text-indigo-500 block">Syntax Cheat Sheet:</span>
+                          <div className="p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-xl text-[9px] text-zinc-500 dark:text-zinc-400 space-y-1">
+                            <span className="font-semibold text-indigo-500 block">Syntax Cheat Sheet:</span>
                             <div className="font-mono space-y-0.5">
                               <div>• {`{field}`} = Field reference</div>
                               <div>• IF(cond, t, e) = Ternary logic</div>
@@ -2543,13 +2602,13 @@ export const ReportManagementSettings: React.FC = () => {
                           <div className="flex gap-2 pt-1">
                             <button
                               onClick={() => handleAddCalculatedField(newFormulaName, newFormulaBody)}
-                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                             >
                               Confirm
                             </button>
                             <button
                               onClick={() => setIsAddingFormula(false)}
-                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-bold text-center cursor-pointer"
+                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -2558,13 +2617,13 @@ export const ReportManagementSettings: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-2">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Available Schema Fields</span>
+                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Available Schema Fields</span>
                       <div className="space-y-1.5">
                         {availableFields.map(f => (
-                          <div key={f.name} className="flex items-center justify-between p-2 bg-white/40 dark:bg-zinc-900/30 border border-zinc-200/30 dark:border-white/5 rounded-xl text-[11px] text-zinc-650 dark:text-zinc-350">
+                          <div key={f.name} className="flex items-center justify-between p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] text-zinc-600 dark:text-zinc-300">
                             <span className="font-mono text-zinc-700 dark:text-zinc-300">{f.name}</span>
-                            <span className="text-[9px] text-zinc-400 uppercase font-black">{f.type}</span>
+                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase font-semibold">{f.type}</span>
                           </div>
                         ))}
                       </div>
@@ -2573,45 +2632,58 @@ export const ReportManagementSettings: React.FC = () => {
                 );
               })()}
 
+              {/* Left Panel Resize Handle */}
+              {!isPreview && (
+                <div
+                  onMouseDown={(e) => startPanelResize('left', e)}
+                  title="Drag to resize Data Schema panel"
+                  className={`w-1.5 -ml-0.5 shrink-0 cursor-col-resize z-20 transition-colors ${
+                    resizingPanel === 'left'
+                      ? 'bg-indigo-500/70'
+                      : 'hover:bg-indigo-500/40'
+                  }`}
+                />
+              )}
+
               {/* Center Canvas (Dashboard Rendering Layout) */}
-              <div id="report-print-area" className="flex-1 p-6 overflow-y-auto bg-zinc-50/10 dark:bg-white/[0.005]">
+              <div id="report-print-area" className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]">
                 {/* Visual Widgets Toolbar */}
                 {!isPreview && (
-                  <div className="print-hide mb-6 p-4 bg-white/50 dark:bg-zinc-950/20 border border-zinc-200/30 dark:border-white/5 rounded-3xl flex flex-wrap gap-2 items-center">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mr-2">Visual toolbox:</span>
+                  <div className="print-hide mb-6 p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex flex-wrap gap-2 items-center">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-2">Visual toolbox:</span>
                     <button 
                       onClick={() => handleAddWidget('kpi')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <TrendingUp size={12} /> KPI Card
                     </button>
                     <button 
                       onClick={() => handleAddWidget('bar')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <BarChart size={12} /> Bar Chart
                     </button>
                     <button 
                       onClick={() => handleAddWidget('line')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <LineChart size={12} /> Line Chart
                     </button>
                     <button 
                       onClick={() => handleAddWidget('area')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <Activity size={12} /> Area Chart
                     </button>
                     <button 
                       onClick={() => handleAddWidget('pie')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <PieChart size={12} /> Pie Chart
                     </button>
                     <button 
                       onClick={() => handleAddWidget('table')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
                     >
                       <Table size={12} /> Data Table
                     </button>
@@ -2620,11 +2692,11 @@ export const ReportManagementSettings: React.FC = () => {
 
                 {/* Dashboard layout */}
                 {currentReport.config.widgets.length === 0 ? (
-                  <div className="h-64 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl flex flex-col justify-center items-center gap-2 text-center p-6 bg-white/20 dark:bg-white/[0.005]">
+                  <div className="h-64 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col justify-center items-center gap-2 text-center p-6 bg-white dark:bg-zinc-900">
                     <Layers size={32} className="text-zinc-400" />
                     <div>
-                      <h4 className="text-xs font-bold text-zinc-750 dark:text-zinc-300">Canvas is empty</h4>
-                      <p className="text-[10px] text-zinc-550 dark:text-zinc-500">Add visuals from the toolbox above to formulate your dashboard.</p>
+                      <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Canvas is empty</h4>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Add visuals from the toolbox above to formulate your dashboard.</p>
                     </div>
                   </div>
                 ) : (
@@ -2648,181 +2720,214 @@ export const ReportManagementSettings: React.FC = () => {
                 )}
               </div>
 
+              {/* Right Panel Resize Handle */}
+              {!isPreview && (
+                <div
+                  onMouseDown={(e) => startPanelResize('right', e)}
+                  title="Drag to resize Visual Properties panel"
+                  className={`w-1.5 -mr-0.5 shrink-0 cursor-col-resize z-20 transition-colors ${
+                    resizingPanel === 'right'
+                      ? 'bg-indigo-500/70'
+                      : 'hover:bg-indigo-500/40'
+                  }`}
+                />
+              )}
+
               {/* Right Sidebar (Widget Properties & Dimension Mapping) */}
-              {!isPreview && selectedWidget && (
-                <div className="w-80 border-l border-zinc-200/50 dark:border-white/10 p-5 bg-white/20 dark:bg-zinc-900/10 flex flex-col gap-4 overflow-y-auto shrink-0">
-                  <div>
-                    <h3 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-wider">Visual Properties</h3>
-                    <p className="text-[10px] text-zinc-400 mt-0.5">Map local database fields to dimensions.</p>
-                  </div>
+              {!isPreview && (
+                <div
+                  style={{ width: rightPanelWidth }}
+                  className="border-l border-zinc-200 dark:border-zinc-800 p-5 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0"
+                >
+                  {!selectedWidget ? (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-12 gap-2.5">
+                      <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
+                        <Layers size={18} />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Visual Properties</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                          Select a chart or widget on the canvas to configure its properties
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <h3 className="text-xs font-semibold text-zinc-900 dark:text-white uppercase tracking-wider">Visual Properties</h3>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Map local database fields to dimensions.</p>
+                      </div>
 
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Visual Title</label>
-                    <input
-                      type="text"
-                      value={selectedWidget.title}
-                      onChange={(e) => handleUpdateWidget(selectedWidget.id, { title: e.target.value })}
-                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                    />
-                  </div>
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Visual Title</label>
+                        <input
+                          type="text"
+                          value={selectedWidget.title}
+                          onChange={(e) => handleUpdateWidget(selectedWidget.id, { title: e.target.value })}
+                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
+                        />
+                      </div>
 
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Layout Width</label>
-                    <select
-                      value={selectedWidget.w}
-                      onChange={(e) => handleUpdateWidget(selectedWidget.id, { w: parseInt(e.target.value) })}
-                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                    >
-                      <option value={4}>4 Columns (1/3 Width)</option>
-                      <option value={6}>6 Columns (1/2 Width)</option>
-                      <option value={8}>8 Columns (2/3 Width)</option>
-                      <option value={12}>12 Columns (Full Width)</option>
-                    </select>
-                  </div>
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Layout Width</label>
+                        <select
+                          value={selectedWidget.w}
+                          onChange={(e) => handleUpdateWidget(selectedWidget.id, { w: parseInt(e.target.value) })}
+                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
+                        >
+                          <option value={4}>4 Columns (1/3 Width)</option>
+                          <option value={6}>6 Columns (1/2 Width)</option>
+                          <option value={8}>8 Columns (2/3 Width)</option>
+                          <option value={12}>12 Columns (Full Width)</option>
+                        </select>
+                      </div>
 
-                  {(() => {
-                    const xLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Dimension (X-Axis)' :
-                                   selectedWidget.type === 'pie' ? 'Slice Dimension (Category)' :
-                                   selectedWidget.type === 'table' ? 'Row Grouping (Dimension)' :
-                                   null;
+                      {(() => {
+                        const xLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Dimension (X-Axis)' :
+                                       selectedWidget.type === 'pie' ? 'Slice Dimension (Category)' :
+                                       selectedWidget.type === 'table' ? 'Row Grouping (Dimension)' :
+                                       null;
 
-                    const yLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Metric Value Field (Y-Axis)' :
-                                   selectedWidget.type === 'pie' ? 'Slice Value Field' :
-                                   selectedWidget.type === 'table' ? 'Column Value Field' :
-                                   selectedWidget.type === 'kpi' ? 'Target Value Field' :
-                                   'Metric Value Field';
-                    
-                    return (
-                      <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-4">
-                        {xLabel && (
-                          <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">{xLabel}</label>
-                            <select
-                              value={selectedWidget.properties.xAxisKey}
-                              onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                properties: { ...selectedWidget.properties, xAxisKey: e.target.value }
-                              })}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                            >
-                              {availableFields.map(f => (
-                                <option key={f.name} value={f.name}>{f.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-
-                        <div className="space-y-2">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Aggregation Metric</label>
-                          <select
-                            value={selectedWidget.properties.aggregate}
-                            onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                              properties: { ...selectedWidget.properties, aggregate: e.target.value as any }
-                            })}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                          >
-                            <option value="count">Count (Number of items)</option>
-                            <option value="sum">Sum (Add values)</option>
-                            <option value="avg">Average value</option>
-                            <option value="min">Minimum value</option>
-                            <option value="max">Maximum value</option>
-                          </select>
-                        </div>
-
-                        {yLabel && (
-                          <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">{yLabel}</label>
-                            {selectedWidget.properties.aggregate === 'count' ? (
-                              <div className="w-full bg-zinc-100/50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/80 rounded-xl px-3 py-2 text-xs text-zinc-400 dark:text-zinc-500 cursor-not-allowed select-none">
-                                Record Count (Calculated)
+                        const yLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Metric Value Field (Y-Axis)' :
+                                       selectedWidget.type === 'pie' ? 'Slice Value Field' :
+                                       selectedWidget.type === 'table' ? 'Column Value Field' :
+                                       selectedWidget.type === 'kpi' ? 'Target Value Field' :
+                                       'Metric Value Field';
+                        
+                        return (
+                          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-4">
+                            {xLabel && (
+                              <div className="space-y-2">
+                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">{xLabel}</label>
+                                <select
+                                  value={selectedWidget.properties.xAxisKey}
+                                  onChange={(e) => handleUpdateWidget(selectedWidget.id, {
+                                    properties: { ...selectedWidget.properties, xAxisKey: e.target.value }
+                                  })}
+                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
+                                >
+                                  {availableFields.map(f => (
+                                    <option key={f.name} value={f.name}>{f.name}</option>
+                                  ))}
+                                </select>
                               </div>
-                            ) : (
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Aggregation Metric</label>
                               <select
-                                value={selectedWidget.properties.yAxisKey}
+                                value={selectedWidget.properties.aggregate}
                                 onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                  properties: { ...selectedWidget.properties, yAxisKey: e.target.value }
+                                  properties: { ...selectedWidget.properties, aggregate: e.target.value as any }
                                 })}
                                 className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
                               >
-                                {availableFields.filter(f => f.type === 'number').map(f => (
-                                  <option key={f.name} value={f.name}>{f.name}</option>
-                                ))}
-                                {availableFields.filter(f => f.type !== 'number').map(f => (
-                                  <option key={f.name} value={f.name}>{f.name} (Non-numeric)</option>
-                                ))}
+                                <option value="count">Count (Number of items)</option>
+                                <option value="sum">Sum (Add values)</option>
+                                <option value="avg">Average value</option>
+                                <option value="min">Minimum value</option>
+                                <option value="max">Maximum value</option>
                               </select>
+                            </div>
+
+                            {yLabel && (
+                              <div className="space-y-2">
+                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">{yLabel}</label>
+                                {selectedWidget.properties.aggregate === 'count' ? (
+                                  <div className="w-full bg-zinc-100/50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/80 rounded-xl px-3 py-2 text-xs text-zinc-400 dark:text-zinc-500 cursor-not-allowed select-none">
+                                    Record Count (Calculated)
+                                  </div>
+                                ) : (
+                                  <select
+                                    value={selectedWidget.properties.yAxisKey}
+                                    onChange={(e) => handleUpdateWidget(selectedWidget.id, {
+                                      properties: { ...selectedWidget.properties, yAxisKey: e.target.value }
+                                    })}
+                                    className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
+                                  >
+                                    {availableFields.filter(f => f.type === 'number').map(f => (
+                                      <option key={f.name} value={f.name}>{f.name}</option>
+                                    ))}
+                                    {availableFields.filter(f => f.type !== 'number').map(f => (
+                                      <option key={f.name} value={f.name}>{f.name} (Non-numeric)</option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Chart Color</label>
+                              <div className="flex gap-2">
+                                {COLORS.map(color => (
+                                  <button
+                                    key={color}
+                                    onClick={() => handleUpdateWidget(selectedWidget.id, {
+                                      properties: { ...selectedWidget.properties, color }
+                                    })}
+                                    style={{ backgroundColor: color }}
+                                    className={cn(
+                                      "w-6 h-6 rounded-full border-2",
+                                      selectedWidget.properties.color === color ? "border-zinc-950 dark:border-white scale-110" : "border-transparent"
+                                    )}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Display toggles for chart types */}
+                            {['bar', 'line', 'area', 'pie'].includes(selectedWidget.type) && (
+                              <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
+                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Display Options</label>
+                                <div className="space-y-2">
+                                  {['bar', 'line', 'area'].includes(selectedWidget.type) && (
+                                    <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedWidget.properties.showGridlines ?? true}
+                                        onChange={(e) => handleUpdateWidget(selectedWidget.id, {
+                                          properties: { ...selectedWidget.properties, showGridlines: e.target.checked }
+                                        })}
+                                        className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
+                                      />
+                                      <span>Show Gridlines</span>
+                                    </label>
+                                  )}
+                                  <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedWidget.properties.showLegend ?? false}
+                                      onChange={(e) => handleUpdateWidget(selectedWidget.id, {
+                                        properties: { ...selectedWidget.properties, showLegend: e.target.checked }
+                                      })}
+                                      className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
+                                    />
+                                    <span>Show Legend</span>
+                                  </label>
+                                  <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedWidget.properties.showTooltip ?? true}
+                                      onChange={(e) => handleUpdateWidget(selectedWidget.id, {
+                                        properties: { ...selectedWidget.properties, showTooltip: e.target.checked }
+                                      })}
+                                      className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
+                                    />
+                                    <span>Show Hover Tooltips</span>
+                                  </label>
+                                </div>
+                              </div>
                             )}
                           </div>
-                        )}
-
-                        <div className="space-y-2">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Chart Color</label>
-                          <div className="flex gap-2">
-                            {COLORS.map(color => (
-                              <button
-                                key={color}
-                                onClick={() => handleUpdateWidget(selectedWidget.id, {
-                                  properties: { ...selectedWidget.properties, color }
-                                })}
-                                style={{ backgroundColor: color }}
-                                className={cn(
-                                  "w-6 h-6 rounded-full border-2",
-                                  selectedWidget.properties.color === color ? "border-zinc-950 dark:border-white scale-110" : "border-transparent"
-                                )}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Display toggles for chart types */}
-                        {['bar', 'line', 'area', 'pie'].includes(selectedWidget.type) && (
-                          <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Display Options</label>
-                            <div className="space-y-2">
-                              {['bar', 'line', 'area'].includes(selectedWidget.type) && (
-                                <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedWidget.properties.showGridlines ?? true}
-                                    onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                      properties: { ...selectedWidget.properties, showGridlines: e.target.checked }
-                                    })}
-                                    className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                  />
-                                  <span>Show Gridlines</span>
-                                </label>
-                              )}
-                              <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedWidget.properties.showLegend ?? false}
-                                  onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                    properties: { ...selectedWidget.properties, showLegend: e.target.checked }
-                                  })}
-                                  className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                />
-                                <span>Show Legend</span>
-                              </label>
-                              <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedWidget.properties.showTooltip ?? true}
-                                  onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                    properties: { ...selectedWidget.properties, showTooltip: e.target.checked }
-                                  })}
-                                  className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                />
-                                <span>Show Hover Tooltips</span>
-                              </label>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
+                        );
+                      })()}
+                    </>
+                  )}
                 </div>
               )}
             </div>
           </div>
+          </BuilderOverlayShell>
         )
       )}
 

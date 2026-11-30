@@ -371,6 +371,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
         return (
           <QueueBuilder
             key={activeArtifact.id}
+            draftMode
             initialQueue={{
               ...(activeArtifact.content || {}),
               id: activeArtifact.id,
@@ -398,9 +399,11 @@ export const SolutionBuilderModalHost: React.FC = () => {
               name: activeArtifact.name,
               description: activeArtifact.description || '',
             }}
+            onDirtyChange={setIsModalDirty}
             onClose={closeBuilderModal}
             onSaveSuccess={(savedQuery) => {
               commitDraftUpdate(savedQuery.name || activeArtifact.name, savedQuery, savedQuery.description);
+              closeBuilderModal();
             }}
           />
         );
@@ -416,9 +419,11 @@ export const SolutionBuilderModalHost: React.FC = () => {
               name: activeArtifact.name,
               description: activeArtifact.description || '',
             }}
+            onDirtyChange={setIsModalDirty}
             onClose={closeBuilderModal}
             onSaveSuccess={(savedSearch) => {
               commitDraftUpdate(savedSearch.name || activeArtifact.name, savedSearch, savedSearch.description);
+              closeBuilderModal();
             }}
           />
         );
@@ -434,6 +439,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
               name: activeArtifact.name,
               description: activeArtifact.description || '',
             }}
+            onDirtyChange={setIsModalDirty}
             onClose={closeBuilderModal}
             onSaveSuccess={(savedKpi) => {
               commitDraftUpdate(savedKpi.name || activeArtifact.name, savedKpi, savedKpi.description);
@@ -567,6 +573,8 @@ export const SolutionBuilderModalHost: React.FC = () => {
       onClose={closeBuilderModal}
       title={activeArtifact.name}
       subtitle={meta.singularLabel}
+      builderName={`${meta.singularLabel} Builder`}
+      builderIcon={meta.icon}
       backLabel="Back to Solution"
       saveLabel="Save & Close"
       builderContext={builderContext}

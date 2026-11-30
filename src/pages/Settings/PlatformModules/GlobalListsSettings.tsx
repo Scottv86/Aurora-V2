@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Button } from '../../../components/UI/Primitives';
+import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
 import { 
   Search, 
   Plus, 
@@ -48,7 +49,10 @@ import {
   CircleDot,
   Copy,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Download,
+  PanelLeft,
+  ArrowUpDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -79,6 +83,7 @@ import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfir
 import { UnsavedChangesModal } from '../../../components/Common/UnsavedChangesModal';
 import { ListBulkImportModal } from '../../../components/Settings/PlatformModules/ListBulkImportModal';
 import { CalculatorModal } from '../../../components/Builder/CalculatorModal';
+import { AuroraModal } from '../../../components/UI/AuroraModal';
 import { createFormulaContext } from '../../../lib/formulaEngine';
 
 export const generateUUID = (prefix?: string) => {
@@ -664,9 +669,15 @@ export const GlobalListsSettings = () => {
     setSearchParams({ list: list.name }, { replace: true });
   };
 
-  // Auto-open list if requested in URL search params (e.g. ?list=Directory+Industries)
+  // Auto-open list once if requested in URL search params (e.g. ?list=Directory+Industries)
+  const lastAutoOpenedParamRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!listParam || listsLoading || lists.length === 0) return;
+    if (!listParam) {
+      lastAutoOpenedParamRef.current = null;
+      return;
+    }
+    if (listsLoading || lists.length === 0) return;
+    if (lastAutoOpenedParamRef.current === listParam) return;
 
     const query = listParam.toLowerCase().trim();
     const target = lists.find(
@@ -676,10 +687,13 @@ export const GlobalListsSettings = () => {
         l.name.toLowerCase().includes(query)
     );
 
-    if (target && selectedListId !== target.id) {
-      handleOpenList(target);
+    if (target) {
+      lastAutoOpenedParamRef.current = listParam;
+      if (selectedListId !== target.id) {
+        handleOpenList(target);
+      }
     }
-  }, [listParam, lists, listsLoading, selectedListId]);
+  }, [listParam, lists, listsLoading]);
 
   const handleSaveList = async () => {
     if (!draftList?.name.trim()) {
@@ -734,6 +748,8 @@ export const GlobalListsSettings = () => {
     if (isDirty) {
       setShowUnsavedConfirm(true);
     } else {
+      lastAutoOpenedParamRef.current = listParam || '__closing__';
+      setSearchParams({}, { replace: true });
       setSelectedListId(null);
       setDraftList(null);
       setLocalItems([]);
@@ -744,7 +760,6 @@ export const GlobalListsSettings = () => {
       setActiveEditingCell(null);
       setIsEditingMetadata(false);
       setIsBuilderFullscreen(false);
-      setSearchParams({}, { replace: true });
     }
   };
 
@@ -772,46 +787,115 @@ export const GlobalListsSettings = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && selectedListId) {
-        if (!isCreatingList && !listToDelete && !confirmDeleteListId && !confirmDeleteColumnId && !confirmRetireItemId && !contextMenu && !activeEditingCell) {
-          setSelectedListId(null);
-          setInspectedItem(null);
-          setIsBuilderFullscreen(false);
+        if (!isCreatingList && !listToDelete && !confirmDeleteListId && !confirmDeleteColumnId && !confirmRetireItemId && !contextMenu && !activeEditingCell && !showUnsavedConfirm) {
+          handleBackClick();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedListId, isCreatingList, listToDelete, confirmDeleteListId, confirmDeleteColumnId, confirmRetireItemId, contextMenu, activeEditingCell, setIsBuilderFullscreen]);
+  }, [selectedListId, isCreatingList, listToDelete, confirmDeleteListId, confirmDeleteColumnId, confirmRetireItemId, contextMenu, activeEditingCell, showUnsavedConfirm, isDirty]);
 
   const [tableSearch, setTableSearch] = useState('');
+  const [sortConfig, setSortConfig] = useState<{ colId: string; dir: 'asc' | 'desc' } | null>(null);
+  const [isSchemaOpen, setIsSchemaOpen] = useState(true);
+  const [schemaWidth, setSchemaWidth] = useState(268);
+  const [isResizingSchema, setIsResizingSchema] = useState(false);
+
+  const startSchemaResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = schemaWidth;
+    setIsResizingSchema(true);
+    const onMove = (ev: MouseEvent) => {
+      setSchemaWidth(Math.min(420, Math.max(220, startWidth + (ev.clientX - startX))));
+    };
+    const onUp = () => {
+      setIsResizingSchema(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handleToggleSort = (colId: string) => {
+    setSortConfig((prev) => {
+      if (!prev || prev.colId !== colId) return { colId, dir: 'asc' };
+      if (prev.dir === 'asc') return { colId, dir: 'desc' };
+      return null;
+    });
+  };
+
+  const handleExportCsv = () => {
+    if (!localColumns.length) return;
+    const escapeCsv = (val: any) => {
+      const s = val === null || val === undefined ? '' : Array.isArray(val) ? val.join('; ') : String(val);
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = localColumns.map((c) => escapeCsv(c.name)).join(',');
+    const rows = displayLocalItems.map((item) =>
+      localColumns.map((c) => escapeCsv(item.data?.[c.id])).join(',')
+    );
+    const csv = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(draftList?.name || 'list').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${displayLocalItems.length} rows to CSV`);
+  };
 
   const displayLocalItems = useMemo(() => {
-    if (!tableSearch.trim()) return localItems;
-    const q = tableSearch.toLowerCase();
-    return localItems.filter(item => {
-      const storedMatch = Object.values(item.data || {}).some(val => {
-        if (val === null || val === undefined) return false;
-        if (Array.isArray(val)) return val.some(v => String(v).toLowerCase().includes(q));
-        return String(val).toLowerCase().includes(q);
-      });
-      if (storedMatch) return true;
-      return localColumns.some(col => {
-        if (col.type === 'calculation' && col.calculation_formula) {
-          const calcVal = evaluateListFormula(col.calculation_formula, item.data || {}, localColumns);
-          return calcVal !== null && calcVal !== undefined && String(calcVal).toLowerCase().includes(q);
-        }
-        if (col.type === 'user') {
-          const userVal = item.data?.[col.id];
-          const member = members.find((m: any) => m.id === userVal || m.email === userVal);
-          if (member) {
-            const fullName = `${member.firstName || ''} ${member.familyName || ''} ${member.email || ''}`.toLowerCase();
-            return fullName.includes(q);
+    let items = localItems;
+    if (tableSearch.trim()) {
+      const q = tableSearch.toLowerCase();
+      items = localItems.filter(item => {
+        const storedMatch = Object.values(item.data || {}).some(val => {
+          if (val === null || val === undefined) return false;
+          if (Array.isArray(val)) return val.some(v => String(v).toLowerCase().includes(q));
+          return String(val).toLowerCase().includes(q);
+        });
+        if (storedMatch) return true;
+        return localColumns.some(col => {
+          if (col.type === 'calculation' && col.calculation_formula) {
+            const calcVal = evaluateListFormula(col.calculation_formula, item.data || {}, localColumns);
+            return calcVal !== null && calcVal !== undefined && String(calcVal).toLowerCase().includes(q);
           }
-        }
-        return false;
+          if (col.type === 'user') {
+            const userVal = item.data?.[col.id];
+            const member = members.find((m: any) => m.id === userVal || m.email === userVal);
+            if (member) {
+              const fullName = `${member.firstName || ''} ${member.familyName || ''} ${member.email || ''}`.toLowerCase();
+              return fullName.includes(q);
+            }
+          }
+          return false;
+        });
       });
-    });
-  }, [localItems, localColumns, tableSearch, members]);
+    }
+
+    if (sortConfig) {
+      const { colId, dir } = sortConfig;
+      items = [...items].sort((a, b) => {
+        const va = a.data?.[colId] ?? '';
+        const vb = b.data?.[colId] ?? '';
+        const na = Number(va);
+        const nb = Number(vb);
+        let cmp = 0;
+        if (va !== '' && vb !== '' && !isNaN(na) && !isNaN(nb)) {
+          cmp = na - nb;
+        } else {
+          cmp = String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' });
+        }
+        return dir === 'asc' ? cmp : -cmp;
+      });
+    }
+
+    return items;
+  }, [localItems, localColumns, tableSearch, members, sortConfig]);
 
   const renderCellContent = (column: ListColumn, value: any, rowData?: Record<string, any>) => {
     if (column.type === 'calculation') {
@@ -857,162 +941,118 @@ export const GlobalListsSettings = () => {
     return String(value);
   };
 
-  // Full Screen List Studio Mode
+  // Full Screen List Builder Overlay
   if (selectedListId) {
     return (
-      <div className="fixed inset-0 z-[100] bg-zinc-50 dark:bg-zinc-950 flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100 animate-in fade-in duration-200">
-        {/* Top Studio Bar */}
-        <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-900/90 backdrop-blur-md px-6 flex items-center justify-between z-30 shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <button
-              onClick={handleBackClick}
-              className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-all cursor-pointer flex items-center gap-1.5 text-xs font-bold shrink-0"
-              title="Back to All Lists (Esc)"
-            >
-              <ArrowLeft size={16} />
-              <span className="hidden sm:inline">Lists</span>
-            </button>
-
-            <div className="h-5 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
-
-            <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 shrink-0">
-              <ListTodo size={18} />
+      <BuilderOverlayShell
+        isOpen={Boolean(selectedListId)}
+        onBackdropClick={handleBackClick}
+        onEscape={showUnsavedConfirm ? undefined : handleBackClick}
+        loaderLabel="Loading List Builder..."
+        loaderIcon={ListTodo}
+      >
+      <div className="w-full h-full bg-zinc-50 dark:bg-zinc-950 flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100">
+        {/* Unified Google-Style Top Bar (48px) */}
+        <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 flex items-center justify-between gap-2 z-30 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <ListTodo size={15} />
             </div>
 
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-2">
-                {isEditingMetadata ? (
-                  <input
-                    autoFocus
-                    value={metadataForm.name}
-                    onChange={(e) => setMetadataForm({ ...metadataForm, name: e.target.value })}
-                    onBlur={handleUpdateMetadata}
-                    onKeyDown={(e) => e.key === 'Enter' && handleUpdateMetadata()}
-                    className="text-sm font-bold bg-zinc-100 dark:bg-zinc-800 border-b-2 border-zinc-400 dark:border-zinc-500 text-zinc-900 dark:text-zinc-100 outline-none px-1.5 py-0.5 rounded"
-                    placeholder="List Name"
-                  />
-                ) : (
-                  <div 
-                    onClick={() => setIsEditingMetadata(true)} 
-                    className="flex items-center gap-1.5 cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 px-1.5 py-0.5 -mx-1.5 rounded-lg transition-all group/title"
-                    title="Click to edit list name"
-                  >
-                    <span className="text-sm font-black text-zinc-900 dark:text-white tracking-tight truncate max-w-xs sm:max-w-md">
-                      {draftList?.name || 'Untitled List'}
-                    </span>
-                    <Edit2 size={12} className="text-zinc-400 opacity-0 group-hover/title:opacity-100 transition-opacity" />
-                  </div>
-                )}
-                <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded-md bg-indigo-500/10 text-indigo-500 border border-indigo-500/20 shrink-0">
-                  {draftList?.isNewDraft ? 'Draft List' : 'List Studio'}
-                </span>
-                {activeList?.is_system && (
-                  <span className="px-2 py-0.5 text-[9px] font-bold uppercase rounded-md bg-amber-500/10 text-amber-500 border border-amber-500/20 shrink-0">
-                    System Protected
+            <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+              List Builder
+            </span>
+            <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+
+            <div className="flex items-center gap-2 min-w-0">
+              {isEditingMetadata ? (
+                <input
+                  autoFocus
+                  value={metadataForm.name}
+                  onChange={(e) => setMetadataForm({ ...metadataForm, name: e.target.value })}
+                  onBlur={handleUpdateMetadata}
+                  onKeyDown={(e) => e.key === 'Enter' && handleUpdateMetadata()}
+                  className="text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 border-b-2 border-indigo-500 text-zinc-900 dark:text-zinc-100 outline-none px-1.5 py-0.5 rounded"
+                  placeholder="List Name"
+                />
+              ) : (
+                <div 
+                  onClick={() => setIsEditingMetadata(true)} 
+                  className="flex items-center gap-1.5 cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 px-1.5 py-0.5 -mx-1.5 rounded-md transition-colors group/title min-w-0"
+                  title="Click to edit list name"
+                >
+                  <span className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight truncate max-w-[180px] sm:max-w-[240px]">
+                    {draftList?.name || 'Untitled List'}
                   </span>
-                )}
-                <span className="px-2 py-0.5 text-[9px] font-bold rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 shrink-0">
-                  {localItems.length} Records
+                  <Edit2 size={12} className="text-zinc-400 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
+                </div>
+              )}
+              {isDirty && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
+              )}
+              {activeList?.is_system && (
+                <span className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20 shrink-0">
+                  System
                 </span>
-                {isDirty && (
-                  <span className="px-2 py-0.5 text-[9px] font-bold rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0 animate-pulse">
-                    Unsaved
-                  </span>
-                )}
-              </div>
-              {draftList?.description && (
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium truncate max-w-md">
-                  {draftList.description}
-                </p>
               )}
             </div>
           </div>
 
-          {/* Right Toolbar Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Table Search Filter */}
-            <div className="relative hidden md:block w-44">
-              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                placeholder="Filter rows..."
-                value={tableSearch}
-                onChange={(e) => setTableSearch(e.target.value)}
-                className="w-full bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-7 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-
-            {/* Density Slider */}
-            <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-[9px] font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">Density</span>
-              <input 
-                type="range" 
-                min="36" 
-                max="72" 
-                value={rowHeight} 
-                onChange={(e) => setRowHeight(parseInt(e.target.value))} 
-                className="w-14 h-1 bg-zinc-300 dark:bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-indigo-500" 
-              />
-            </div>
-
+          {/* Right Toolbar Actions (Slim, Google-style Top Bar) */}
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* History Mode Toggle */}
             <button
+              type="button"
               onClick={() => setShowHistory(!showHistory)}
               className={cn(
-                "px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all border cursor-pointer",
+                "h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors border cursor-pointer",
                 showHistory 
-                  ? "bg-rose-500/20 border-rose-500/40 text-rose-500 dark:text-rose-400 shadow-md shadow-rose-500/20" 
-                  : "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                  ? "bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400" 
+                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
               )}
               title="Toggle Version Audit History (SCD Type 2)"
             >
               <History size={13} />
-              <span className="hidden sm:inline">{showHistory ? 'Viewing History' : 'History'}</span>
+              <span className="hidden md:inline">History</span>
             </button>
 
             {/* Import CSV Data Button */}
             <button
+              type="button"
               onClick={() => {
                 setImportModalTargetList(draftList as any);
                 setIsImportModalOpen(true);
               }}
               disabled={showHistory}
-              className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="h-8 px-2.5 bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               title="Bulk import CSV or spreadsheet rows into this list"
             >
               <FileSpreadsheet size={13} className="text-indigo-500" />
-              <span className="hidden sm:inline">Import CSV</span>
+              <span className="hidden md:inline">Import</span>
             </button>
 
-            {/* Add Column Button */}
+            {/* Export CSV Button */}
             <button
-              onClick={() => handleAddColumn()}
-              disabled={showHistory}
-              className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              type="button"
+              onClick={handleExportCsv}
+              disabled={localColumns.length === 0}
+              className="h-8 px-2.5 bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              title="Export visible rows to CSV"
             >
-              <Columns size={13} className="text-indigo-500" />
-              <span className="hidden sm:inline">Add Field</span>
-            </button>
-
-            {/* Add Record Button */}
-            <button
-              onClick={() => handleAddRow()}
-              disabled={showHistory}
-              className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <Plus size={14} className="text-indigo-500" />
-              <span className="hidden sm:inline">Add Record</span>
+              <Download size={13} className="text-zinc-500 dark:text-zinc-400" />
+              <span className="hidden lg:inline">Export</span>
             </button>
 
             {/* SAVE BUTTON */}
             <button
+              type="button"
               onClick={handleSaveList}
               disabled={isSaving || (!isDirty && !draftList?.isNewDraft)}
               className={cn(
-                "px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-md",
+                "h-8 px-3.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer",
                 isDirty || draftList?.isNewDraft
-                  ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25 ring-2 ring-indigo-400/30"
-                  : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 cursor-default opacity-50"
+                  ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+                  : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 cursor-default opacity-60"
               )}
               title="Save all changes to this list"
             >
@@ -1021,116 +1061,425 @@ export const GlobalListsSettings = () => {
               ) : (
                 <Save size={13} className={cn(isDirty || draftList?.isNewDraft ? "text-white" : "text-zinc-400")} />
               )}
-              <span>{isSaving ? 'Saving...' : draftList?.isNewDraft ? 'Save List' : isDirty ? 'Save Changes' : 'Saved'}</span>
+              <span>{isSaving ? 'Saving...' : draftList?.isNewDraft ? 'Save List' : isDirty ? 'Save' : 'Saved'}</span>
             </button>
 
             {/* Delete List (only for custom lists, not system lookups or unsaved drafts) */}
             {!draftList?.isNewDraft && selectedListId !== 'draft' && !activeList?.is_system && (
               <button
+                type="button"
                 onClick={() => setConfirmDeleteListId(selectedListId)}
-                className="p-2 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
                 title="Delete List"
               >
-                <Trash2 size={16} />
+                <Trash2 size={15} />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleBackClick}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+              title="Close (Esc)"
+            >
+              <X size={16} />
+            </button>
           </div>
         </div>
 
-        {/* Main Studio Canvas */}
-        <div className="flex-1 flex flex-row min-h-0 relative z-10 p-4 gap-4 overflow-hidden bg-zinc-100 dark:bg-zinc-950">
-          <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xl relative z-10">
-            {/* Table Action Bar */}
-            <div className="px-4 py-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-              <div className="flex items-center gap-2.5">
-                <div className="p-1 bg-zinc-100 dark:bg-zinc-800 rounded-md text-zinc-500 dark:text-zinc-400">
-                  <LayoutGrid size={13} />
+        {/* Main Studio Canvas (Collapsible Resizable Schema Panel + Dotted Data Sheet Canvas) */}
+        <div
+          className={cn(
+            "flex-1 flex flex-row min-h-0 relative z-10 overflow-hidden bg-zinc-100/70 dark:bg-zinc-950",
+            isResizingSchema && "select-none cursor-col-resize"
+          )}
+        >
+          {/* Left Panel: Collapsible Resizable Schema & List Settings */}
+          <AnimatePresence initial={false}>
+            {isSchemaOpen && (
+              <motion.aside
+                key="list-schema-panel"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: schemaWidth, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={
+                  isResizingSchema
+                    ? { duration: 0 }
+                    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="h-full shrink-0 overflow-hidden relative bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800"
+              >
+                <div className="h-full flex flex-col min-h-0" style={{ width: schemaWidth }}>
+                  {/* Aligned 48px Schema Panel Header */}
+                  <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Columns size={14} className="text-indigo-500 shrink-0" />
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                        Schema &amp; Fields
+                      </span>
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                        {localColumns.length}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSchemaOpen(false)}
+                      className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                      title="Collapse Schema Panel"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  {/* Schema Panel Body */}
+                  <div className="flex-1 overflow-y-auto p-3.5 space-y-5 custom-scrollbar">
+                    {/* List Description */}
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                        Description
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={metadataForm.description}
+                        onChange={(e) => {
+                          const nextDesc = e.target.value;
+                          setMetadataForm((prev) => ({ ...prev, description: nextDesc }));
+                          setDraftList((prev) => (prev ? { ...prev, description: nextDesc } : null));
+                          setIsDirty(true);
+                        }}
+                        placeholder="Describe what this list stores..."
+                        className="w-full px-2.5 py-2 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 outline-none focus:bg-white dark:focus:bg-zinc-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 resize-none transition-all"
+                      />
+                    </div>
+
+                    {/* Quick Summary Stats */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+                        <span className="text-[10px] font-medium text-zinc-400 block">Records</span>
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-white">
+                          {localItems.length}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+                        <span className="text-[10px] font-medium text-zinc-400 block">Fields</span>
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-white">
+                          {localColumns.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Fields List */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          Columns
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleAddColumn()}
+                          disabled={showHistory}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer disabled:opacity-40"
+                        >
+                          <Plus size={11} />
+                          <span>Add Field</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        {localColumns.map((col) => {
+                          const TypeIcon = COLUMN_TYPES.find((t) => t.id === col.type)?.icon || Type;
+                          const isActive = activeMenuColumnId === col.id;
+                          return (
+                            <button
+                              key={col.id}
+                              type="button"
+                              onClick={() => setActiveMenuColumnId(isActive ? null : col.id)}
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer",
+                                isActive
+                                  ? "bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300"
+                                  : "bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-200"
+                              )}
+                              title="Click to configure field settings"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <TypeIcon size={13} className={cn("shrink-0", isActive ? "text-indigo-500" : "text-zinc-400")} />
+                                <span className="text-xs font-medium truncate">
+                                  {col.name}
+                                  {col.required && <span className="text-rose-500 ml-0.5">*</span>}
+                                </span>
+                              </span>
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize shrink-0">
+                                {col.type.replace('_', ' ')}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                  {localItems.length} Records Total {tableSearch && `• ${displayLocalItems.length} matching filter`}
-                </span>
+
+                {/* Right-edge resize handle */}
+                <div
+                  onMouseDown={startSchemaResize}
+                  title="Drag to resize Schema panel"
+                  className={cn(
+                    "absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors",
+                    isResizingSchema ? "bg-indigo-500/70" : "hover:bg-indigo-500/40"
+                  )}
+                />
+              </motion.aside>
+            )}
+          </AnimatePresence>
+
+          {/* Center Canvas: Aligned Sub-Toolbar + Dotted Canvas with Framed Sheet */}
+          <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative z-10 bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]">
+            {/* Aligned 48px Table Sub-Toolbar */}
+            <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
+              {/* Left: Schema Toggle · Search · Density Pills */}
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsSchemaOpen((v) => !v)}
+                  className={cn(
+                    "h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0",
+                    isSchemaOpen
+                      ? "bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
+                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  )}
+                  title={isSchemaOpen ? 'Hide Schema Panel' : 'Show Schema Panel'}
+                >
+                  <PanelLeft size={13} />
+                  <span className="hidden sm:inline">Schema</span>
+                </button>
+
+                <div className="relative w-44 sm:w-56">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Filter rows..."
+                    value={tableSearch}
+                    onChange={(e) => setTableSearch(e.target.value)}
+                    className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-7 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors"
+                  />
+                  {tableSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setTableSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Compact Density Segmented Control */}
+                <div className="hidden lg:flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg shrink-0">
+                  {[
+                    { label: 'Compact', height: 36 },
+                    { label: 'Default', height: 44 },
+                    { label: 'Tall', height: 56 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setRowHeight(opt.height)}
+                      className={cn(
+                        "px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                        rowHeight === opt.height
+                          ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                          : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {sortConfig && (
+                  <button
+                    type="button"
+                    onClick={() => setSortConfig(null)}
+                    className="hidden xl:inline-flex items-center gap-1 h-7 px-2 rounded-md bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                    title="Click to clear sort"
+                  >
+                    <span>
+                      Sorted: {localColumns.find((c) => c.id === sortConfig.colId)?.name} ({sortConfig.dir})
+                    </span>
+                    <X size={11} />
+                  </button>
+                )}
               </div>
-              {showHistory && (
-                <span className="text-[10px] font-black uppercase tracking-widest text-rose-500 dark:text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-md border border-rose-500/20">
-                  SCD2 Audit Mode Active
+
+              {/* Right: Count · History Badge · Add Field · Add Record */}
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="hidden xl:inline text-xs text-zinc-500 dark:text-zinc-400">
+                  {localItems.length} {localItems.length === 1 ? 'record' : 'records'}
+                  {tableSearch && ` · ${displayLocalItems.length} matching`}
                 </span>
-              )}
+
+                {showHistory && (
+                  <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-500/20">
+                    Audit History
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleAddColumn()}
+                  disabled={showHistory}
+                  className="h-8 px-2.5 bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                >
+                  <Columns size={13} className="text-indigo-500" />
+                  <span className="hidden md:inline">Add Field</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddRow()}
+                  disabled={showHistory}
+                  className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                >
+                  <Plus size={13} />
+                  <span>Add Record</span>
+                </button>
+              </div>
             </div>
 
-            {/* Table Viewport */}
+            {/* Framed Sheet Viewport over Dotted Canvas */}
             <div 
-              className="flex-1 overflow-auto custom-scrollbar relative z-30" 
+              className="flex-1 overflow-auto p-4 sm:p-5 custom-scrollbar relative z-30" 
               onClick={(e) => { 
                 if (activeMenuColumnId && !(e.target as HTMLElement).closest('.column-header-container')) setActiveMenuColumnId(null); 
                 if (activeMenuRowId && !(e.target as HTMLElement).closest('.row-menu-container')) setActiveMenuRowId(null);
               }}
             >
               {draftList && (
-                <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-                  <table className="w-max min-w-full text-left border-collapse table-fixed relative z-30">
-                    <thead className="sticky top-0 bg-zinc-100/90 dark:bg-zinc-900/90 z-50 shadow-xs border-b border-zinc-200 dark:border-zinc-800 backdrop-blur-xs">
-                      <tr>
-                        <th className="p-0 w-10 text-center border-r border-zinc-200 dark:border-zinc-800 bg-zinc-100/90 dark:bg-zinc-900/80 text-xs font-bold text-zinc-700 dark:text-zinc-300">#</th>
-                        {localColumns.map((col, idx) => (
-                          <th key={col.id} className="p-0 text-xs font-bold text-zinc-900 dark:text-zinc-100 relative group/th border-r border-zinc-200 dark:border-zinc-800 bg-zinc-100/90 dark:bg-zinc-900/80 column-header-container context-menu-trigger" style={{ width: columnWidths[col.id] || 160 }} onContextMenu={(e) => onHeaderContextMenu(e, col.id, idx)}>
-                            <ColumnHeader 
-                              column={col} 
-                              isMenuOpen={activeMenuColumnId === col.id} 
-                              onToggleMenu={(open: boolean) => setActiveMenuColumnId(open ? col.id : null)} 
-                              onUpdate={(updates: Partial<ListColumn>) => handleColumnUpdate(col.id, updates)} 
-                              onDelete={() => setConfirmDeleteColumnId(col.id)} 
-                              onResize={(width: number) => handleResizeColumn(col.id, width)} 
-                              onInsertLeft={() => handleAddColumn(idx)} 
-                              onInsertRight={() => handleAddColumn(idx + 1)} 
-                              onOpenCalculator={() => setCalculatorModalCol(col)}
-                              onBackfillUUID={() => handleBackfillUUID(col.id, col.uuid_prefix)}
-                              onRegenerateAllUUID={() => {
-                                setActiveMenuColumnId(null);
-                                setConfirmRegenerateUUIDCol({ colId: col.id, prefix: col.uuid_prefix, colName: col.name });
-                              }}
-                              onBackfillAutoNumber={(prefix?: string, padding?: number, start?: number) => handleBackfillAutoNumber(col.id, prefix, padding, start)}
-                              onRenumberAutoNumber={(prefix?: string, padding?: number, start?: number) => {
-                                setActiveMenuColumnId(null);
-                                setConfirmRenumberCol({ colId: col.id, prefix, padding, start, colName: col.name });
-                              }}
-                              disabled={showHistory} 
-                              isSystemList={Boolean(activeList?.is_system)}
-                            />
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-x-auto custom-scrollbar min-h-[260px] flex flex-col">
+                  <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+                    <table className="w-max min-w-full text-left border-collapse table-fixed relative z-30">
+                      <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900/95 z-40 border-b border-zinc-200 dark:border-zinc-800">
+                        <tr>
+                          <th className="p-0 w-11 text-center border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/95 text-[11px] font-semibold text-zinc-400">#</th>
+                          {localColumns.map((col, idx) => (
+                            <th key={col.id} className="p-0 text-xs font-semibold text-zinc-900 dark:text-zinc-100 relative group/th border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/95 column-header-container context-menu-trigger" style={{ width: columnWidths[col.id] || 200 }} onContextMenu={(e) => onHeaderContextMenu(e, col.id, idx)}>
+                              <ColumnHeader 
+                                column={col} 
+                                isMenuOpen={activeMenuColumnId === col.id} 
+                                onToggleMenu={(open: boolean) => setActiveMenuColumnId(open ? col.id : null)} 
+                                onUpdate={(updates: Partial<ListColumn>) => handleColumnUpdate(col.id, updates)} 
+                                onDelete={() => setConfirmDeleteColumnId(col.id)} 
+                                onResize={(width: number) => handleResizeColumn(col.id, width)} 
+                                onInsertLeft={() => handleAddColumn(idx)} 
+                                onInsertRight={() => handleAddColumn(idx + 1)} 
+                                onOpenCalculator={() => setCalculatorModalCol(col)}
+                                onBackfillUUID={() => handleBackfillUUID(col.id, col.uuid_prefix)}
+                                onRegenerateAllUUID={() => {
+                                  setActiveMenuColumnId(null);
+                                  setConfirmRegenerateUUIDCol({ colId: col.id, prefix: col.uuid_prefix, colName: col.name });
+                                }}
+                                onBackfillAutoNumber={(prefix?: string, padding?: number, start?: number) => handleBackfillAutoNumber(col.id, prefix, padding, start)}
+                                onRenumberAutoNumber={(prefix?: string, padding?: number, start?: number) => {
+                                  setActiveMenuColumnId(null);
+                                  setConfirmRenumberCol({ colId: col.id, prefix, padding, start, colName: col.name });
+                                }}
+                                sortDir={sortConfig?.colId === col.id ? sortConfig.dir : null}
+                                onToggleSort={() => handleToggleSort(col.id)}
+                                disabled={showHistory} 
+                                isSystemList={Boolean(activeList?.is_system)}
+                              />
+                            </th>
+                          ))}
+                          <th className="p-0 w-11 bg-zinc-50 dark:bg-zinc-900/95 text-center">
+                            {!showHistory && (
+                              <button
+                                type="button"
+                                onClick={() => handleAddColumn()}
+                                className="w-full h-9 flex items-center justify-center text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                title="Add new field column"
+                              >
+                                <Plus size={14} />
+                              </button>
+                            )}
                           </th>
-                        ))}
-                        <th className="p-0 w-10 bg-zinc-100/90 dark:bg-zinc-900/80"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 border-b border-zinc-200 dark:border-zinc-800 relative z-30">
-                      <SortableContext items={displayLocalItems.map(i => i.id)} strategy={verticalListSortingStrategy} disabled={showHistory || Boolean(tableSearch)}>
-                        {displayLocalItems.map((item, idx) => (
-                          <SortableRow 
-                            key={item.id} 
-                            index={idx + 1} 
-                            item={item} 
-                            columns={localColumns} 
-                            columnWidths={columnWidths} 
-                            rowHeight={rowHeight} 
-                            members={members}
-                            onInspect={() => { setInspectedItem(item); setActiveMenuColumnId(null); setActiveMenuRowId(null); }} 
-                            isInspected={inspectedItem?.id === item.id} 
-                            onCellChange={(colId: string, val: any) => handleCellChange(item, colId, val)} 
-                            showHistory={showHistory}
-                            activeEditingColId={activeEditingCell?.itemId === item.id ? activeEditingCell.colId : null}
-                            setActiveEditingColId={(colId: string | null) => setActiveEditingCell(colId ? { itemId: item.id, colId } : null)}
-                            onTab={(colId: string, shift: boolean) => handleTab(item.id, colId, shift)}
-                            isMenuOpen={activeMenuRowId === item.id}
-                            onToggleMenu={(open: boolean) => setActiveMenuRowId(open ? item.id : null)}
-                            onInsertAbove={() => handleAddRow(idx)}
-                            onInsertBelow={() => handleAddRow(idx + 1)}
-                            onRetire={() => setConfirmRetireItemId(item.id)}
-                            onContextMenu={(e: React.MouseEvent, colId: string, colIndex: number) => onCellContextMenu(e, item.id, colId, idx, colIndex)}
-                          />
-                        ))}
-                      </SortableContext>
-                    </tbody>
-                  </table>
-                </DndContext>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 relative z-30">
+                        <SortableContext items={displayLocalItems.map(i => i.id)} strategy={verticalListSortingStrategy} disabled={showHistory || Boolean(tableSearch) || Boolean(sortConfig)}>
+                          {displayLocalItems.map((item, idx) => (
+                            <SortableRow 
+                              key={item.id} 
+                              index={idx + 1} 
+                              item={item} 
+                              columns={localColumns} 
+                              columnWidths={columnWidths} 
+                              rowHeight={rowHeight} 
+                              members={members}
+                              onInspect={() => { setInspectedItem(item); setActiveMenuColumnId(null); setActiveMenuRowId(null); }} 
+                              isInspected={inspectedItem?.id === item.id} 
+                              onCellChange={(colId: string, val: any) => handleCellChange(item, colId, val)} 
+                              showHistory={showHistory}
+                              activeEditingColId={activeEditingCell?.itemId === item.id ? activeEditingCell.colId : null}
+                              setActiveEditingColId={(colId: string | null) => setActiveEditingCell(colId ? { itemId: item.id, colId } : null)}
+                              onTab={(colId: string, shift: boolean) => handleTab(item.id, colId, shift)}
+                              isMenuOpen={activeMenuRowId === item.id}
+                              onToggleMenu={(open: boolean) => setActiveMenuRowId(open ? item.id : null)}
+                              onInsertAbove={() => handleAddRow(idx)}
+                              onInsertBelow={() => handleAddRow(idx + 1)}
+                              onRetire={() => setConfirmRetireItemId(item.id)}
+                              onContextMenu={(e: React.MouseEvent, colId: string, colIndex: number) => onCellContextMenu(e, item.id, colId, idx, colIndex)}
+                            />
+                          ))}
+                        </SortableContext>
+                      </tbody>
+                    </table>
+                  </DndContext>
+
+                  {/* Empty State inside Sheet */}
+                  {displayLocalItems.length === 0 && (
+                    <div className="flex-1 flex flex-col items-center justify-center py-12 px-6 text-center">
+                      <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        {tableSearch ? 'No rows match your filter.' : 'No records in this list yet.'}
+                      </p>
+                      {!showHistory && !tableSearch && (
+                        <div className="mt-3 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleAddRow()}
+                            className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Plus size={13} />
+                            <span>Add First Record</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setImportModalTargetList(draftList as any);
+                              setIsImportModalOpen(true);
+                            }}
+                            className="h-8 px-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <FileSpreadsheet size={13} className="text-indigo-500" />
+                            <span>Import CSV</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Inline Airtable-style "+ Add record" Footer Row */}
+                  {!showHistory && displayLocalItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAddRow()}
+                      className="w-full px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/30 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer text-left"
+                    >
+                      <Plus size={13} />
+                      <span>Add record</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -1140,56 +1489,56 @@ export const GlobalListsSettings = () => {
             {inspectedItem && (
               <motion.aside 
                 initial={{ x: 100, width: 0, opacity: 0 }} 
-                animate={{ x: 0, width: 400, opacity: 1 }} 
+                animate={{ x: 0, width: 380, opacity: 1 }} 
                 exit={{ x: 100, width: 0, opacity: 0 }} 
-                className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden flex flex-col shadow-2xl z-50 shrink-0"
+                className="bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col z-50 shrink-0"
               >
-                <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
+                <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-900/50">
                   <div>
-                    <h3 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight uppercase">Record Inspector</h3>
-                    <p className="text-[9px] font-black uppercase tracking-widest text-zinc-400">VERSION: {inspectedItem.is_active ? 'CURRENT' : 'HISTORICAL'}</p>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Record Inspector</h3>
+                    <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Version: {inspectedItem.is_active ? 'Current' : 'Historical'}</p>
                   </div>
-                  <button onClick={() => setInspectedItem(null)} className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer">
-                    <X size={18} />
+                  <button onClick={() => setInspectedItem(null)} className="p-1.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer">
+                    <X size={16} />
                   </button>
                 </div>
-                <div className="flex-1 p-6 space-y-6 overflow-y-auto custom-scrollbar">
-                  <div className="space-y-3">
-                    <label className="text-[9px] font-black uppercase text-zinc-400 tracking-widest">Metadata</label>
-                    <div className="grid grid-cols-2 gap-3">
+                <div className="flex-1 p-5 space-y-5 overflow-y-auto custom-scrollbar">
+                  <div className="space-y-2.5">
+                    <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Metadata</label>
+                    <div className="grid grid-cols-2 gap-2.5">
                       <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700 space-y-1">
-                        <span className="text-[8px] font-black text-zinc-400 uppercase">Valid From</span>
-                        <p className="text-xs font-bold truncate text-zinc-800 dark:text-zinc-200">{new Date(inspectedItem.valid_from).toLocaleDateString()}</p>
+                        <span className="text-[10px] font-medium text-zinc-400 uppercase">Valid From</span>
+                        <p className="text-xs font-semibold truncate text-zinc-800 dark:text-zinc-200">{new Date(inspectedItem.valid_from).toLocaleDateString()}</p>
                       </div>
                       <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700 space-y-1">
-                        <span className="text-[8px] font-black text-zinc-400 uppercase">Status</span>
-                        <p className={cn("text-xs font-bold", inspectedItem.is_active ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400")}>
+                        <span className="text-[10px] font-medium text-zinc-400 uppercase">Status</span>
+                        <p className={cn("text-xs font-semibold", inspectedItem.is_active ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
                           {inspectedItem.is_active ? 'Active' : 'Retired'}
                         </p>
                       </div>
                     </div>
                   </div>
-                  <div className="space-y-3">
-                    <label className="text-[9px] font-black uppercase text-zinc-400 tracking-widest">Full Record Data</label>
+                  <div className="space-y-2.5">
+                    <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Record Fields</label>
                     <div className="space-y-2">
                       {localColumns.map(col => (
-                        <div key={col.id} className="p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl flex items-center justify-between">
-                          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">{col.name}</span>
-                          <span className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-tight">{renderCellContent(col, inspectedItem.data[col.id], inspectedItem.data)}</span>
+                        <div key={col.id} className="p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{col.name}</span>
+                          <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{renderCellContent(col, inspectedItem.data[col.id], inspectedItem.data)}</span>
                         </div>
                       ))}
                     </div>
                   </div>
                   {inspectedItem.is_active && (
-                    <div className="pt-6 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                      <label className="text-[9px] font-black uppercase tracking-widest text-rose-500">Danger Zone</label>
+                    <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                      <label className="text-xs font-semibold text-rose-600 dark:text-rose-400">Danger Zone</label>
                       <button 
                         onClick={() => { setConfirmRetireItemId(inspectedItem.id); setInspectedItem(null); }} 
-                        className="w-full flex items-center justify-between p-4 bg-rose-500/10 hover:bg-rose-500 text-rose-500 dark:text-rose-400 hover:text-white rounded-xl border border-rose-500/20 transition-all group cursor-pointer"
+                        className="w-full flex items-center justify-between p-3 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white rounded-xl border border-rose-200 dark:border-rose-500/20 transition-colors group cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Archive size={16} /> 
-                          <span className="text-xs font-bold">Retire & Version Record</span>
+                        <div className="flex items-center gap-2">
+                          <Archive size={15} /> 
+                          <span className="text-xs font-medium">Retire & Version Record</span>
                         </div>
                         <ChevronRight size={14} />
                       </button>
@@ -1226,34 +1575,62 @@ export const GlobalListsSettings = () => {
           )}
         </AnimatePresence>
 
+        <ConfirmationModal
+          isOpen={Boolean(confirmDeleteListId)}
+          title="Delete List?"
+          message="Irreversible action."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            if (!confirmDeleteListId) return;
+            deleteList(confirmDeleteListId);
+            setConfirmDeleteListId(null);
+            setSelectedListId(null);
+            setDraftList(null);
+          }}
+          onCancel={() => setConfirmDeleteListId(null)}
+        />
+        <ConfirmationModal
+          isOpen={Boolean(confirmDeleteColumnId)}
+          title="Delete Column?"
+          message="Column will be removed upon saving."
+          confirmLabel="Delete"
+          onConfirm={() => handleDeleteColumn()}
+          onCancel={() => setConfirmDeleteColumnId(null)}
+        />
+        <ConfirmationModal
+          isOpen={Boolean(confirmRetireItemId)}
+          title="Remove Record?"
+          message="Record will be removed upon saving."
+          confirmLabel="Remove"
+          onConfirm={() => handleRetireItem()}
+          onCancel={() => setConfirmRetireItemId(null)}
+        />
+        <ConfirmationModal
+          isOpen={Boolean(confirmRegenerateUUIDCol)}
+          title={`Regenerate UUIDs for "${confirmRegenerateUUIDCol?.colName || ''}"?`}
+          message="This will overwrite existing UUIDs for ALL records across this list with new unique identifiers."
+          confirmLabel="Overwrite & Regenerate"
+          onConfirm={() => {
+            if (!confirmRegenerateUUIDCol) return;
+            handleRegenerateAllUUIDs(confirmRegenerateUUIDCol.colId, confirmRegenerateUUIDCol.prefix);
+            setConfirmRegenerateUUIDCol(null);
+          }}
+          onCancel={() => setConfirmRegenerateUUIDCol(null)}
+        />
+        <ConfirmationModal
+          isOpen={Boolean(confirmRenumberCol)}
+          title={`Renumber Records for "${confirmRenumberCol?.colName || ''}"?`}
+          message="This will recalculate and overwrite the sequence codes for ALL records in this list based on the configured prefix and start number."
+          confirmLabel="Renumber All"
+          onConfirm={() => {
+            if (!confirmRenumberCol) return;
+            handleRenumberAutoNumber(confirmRenumberCol.colId, confirmRenumberCol.prefix, confirmRenumberCol.padding, confirmRenumberCol.start);
+            setConfirmRenumberCol(null);
+          }}
+          onCancel={() => setConfirmRenumberCol(null)}
+        />
+
         <AnimatePresence>
-          {confirmDeleteListId && <ConfirmationModal title="Delete List?" message="Irreversible action." confirmLabel="Delete" onConfirm={() => { deleteList(confirmDeleteListId); setConfirmDeleteListId(null); setSelectedListId(null); setDraftList(null); }} onCancel={() => setConfirmDeleteListId(null)} />}
-          {confirmDeleteColumnId && <ConfirmationModal title="Delete Column?" message="Column will be removed upon saving." confirmLabel="Delete" onConfirm={() => handleDeleteColumn()} onCancel={() => setConfirmDeleteColumnId(null)} />}
-          {confirmRetireItemId && <ConfirmationModal title="Remove Record?" message="Record will be removed upon saving." confirmLabel="Remove" onConfirm={() => handleRetireItem()} onCancel={() => setConfirmRetireItemId(null)} />}
-          {confirmRegenerateUUIDCol && (
-            <ConfirmationModal
-              title={`Regenerate UUIDs for "${confirmRegenerateUUIDCol.colName}"?`}
-              message="This will overwrite existing UUIDs for ALL records across this list with new unique identifiers."
-              confirmLabel="Overwrite & Regenerate"
-              onConfirm={() => {
-                handleRegenerateAllUUIDs(confirmRegenerateUUIDCol.colId, confirmRegenerateUUIDCol.prefix);
-                setConfirmRegenerateUUIDCol(null);
-              }}
-              onCancel={() => setConfirmRegenerateUUIDCol(null)}
-            />
-          )}
-          {confirmRenumberCol && (
-            <ConfirmationModal
-              title={`Renumber Records for "${confirmRenumberCol.colName}"?`}
-              message="This will recalculate and overwrite the sequence codes for ALL records in this list based on the configured prefix and start number."
-              confirmLabel="Renumber All"
-              onConfirm={() => {
-                handleRenumberAutoNumber(confirmRenumberCol.colId, confirmRenumberCol.prefix, confirmRenumberCol.padding, confirmRenumberCol.start);
-                setConfirmRenumberCol(null);
-              }}
-              onCancel={() => setConfirmRenumberCol(null)}
-            />
-          )}
           {showUnsavedConfirm && (
             <UnsavedChangesModal
               isSaving={isSaving}
@@ -1310,6 +1687,7 @@ export const GlobalListsSettings = () => {
           onSuccess={handleImportSuccess}
         />
       </div>
+      </BuilderOverlayShell>
     );
   }
 
@@ -1470,20 +1848,20 @@ export const GlobalListsSettings = () => {
           </div>
         )}
 
+        <CreateListModal
+          isOpen={isCreatingList}
+          onClose={() => setIsCreatingList(false)}
+          onSubmit={handleCreateList}
+          data={newListData}
+          setData={setNewListData}
+          onOpenBulkImport={() => {
+            setIsCreatingList(false);
+            setImportModalTargetList(null);
+            setIsImportModalOpen(true);
+          }}
+        />
+
         <AnimatePresence>
-          {isCreatingList && (
-            <CreateListModal 
-              onClose={() => setIsCreatingList(false)} 
-              onSubmit={handleCreateList} 
-              data={newListData} 
-              setData={setNewListData} 
-              onOpenBulkImport={() => {
-                setIsCreatingList(false);
-                setImportModalTargetList(null);
-                setIsImportModalOpen(true);
-              }}
-            />
-          )}
           <DeleteConfirmationModal
             isOpen={Boolean(listToDelete)}
             onClose={() => setListToDelete(null)}
@@ -1508,20 +1886,30 @@ export const GlobalListsSettings = () => {
 
 const ContextMenuPortal = ({ x, y, type, onClose, actions, isSystemList }: any) => {
   return createPortal(
-    <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="fixed z-[9999] bg-zinc-900 border border-zinc-800 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] overflow-hidden p-1.5 w-56 backdrop-blur-xl" style={{ left: x, top: y }}>
+    <motion.div
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      className="fixed z-[9999] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl overflow-hidden p-1.5 w-52"
+      style={{ left: x, top: y }}
+    >
       <div className="flex flex-col">
         {type === 'cell' || type === 'header' ? (
           <>
-            <div className="px-3 py-1.5 text-[9px] font-black uppercase text-zinc-500 tracking-widest border-b border-zinc-800 mb-1">Row Actions</div>
-            <button onClick={() => { actions.insertRowAbove(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-xl text-xs font-bold transition-all"><ArrowUp size={14} className="text-indigo-400" /> Insert Row Above</button>
-            <button onClick={() => { actions.insertRowBelow(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-xl text-xs font-bold transition-all"><ArrowDown size={14} className="text-indigo-400" /> Insert Row Below</button>
-            <button onClick={() => { actions.removeRow(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-rose-600 text-rose-500 hover:text-white rounded-xl text-xs font-bold transition-all"><Trash2 size={14} /> Remove Row</button>
+            <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800 mb-1">
+              Row Actions
+            </div>
+            <button onClick={() => { actions.insertRowAbove(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"><ArrowUp size={13} className="text-indigo-500" /> Insert Row Above</button>
+            <button onClick={() => { actions.insertRowBelow(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"><ArrowDown size={13} className="text-indigo-500" /> Insert Row Below</button>
+            <button onClick={() => { actions.removeRow(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-medium transition-colors cursor-pointer"><Trash2 size={13} /> Remove Row</button>
             
-            <div className="px-3 py-1.5 text-[9px] font-black uppercase text-zinc-500 tracking-widest border-b border-zinc-800 my-1">Column Actions</div>
-            <button onClick={() => { actions.insertColLeft(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-xl text-xs font-bold transition-all"><PlusCircle size={14} className="text-emerald-400" /> Insert Column Left</button>
-            <button onClick={() => { actions.insertColRight(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-xl text-xs font-bold transition-all"><PlusCircle size={14} className="text-emerald-400" /> Insert Column Right</button>
+            <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800 my-1">
+              Column Actions
+            </div>
+            <button onClick={() => { actions.insertColLeft(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"><PlusCircle size={13} className="text-emerald-500" /> Insert Column Left</button>
+            <button onClick={() => { actions.insertColRight(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"><PlusCircle size={13} className="text-emerald-500" /> Insert Column Right</button>
             {!isSystemList && (
-              <button onClick={() => { actions.removeCol(); onClose(); }} className="flex items-center gap-3 px-3 py-2 hover:bg-rose-600 text-rose-500 hover:text-white rounded-xl text-xs font-bold transition-all"><Trash2 size={14} /> Remove Column</button>
+              <button onClick={() => { actions.removeCol(); onClose(); }} className="flex items-center gap-2.5 px-2.5 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-medium transition-colors cursor-pointer"><Trash2 size={13} /> Remove Column</button>
             )}
           </>
         ) : null}
@@ -1544,7 +1932,9 @@ const ColumnHeader = ({
   onBackfillUUID, 
   onRegenerateAllUUID,
   onBackfillAutoNumber,
-  onRenumberAutoNumber, 
+  onRenumberAutoNumber,
+  sortDir,
+  onToggleSort,
   disabled,
   isSystemList
 }: any) => {
@@ -1611,6 +2001,27 @@ const ColumnHeader = ({
     ? COLUMN_TYPES 
     : COLUMN_TYPES.filter(t => t.category === activeCategory);
 
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const updatePosition = () => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const popoverWidth = 320;
+      const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popoverWidth - 16));
+      const clampedTop = Math.min(rect.bottom + 8, window.innerHeight - 160);
+      setMenuPos({ top: clampedTop, left: clampedLeft });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isMenuOpen]);
+
   return (
     <div className="flex flex-col h-full w-full relative z-50" ref={containerRef}>
       <div className="flex items-center gap-2 px-3 py-1.5 h-full group/th">
@@ -1635,7 +2046,7 @@ const ColumnHeader = ({
               onChange={(e) => setLocalName(e.target.value)} 
               onBlur={() => { setIsEditingName(false); onUpdate({ name: localName }); }} 
               onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.blur()} 
-              className="w-full bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold text-xs outline-none py-0.5 px-1.5 rounded border border-zinc-300 dark:border-zinc-600 focus:border-zinc-500 shadow-xs" 
+              className="w-full bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold text-xs outline-none py-0.5 px-1.5 rounded border border-zinc-300 dark:border-zinc-600 focus:border-indigo-500 shadow-xs" 
             />
           ) : (
             <div 
@@ -1643,10 +2054,10 @@ const ColumnHeader = ({
               className="flex items-center gap-1 cursor-text truncate group/name"
               title="Click to rename field"
             >
-              <span className="truncate text-xs font-bold tracking-normal transition-colors text-zinc-900 dark:text-zinc-100 group-hover/th:text-indigo-600 dark:group-hover/th:text-indigo-400">
+              <span className="truncate text-xs font-semibold tracking-normal transition-colors text-zinc-800 dark:text-zinc-100 group-hover/th:text-indigo-600 dark:group-hover/th:text-indigo-400">
                 {column.name}
               </span>
-              {column.required && <span className="text-red-500 dark:text-red-400 text-xs font-bold">*</span>}
+              {column.required && <span className="text-rose-500 dark:text-rose-400 text-xs font-bold">*</span>}
               {column.type === 'calculation' && (
                 <span className="text-[9px] font-mono font-bold text-indigo-500 bg-indigo-500/10 px-1 py-0.2 rounded border border-indigo-500/20">
                   fx
@@ -1655,6 +2066,24 @@ const ColumnHeader = ({
             </div>
           )}
         </div>
+        {onToggleSort && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSort();
+            }}
+            className={cn(
+              "p-1 rounded-md transition-all cursor-pointer shrink-0",
+              sortDir
+                ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15"
+                : "text-zinc-400 opacity-0 group-hover/th:opacity-100 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+            )}
+            title={sortDir ? `Sorted ${sortDir} (click to change)` : 'Sort column'}
+          >
+            {sortDir === 'asc' ? <ArrowUp size={11} /> : sortDir === 'desc' ? <ArrowDown size={11} /> : <ArrowUpDown size={11} />}
+          </button>
+        )}
       </div>
       {!disabled && (
         <div 
@@ -1662,35 +2091,43 @@ const ColumnHeader = ({
           className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-indigo-500/40 active:bg-indigo-600 transition-colors z-50" 
         />
       )}
-      <AnimatePresence>
-        {isMenuOpen && (
-          <motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} className="absolute left-0 top-full mt-2 w-80 max-h-[85vh] overflow-y-auto custom-scrollbar bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-800 z-[100] p-4 backdrop-blur-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {isMenuOpen && menuPos && (
+            <motion.div
+              initial={{ opacity: 0, y: 6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              style={{ top: menuPos.top, left: menuPos.left }}
+              className="column-header-container fixed w-80 max-h-[75vh] overflow-y-auto custom-scrollbar bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 z-[10050] p-4 space-y-4"
+            >
+            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-zinc-400">Field Settings</span>
+                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Field Settings</span>
                 {isSystemList && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    System Required
+                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">
+                    System
                   </span>
                 )}
               </div>
               {!isSystemList && (
-                <button onClick={() => { onToggleMenu(false); onDelete(); }} className="text-zinc-400 hover:text-rose-400 transition-colors p-1 cursor-pointer" title="Delete Column">
+                <button onClick={() => { onToggleMenu(false); onDelete(); }} className="text-zinc-400 hover:text-rose-500 transition-colors p-1 rounded-md hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer" title="Delete Column">
                   <Trash2 size={14} />
                 </button>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => { onInsertLeft(); onToggleMenu(false); }} className="flex items-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-lg text-xs font-medium transition-all cursor-pointer">
+              <button onClick={() => { onInsertLeft(); onToggleMenu(false); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 hover:bg-indigo-600 text-zinc-700 dark:text-zinc-200 hover:text-white border border-zinc-200 dark:border-zinc-700 hover:border-indigo-600 rounded-lg text-xs font-medium transition-colors cursor-pointer">
                 <Plus size={12} /> Insert Left
               </button>
-              <button onClick={() => { onInsertRight(); onToggleMenu(false); }} className="flex items-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-indigo-600 text-zinc-300 hover:text-white rounded-lg text-xs font-medium transition-all cursor-pointer">
+              <button onClick={() => { onInsertRight(); onToggleMenu(false); }} className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800 hover:bg-indigo-600 text-zinc-700 dark:text-zinc-200 hover:text-white border border-zinc-200 dark:border-zinc-700 hover:border-indigo-600 rounded-lg text-xs font-medium transition-colors cursor-pointer">
                 <Plus size={12} /> Insert Right
               </button>
             </div>
-            <button onClick={() => onUpdate({ required: !column.required })} className={cn("w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer", column.required ? "bg-rose-500/10 text-rose-400 border border-rose-500/20" : "text-zinc-300 hover:bg-zinc-800 border border-transparent")}>
+            <button onClick={() => onUpdate({ required: !column.required })} className={cn("w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer border", column.required ? "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20" : "bg-zinc-50 dark:bg-zinc-950/50 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-800")}>
               <span>Mandatory Field</span>
-              <div className={cn("w-4 h-4 rounded-full border flex items-center justify-center transition-all", column.required ? "bg-rose-500 border-rose-500 text-white" : "border-zinc-600")}>
+              <div className={cn("w-4 h-4 rounded-full border flex items-center justify-center transition-all", column.required ? "bg-rose-500 border-rose-500 text-white" : "border-zinc-400 dark:border-zinc-600")}>
                 {column.required && <Check size={10} strokeWidth={3} />}
               </div>
             </button>
@@ -1698,8 +2135,8 @@ const ColumnHeader = ({
             {/* Data Type Selector */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-zinc-400 px-1">Data Type</span>
-                <span className="text-[10px] font-bold text-indigo-400 capitalize">{column.type.replace('_', ' ')}</span>
+                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 px-1">Data Type</span>
+                <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 capitalize">{column.type.replace('_', ' ')}</span>
               </div>
               
               {/* Category Filter Pills */}
@@ -1709,10 +2146,10 @@ const ColumnHeader = ({
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
                     className={cn(
-                      "px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap transition-all cursor-pointer",
+                      "px-2 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer",
                       activeCategory === cat
                         ? "bg-indigo-600 text-white"
-                        : "bg-zinc-800 text-zinc-400 hover:text-zinc-200"
+                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     {cat}
@@ -1754,10 +2191,10 @@ const ColumnHeader = ({
                       }
                     }} 
                     className={cn(
-                      "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer text-left truncate", 
+                      "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left truncate", 
                       column.type === type.id 
-                        ? "bg-indigo-600 text-white shadow-md font-semibold" 
-                        : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                        ? "bg-indigo-600 text-white shadow-xs font-semibold" 
+                        : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                     )}
                   >
                     <type.icon size={12} className="shrink-0" /> 
@@ -2005,9 +2442,11 @@ const ColumnHeader = ({
                 </div>
               </div>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 };
@@ -2759,58 +3198,126 @@ export const formatCellDisplay = (column: ListColumn, value: any, rowData?: Reco
   return String(value);
 };
 
-const ConfirmationModal = ({ title, message, confirmLabel, onConfirm, onCancel }: any) => {
-  const modalNode = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCancel} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm" />
-      <motion.div initial={{ opacity: 0, scale: 0.95, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 16 }} className="relative w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl shadow-2xl p-8 text-center space-y-6">
-        <div className="w-14 h-14 bg-rose-500/10 text-rose-500 rounded-2xl flex items-center justify-center mx-auto border border-rose-500/20"><AlertTriangle size={26} /></div>
-        <div className="space-y-2"><h3 className="text-lg font-bold text-white tracking-tight">{title}</h3><p className="text-xs text-zinc-400 leading-relaxed">{message}</p></div>
-        <div className="flex gap-3"><button onClick={onCancel} className="flex-1 px-4 py-2.5 bg-zinc-800 text-zinc-300 rounded-xl text-xs font-semibold hover:bg-zinc-700 transition-all">Cancel</button><button onClick={onConfirm} className="flex-1 px-4 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-500 shadow-md shadow-rose-500/20 transition-all">{confirmLabel || 'Confirm'}</button></div>
-      </motion.div>
-    </div>
+const ConfirmationModal = ({ isOpen = true, title, message, confirmLabel, onConfirm, onCancel }: any) => {
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onCancel}
+      className="max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+    >
+      <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/20 flex items-center justify-center shrink-0">
+            <AlertTriangle size={16} />
+          </div>
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{title}</h3>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="px-5 py-4 overflow-y-auto">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">{message}</p>
+      </div>
+
+      <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors cursor-pointer"
+        >
+          {confirmLabel || 'Confirm'}
+        </button>
+      </div>
+    </AuroraModal>
   );
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };
 
-const CreateListModal = ({ onClose, onSubmit, data, setData, onOpenBulkImport }: any) => {
-  const modalNode = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-zinc-950/60" />
-      <motion.div initial={{ opacity: 0, scale: 0.95, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 16 }} className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-8 space-y-6">
-        <div className="space-y-1.5">
-          <h3 className="text-xl font-bold text-zinc-900 dark:text-white tracking-tight">New List</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Define a new master lookup list and choice dataset.</p>
+const CreateListModal = ({ isOpen = true, onClose, onSubmit, data, setData, onOpenBulkImport }: any) => {
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+    >
+      <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">New List</h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Define a new master lookup list and choice dataset.</p>
         </div>
-        <div className="space-y-4">
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <form onSubmit={onSubmit} className="flex flex-col min-h-0 flex-1">
+        <div className="px-5 py-4 space-y-4 overflow-y-auto">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 px-0.5">List Name</label>
-            <input required type="text" placeholder="e.g. Application Types" value={data.name} onChange={(e) => setData({ ...data, name: e.target.value })} className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 outline-none focus:border-indigo-500 transition-all text-xs font-medium text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500" />
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">List Name</label>
+            <input
+              required
+              type="text"
+              placeholder="e.g. Application Types"
+              value={data.name}
+              onChange={(e) => setData({ ...data, name: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+            />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 px-0.5">Description</label>
-            <textarea placeholder="What is this list for?" value={data.description} onChange={(e) => setData({ ...data, description: e.target.value })} className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 outline-none focus:border-indigo-500 transition-all text-xs font-medium text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 min-h-[90px] resize-none" />
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Description</label>
+            <textarea
+              placeholder="What is this list for?"
+              value={data.description}
+              onChange={(e) => setData({ ...data, description: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 min-h-[88px] resize-none"
+            />
           </div>
+
+          {onOpenBulkImport && (
+            <button
+              type="button"
+              onClick={onOpenBulkImport}
+              className="w-full py-2.5 px-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 text-xs font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileSpreadsheet size={15} />
+              <span>Or Bulk Upload from CSV / Spreadsheet</span>
+            </button>
+          )}
         </div>
 
-        {onOpenBulkImport && (
+        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
-            onClick={onOpenBulkImport}
-            className="w-full py-2.5 px-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
           >
-            <FileSpreadsheet size={15} />
-            <span>Or Bulk Upload from CSV / Spreadsheet</span>
+            Cancel
           </button>
-        )}
-
-        <div className="flex gap-3 pt-1">
-          <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl font-semibold text-xs text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all cursor-pointer">Cancel</button>
-          <button onClick={onSubmit} className="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold text-xs shadow-md shadow-indigo-500/20 hover:bg-indigo-500 transition-all cursor-pointer">Create List</button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
+          >
+            Create List
+          </button>
         </div>
-      </motion.div>
-    </div>
+      </form>
+    </AuroraModal>
   );
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };
 

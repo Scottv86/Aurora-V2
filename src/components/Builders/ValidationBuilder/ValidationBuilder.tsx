@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Save } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { StandaloneBuilderContext, ValidationRulesetEntity } from '../../../types/platform';
 import { ValidationsTab } from '../../Builder/ValidationsTab';
-import { Button } from '../../UI/Primitives';
+import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { API_BASE_URL } from '../../../config';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -153,44 +153,39 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden">
-
-      <div className="h-12 px-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-7 h-7 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 rounded-lg flex items-center justify-center shrink-0">
-            <ShieldCheck size={15} />
-          </div>
-          <div className="min-w-0 flex-1 flex items-center gap-2">
-            {builderContext.mode === 'global' ? (
-              <>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => { setName(e.target.value); onDirtyChange?.(true); }}
-                  className="font-semibold text-sm bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-1 text-zinc-900 dark:text-zinc-100 min-w-[180px]"
-                  placeholder="Ruleset Name..."
-                />
-                <span className="text-zinc-300 dark:text-zinc-700 hidden sm:inline">·</span>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => { setDescription(e.target.value); onDirtyChange?.(true); }}
-                  className="text-xs text-zinc-500 dark:text-zinc-400 bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-1 flex-1 min-w-0 hidden sm:block"
-                  placeholder="Describe what this ruleset validates..."
-                />
-              </>
-            ) : (
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Validation Ruleset</h3>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {builderContext.hostType?.toUpperCase()}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {builderContext.mode === 'global' && (
-          <div className="flex items-center gap-2 shrink-0">
+      <BuilderTopBar
+        compact
+        builderName=""
+        titleNode={
+          builderContext.mode === 'global' || draftMode ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => { setName(e.target.value); onDirtyChange?.(true); }}
+                className="font-semibold text-sm bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-0.5 text-zinc-900 dark:text-zinc-100 min-w-[160px] max-w-[240px]"
+                placeholder="Ruleset Name..."
+              />
+              <span className="text-zinc-300 dark:text-zinc-700 hidden md:inline">·</span>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => { setDescription(e.target.value); onDirtyChange?.(true); }}
+                className="text-xs text-zinc-500 dark:text-zinc-400 bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-0.5 w-64 truncate hidden md:block"
+                placeholder="Describe what this ruleset validates..."
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Validation Ruleset</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {builderContext.hostType?.toUpperCase()}
+              </span>
+            </div>
+          )
+        }
+        right={
+          builderContext.mode === 'global' ? (
             <select
               value={associatedModuleId}
               onChange={(e) => { setAssociatedModuleId(e.target.value); onDirtyChange?.(true); }}
@@ -209,18 +204,12 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
                 ))}
               </optgroup>
             </select>
-
-            <Button
-              onClick={handleSaveRuleset}
-              disabled={saving}
-              className="h-8 flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 rounded-lg font-medium shadow-sm transition-all"
-            >
-              <Save size={13} />
-              <span>{saving ? 'Saving...' : 'Save Ruleset'}</span>
-            </Button>
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+        onSave={builderContext.mode === 'global' || draftMode ? handleSaveRuleset : undefined}
+        saveLabel={draftMode ? 'Save & Close' : 'Save Ruleset'}
+        isSaving={saving}
+      />
 
       <div className="flex-1 overflow-hidden">
         <ValidationsTab
