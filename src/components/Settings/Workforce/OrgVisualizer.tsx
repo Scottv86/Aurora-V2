@@ -5,6 +5,7 @@ import { usePositions } from '../../../hooks/usePositions';
 import { Briefcase, Users, ZoomIn, ZoomOut, Maximize, Search, User, Cpu } from 'lucide-react';
 import { Badge } from '../../UI/Primitives';
 import { motion } from 'framer-motion';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface TreeNode {
   x: number;
@@ -105,12 +106,7 @@ export const OrgVisualizer = () => {
 
   if (loading) {
     return (
-      <div className="flex h-[600px] items-center justify-center rounded-3xl border border-zinc-200 bg-white/50 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
-          <span className="text-zinc-500 animate-pulse text-sm font-medium">Loading Chart...</span>
-        </div>
-      </div>
+      <PageLoader variant="panel" label="Loading Chart..." className="h-[600px] rounded-3xl border border-zinc-200 dark:border-zinc-800" />
     );
   }
 

@@ -16,6 +16,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { PartyProfileTrigger } from '../../context/PartyProfileCardContext';
 import { toast } from 'sonner';
+import { PageLoader } from '../UI/PageLoader';
 
 interface PendingApprovalsProps {
   onRefresh: () => void;
@@ -114,12 +115,7 @@ export const PendingApprovals = ({ onRefresh }: PendingApprovalsProps) => {
 
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center gap-3">
-        <div className="w-10 h-10 border-3 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
-        <p className="text-sm font-medium text-zinc-500 text-center">
-          Scanning directory queue for pending verification...
-        </p>
-      </div>
+      <PageLoader variant="compact" label="Scanning directory queue for pending verification..." className="py-20" />
     );
   }
 

@@ -1,8 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Search, Database, PlusCircle, ArrowLeft, ArrowRight, Check, Layers, Sparkles } from 'lucide-react';
+import { Search, Database, PlusCircle, ArrowLeft, ArrowRight, Check, Layers, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
+import { PageLoader } from '../UI/PageLoader';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface SubmoduleSetupModalProps {
   isOpen: boolean;
@@ -210,60 +218,44 @@ export const SubmoduleSetupModal: React.FC<SubmoduleSetupModalProps> = ({
   }, [sourceType, selectedModuleId, newModuleName, modules]);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={handleClose}
-            className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm"
-          />
-
-          {/* Modal Container */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-2xl h-[70vh] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] shadow-2xl overflow-hidden flex flex-col"
-          >
-            {/* Header */}
-            <div className="p-6 border-b border-zinc-100 dark:border-zinc-900 flex items-center justify-between z-20">
-              <div className="flex items-center gap-4">
-                {step !== 'source' ? (
-                  <button
-                    onClick={handleBack}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-indigo-600 hover:border-indigo-500/20 transition-all"
-                  >
-                    <ArrowLeft size={16} />
-                  </button>
-                ) : (
-                  <div className="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-500">
-                    <Layers size={20} />
-                  </div>
-                )}
-                <div>
-                  <h2 className="text-base font-black text-zinc-900 dark:text-white uppercase tracking-tight">
-                    {step === 'source' ? 'Sub-module Setup' :
-                     step === 'configure' ? (sourceType === 'existing' ? 'Choose Existing Module' : 'Configure New Module') :
-                     'Confirm Configuration'}
-                  </h2>
-                  <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-0.5">
-                    {step === 'source' ? 'Link existing data or bootstrap a new submodule' :
-                     step === 'configure' ? 'Provide mapping specifications' :
-                     'Review setup before completing'}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={handleClose}
-                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-400 transition-all"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={handleClose}
+      className="max-w-2xl h-[70vh]"
+    >
+      <AuroraModalHeader
+        title={
+          step === 'source'
+            ? 'Sub-module Setup'
+            : step === 'configure'
+              ? sourceType === 'existing'
+                ? 'Choose Existing Module'
+                : 'Configure New Module'
+              : 'Confirm Configuration'
+        }
+        subtitle={
+          step === 'source'
+            ? 'Link existing data or bootstrap a new submodule'
+            : step === 'configure'
+              ? 'Provide mapping specifications'
+              : 'Review setup before completing'
+        }
+        icon={<Layers size={18} />}
+        tone="indigo"
+        actions={
+          step !== 'source' ? (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-indigo-600 transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={13} />
+              <span>Back</span>
+            </button>
+          ) : undefined
+        }
+        onClose={handleClose}
+      />
 
             {/* Stepper Progress Bar */}
             <div className="px-8 pt-4 pb-2 flex items-center gap-4">
@@ -380,7 +372,7 @@ export const SubmoduleSetupModal: React.FC<SubmoduleSetupModalProps> = ({
                   >
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div className="md:col-span-2 space-y-2">
-                        <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Module Name</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Module Name</label>
                         <input
                           type="text"
                           placeholder="e.g. Sub-tasks, Relatives, Deliverables..."
@@ -390,7 +382,7 @@ export const SubmoduleSetupModal: React.FC<SubmoduleSetupModalProps> = ({
                         />
                       </div>
                       <div className="space-y-2">
-                        <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Key Prefix</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Key Prefix</label>
                         <input
                           type="text"
                           placeholder="e.g. SUB"
@@ -402,7 +394,7 @@ export const SubmoduleSetupModal: React.FC<SubmoduleSetupModalProps> = ({
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Choose Icon</label>
+                      <label className="text-xs font-medium text-zinc-500 px-1 block">Choose Icon</label>
                       <div className="grid grid-cols-4 gap-3">
                         {COMMON_ICONS.map(ico => (
                           <button
@@ -459,45 +451,44 @@ export const SubmoduleSetupModal: React.FC<SubmoduleSetupModalProps> = ({
                     exit={{ opacity: 0 }}
                     className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4 z-[99]"
                   >
-                    <div className="w-10 h-10 border-4 border-indigo-500/20 border-t-indigo-600 rounded-full animate-spin" />
-                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest animate-pulse">Setting up relationship...</span>
+                    <PageLoader variant="panel" label="Setting up relationship..." className="bg-transparent dark:bg-transparent" />
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
             {/* Footer */}
-            <div className="p-6 border-t border-zinc-100 dark:border-zinc-900 flex items-center justify-end gap-3 bg-zinc-50/50 dark:bg-transparent">
+            <AuroraModalFooter>
               <button
+                type="button"
                 onClick={handleClose}
-                className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-600 dark:text-zinc-400 rounded-xl text-xs font-bold transition-all"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
-              
+
               {step !== 'confirm' ? (
                 <button
+                  type="button"
                   onClick={handleNext}
                   disabled={(step === 'source' && !sourceType) || (step === 'configure' && sourceType === 'existing' && !selectedModuleId) || (step === 'configure' && sourceType === 'new' && (!newModuleName.trim() || !newModulePrefix.trim()))}
-                  className="px-5 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl text-xs font-bold hover:bg-indigo-600 dark:hover:bg-white hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 shadow-md"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
                   <span>Continue</span>
                   <ArrowRight size={14} />
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={handleConfirm}
                   disabled={isProcessing}
-                  className="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg shadow-indigo-500/10"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
                   <span>Complete Setup</span>
                   <Check size={14} />
                 </button>
               )}
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

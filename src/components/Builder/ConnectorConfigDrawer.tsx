@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, ShieldCheck, Loader2, Save } from 'lucide-react';
+import {
+  motion,
+  AnimatePresence } from 'motion/react';
+import { X,
+  ShieldCheck,
+  Save,
+} from 'lucide-react';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface ConnectorConfigDrawerProps {
   isOpen: boolean;
@@ -78,7 +84,7 @@ export const ConnectorConfigDrawer: React.FC<ConnectorConfigDrawerProps> = ({
               <div className="space-y-6">
                 {configFields.length > 0 ? configFields.map((field: any) => (
                   <div key={field.name} className="space-y-2">
-                    <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest px-1">{field.label || field.name}</label>
+                    <label className="text-xs font-medium text-zinc-500 px-1">{field.label || field.name}</label>
                     <input 
                       type="password"
                       placeholder={field.placeholder || `Enter ${field.label || field.name}`}
@@ -102,7 +108,7 @@ export const ConnectorConfigDrawer: React.FC<ConnectorConfigDrawerProps> = ({
                 disabled={isSaving}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {isSaving ? <AuroraSpinner size={16} /> : <Save size={16} />}
                 Save & Snap to Canvas
               </button>
             </div>

@@ -1,6 +1,4 @@
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
   AlertTriangle, 
   Workflow, 
   Trash2, 
@@ -13,6 +11,14 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useState, useEffect } from 'react';
+import { PageLoader } from './UI/PageLoader';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from './UI/AuroraModal';
 
 interface Asset {
   id: string;
@@ -73,48 +79,25 @@ export const DeleteModuleModal = ({ isOpen, onClose, onConfirm, module, tenantId
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[1001] flex items-center justify-center p-4">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-white/60 dark:bg-black/60 backdrop-blur-md"
-          />
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl overflow-hidden"
-          >
-            {/* Header */}
-            <div className="p-8 border-b border-zinc-100 dark:border-zinc-800/50 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 rounded-2xl shadow-inner">
-                  <AlertTriangle size={24} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-zinc-900 dark:text-white leading-tight">Delete {module.name}?</h2>
-                  <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mt-0.5">Custom Module Deletion</p>
-                </div>
-              </div>
-              <button 
-                onClick={onClose}
-                className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full"
-              >
-                <X size={20} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && module)}
+      onClose={isDeleting ? () => {} : onClose}
+      closeOnBackdropClick={!isDeleting}
+      className="max-w-lg max-h-[88vh]"
+    >
+      <AuroraModalHeader
+        title={`Delete ${module?.name || 'Module'}?`}
+        subtitle="Custom Module Deletion"
+        icon={<AlertTriangle size={18} />}
+        tone="rose"
+        onClose={onClose}
+        closeDisabled={isDeleting}
+      />
 
-            {/* Content */}
-            <div className="p-8 max-h-[60vh] overflow-y-auto custom-scrollbar space-y-8">
+      {/* Content */}
+      <div className="p-6 flex-1 overflow-y-auto custom-scrollbar space-y-6">
               {loading ? (
-                <div className="flex flex-col items-center justify-center py-12 gap-4">
-                  <div className="w-10 h-10 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
-                  <p className="text-sm font-bold text-zinc-500 animate-pulse">Scanning dependencies...</p>
-                </div>
+                <PageLoader variant="compact" label="Scanning dependencies..." className="py-12" />
               ) : (
                 <>
                   <section className="space-y-4">
@@ -192,38 +175,37 @@ export const DeleteModuleModal = ({ isOpen, onClose, onConfirm, module, tenantId
             </div>
 
             {/* Footer */}
-            <div className="p-8 border-t border-zinc-100 dark:border-zinc-800/50 bg-zinc-50/50 dark:bg-zinc-900/50 flex gap-4">
+            <AuroraModalFooter>
               <button 
+                type="button"
                 onClick={onClose}
                 disabled={isDeleting}
-                className="flex-1 py-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl font-bold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
               <button 
+                type="button"
                 onClick={handleConfirm}
                 disabled={loading || isDeleting}
                 className={cn(
-                  "flex-1 py-4 bg-red-500 text-white rounded-2xl font-bold shadow-xl shadow-red-500/20 hover:bg-red-600 transition-all disabled:opacity-50 flex items-center justify-center gap-2",
+                  AURORA_MODAL_DANGER_BTN,
                   isDeleting && "animate-pulse"
                 )}
               >
                 {isDeleting ? (
                   <>
-                    <Trash2 size={18} className="animate-bounce" />
+                    <Trash2 size={14} className="animate-bounce" />
                     <span>Deleting...</span>
                   </>
                 ) : (
                   <>
-                    <Trash2 size={18} />
+                    <Trash2 size={14} />
                     <span>Delete Module</span>
                   </>
                 )}
               </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

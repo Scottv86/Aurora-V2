@@ -12,6 +12,14 @@ import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import { Table } from '../UI/Table';
 import { Skeleton } from '../UI/Skeleton';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../UI/AuroraModal';
 
 interface RecursiveCollectionBlockProps {
   parentRecordId: string;
@@ -859,7 +867,7 @@ export const RecursiveCollectionBlock: React.FC<RecursiveCollectionBlockProps> =
                 <div className="max-h-40 overflow-y-auto space-y-1 custom-scrollbar pr-1">
                   {searchingRecords ? (
                     <div className="py-4 text-center text-[10px] text-zinc-400 font-bold uppercase tracking-widest flex items-center justify-center gap-2">
-                      <div className="w-3.5 h-3.5 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+                      <AuroraSpinner className="w-3.5 h-3.5 text-indigo-500" />
                       Searching...
                     </div>
                   ) : filteredAvailableRecords.length === 0 ? (
@@ -930,49 +938,40 @@ export const RecursiveCollectionBlock: React.FC<RecursiveCollectionBlockProps> =
         )}
 
       {/* Delete Confirmation Modal */}
-      <AnimatePresence>
-        {showDeleteModal && (
-          <div className="fixed inset-0 z-[2000] flex items-center justify-center p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteModal(false)}
-              className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl p-10 space-y-8"
-            >
-              <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                <AlertCircle size={32} />
-              </div>
-              <div className="text-center space-y-2">
-                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">Unlink Record?</h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                  Are you sure you want to unlink this record from the parent? This action will not delete the record, but will remove the association.
-                </p>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button 
-                  onClick={() => setShowDeleteModal(false)} 
-                  className="flex-1 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={confirmDelete} 
-                  className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-bold text-sm hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20"
-                >
-                  Unlink
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <AuroraModal
+        isOpen={Boolean(showDeleteModal)}
+        onClose={() => setShowDeleteModal(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Unlink Record?"
+          subtitle="Remove this association from the parent record"
+          icon={<AlertCircle size={18} />}
+          tone="rose"
+          onClose={() => setShowDeleteModal(false)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-500 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed">
+            Are you sure you want to unlink this record from the parent? This action will not delete the record, but will remove the association.
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowDeleteModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={confirmDelete}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Unlink
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

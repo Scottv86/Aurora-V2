@@ -1,27 +1,31 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { 
-  Share2, 
-  Search, 
-  X, 
-  UserCheck, 
-  UserPlus, 
-  Copy, 
-  Check, 
-  MessageSquare, 
-  Users, 
+  Share2,
+  Search,
+  UserCheck,
+  UserPlus,
+  Copy,
+  Check,
+  MessageSquare,
+  Users,
   Send,
-  Loader2,
   FileText,
-  Building
+  Building,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { UserAvatarWithPresence } from '../Common/UserPresenceBadge';
 import { DATA_API_URL } from '../../config';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface ShareRecordModalProps {
   isOpen: boolean;
@@ -100,29 +104,6 @@ export const ShareRecordModal: React.FC<ShareRecordModalProps> = ({
       setCopiedLink(false);
     }
   }, [isOpen]);
-
-  // Prevent body scrolling when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
-
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const currentMemberId = platformUser?.memberId || platformUser?.cuid;
   const currentUserId = platformUser?.id;
@@ -237,52 +218,20 @@ export const ShareRecordModal: React.FC<ShareRecordModalProps> = ({
     }
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-          {/* Fullscreen Backdrop with Blur covering the entire app shell */}
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm cursor-pointer"
-          />
-
-          {/* Modal Dialog Window with signature Aurora spring physics */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
-          >
-          {/* Header */}
-          <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                <Share2 className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 truncate">
-                  Share Record
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[280px] sm:max-w-sm">
-                  {recordTitle} • {moduleName}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-lg max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Share Record"
+        subtitle={`${recordTitle} • ${moduleName}`}
+        icon={<Share2 className="h-5 w-5" />}
+        tone="indigo"
+        onClose={onClose}
+        closeDisabled={isSharing}
+      />
 
           {/* Body */}
           <div className="p-6 space-y-5 overflow-y-auto flex-1 custom-scrollbar">
@@ -307,7 +256,7 @@ export const ShareRecordModal: React.FC<ShareRecordModalProps> = ({
             {/* Member Picker Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5" /> Share with Team Members
                 </label>
                 <div className="flex items-center gap-2">
@@ -421,7 +370,7 @@ export const ShareRecordModal: React.FC<ShareRecordModalProps> = ({
 
             {/* Optional Personal Note */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                 <MessageSquare className="h-3.5 w-3.5" /> Optional Note
               </label>
               <textarea
@@ -435,45 +384,41 @@ export const ShareRecordModal: React.FC<ShareRecordModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
-              <Building size={14} className="text-indigo-500" />
-              <span>Sends instant in-app & drawer notifications</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSharing}
-                className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleShare}
-                disabled={isSharing || selectedMemberIds.length === 0}
-                className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
-              >
-                {isSharing ? (
-                  <>
-                    <Loader2 size={13} className="animate-spin" />
-                    <span>Sharing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send size={13} />
-                    <span>Share ({selectedMemberIds.length})</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    )}
-  </AnimatePresence>,
-  document.body
-);
+          <AuroraModalFooter
+            left={
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 hidden sm:flex items-center gap-1.5">
+                <Building size={14} className="text-indigo-500" />
+                <span>Sends instant in-app & drawer notifications</span>
+              </div>
+            }
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSharing}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              disabled={isSharing || selectedMemberIds.length === 0}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSharing ? (
+                <>
+                  <AuroraSpinner size={13} />
+                  <span>Sharing...</span>
+                </>
+              ) : (
+                <>
+                  <Send size={13} />
+                  <span>Share ({selectedMemberIds.length})</span>
+                </>
+              )}
+            </button>
+          </AuroraModalFooter>
+    </AuroraModal>
+  );
 };

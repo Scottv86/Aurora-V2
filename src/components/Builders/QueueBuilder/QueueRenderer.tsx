@@ -13,6 +13,7 @@ import { checkCondition, getFieldValue, cn, flattenFields, slugify, evaluateForm
 import { UserAvatarWithPresence } from '../../Common/UserPresenceBadge';
 import { QueueEntity } from '../../../types/platform';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
+import { KpiRibbon } from '../../UI/KpiRibbon';
 import { Table, Column } from '../../UI/Table';
 import { FloatingBulkActionBar } from '../../UI/FloatingBulkActionBar';
 import { useRecordSelection } from '../../../hooks/useRecordSelection';
@@ -20,6 +21,13 @@ import { ShareRecordModal } from '../../Platform/ShareRecordModal';
 import { MoveRecordModal } from '../../Platform/MoveRecordModal';
 import { BulkPasteRecordModal } from '../../Platform/BulkPasteRecordModal';
 import { RecordDetailView } from '../../../pages/Record/RecordDetailView';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../UI/AuroraModal';
 
 const InlineAssigneeCell = ({
   record,
@@ -559,6 +567,21 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
 
   // Multi-record selection across all queue layouts
   const selection = useRecordSelection(filteredRecords);
+  const lastSelectionAnchorRef = useRef<string | number | null>(null);
+
+  // Clear multi-selection on Escape key
+  useEffect(() => {
+    if (selection.selectedCount === 0) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      selection.clearSelection();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selection.selectedCount, selection.clearSelection]);
 
   // Inline Assignee Claim/Update mutation
   const updateMutation = useMutation({
@@ -1558,17 +1581,36 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                   <div
                     key={rec.id}
                     onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey) {
+                      if (!readOnly && e.shiftKey) {
+                        e.preventDefault();
                         e.stopPropagation();
-                        selection.toggleRecord(rec.id);
+                        const anchorId = lastSelectionAnchorRef.current ?? effectiveSplitRecordId;
+                        if (anchorId != null) {
+                          selection.selectRange(
+                            anchorId,
+                            rec.id,
+                            splitRecords.map((r) => r.id),
+                            e.metaKey || e.ctrlKey
+                          );
+                        } else {
+                          selection.toggleRecord(rec.id);
+                          lastSelectionAnchorRef.current = rec.id;
+                        }
                         return;
                       }
+                      if (!readOnly && (e.metaKey || e.ctrlKey)) {
+                        e.stopPropagation();
+                        selection.toggleRecord(rec.id);
+                        lastSelectionAnchorRef.current = rec.id;
+                        return;
+                      }
+                      lastSelectionAnchorRef.current = rec.id;
                       setSelectedSplitRecordId(rec.id);
                     }}
                     className={cn(
                       "group p-3 rounded-none border transition-colors cursor-pointer select-none relative active:scale-[0.995] transition-transform duration-75",
                       isMultiSelected
-                        ? "bg-indigo-50/40 dark:bg-indigo-500/10 border-indigo-300 dark:border-indigo-600 border-l-4 border-l-indigo-400"
+                        ? "bg-indigo-100/75 dark:bg-indigo-500/20 border-indigo-400 dark:border-indigo-400/80 ring-1 ring-inset ring-indigo-500/35 border-l-4 border-l-indigo-600 dark:border-l-indigo-400"
                         : rowFmt.hasMatch
                           ? cn("border-l-4", rowFmt.rowClassName)
                           : "bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800/80 border-l-4 border-l-transparent",
@@ -1580,7 +1622,12 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                     {isSelected && (
                       <motion.div
                         layoutId="queueRecordActiveHighlight"
-                        className="absolute -inset-px z-0 pointer-events-none rounded-none bg-indigo-50/85 dark:bg-indigo-500/[0.14] border border-indigo-300/90 dark:border-indigo-500/50 border-l-4 border-l-indigo-600 dark:border-l-indigo-500 shadow-xs dark:shadow-[0_0_20px_rgba(99,102,241,0.08)]"
+                        className={cn(
+                          "absolute -inset-px z-0 pointer-events-none rounded-none border border-l-4 shadow-xs dark:shadow-[0_0_20px_rgba(99,102,241,0.08)]",
+                          isMultiSelected
+                            ? "bg-indigo-100/85 dark:bg-indigo-500/25 border-indigo-400 dark:border-indigo-400 ring-1 ring-inset ring-indigo-500/40 border-l-indigo-600 dark:border-l-indigo-400"
+                            : "bg-indigo-50/85 dark:bg-indigo-500/[0.14] border-indigo-300/90 dark:border-indigo-500/50 border-l-indigo-600 dark:border-l-indigo-500"
+                        )}
                         transition={{
                           type: "spring",
                           stiffness: 450,
@@ -1595,30 +1642,6 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                     <div className="relative z-10 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          {!readOnly && (
-                            <div
-                              className={cn(
-                                "transition-opacity cursor-pointer p-0.5 shrink-0 -ml-1",
-                                isMultiSelected
-                                  ? "opacity-100"
-                                  : selection.selectedCount > 0
-                                    ? "opacity-60 hover:opacity-100"
-                                    : "opacity-0 group-hover:opacity-100"
-                              )}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                selection.toggleRecord(rec.id);
-                              }}
-                              title={isMultiSelected ? "Deselect" : "Select"}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isMultiSelected}
-                                onChange={() => {}}
-                                className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600 pointer-events-none"
-                              />
-                            </div>
-                          )}
                           {RowIcon && <RowIcon size={13} className={cn("shrink-0", rowFmt.iconColor || "text-rose-500")} />}
                           <span className={cn(
                             "text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md transition-all duration-200",
@@ -2108,7 +2131,6 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       enableFilters={true}
       filterFields={queueFilterFields}
       enableGrouping={true}
-      enableAskAurora={true}
       enableChartToggle={true}
       currentUserId={(platformUser as any)?.memberId || (platformUser as any)?.cuid || (platformUser as any)?.id || (session?.user as any)?.id}
       currentUserName={(platformUser as any)?.name || (session?.user as any)?.user_metadata?.full_name || (session?.user as any)?.email}
@@ -2235,6 +2257,14 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
               </div>
             </div>
           </div>
+          {Array.isArray((activeQueue?.queueConfig as any)?.headerMetrics) &&
+            (activeQueue?.queueConfig as any).headerMetrics.length > 0 && (
+              <KpiRibbon
+                metrics={(activeQueue?.queueConfig as any).headerMetrics}
+                variant="strip"
+                className="mt-2.5"
+              />
+            )}
         </div>
       )}
       {currentListLayout === 'split' ? (
@@ -2320,7 +2350,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {modalRecord && (
-            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-6">
+            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-3 overflow-hidden">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -2332,7 +2362,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                 initial={{ opacity: 0, scale: 0.96, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: 10 }}
-                className="relative w-full max-w-[96vw] 2xl:max-w-[1720px] h-[92vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col z-10"
+                className="relative w-full h-full bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col z-10"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="absolute right-4 top-4 z-50">
@@ -2362,53 +2392,41 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
         document.body
       )}
 
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {recordToDelete && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setRecordToDelete(null)}
-                className="absolute inset-0 bg-white/60 dark:bg-black/60 backdrop-blur-md"
-              />
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl p-10 space-y-8"
-              >
-                <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                  <LucideIcons.AlertCircle size={32} />
-                </div>
-                <div className="text-center space-y-2">
-                  <h3 className="text-xl font-bold text-zinc-900 dark:text-white">Delete Entry?</h3>
-                  <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                    Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
-                  </p>
-                </div>
-                <div className="flex gap-4 pt-4">
-                  <button 
-                    onClick={() => setRecordToDelete(null)}
-                    className="flex-1 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => singleDeleteMutation.mutate(recordToDelete)}
-                    disabled={singleDeleteMutation.isPending}
-                    className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-bold text-sm hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20 cursor-pointer disabled:opacity-50"
-                  >
-                    {singleDeleteMutation.isPending ? 'Moving...' : 'Move to Recycling Bin'}
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+      <AuroraModal
+        isOpen={Boolean(recordToDelete)}
+        onClose={() => setRecordToDelete(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete Entry?"
+          subtitle="Move this record to the Recycling Bin"
+          icon={<LucideIcons.AlertCircle size={18} />}
+          tone="rose"
+          onClose={() => setRecordToDelete(null)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-500 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed">
+            Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setRecordToDelete(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => recordToDelete && singleDeleteMutation.mutate(recordToDelete)}
+            disabled={singleDeleteMutation.isPending}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            {singleDeleteMutation.isPending ? 'Moving...' : 'Move to Recycling Bin'}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Share Record Modal */}
       <ShareRecordModal

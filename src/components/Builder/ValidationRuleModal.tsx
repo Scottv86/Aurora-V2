@@ -1,21 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, 
-  Sparkles, 
-  Play, 
+import {
+  X,
+  Sparkles,
+  Play,
   CheckCircle,
   AlertTriangle,
-  Loader2,
   Code,
   Hash,
   Search,
   Info,
-  FunctionSquare
+  FunctionSquare,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { ValidationRule, evaluateRuleExpression } from '../../lib/validationEngine';
 import { generateExpression } from '../../services/aiService';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface ValidationRuleModalProps {
   isOpen: boolean;
@@ -427,8 +434,6 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
     });
   };
 
-  if (!isOpen) return null;
-
   // Filter fields and functions based on search query
   const filteredFields = fields
     .filter(f => f.type !== 'heading' && f.type !== 'divider' && f.type !== 'spacer')
@@ -445,43 +450,18 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-[92vw] h-[90vh]"
+    >
+      <AuroraModalHeader
+        title={rule ? 'Edit Rule' : 'New Rule'}
+        subtitle="Create expressions to ensure field data meets constraint rules."
+        icon={<Code size={18} />}
+        tone="indigo"
+        onClose={onClose}
       />
-
-      {/* Modal Card */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 15 }}
-        className="relative w-full max-w-[92vw] h-[90vh] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[3rem] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col"
-      >
-        {/* Header */}
-        <div className="px-8 py-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-650 dark:text-indigo-400">
-              <Code size={18} />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-zinc-900 dark:text-white tracking-tight">
-                {rule ? 'Edit Rule' : 'New Rule'}
-              </h3>
-              <p className="text-[10px] text-zinc-500 font-medium">Create expressions to ensure field data meets constraint rules.</p>
-            </div>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-zinc-650 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all"
-          >
-            <X size={18} />
-          </button>
-        </div>
 
         {/* Content Body */}
         <div className="flex-1 overflow-hidden flex divide-x divide-zinc-200 dark:divide-zinc-800">
@@ -618,7 +598,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
                     disabled={isGenerating || !aiPrompt.trim()}
                     className="px-4 py-2 bg-white text-indigo-650 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-zinc-50 transition-all flex items-center gap-1.5 disabled:opacity-50"
                   >
-                    {isGenerating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    {isGenerating ? <AuroraSpinner size={12} /> : <Sparkles size={12} />}
                     <span>Generate</span>
                   </button>
                 </div>
@@ -629,7 +609,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-1">Rule Name</label>
+                  <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 px-1">Rule Name</label>
                   <input 
                     type="text"
                     value={name}
@@ -640,7 +620,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-1">Severity</label>
+                    <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 px-1">Severity</label>
                     <select
                       value={severity}
                       onChange={(e) => setSeverity(e.target.value as any)}
@@ -705,7 +685,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
               {/* Expression Textarea */}
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center px-1">
-                  <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">Rule Expression</label>
+                  <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500">Rule Expression</label>
                   <div className="flex items-center gap-3">
                     <span className="text-[9px] text-zinc-400 dark:text-zinc-500 font-medium italic">Evaluates to TRUE when valid</span>
                     <button 
@@ -843,7 +823,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
 
               {/* Error Message */}
               <div className="space-y-1.5">
-                <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-1">Custom Error Message</label>
+                <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 px-1">Custom Error Message</label>
                 <input 
                   type="text"
                   value={errorMessage}
@@ -937,7 +917,7 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
 
                 return usedFields.map(f => (
                   <div key={f.id} className="space-y-1 animate-in fade-in slide-in-from-top-1 duration-200">
-                    <label className="text-[8.5px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wide px-1">
+                    <label className="text-[8.5px] font-medium text-zinc-400 dark:text-zinc-500 px-1">
                       {f.label}{f.name ? ` (${f.name})` : ''}
                     </label>
                     <input 
@@ -960,22 +940,22 @@ export const ValidationRuleModal: React.FC<ValidationRuleModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-8 py-5 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-3 bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0">
-          <button 
+        <AuroraModalFooter>
+          <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-350 hover:bg-zinc-50 dark:hover:bg-zinc-750 rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+            className={AURORA_MODAL_CANCEL_BTN}
           >
             Cancel
           </button>
-          <button 
+          <button
+            type="button"
             onClick={handleSave}
-            className="px-6 py-2.5 bg-indigo-600 text-white hover:bg-indigo-500 rounded-xl text-xs font-bold uppercase tracking-wider transition-all shadow-md shadow-indigo-500/10"
+            className={AURORA_MODAL_PRIMARY_BTN}
           >
             Save Rule
           </button>
-        </div>
-
-      </motion.div>
-    </div>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

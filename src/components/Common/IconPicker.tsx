@@ -39,7 +39,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({ value, onChange, label }
   return (
     <div className="space-y-1.5">
       {label && (
-        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider px-1 block">
+        <label className="text-xs font-medium text-zinc-400 px-1 block">
           {label}
         </label>
       )}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Layers, Globe, Layout, Database, X, ArrowRight, ShieldCheck } from 'lucide-react';
 
 
@@ -25,6 +26,7 @@ export const DependencyDrawer: React.FC<DependencyDrawerProps> = ({
   entityType,
   dependencies
 }) => {
+  const navigate = useNavigate();
   if (!isOpen) return null;
 
   const getTypeIcon = (type: DependencyItem['type']) => {
@@ -75,7 +77,13 @@ export const DependencyDrawer: React.FC<DependencyDrawerProps> = ({
             {dependencies.map((item) => (
               <div
                 key={item.id}
-                className="p-4 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl flex items-center justify-between hover:border-indigo-500/40 transition-all group"
+                onClick={() => {
+                  if (item.url) {
+                    onClose();
+                    navigate(item.url);
+                  }
+                }}
+                className="p-4 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl flex items-center justify-between hover:border-indigo-500/40 transition-all group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <div className="p-2 bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm">

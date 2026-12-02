@@ -13,11 +13,17 @@ import {
   Circle,
   AlertTriangle,
   ShieldAlert,
-  X,
   Check,
   DollarSign
 } from 'lucide-react';
-import { Button, Input } from '../../UI/Primitives';
+import { Input } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 import { cn } from '../../../lib/utils';
 import {
   Booking,
@@ -53,10 +59,9 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   onDelete,
   onStatusChange
 }) => {
-  if (!event) return null;
-  const style = ARCHETYPE_STYLES[event.archetype];
-  const start = safeParseDate(event.startDateTime);
-  const end = safeParseDate(event.endDateTime);
+  const style = event ? ARCHETYPE_STYLES[event.archetype] : null;
+  const start = event ? safeParseDate(event.startDateTime) : null;
+  const end = event ? safeParseDate(event.endDateTime) : null;
 
   const statuses: BookingStatus[] = [
     'HELD',
@@ -68,151 +73,130 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   ];
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl animate-in fade-in zoom-in-95"
-      >
-        {/* Top Accent Header */}
-        <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-start justify-between gap-3 bg-zinc-50/70 dark:bg-zinc-800/30">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className={cn('w-3.5 h-10 rounded-full shrink-0 mt-0.5', event.resourceColor || style.dot)} />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={cn('text-[10px] font-black uppercase px-2 py-0.5 rounded-md', style.badge)}>
-                  {style.label}
-                </span>
-                <span className="text-[10px] font-mono text-zinc-400">{event.id}</span>
+    <AuroraModal isOpen={Boolean(event)} onClose={onClose} className="max-w-lg max-h-[88vh]">
+      {event && style && start && end && (
+        <>
+          <AuroraModalHeader
+            title={event.customerName}
+            subtitle={event.configTitle}
+            badge={style.label}
+            icon={
+              <div className={cn('w-3 h-3 rounded-full', event.resourceColor || style.dot)} />
+            }
+            tone="indigo"
+            onClose={onClose}
+            actions={
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onEdit(event)}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                  title="Edit / Reschedule"
+                >
+                  <Edit3 size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(event.id)}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 transition-colors cursor-pointer"
+                  title="Delete Booking"
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
-              <h3 className="text-base font-black text-zinc-900 dark:text-white mt-1 truncate">
-                {event.customerName}
-              </h3>
-              <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 truncate">
-                {event.configTitle}
-              </p>
-            </div>
-          </div>
+            }
+          />
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => onEdit(event)}
-              className="p-2 rounded-xl hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 transition-colors cursor-pointer"
-              title="Edit / Reschedule"
-            >
-              <Edit3 size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(event.id)}
-              className="p-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 transition-colors cursor-pointer"
-              title="Delete Booking"
-            >
-              <Trash2 size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-              title="Close"
-            >
-              <X size={15} />
-            </button>
-          </div>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 space-y-4 text-xs">
-          {/* Date & Time */}
-          <div className="flex items-start gap-3">
-            <Clock size={16} className="text-indigo-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-zinc-900 dark:text-white">
-                {format(start, 'EEEE, MMMM d, yyyy')}
-                {format(start, 'yyyy-MM-dd') !== format(end, 'yyyy-MM-dd')
-                  ? ` → ${format(end, 'EEEE, MMMM d, yyyy')}`
-                  : ''}
-              </p>
-              <p className="text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
-                {formatTimeRange(event.startDateTime, event.endDateTime)}
-              </p>
+          {/* Body */}
+          <div className="p-6 space-y-4 text-xs overflow-y-auto custom-scrollbar flex-1">
+            {/* Date & Time */}
+            <div className="flex items-start gap-3">
+              <Clock size={16} className="text-indigo-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-zinc-900 dark:text-white">
+                  {format(start, 'EEEE, MMMM d, yyyy')}
+                  {format(start, 'yyyy-MM-dd') !== format(end, 'yyyy-MM-dd')
+                    ? ` → ${format(end, 'EEEE, MMMM d, yyyy')}`
+                    : ''}
+                </p>
+                <p className="text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
+                  {formatTimeRange(event.startDateTime, event.endDateTime)}
+                </p>
+              </div>
             </div>
-          </div>
 
-          {/* Resource */}
-          <div className="flex items-center gap-3">
-            <User size={16} className="text-indigo-500 shrink-0" />
-            <div>
-              <span className="text-zinc-400 text-[10px] font-black uppercase block">Assigned Resource</span>
-              <span className="font-bold text-zinc-900 dark:text-white">{event.resourceName}</span>
+            {/* Resource */}
+            <div className="flex items-center gap-3">
+              <User size={16} className="text-indigo-500 shrink-0" />
+              <div>
+                <span className="text-zinc-400 text-[10px] font-black uppercase block">Assigned Resource</span>
+                <span className="font-bold text-zinc-900 dark:text-white">{event.resourceName}</span>
+              </div>
             </div>
-          </div>
 
-          {/* Contact & Price */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
-            <div className="flex items-center gap-2 min-w-0">
-              <Mail size={14} className="text-zinc-400 shrink-0" />
-              <span className="truncate text-zinc-700 dark:text-zinc-300 font-medium">
-                {event.customerEmail || 'No email'}
-              </span>
-            </div>
-            {event.customerPhone && (
+            {/* Contact & Price */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2 min-w-0">
-                <Phone size={14} className="text-zinc-400 shrink-0" />
+                <Mail size={14} className="text-zinc-400 shrink-0" />
                 <span className="truncate text-zinc-700 dark:text-zinc-300 font-medium">
-                  {event.customerPhone}
+                  {event.customerEmail || 'No email'}
                 </span>
               </div>
-            )}
-            {event.totalPrice !== undefined && event.totalPrice > 0 && (
-              <div className="flex items-center gap-2">
-                <DollarSign size={14} className="text-emerald-500 shrink-0" />
-                <span className="font-black text-emerald-600 dark:text-emerald-400">
-                  ${event.totalPrice} {event.currency || 'USD'}
-                </span>
+              {event.customerPhone && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <Phone size={14} className="text-zinc-400 shrink-0" />
+                  <span className="truncate text-zinc-700 dark:text-zinc-300 font-medium">
+                    {event.customerPhone}
+                  </span>
+                </div>
+              )}
+              {event.totalPrice !== undefined && event.totalPrice > 0 && (
+                <div className="flex items-center gap-2">
+                  <DollarSign size={14} className="text-emerald-500 shrink-0" />
+                  <span className="font-black text-emerald-600 dark:text-emerald-400">
+                    ${event.totalPrice} {event.currency || 'USD'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {event.notes && (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
+                <FileText size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">{event.notes}</p>
               </div>
             )}
-          </div>
 
-          {event.notes && (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
-              <FileText size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">{event.notes}</p>
-            </div>
-          )}
-
-          {/* Status Workflow Transition Pills */}
-          <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-              Booking Lifecycle Status
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {statuses.map(st => {
-                const active = event.status === st;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => onStatusChange(event.id, st)}
-                    className={cn(
-                      'px-2.5 py-1 rounded-xl text-[10px] font-black uppercase transition-all cursor-pointer border',
-                      active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-indigo-400'
-                    )}
-                  >
-                    {st.replace('_', ' ')}
-                  </button>
-                );
-              })}
+            {/* Status Workflow Transition Pills */}
+            <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+              <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
+                Booking Lifecycle Status
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {statuses.map(st => {
+                  const active = event.status === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => onStatusChange(event.id, st)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-xl text-[10px] font-black uppercase transition-all cursor-pointer border',
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-indigo-400'
+                      )}
+                    >
+                      {st.replace('_', ' ')}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AuroraModal>
   );
 };
 
@@ -232,95 +216,84 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onToggleComplete,
   onDelete
 }) => {
-  if (!task) return null;
-  const due = safeParseDate(task.dueAt);
-  const isDone = task.status === 'COMPLETED';
+  const due = task ? safeParseDate(task.dueAt) : null;
+  const isDone = task?.status === 'COMPLETED';
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
-      >
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-start gap-2.5">
-            <button
-              type="button"
-              onClick={e => onToggleComplete(task, e)}
-              className="mt-0.5 text-emerald-600 dark:text-emerald-400 cursor-pointer"
-            >
-              {isDone ? <CheckCircle2 size={20} /> : <Circle size={20} />}
-            </button>
-            <div>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                {task.priority} Reminder / Task
-              </span>
-              <h3 className={cn('text-sm font-black text-zinc-900 dark:text-white mt-1', isDone && 'line-through opacity-60')}>
+    <AuroraModal isOpen={Boolean(task)} onClose={onClose} className="max-w-md">
+      {task && due && (
+        <>
+          <AuroraModalHeader
+            title={
+              <span className={cn(isDone && 'line-through opacity-60')}>
                 {task.title}
-              </h3>
+              </span>
+            }
+            badge={`${task.priority} Task`}
+            icon={
+              <button
+                type="button"
+                onClick={e => onToggleComplete(task, e)}
+                className="cursor-pointer flex items-center justify-center"
+              >
+                {isDone ? <CheckCircle2 size={18} /> : <Circle size={18} />}
+              </button>
+            }
+            tone="emerald"
+            onClose={onClose}
+            actions={
+              <button
+                type="button"
+                onClick={() => onDelete(task)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 cursor-pointer transition-colors"
+                title="Delete Task"
+              >
+                <Trash2 size={14} />
+              </button>
+            }
+          />
+
+          <div className="p-6 space-y-3 text-xs">
+            <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-semibold">
+              <Clock size={14} className="text-emerald-500" />
+              <span>
+                Due {format(due, 'EEEE, MMM d, yyyy')} at {format(due, 'h:mm a')}
+              </span>
             </div>
+
+            {task.assignedToName && (
+              <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+                <User size={14} className="text-zinc-400" />
+                <span>Assigned to {task.assignedToName}</span>
+              </div>
+            )}
+
+            {task.description && (
+              <p className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
+                {task.description}
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onDelete(task)}
-              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 cursor-pointer"
-              title="Delete Task"
-            >
-              <Trash2 size={14} />
+          <AuroraModalFooter>
+            <button type="button" onClick={onClose} className={AURORA_MODAL_CANCEL_BTN}>
+              Close
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 cursor-pointer"
+              onClick={e => {
+                onToggleComplete(task, e);
+                onClose();
+              }}
+              className="px-5 h-9 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-emerald-500/25 inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <X size={15} />
+              <Check size={13} />
+              {isDone ? 'Reopen Task' : 'Mark Completed'}
             </button>
-          </div>
-        </div>
-
-        <div className="space-y-3 text-xs">
-          <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-semibold">
-            <Clock size={14} className="text-emerald-500" />
-            <span>
-              Due {format(due, 'EEEE, MMM d, yyyy')} at {format(due, 'h:mm a')}
-            </span>
-          </div>
-
-          {task.assignedToName && (
-            <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-              <User size={14} className="text-zinc-400" />
-              <span>Assigned to {task.assignedToName}</span>
-            </div>
-          )}
-
-          {task.description && (
-            <p className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
-              {task.description}
-            </p>
-          )}
-        </div>
-
-        <div className="pt-2 flex justify-end gap-2">
-          <Button
-            type="button"
-            size="sm"
-            onClick={e => {
-              onToggleComplete(task, e);
-              onClose();
-            }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-          >
-            <Check size={13} className="mr-1" />
-            {isDone ? 'Reopen Task' : 'Mark Completed'}
-          </Button>
-        </div>
-      </div>
-    </div>
+          </AuroraModalFooter>
+        </>
+      )}
+    </AuroraModal>
   );
 };
 
@@ -494,8 +467,6 @@ export const BookingCreateEditModal: React.FC<BookingCreateEditModalProps> = ({
     return warnings;
   }, [entryTab, isEdit, configs, configId, startDate, startTime]);
 
-  if (!isOpen) return null;
-
   const handleSubmitBooking = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim()) return;
@@ -544,29 +515,15 @@ export const BookingCreateEditModal: React.FC<BookingCreateEditModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto custom-scrollbar"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
-          <h3 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
-            <CalendarIcon size={17} className="text-indigo-500" />
-            {isEdit ? 'Edit / Reschedule Booking' : 'New Calendar Entry'}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-lg max-h-[90vh]">
+      <AuroraModalHeader
+        title={isEdit ? 'Edit / Reschedule Booking' : 'New Calendar Entry'}
+        icon={<CalendarIcon size={18} />}
+        tone={entryTab === 'task' ? 'emerald' : 'indigo'}
+        onClose={onClose}
+      />
 
+      <div className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
         {/* Mode Switcher (only when creating) */}
         {!isEdit && (
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800">
@@ -598,7 +555,7 @@ export const BookingCreateEditModal: React.FC<BookingCreateEditModalProps> = ({
         )}
 
         {entryTab === 'booking' ? (
-          <form onSubmit={handleSubmitBooking} className="space-y-3.5 text-xs">
+          <form id="calendar-booking-form" onSubmit={handleSubmitBooking} className="space-y-3.5 text-xs">
             {/* Conflict / Blackout Warnings */}
             {conflictCheck.blackout && (
               <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5 text-rose-700 dark:text-rose-300">
@@ -786,18 +743,9 @@ export const BookingCreateEditModal: React.FC<BookingCreateEditModalProps> = ({
                 className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-medium resize-none focus:outline-none focus:border-indigo-500"
               />
             </div>
-
-            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onClose} className="text-xs font-semibold">
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
-                {isEdit ? 'Save Changes' : 'Confirm Reservation'}
-              </Button>
-            </div>
           </form>
         ) : (
-          <form onSubmit={handleSubmitTask} className="space-y-3.5 text-xs">
+          <form id="calendar-task-form" onSubmit={handleSubmitTask} className="space-y-3.5 text-xs">
             <div className="space-y-1">
               <label className="font-bold text-zinc-700 dark:text-zinc-300">Task / Reminder Title *</label>
               <Input
@@ -853,18 +801,28 @@ export const BookingCreateEditModal: React.FC<BookingCreateEditModalProps> = ({
                 className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-medium resize-none"
               />
             </div>
-
-            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onClose} className="text-xs font-semibold">
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" className="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                Add to Tasks Layer
-              </Button>
-            </div>
           </form>
         )}
       </div>
-    </div>
+
+      <AuroraModalFooter>
+        <button type="button" onClick={onClose} className={AURORA_MODAL_CANCEL_BTN}>
+          Cancel
+        </button>
+        {entryTab === 'booking' ? (
+          <button type="submit" form="calendar-booking-form" className={AURORA_MODAL_PRIMARY_BTN}>
+            {isEdit ? 'Save Changes' : 'Confirm Reservation'}
+          </button>
+        ) : (
+          <button
+            type="submit"
+            form="calendar-task-form"
+            className="px-5 h-9 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-emerald-500/25 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            Add to Tasks Layer
+          </button>
+        )}
+      </AuroraModalFooter>
+    </AuroraModal>
   );
 };

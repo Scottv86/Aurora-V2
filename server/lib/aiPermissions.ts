@@ -14,7 +14,6 @@ export type AIFeatureKey =
   | 'ai:formula_assistant'
   | 'ai:record_summary'
   | 'ai:document_template'
-  | 'ai:ask_aurora_filter'
   | 'ai:workforce_onboarding'
   | 'ai:digital_twin'
   | 'ai:workflow_actions'
@@ -62,7 +61,6 @@ const ALL_AI_FEATURES: AIFeatureKey[] = [
   'ai:document_redaction',
   'ai:document_version_diff',
   'ai:document_obligation_extractor',
-  'ai:ask_aurora_filter',
   'ai:workforce_onboarding',
   'ai:digital_twin',
   'ai:workflow_actions',

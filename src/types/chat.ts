@@ -82,8 +82,27 @@ export interface ChatChannel {
   pinnedMessages?: ChatMessage[];
 }
 
-export interface TypingIndicator {
-  channelId: string;
+export interface TypingUser {
   userId: string;
   userName: string;
+  avatarUrl?: string;
+  startedAt: number;
+}
+
+export interface TypingIndicator {
+  channelId: string;
+  parentMessageId?: string;
+  userId: string;
+  userName: string;
+  avatarUrl?: string;
+}
+
+export interface TypingEventPayload {
+  tenantId: string;
+  channelId: string;
+  parentMessageId?: string;
+  userId: string;
+  userName: string;
+  avatarUrl?: string;
+  isTyping: boolean;
 }

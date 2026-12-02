@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils';
 import { useUsers, TenantMember } from '../../hooks/useUsers';
 import { useTeams } from '../../hooks/useTeams';
 import { UserAvatarWithPresence, UserProfileTrigger } from './UserPresenceBadge';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface UserSelectorProps {
   value?: string;
@@ -257,7 +258,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
               />
               {loading && (
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <div className="w-3 h-3 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+                  <AuroraSpinner className="w-3 h-3 text-indigo-500" />
                 </div>
               )}
             </div>

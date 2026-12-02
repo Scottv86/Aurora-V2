@@ -1,23 +1,24 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  createPortal } from 'react-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  StickyNote, 
-  Bell, 
-  Plus, 
-  Pin, 
-  CheckCircle2, 
-  Circle, 
-  Clock, 
-  Trash2, 
-  Loader2, 
-  Search, 
-  X, 
-  Copy, 
-  Check, 
+  StickyNote,
+  Bell,
+  Plus,
+  Pin,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Trash2,
+  Search,
+  X,
+  Copy,
+  Check,
   Tag,
   ArrowRight,
-  Pencil
+  Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
@@ -28,6 +29,8 @@ import { RemindersClientService } from '../../services/remindersService';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { UserAvatarWithPresence } from '../Common/UserPresenceBadge';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface RecordNotesRemindersDrawerProps {
   isOpen: boolean;
@@ -777,7 +780,7 @@ export const RecordNotesRemindersDrawer: React.FC<RecordNotesRemindersDrawerProp
                             disabled={isSubmittingNote || !noteBody.trim()}
                             className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                           >
-                            {isSubmittingNote ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
+                            {isSubmittingNote ? <AuroraSpinner size={12} /> : <Plus size={13} />}
                             <span>Add Note</span>
                           </button>
                         </div>
@@ -788,10 +791,7 @@ export const RecordNotesRemindersDrawer: React.FC<RecordNotesRemindersDrawerProp
 
                 {/* Notes Feed */}
                 {loading ? (
-                  <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                    <Loader2 size={20} className="animate-spin text-indigo-500" />
-                    <span className="text-xs">Loading record notes...</span>
-                  </div>
+                  <PageLoader variant="compact" label="Loading record notes..." className="py-12" />
                 ) : filteredNotes.length === 0 ? (
                   <div className="py-12 px-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center space-y-2">
                     <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
@@ -907,7 +907,7 @@ export const RecordNotesRemindersDrawer: React.FC<RecordNotesRemindersDrawerProp
                                 disabled={isSavingEditNote || !editNoteBody.trim()}
                                 className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                               >
-                                {isSavingEditNote ? <Loader2 size={12} className="animate-spin" /> : <Check size={13} />}
+                                {isSavingEditNote ? <AuroraSpinner size={12} /> : <Check size={13} />}
                                 <span>Save Changes</span>
                               </button>
                             </div>
@@ -1249,7 +1249,7 @@ export const RecordNotesRemindersDrawer: React.FC<RecordNotesRemindersDrawerProp
                             disabled={isSubmittingReminder || !reminderTitle.trim()}
                             className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                           >
-                            {isSubmittingReminder ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
+                            {isSubmittingReminder ? <AuroraSpinner size={12} /> : <Plus size={13} />}
                             <span>Schedule Follow-Up</span>
                           </button>
                         </div>
@@ -1285,10 +1285,7 @@ export const RecordNotesRemindersDrawer: React.FC<RecordNotesRemindersDrawerProp
 
                 {/* Reminders Feed */}
                 {loading ? (
-                  <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                    <Loader2 size={20} className="animate-spin text-indigo-500" />
-                    <span className="text-xs">Loading follow-ups...</span>
-                  </div>
+                  <PageLoader variant="compact" label="Loading follow-ups..." className="py-12" />
                 ) : filteredReminders.length === 0 ? (
                   <div className="py-12 px-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center space-y-2">
                     <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">

@@ -1,8 +1,13 @@
-import { useState, useEffect } from 'react';
-import { Sparkles, Cpu, Loader2 } from 'lucide-react';
+import {
+  useState,
+  useEffect } from 'react';
+import { Sparkles,
+  Cpu,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAuth } from '../../hooks/useAuth';
 import { PageHeader } from '../../components/UI/PageHeader';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const AIMonitoringPage = () => {
   const { session } = useAuth();
@@ -32,9 +37,7 @@ export const AIMonitoringPage = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading AI Monitoring..." className="h-[calc(100vh-12rem)]" />
     );
   }
 

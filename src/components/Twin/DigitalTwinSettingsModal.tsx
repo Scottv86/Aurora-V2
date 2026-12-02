@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   Bot, 
   Sparkles, 
@@ -7,7 +6,6 @@ import {
   UserCheck, 
   ShieldAlert, 
   MessageSquare, 
-  X, 
   Send, 
   RefreshCw, 
   Check, 
@@ -17,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useDigitalTwin } from '../../context/DigitalTwinContext';
 import { TwinMode } from '../../types/twin';
+import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
 
 export const DigitalTwinSettingsModal: React.FC = () => {
   const { 
@@ -138,66 +137,35 @@ export const DigitalTwinSettingsModal: React.FC = () => {
   };
 
   return (
-    <AnimatePresence>
-      {isSettingsOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 md:p-8">
-          {/* Motion Backdrop */}
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setIsSettingsOpen(false)}
-            className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl"
-          />
-
-          {/* Premium Modal Dialog */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="relative z-10 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-[2rem] shadow-2xl shadow-indigo-500/10 w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
+    <AuroraModal
+      isOpen={isSettingsOpen}
+      onClose={() => setIsSettingsOpen(false)}
+      className="max-w-4xl max-h-[88vh]"
+    >
+      <AuroraModalHeader
+        title="Aurora Twin Studio"
+        badge={(twinConfig?.status || 'AVAILABLE').replace('_', ' ')}
+        subtitle="Personalize your writing voice, role context, and away delegate guardrails"
+        icon={<Sparkles size={18} />}
+        tone="indigo"
+        onClose={() => setIsSettingsOpen(false)}
+        actions={
+          <button
+            type="button"
+            onClick={() => setPresenceStatus(twinConfig?.status === 'OFFLINE' ? 'AVAILABLE' : 'OFFLINE')}
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all border flex items-center gap-1.5 shadow-sm cursor-pointer ${
+              twinConfig?.status !== 'OFFLINE'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700'
+            }`}
           >
+            <span className={`w-2 h-2 rounded-full ${twinConfig?.status !== 'OFFLINE' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'}`} />
+            {twinConfig?.status !== 'OFFLINE' ? 'Twin Active' : 'Twin Disabled'}
+          </button>
+        }
+      />
 
-        
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
-              <Sparkles size={20} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                Aurora Twin Studio
-                <span className="text-[10px] font-extrabold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                  {(twinConfig?.status || 'AVAILABLE').replace('_', ' ')}
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Personalize your writing voice, role context, and away delegate guardrails</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setPresenceStatus(twinConfig?.status === 'OFFLINE' ? 'AVAILABLE' : 'OFFLINE')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all border flex items-center gap-1.5 shadow-sm ${
-                twinConfig?.status !== 'OFFLINE'
-                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${twinConfig?.status !== 'OFFLINE' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'}`} />
-              {twinConfig?.status !== 'OFFLINE' ? 'Twin Active' : 'Twin Disabled'}
-            </button>
-            <button 
-              onClick={() => setIsSettingsOpen(false)}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
+      {/* Navigation Tabs */}
         <div className="flex items-center gap-2 px-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/30 dark:bg-zinc-950/30 overflow-x-auto">
           <button
             onClick={() => setActiveTab('persona')}
@@ -585,10 +553,6 @@ export const DigitalTwinSettingsModal: React.FC = () => {
           )}
 
         </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    </AuroraModal>
   );
 };

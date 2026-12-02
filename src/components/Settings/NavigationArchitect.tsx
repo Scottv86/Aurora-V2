@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef, ReactNode } from 'react';
 import {
-  DndContext, 
+  DndContext,
   closestCenter,
   KeyboardSensor,
   PointerSensor,
@@ -9,59 +9,103 @@ import {
   DragOverlay,
   DragStartEvent,
   DragEndEvent,
-  DragOverEvent
+  DragOverEvent,
 } from '@dnd-kit/core';
 import {
   arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
+  horizontalListSortingStrategy,
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { 
-  GripVertical, 
-  Trash2, 
-  Eye, 
-  EyeOff, 
-  Edit3, 
-  Check, 
-  X, 
-  ArrowUp, 
-  ArrowDown, 
+import {
+  GripVertical,
+  Trash2,
+  Eye,
+  EyeOff,
+  Edit3,
+  Check,
+  X,
   FolderPlus,
   Compass,
   CornerDownRight,
   ChevronLeft,
-  Cpu,
-  Layout,
-  Globe
+  ChevronRight,
+  Settings,
+  SlidersHorizontal,
+  Pencil,
+  Play,
+  PanelLeft,
+  PanelLeftClose,
+  PanelTop,
+  Home,
 } from 'lucide-react';
-import * as LucideIcons from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '../UI/Primitives';
-import { cn, slugify } from '../../lib/utils';
+import { cn } from '../../lib/utils';
 import { MenuItem, MenuSection } from '../../types/menu';
+import { WorkspaceSidebarMenu } from '../Navigation/WorkspaceSidebarMenu';
+import { TopMegaMenu } from '../Navigation/TopMegaMenu';
 
 interface Props {
   sections: MenuSection[];
   onChange: (sections: MenuSection[]) => void;
   layout: 'sidebar' | 'slim' | 'top';
+  showBreadcrumbs?: boolean;
   modules?: any[];
   selectedItemId?: string | null;
   onSelectItem?: (itemId: string | null) => void;
   onDropToolboxItem?: (sectionId: string, toolData: any) => void;
 }
 
-export const NavigationArchitect = ({ 
-  sections, 
-  onChange, 
-  layout: _layout, 
-  modules,
-  selectedItemId, 
+export const NavigationArchitect = ({
+  sections,
+  onChange,
+  layout,
+  showBreadcrumbs = true,
+  selectedItemId,
   onSelectItem,
-  onDropToolboxItem
+  onDropToolboxItem,
 }: Props) => {
+  const [canvasMode, setCanvasMode] = useState<'edit' | 'preview'>('edit');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [dragOverSectionId, setDragOverSectionId] = useState<string | null>(null);
+
+  // Real menu interactive states
+  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [previewActivePath, setPreviewActivePath] = useState<string | null>(null);
+
+  // Slim sidebar hover + pin state
+  const [slimPinnedOpen, setSlimPinnedOpen] = useState(false);
+  const [isSlimHovered, setIsSlimHovered] = useState(false);
+  const slimHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Top menu active dropdown state (pinned open in edit mode)
+  const [activeTopSectionId, setActiveTopSectionId] = useState<string | null>(
+    () => sections[0]?.id ?? null
+  );
+
+  // Inline section title editing
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [sectionTitleInput, setSectionTitleInput] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (slimHoverTimerRef.current) clearTimeout(slimHoverTimerRef.current);
+    };
+  }, []);
+
+  // Keep activeTopSectionId valid when sections change
+  useEffect(() => {
+    if (layout === 'top' && canvasMode === 'edit') {
+      if (activeTopSectionId && !sections.some((s) => s.id === activeTopSectionId)) {
+        setActiveTopSectionId(sections[0]?.id ?? null);
+      }
+    }
+  }, [sections, layout, canvasMode, activeTopSectionId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -74,52 +118,176 @@ export const NavigationArchitect = ({
     })
   );
 
+  const toggleExpand = (id: string) => {
+    setExpandedItems((prev) => {
+      const current = canvasMode === 'edit' ? prev[id] !== false : Boolean(prev[id]);
+      return { ...prev, [id]: !current };
+    });
+  };
+
+  const toggleSectionCollapse = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSlimMouseEnter = () => {
+    if (slimHoverTimerRef.current) {
+      clearTimeout(slimHoverTimerRef.current);
+      slimHoverTimerRef.current = null;
+    }
+    setIsSlimHovered(true);
+  };
+
+  const handleSlimMouseLeave = () => {
+    if (slimHoverTimerRef.current) clearTimeout(slimHoverTimerRef.current);
+    slimHoverTimerRef.current = setTimeout(() => {
+      setIsSlimHovered(false);
+    }, 150);
+  };
+
+  // --- CRUD helpers ---
   const addSection = () => {
     const newSection: MenuSection = {
       id: `section-${Date.now()}`,
       title: 'New Category',
-      items: []
+      items: [],
     };
     onChange([...sections, newSection]);
+    if (layout === 'top') {
+      setActiveTopSectionId(newSection.id);
+    }
   };
 
   const removeSection = (sectionId: string) => {
-    onChange(sections.filter(s => s.id !== sectionId));
+    onChange(sections.filter((s) => s.id !== sectionId));
+    if (activeTopSectionId === sectionId) {
+      setActiveTopSectionId(null);
+    }
   };
 
   const updateSectionTitle = (sectionId: string, title: string) => {
-    onChange(sections.map(s => s.id === sectionId ? { ...s, title } : s));
+    onChange(sections.map((s) => (s.id === sectionId ? { ...s, title } : s)));
   };
 
-  const moveSection = (index: number, direction: 'up' | 'down') => {
-    const newIndex = direction === 'up' ? index - 1 : index + 1;
-    if (newIndex < 0 || newIndex >= sections.length) return;
-    
-    const updated = [...sections];
-    const temp = updated[index];
-    updated[index] = updated[newIndex];
-    updated[newIndex] = temp;
-    onChange(updated);
+  const startEditingSection = (section: MenuSection) => {
+    setEditingSectionId(section.id);
+    setSectionTitleInput(section.title);
   };
 
-  // Find container helper
+  const commitSectionTitle = (section: MenuSection) => {
+    if (sectionTitleInput.trim()) {
+      updateSectionTitle(section.id, sectionTitleInput.trim());
+    }
+    setEditingSectionId(null);
+  };
+
+  const removeItem = (sectionId: string, itemId: string, parentId?: string) => {
+    onChange(
+      sections.map((sec) => {
+        if (sec.id !== sectionId) return sec;
+        if (parentId) {
+          return {
+            ...sec,
+            items: sec.items.map((it) =>
+              it.id === parentId
+                ? { ...it, children: (it.children || []).filter((c) => c.id !== itemId) }
+                : it
+            ),
+          };
+        }
+        return {
+          ...sec,
+          items: sec.items.filter((i) => i.id !== itemId),
+        };
+      })
+    );
+    if (selectedItemId === itemId) {
+      onSelectItem?.(null);
+    }
+  };
+
+  const updateItem = (
+    sectionId: string,
+    itemId: string,
+    updates: Partial<MenuItem>,
+    parentId?: string
+  ) => {
+    onChange(
+      sections.map((sec) => {
+        if (sec.id !== sectionId) return sec;
+        if (parentId) {
+          return {
+            ...sec,
+            items: sec.items.map((it) =>
+              it.id === parentId
+                ? {
+                    ...it,
+                    children: (it.children || []).map((c) =>
+                      c.id === itemId ? { ...c, ...updates } : c
+                    ),
+                  }
+                : it
+            ),
+          };
+        }
+        return {
+          ...sec,
+          items: sec.items.map((item) => (item.id === itemId ? { ...item, ...updates } : item)),
+        };
+      })
+    );
+  };
+
+  const indentItem = (sectionId: string, itemIndex: number) => {
+    if (itemIndex === 0) return;
+    onChange(
+      sections.map((sec) => {
+        if (sec.id !== sectionId) return sec;
+        const items = [...sec.items];
+        const targetItem = items[itemIndex];
+        const parentItem = { ...items[itemIndex - 1] };
+        parentItem.children = [...(parentItem.children || []), targetItem];
+        items[itemIndex - 1] = parentItem;
+        items.splice(itemIndex, 1);
+        return { ...sec, items };
+      })
+    );
+  };
+
+  const outdentItem = (sectionId: string, parentItemId: string, childId: string) => {
+    onChange(
+      sections.map((sec) => {
+        if (sec.id !== sectionId) return sec;
+        const items = [...sec.items];
+        const parentIndex = items.findIndex((i) => i.id === parentItemId);
+        if (parentIndex === -1) return sec;
+        const parentItem = { ...items[parentIndex] };
+        const childItem = parentItem.children?.find((c) => c.id === childId);
+        if (!childItem) return sec;
+        parentItem.children = parentItem.children?.filter((c) => c.id !== childId);
+        items[parentIndex] = parentItem;
+        items.splice(parentIndex + 1, 0, childItem);
+        return { ...sec, items };
+      })
+    );
+  };
+
+  // --- DnD helpers ---
   const findContainer = (id: string): string | null => {
-    if (sections.some(s => s.id === id)) return id;
+    if (sections.some((s) => s.id === id)) return id;
     for (const sec of sections) {
-      if (sec.items?.some(i => i.id === id || i.children?.some(c => c.id === id))) {
+      if (sec.items?.some((i) => i.id === id || i.children?.some((c) => c.id === id))) {
         return sec.id;
       }
     }
     return null;
   };
 
-  // Find item helper
   const findItem = (id: string): MenuItem | null => {
     for (const sec of sections) {
       for (const item of sec.items || []) {
         if (item.id === id) return item;
         if (item.children) {
-          const child = item.children.find(c => c.id === id);
+          const child = item.children.find((c) => c.id === id);
           if (child) return child;
         }
       }
@@ -138,8 +306,7 @@ export const NavigationArchitect = ({
     const activeId = String(active.id);
     const overId = String(over.id);
 
-    // Ignore section drags during drag over to prevent infinite re-render loops (measureRects)
-    const isSectionDrag = sections.some(s => s.id === activeId);
+    const isSectionDrag = sections.some((s) => s.id === activeId);
     if (isSectionDrag) return;
 
     const activeContainer = findContainer(activeId);
@@ -147,17 +314,15 @@ export const NavigationArchitect = ({
 
     if (!activeContainer || !overContainer || activeContainer === overContainer) return;
 
-    // Moving between categories!
-    const sourceSection = sections.find(s => s.id === activeContainer);
-    const targetSection = sections.find(s => s.id === overContainer);
-
+    const sourceSection = sections.find((s) => s.id === activeContainer);
+    const targetSection = sections.find((s) => s.id === overContainer);
     if (!sourceSection || !targetSection) return;
 
-    const activeItem = sourceSection.items.find(i => i.id === activeId);
+    const activeItem = sourceSection.items.find((i) => i.id === activeId);
     if (!activeItem) return;
 
-    const newSourceItems = sourceSection.items.filter(i => i.id !== activeId);
-    const overIndex = targetSection.items.findIndex(i => i.id === overId);
+    const newSourceItems = sourceSection.items.filter((i) => i.id !== activeId);
+    const overIndex = targetSection.items.findIndex((i) => i.id === overId);
     const newTargetItems = [...targetSection.items];
 
     if (overIndex >= 0) {
@@ -166,11 +331,17 @@ export const NavigationArchitect = ({
       newTargetItems.push(activeItem);
     }
 
-    onChange(sections.map(s => {
-      if (s.id === activeContainer) return { ...s, items: newSourceItems };
-      if (s.id === overContainer) return { ...s, items: newTargetItems };
-      return s;
-    }));
+    onChange(
+      sections.map((s) => {
+        if (s.id === activeContainer) return { ...s, items: newSourceItems };
+        if (s.id === overContainer) return { ...s, items: newTargetItems };
+        return s;
+      })
+    );
+
+    if (layout === 'top') {
+      setActiveTopSectionId(overContainer);
+    }
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -181,13 +352,12 @@ export const NavigationArchitect = ({
     const activeId = String(active.id);
     const overId = String(over.id);
 
-    // Section reordering check
-    const isSectionDrag = sections.some(s => s.id === activeId);
+    const isSectionDrag = sections.some((s) => s.id === activeId);
     if (isSectionDrag) {
       const targetSectionId = findContainer(overId);
       if (targetSectionId) {
-        const oldIndex = sections.findIndex(s => s.id === activeId);
-        const newIndex = sections.findIndex(s => s.id === targetSectionId);
+        const oldIndex = sections.findIndex((s) => s.id === activeId);
+        const newIndex = sections.findIndex((s) => s.id === targetSectionId);
         if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
           onChange(arrayMove(sections, oldIndex, newIndex));
         }
@@ -197,411 +367,759 @@ export const NavigationArchitect = ({
 
     const activeContainer = findContainer(activeId);
     const overContainer = findContainer(overId);
-
     if (!activeContainer || !overContainer) return;
 
     if (activeContainer === overContainer) {
-      // Reordering inside same section
-      const section = sections.find(s => s.id === activeContainer);
+      const section = sections.find((s) => s.id === activeContainer);
       if (!section) return;
 
-      const oldIndex = section.items.findIndex(i => i.id === activeId);
-      const newIndex = section.items.findIndex(i => i.id === overId);
+      const oldIndex = section.items.findIndex((i) => i.id === activeId);
+      const newIndex = section.items.findIndex((i) => i.id === overId);
 
       if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
         const reordered = arrayMove(section.items, oldIndex, newIndex);
-        onChange(sections.map(s => s.id === activeContainer ? { ...s, items: reordered } : s));
+        onChange(
+          sections.map((s) => (s.id === activeContainer ? { ...s, items: reordered } : s))
+        );
       }
     }
   };
 
-  const removeItem = (sectionId: string, itemId: string) => {
-    onChange(sections.map(sec => {
-      if (sec.id !== sectionId) return sec;
-      return {
-        ...sec,
-        items: sec.items.filter(i => i.id !== itemId)
-      };
-    }));
+  const handleToolboxDropOnSection = (sectionId: string, e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverSectionId(null);
+    const rawData = e.dataTransfer.getData('application/json');
+    if (rawData && onDropToolboxItem) {
+      try {
+        const data = JSON.parse(rawData);
+        onDropToolboxItem(sectionId, data);
+        if (layout === 'top') {
+          setActiveTopSectionId(sectionId);
+        }
+      } catch (err) {
+        console.error('Failed to parse dropped toolbox data:', err);
+      }
+    }
   };
 
-  const updateItem = (sectionId: string, itemId: string, updates: Partial<MenuItem>) => {
-    onChange(sections.map(sec => {
-      if (sec.id !== sectionId) return sec;
-      return {
-        ...sec,
-        items: sec.items.map(item => {
-          if (item.id === itemId) return { ...item, ...updates };
-          return item;
-        })
-      };
-    }));
+  const handlePreviewItemClick = (item: MenuItem) => {
+    if (item.to) {
+      setPreviewActivePath(item.to);
+      toast.info(`Preview: "${item.label}" → ${item.to}`, { duration: 2200 });
+    } else {
+      toast.info(`Preview: "${item.label}" (no route set)`, { duration: 2000 });
+    }
   };
 
-  const indentItem = (sectionId: string, itemIndex: number) => {
-    if (itemIndex === 0) return;
-    onChange(sections.map(sec => {
-      if (sec.id !== sectionId) return sec;
-      const items = [...sec.items];
-      const targetItem = items[itemIndex];
-      const parentItem = { ...items[itemIndex - 1] };
-      parentItem.children = [...(parentItem.children || []), targetItem];
-      
-      items[itemIndex - 1] = parentItem;
-      items.splice(itemIndex, 1);
-      return { ...sec, items };
-    }));
-  };
-
-  const outdentItem = (sectionId: string, parentItemId: string, childId: string) => {
-    onChange(sections.map(sec => {
-      if (sec.id !== sectionId) return sec;
-      const items = [...sec.items];
-      const parentIndex = items.findIndex(i => i.id === parentItemId);
-      if (parentIndex === -1) return sec;
-      
-      const parentItem = { ...items[parentIndex] };
-      const childItem = parentItem.children?.find(c => c.id === childId);
-      if (!childItem) return sec;
-      
-      parentItem.children = parentItem.children?.filter(c => c.id !== childId);
-      items[parentIndex] = parentItem;
-      
-      // Insert right after parent
-      items.splice(parentIndex + 1, 0, childItem);
-      return { ...sec, items };
-    }));
-  };
-
-  const updateChildItem = (sectionId: string, parentItemId: string, childId: string, updates: Partial<MenuItem>) => {
-    onChange(sections.map(sec => {
-      if (sec.id !== sectionId) return sec;
-      return {
-        ...sec,
-        items: sec.items.map(item => {
-          if (item.id !== parentItemId) return item;
-          return {
-            ...item,
-            children: item.children?.map(child => child.id === childId ? { ...child, ...updates } : child)
-          };
-        })
-      };
-    }));
-  };
+  const isEditMode = canvasMode === 'edit';
+  const isSlimExpanded =
+    layout === 'slim'
+      ? isEditMode
+        ? slimPinnedOpen || isSlimHovered || Boolean(dragOverSectionId)
+        : isSlimHovered
+      : true;
+  const sidebarCollapsed = layout === 'slim' && !isSlimExpanded;
+  const isSlimOverlay = layout === 'slim' && isSlimExpanded && (!slimPinnedOpen || !isEditMode);
 
   const activeDragItem = activeDragId ? findItem(activeDragId) : null;
-  const activeDragSection = activeDragId ? sections.find(s => s.id === activeDragId) : null;
+  const activeDragSection = activeDragId ? sections.find((s) => s.id === activeDragId) : null;
+
+  const layoutLabel =
+    layout === 'top'
+      ? 'Top Mega Menu'
+      : layout === 'slim'
+        ? 'Slim Rail (64px)'
+        : 'Standard Sidebar (256px)';
+
+  const LayoutIcon =
+    layout === 'top' ? PanelTop : layout === 'slim' ? PanelLeftClose : PanelLeft;
 
   return (
-    <div className="space-y-4 select-none">
-      {/* Category Actions Bar */}
-      <div className="flex items-center justify-between pb-2 border-b border-zinc-200/50 dark:border-white/10">
-        <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
-          {sections.length} Categories
-        </span>
-        <Button onClick={addSection} variant="secondary" size="sm" className="h-8 gap-1.5 text-xs font-bold shadow-sm">
-          <FolderPlus size={14} className="text-indigo-500" /> Add Category
-        </Button>
+    <div className="max-w-5xl mx-auto space-y-4 select-none">
+      {/* Floating Studio Canvas Control Bar */}
+      <div
+        className="flex items-center justify-between gap-3 flex-wrap"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5">
+          {/* Edit | Preview Segmented Toggle */}
+          <div className="inline-flex items-center bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 rounded-xl p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setCanvasMode('edit')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                isEditMode
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+              )}
+            >
+              <Pencil size={12} />
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCanvasMode('preview');
+                setEditingSectionId(null);
+                onSelectItem?.(null);
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                !isEditMode
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+              )}
+            >
+              <Play size={12} />
+              Preview
+            </button>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/75 dark:bg-zinc-900/75 border border-zinc-200/80 dark:border-zinc-800/80 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            <LayoutIcon size={13} className="text-indigo-500" />
+            <span>{layoutLabel}</span>
+            <span className="text-zinc-300 dark:text-zinc-700">•</span>
+            <span>{sections.length} {sections.length === 1 ? 'category' : 'categories'}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {layout === 'slim' && isEditMode && (
+            <button
+              type="button"
+              onClick={() => setSlimPinnedOpen((v) => !v)}
+              className={cn(
+                'h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer',
+                slimPinnedOpen
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400'
+                  : 'bg-white/90 dark:bg-zinc-900/90 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+              )}
+              title="Pin rail expanded while editing"
+            >
+              {slimPinnedOpen ? <PanelLeftClose size={13} /> : <PanelLeft size={13} />}
+              <span>{slimPinnedOpen ? 'Collapse to 64px' : 'Pin Expanded'}</span>
+            </button>
+          )}
+
+          {isEditMode && (
+            <Button
+              onClick={addSection}
+              variant="secondary"
+              size="sm"
+              className="h-8 gap-1.5 text-xs font-bold shadow-2xs"
+            >
+              <FolderPlus size={14} className="text-indigo-500" />
+              Add Category
+            </Button>
+          )}
+        </div>
       </div>
 
-      {sections.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl bg-white/10 dark:bg-zinc-900/10">
-          <Compass className="text-zinc-400 dark:text-zinc-600 mb-3 animate-pulse" size={36} />
-          <h4 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No categories in navigation</h4>
-          <p className="text-xs text-zinc-500 max-w-xs mt-1">Click "+ Add Category" above or drag/click items from the Left Toolbox.</p>
-        </div>
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext items={sections.map(s => s.id)} strategy={verticalListSortingStrategy}>
-            <div className="space-y-6">
-              {sections.map((section, sIndex) => (
-                <CategorySectionContainer
-                  key={section.id}
-                  section={section}
-                  sIndex={sIndex}
-                  sections={sections}
-                  modules={modules}
-                  selectedItemId={selectedItemId}
-                  onSelectItem={onSelectItem}
-                  onDropToolboxItem={onDropToolboxItem}
-                  updateSectionTitle={updateSectionTitle}
-                  moveSection={moveSection}
-                  removeSection={removeSection}
-                  removeItem={removeItem}
-                  updateItem={updateItem}
-                  indentItem={indentItem}
-                  outdentItem={outdentItem}
-                  updateChildItem={updateChildItem}
-                />
-              ))}
+      {/* Faded Workspace Shell Mockup floating over the dotted Studio canvas */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="relative rounded-2xl border border-zinc-200/60 dark:border-zinc-800/60 bg-white/25 dark:bg-zinc-900/20">
+          {/* Faded Mockup Top Navbar (clearly ghosted & non-interactive) */}
+          <div className="h-[52px] rounded-t-2xl border-b border-zinc-200/50 dark:border-zinc-800/50 bg-white/40 dark:bg-zinc-900/40 px-4 flex items-center justify-between pointer-events-none select-none opacity-55">
+            <div className="flex items-center gap-2.5">
+              <div className="w-6 h-6 rounded-lg bg-zinc-300/70 dark:bg-zinc-700/70" />
+              <div className="w-20 h-3 rounded-md bg-zinc-300/70 dark:bg-zinc-700/70" />
+              <span className="ml-2 text-[9px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 border border-dashed border-zinc-300 dark:border-zinc-700 px-2 py-0.5 rounded-full">
+                Shell Mockup
+              </span>
             </div>
-          </SortableContext>
+            <div className="hidden sm:flex items-center gap-2 w-56 h-7 rounded-lg bg-zinc-200/50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/50 px-2.5">
+              <div className="w-3 h-3 rounded-full bg-zinc-300/80 dark:bg-zinc-700/80" />
+              <div className="w-24 h-2 rounded bg-zinc-300/60 dark:bg-zinc-700/60" />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
+              <div className="w-6 h-6 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
+              <div className="w-7 h-7 rounded-full bg-zinc-300/70 dark:bg-zinc-700/70" />
+            </div>
+          </div>
 
-          <DragOverlay>
-            {activeDragItem && (
-              <div className="p-3 bg-indigo-600 text-white rounded-xl shadow-2xl flex items-center gap-3 border border-indigo-400 opacity-90">
-                <GripVertical size={16} />
-                <span className="text-xs font-bold">{activeDragItem.label}</span>
+          {/* ============================================================ */}
+          {/* TOP MEGA MENU LAYOUT                                         */}
+          {/* ============================================================ */}
+          {layout === 'top' ? (
+            <div className="relative">
+              {/* REAL TopMegaMenu Bar (100% opaque, crisp, true production chrome) */}
+              <div
+                className="relative z-30 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 h-12 flex items-center px-6 w-full shadow-xs"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <SortableContext
+                  items={sections.map((s) => s.id)}
+                  strategy={horizontalListSortingStrategy}
+                >
+                  <TopMegaMenu
+                    menuConfig={{ sections }}
+                    isDeveloper={false}
+                    studio={{
+                      mode: canvasMode,
+                      selectedItemId,
+                      activeSectionId: activeTopSectionId,
+                      onActiveSectionChange: setActiveTopSectionId,
+                      onSelectItem,
+                      onPreviewItemClick: handlePreviewItemClick,
+                      renderSectionTabWrapper: (section, _sIndex, _isOpen, content) => (
+                        <SortableTopSectionTab
+                          section={section}
+                          isDragOver={dragOverSectionId === section.id}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'copy';
+                            if (dragOverSectionId !== section.id) {
+                              setDragOverSectionId(section.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverSectionId === section.id) setDragOverSectionId(null);
+                          }}
+                          onDrop={(e) => handleToolboxDropOnSection(section.id, e)}
+                        >
+                          {content}
+                        </SortableTopSectionTab>
+                      ),
+                      renderDropdownHeader: (section) => (
+                        <div className="px-2 py-1 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 mb-1">
+                          {editingSectionId === section.id ? (
+                            <div className="flex items-center gap-1 flex-1 min-w-0">
+                              <input
+                                type="text"
+                                value={sectionTitleInput}
+                                onChange={(e) => setSectionTitleInput(e.target.value)}
+                                autoFocus
+                                onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitSectionTitle(section);
+                                  if (e.key === 'Escape') setEditingSectionId(null);
+                                }}
+                                className="flex-1 min-w-0 bg-zinc-50 dark:bg-zinc-800 border border-indigo-500 rounded-md px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => commitSectionTitle(section)}
+                                className="p-0.5 text-emerald-500 hover:text-emerald-400 cursor-pointer"
+                              >
+                                <Check size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingSectionId(null)}
+                                className="p-0.5 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] font-extrabold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 truncate">
+                                {section.title}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => startEditingSection(section)}
+                                className="p-0.5 rounded text-zinc-400 hover:text-zinc-800 dark:hover:text-white transition-colors cursor-pointer"
+                                title="Rename Category"
+                              >
+                                <Edit3 size={11} />
+                              </button>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[9px] font-bold text-zinc-400 dark:text-zinc-600">
+                              {section.items.length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeSection(section.id)}
+                              className="p-0.5 rounded text-zinc-400 hover:text-red-500 transition-colors cursor-pointer"
+                              title="Delete Category"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      ),
+                      renderDropdownItemsWrapper: (section, content) => (
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'copy';
+                            if (dragOverSectionId !== section.id) {
+                              setDragOverSectionId(section.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverSectionId === section.id) setDragOverSectionId(null);
+                          }}
+                          onDrop={(e) => handleToolboxDropOnSection(section.id, e)}
+                          className={cn(
+                            'rounded-xl transition-colors',
+                            dragOverSectionId === section.id &&
+                              'bg-indigo-50/70 dark:bg-indigo-500/10 ring-1 ring-indigo-500/40'
+                          )}
+                        >
+                          <SortableContext
+                            items={section.items.map((i) => i.id)}
+                            strategy={verticalListSortingStrategy}
+                          >
+                            {content}
+                          </SortableContext>
+                        </div>
+                      ),
+                      renderItemWrapper: (item, ctx, content) => (
+                        <SortableStudioItemWrapper
+                          item={item}
+                          section={ctx.section}
+                          itemIndex={ctx.itemIndex}
+                          depth={ctx.depth}
+                          parentId={ctx.parentId}
+                          isSelected={ctx.isSelected}
+                          onIndent={() => indentItem(ctx.section.id, ctx.itemIndex)}
+                          onOutdent={() =>
+                            ctx.parentId && outdentItem(ctx.section.id, ctx.parentId, item.id)
+                          }
+                          onToggleVisibility={() =>
+                            updateItem(
+                              ctx.section.id,
+                              item.id,
+                              { isVisible: item.isVisible === false ? true : false },
+                              ctx.parentId
+                            )
+                          }
+                          onRemove={() => removeItem(ctx.section.id, item.id, ctx.parentId)}
+                        >
+                          {content}
+                        </SortableStudioItemWrapper>
+                      ),
+                      renderSectionEmpty: (section) => (
+                        <div className="py-5 px-3 text-center border border-dashed border-zinc-200 dark:border-zinc-700/80 rounded-xl text-[11px] text-zinc-400">
+                          Drop toolbox items into <span className="font-semibold text-zinc-600 dark:text-zinc-300">{section.title}</span>
+                        </div>
+                      ),
+                      trailingSlot: (
+                        <button
+                          type="button"
+                          onClick={addSection}
+                          className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                        >
+                          <FolderPlus size={12} />
+                          <span>Category</span>
+                        </button>
+                      ),
+                    }}
+                  />
+                </SortableContext>
               </div>
-            )}
-            {activeDragSection && (
-              <div className="p-4 bg-indigo-600 text-white rounded-2xl shadow-2xl flex items-center gap-3 border border-indigo-400 opacity-90">
-                <GripVertical size={18} />
-                <span className="text-xs font-black uppercase tracking-wider">{activeDragSection.title} ({activeDragSection.items.length} items)</span>
+
+              {/* Faded Workspace Content Area fading into dotted canvas */}
+              <FadedWorkspaceBody showBreadcrumbs={showBreadcrumbs} minHeightClass="min-h-[470px]" />
+            </div>
+          ) : (
+            /* ============================================================ */
+            /* SIDEBAR & SLIM RAIL LAYOUT                                   */
+            /* ============================================================ */
+            <div className="relative flex min-h-[540px]">
+              {/* Left Rail Slot (reserves 256px for sidebar or 64px for slim) */}
+              <div
+                className={cn(
+                  'shrink-0 relative',
+                  layout === 'slim' ? 'w-[64px]' : 'w-[256px]'
+                )}
+              >
+                {/* REAL <aside> Menu (100% opaque, crisp, exact PlatformShell styling) */}
+                <aside
+                  onMouseEnter={layout === 'slim' ? handleSlimMouseEnter : undefined}
+                  onMouseLeave={layout === 'slim' ? handleSlimMouseLeave : undefined}
+                  onClick={(e) => e.stopPropagation()}
+                  className={cn(
+                    'top-0 bottom-0 left-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col transition-all duration-300 rounded-bl-2xl',
+                    layout === 'slim' ? 'absolute' : 'relative h-full',
+                    sidebarCollapsed ? 'w-[64px]' : 'w-[256px]',
+                    isSlimOverlay
+                      ? 'z-40 shadow-2xl shadow-black/15 dark:shadow-black/60'
+                      : 'z-20'
+                  )}
+                >
+                  <div
+                    className={cn(
+                      'flex-1 min-h-0 overflow-y-auto custom-scrollbar',
+                      sidebarCollapsed ? 'p-2' : 'p-4'
+                    )}
+                  >
+                    <SortableContext
+                      items={sections.map((s) => s.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <WorkspaceSidebarMenu
+                        sections={sections}
+                        collapsed={sidebarCollapsed}
+                        isActive={(path) => Boolean(previewActivePath && path === previewActivePath)}
+                        expandedItems={expandedItems}
+                        onToggleExpand={toggleExpand}
+                        collapsedSections={collapsedSections}
+                        onToggleSectionCollapse={toggleSectionCollapse}
+                        emptyState={
+                          <div className="flex flex-col items-center justify-center py-10 px-3 text-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+                            <Compass className="text-zinc-400 dark:text-zinc-600 mb-2" size={22} />
+                            {!sidebarCollapsed && (
+                              <>
+                                <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                                  No categories yet
+                                </p>
+                                <p className="text-[10px] text-zinc-400 mt-0.5">
+                                  Click &ldquo;Add Category&rdquo; above to begin.
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        }
+                        studio={{
+                          mode: canvasMode,
+                          selectedItemId,
+                          onSelectItem,
+                          onPreviewItemClick: handlePreviewItemClick,
+                          renderSectionWrapper: (section, _sIndex, content) => (
+                            <SortableSidebarSectionWrapper
+                              section={section}
+                              isDragOver={dragOverSectionId === section.id}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'copy';
+                                if (dragOverSectionId !== section.id) {
+                                  setDragOverSectionId(section.id);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverSectionId === section.id) setDragOverSectionId(null);
+                              }}
+                              onDrop={(e) => handleToolboxDropOnSection(section.id, e)}
+                            >
+                              {content}
+                            </SortableSidebarSectionWrapper>
+                          ),
+                          renderSectionHeader: (section, _sIndex, defaultHeader) => (
+                            <div className="group/sec-edit relative">
+                              {editingSectionId === section.id ? (
+                                <div className="flex items-center gap-1 px-1.5 py-0.5">
+                                  <input
+                                    type="text"
+                                    value={sectionTitleInput}
+                                    onChange={(e) => setSectionTitleInput(e.target.value)}
+                                    autoFocus
+                                    onClick={(e) => e.stopPropagation()}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') commitSectionTitle(section);
+                                      if (e.key === 'Escape') setEditingSectionId(null);
+                                    }}
+                                    className="flex-1 min-w-0 bg-zinc-50 dark:bg-zinc-800 border border-indigo-500 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => commitSectionTitle(section)}
+                                    className="p-0.5 text-emerald-500 hover:text-emerald-400 cursor-pointer"
+                                  >
+                                    <Check size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingSectionId(null)}
+                                    className="p-0.5 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  {defaultHeader}
+                                  <div className="absolute right-6 top-1/2 -translate-y-1/2 opacity-0 group-hover/sec-edit:opacity-100 transition-opacity flex items-center gap-0.5 bg-white/95 dark:bg-zinc-900/95 border border-zinc-200/80 dark:border-zinc-700/80 rounded-md px-0.5 py-0.5 shadow-xs">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        startEditingSection(section);
+                                      }}
+                                      className="p-0.5 rounded text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                                      title="Rename Category"
+                                    >
+                                      <Edit3 size={10} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        removeSection(section.id);
+                                      }}
+                                      className="p-0.5 rounded text-zinc-400 hover:text-red-500 cursor-pointer"
+                                      title="Delete Category"
+                                    >
+                                      <Trash2 size={10} />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          ),
+                          renderSectionItemsWrapper: (section, content) => (
+                            <SortableContext
+                              items={section.items.map((i) => i.id)}
+                              strategy={verticalListSortingStrategy}
+                            >
+                              {content}
+                            </SortableContext>
+                          ),
+                          renderItemWrapper: (item, ctx, content) =>
+                            sidebarCollapsed ? (
+                              content
+                            ) : (
+                              <SortableStudioItemWrapper
+                                item={item}
+                                section={ctx.section}
+                                itemIndex={ctx.itemIndex}
+                                depth={ctx.depth}
+                                parentId={ctx.parentId}
+                                isSelected={ctx.isSelected}
+                                onIndent={() => indentItem(ctx.section.id, ctx.itemIndex)}
+                                onOutdent={() =>
+                                  ctx.parentId &&
+                                  outdentItem(ctx.section.id, ctx.parentId, item.id)
+                                }
+                                onToggleVisibility={() =>
+                                  updateItem(
+                                    ctx.section.id,
+                                    item.id,
+                                    { isVisible: item.isVisible === false ? true : false },
+                                    ctx.parentId
+                                  )
+                                }
+                                onRemove={() => removeItem(ctx.section.id, item.id, ctx.parentId)}
+                              >
+                                {content}
+                              </SortableStudioItemWrapper>
+                            ),
+                          renderSectionEmpty: (section) =>
+                            sidebarCollapsed ? null : (
+                              <div className="py-3 px-2.5 text-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-[10px] text-zinc-400">
+                                Drop items into <span className="font-semibold text-zinc-600 dark:text-zinc-300">{section.title}</span>
+                              </div>
+                            ),
+                        }}
+                      />
+                    </SortableContext>
+                  </div>
+
+                  {/* Faded Sidebar Footer (mirrors PlatformShell's bottom bar proportions) */}
+                  <div
+                    className={cn(
+                      'shrink-0 border-t border-zinc-200/70 dark:border-zinc-800/70 bg-white dark:bg-zinc-900 flex items-center w-full pointer-events-none select-none opacity-40 rounded-bl-2xl',
+                      !sidebarCollapsed ? 'h-12' : 'h-auto py-2 px-1.5 flex-col gap-1.5'
+                    )}
+                  >
+                    {!sidebarCollapsed ? (
+                      <>
+                        <div className="flex-1 flex items-center gap-2 px-4 text-zinc-500 text-xs font-medium">
+                          <Settings size={14} />
+                          <span>Settings</span>
+                        </div>
+                        <div className="h-full px-2.5 border-l border-zinc-200 dark:border-zinc-800 flex items-center text-zinc-400">
+                          <SlidersHorizontal size={14} />
+                        </div>
+                        <div className="h-full px-2.5 border-l border-zinc-200 dark:border-zinc-800 flex items-center text-zinc-400">
+                          <ChevronLeft size={15} />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="p-1.5 text-zinc-400">
+                          <Settings size={14} />
+                        </div>
+                        <div className="p-1.5 text-zinc-400">
+                          <ChevronRight size={14} />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </aside>
               </div>
-            )}
-          </DragOverlay>
-        </DndContext>
-      )}
+
+              {/* Faded Workspace Content Area fading into dotted canvas */}
+              <FadedWorkspaceBody showBreadcrumbs={showBreadcrumbs} minHeightClass="min-h-[540px]" />
+            </div>
+          )}
+        </div>
+
+        <DragOverlay>
+          {activeDragItem && (
+            <div className="px-3 py-2 bg-indigo-600 text-white rounded-xl shadow-2xl flex items-center gap-2 border border-indigo-400 opacity-95">
+              <GripVertical size={13} />
+              <span className="text-xs font-semibold">{activeDragItem.label}</span>
+            </div>
+          )}
+          {activeDragSection && (
+            <div className="px-3.5 py-2 bg-indigo-600 text-white rounded-xl shadow-2xl flex items-center gap-2 border border-indigo-400 opacity-95">
+              <GripVertical size={14} />
+              <span className="text-[11px] font-bold uppercase tracking-wider">
+                {activeDragSection.title}
+              </span>
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
     </div>
   );
 };
 
-// Container for each Menu Category / Section
-const CategorySectionContainer = ({
+/* ============================================================================
+ * Faded Workspace Content Silhouette (clearly non-real, fades into dotted canvas)
+ * ========================================================================== */
+const FadedWorkspaceBody = ({
+  showBreadcrumbs,
+  minHeightClass,
+}: {
+  showBreadcrumbs: boolean;
+  minHeightClass: string;
+}) => {
+  return (
+    <div
+      className={cn(
+        'flex-1 p-6 pointer-events-none select-none opacity-45 [mask-image:linear-gradient(to_bottom,black_30%,transparent_98%)]',
+        minHeightClass
+      )}
+    >
+      {/* Optional Breadcrumbs Bar */}
+      {showBreadcrumbs && (
+        <div className="flex items-center gap-2 text-[11px] text-zinc-400 dark:text-zinc-500 mb-5 pb-3 border-b border-zinc-200/60 dark:border-zinc-800/60">
+          <Home size={12} />
+          <span>/</span>
+          <span>Workspace</span>
+          <span>/</span>
+          <span className="font-semibold text-zinc-500 dark:text-zinc-400">Overview</span>
+        </div>
+      )}
+
+      {/* Ghosted Page Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="space-y-2">
+          <div className="w-40 h-4 rounded-md bg-zinc-300/70 dark:bg-zinc-700/60" />
+          <div className="w-64 h-2.5 rounded bg-zinc-200/80 dark:bg-zinc-800/70" />
+        </div>
+        <div className="w-24 h-8 rounded-xl bg-zinc-200/80 dark:bg-zinc-800/70" />
+      </div>
+
+      {/* Ghosted KPI Cards */}
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            className="h-20 rounded-xl border border-zinc-200/70 dark:border-zinc-800/70 bg-white/50 dark:bg-zinc-900/40 p-3.5 space-y-2.5"
+          >
+            <div className="w-16 h-2 rounded bg-zinc-200/90 dark:bg-zinc-800" />
+            <div className="w-12 h-4 rounded bg-zinc-300/80 dark:bg-zinc-700/70" />
+          </div>
+        ))}
+      </div>
+
+      {/* Ghosted Table Skeleton */}
+      <div className="rounded-xl border border-zinc-200/70 dark:border-zinc-800/70 bg-white/40 dark:bg-zinc-900/30 p-4 space-y-3">
+        <div className="flex items-center gap-4 pb-2 border-b border-zinc-200/60 dark:border-zinc-800/60">
+          <div className="w-28 h-2.5 rounded bg-zinc-300/70 dark:bg-zinc-700/60" />
+          <div className="w-20 h-2.5 rounded bg-zinc-200/80 dark:bg-zinc-800" />
+          <div className="w-24 h-2.5 rounded bg-zinc-200/80 dark:bg-zinc-800 ml-auto" />
+        </div>
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div key={row} className="flex items-center gap-4 py-1.5">
+            <div className="w-6 h-6 rounded-lg bg-zinc-200/80 dark:bg-zinc-800/80" />
+            <div className="w-40 h-2.5 rounded bg-zinc-200/80 dark:bg-zinc-800/80" />
+            <div className="w-16 h-4 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70 ml-auto" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * Sortable Wrappers (zero visual noise at rest; controls appear on hover)
+ * ========================================================================== */
+const SortableSidebarSectionWrapper = ({
   section,
-  sIndex,
-  sections,
-  modules,
-  selectedItemId,
-  onSelectItem,
-  onDropToolboxItem,
-  updateSectionTitle,
-  moveSection,
-  removeSection,
-  removeItem,
-  updateItem,
-  indentItem,
-  outdentItem,
-  updateChildItem
+  isDragOver,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  children,
 }: {
   section: MenuSection;
-  sIndex: number;
-  sections: MenuSection[];
-  modules?: any[];
-  selectedItemId?: string | null;
-  onSelectItem?: (itemId: string | null) => void;
-  onDropToolboxItem?: (sectionId: string, toolData: any) => void;
-  updateSectionTitle: (id: string, title: string) => void;
-  moveSection: (index: number, dir: 'up' | 'down') => void;
-  removeSection: (id: string) => void;
-  removeItem: (secId: string, itemId: string) => void;
-  updateItem: (secId: string, itemId: string, updates: Partial<MenuItem>) => void;
-  indentItem: (secId: string, idx: number) => void;
-  outdentItem: (secId: string, parentId: string, childId: string) => void;
-  updateChildItem: (secId: string, parentId: string, childId: string, updates: Partial<MenuItem>) => void;
+  isDragOver: boolean;
+  onDragOver: (e: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent) => void;
+  children: ReactNode;
 }) => {
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleInput, setTitleInput] = useState(section.title);
-
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-  } = useSortable({ id: section.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: section.id,
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.3 : 1,
+    opacity: isDragging ? 0.35 : 1,
   };
-
-  const saveTitle = () => {
-    if (titleInput.trim()) {
-      updateSectionTitle(section.id, titleInput.trim());
-    } else {
-      setTitleInput(section.title);
-    }
-    setEditingTitle(false);
-  };
-
-  const itemIds = section.items.map(i => i.id);
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'copy';
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const rawData = e.dataTransfer.getData('application/json');
-        if (rawData && onDropToolboxItem) {
-          try {
-            const data = JSON.parse(rawData);
-            onDropToolboxItem(section.id, data);
-          } catch (err) {
-            console.error('Failed to parse dropped toolbox data:', err);
-          }
-        }
-      }}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       className={cn(
-        "rounded-2xl border transition-all overflow-hidden p-4 bg-white/40 dark:bg-white/[0.02] backdrop-blur-xl",
-        isOver 
-          ? "border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-500/[0.02]" 
-          : "border-zinc-200/80 dark:border-white/5"
+        'relative group/section-drag rounded-xl transition-colors',
+        isDragOver && 'bg-indigo-50/70 dark:bg-indigo-500/10 ring-1 ring-indigo-500/40 p-1 -m-1'
       )}
     >
-      {/* Category Section Header */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-zinc-200/50 dark:border-white/5">
-        <div className="flex items-center gap-2">
-          {/* Section Drag Handle */}
-          <div
-            {...attributes}
-            {...listeners}
-            className="cursor-grab active:cursor-grabbing text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded transition-colors"
-            title="Drag Category to Reorder"
-          >
-            <GripVertical size={15} />
-          </div>
-          {editingTitle ? (
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
-                autoFocus
-                className="bg-white dark:bg-zinc-800 border border-indigo-500 rounded-lg px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white outline-none"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveTitle();
-                  if (e.key === 'Escape') {
-                    setTitleInput(section.title);
-                    setEditingTitle(false);
-                  }
-                }}
-              />
-              <button onClick={saveTitle} className="p-1 text-emerald-500 hover:text-emerald-400">
-                <Check size={14} />
-              </button>
-              <button onClick={() => { setTitleInput(section.title); setEditingTitle(false); }} className="p-1 text-zinc-400 hover:text-zinc-300">
-                <X size={14} />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 group">
-              <span className="text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em]">
-                {section.title}
-              </span>
-              <button
-                onClick={() => { setTitleInput(section.title); setEditingTitle(true); }}
-                className="opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-opacity"
-                title="Rename Category"
-              >
-                <Edit3 size={12} />
-              </button>
-            </div>
-          )}
-
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-            {section.items.length} items
-          </span>
-        </div>
-
-        {/* Section Reorder / Controls */}
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => moveSection(sIndex, 'up')}
-            disabled={sIndex === 0}
-            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 disabled:hover:text-zinc-400"
-            title="Move Category Up"
-          >
-            <ArrowUp size={14} />
-          </button>
-          <button
-            onClick={() => moveSection(sIndex, 'down')}
-            disabled={sIndex === sections.length - 1}
-            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 disabled:hover:text-zinc-400"
-            title="Move Category Down"
-          >
-            <ArrowDown size={14} />
-          </button>
-          <button
-            onClick={() => removeSection(section.id)}
-            className="p-1 rounded-lg text-zinc-400 hover:text-red-500 transition-colors"
-            title="Delete Category"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+      {/* Subtle section drag grip on left edge on hover */}
+      <div
+        {...attributes}
+        {...listeners}
+        className="absolute -left-2.5 top-1 opacity-0 group-hover/section-drag:opacity-100 transition-opacity cursor-grab active:cursor-grabbing text-zinc-400 hover:text-indigo-500 p-0.5 rounded z-10"
+        title="Drag Category to Reorder"
+      >
+        <GripVertical size={11} />
       </div>
-
-      {/* Category Items Droppable Context */}
-      <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-        <div className="space-y-1.5 min-h-[48px]">
-          {section.items.length === 0 ? (
-            <div className="py-6 text-center border border-dashed border-zinc-200 dark:border-zinc-800/80 rounded-xl bg-zinc-50/50 dark:bg-zinc-900/20 text-xs text-zinc-400 font-medium">
-              Drag menu items here into <span className="font-bold text-zinc-600 dark:text-zinc-300">{section.title}</span>
-            </div>
-          ) : (
-            section.items.map((item, iIndex) => (
-              <SortableItemRow
-                key={item.id}
-                item={item}
-                itemIndex={iIndex}
-                section={section}
-                modules={modules}
-                selectedItemId={selectedItemId}
-                onSelectItem={onSelectItem}
-                removeItem={removeItem}
-                updateItem={updateItem}
-                indentItem={indentItem}
-                outdentItem={outdentItem}
-                updateChildItem={updateChildItem}
-              />
-            ))
-          )}
-        </div>
-      </SortableContext>
+      {children}
     </div>
   );
 };
 
-// Sortable Row representing each menu item
-const SortableItemRow = ({
-  item,
-  itemIndex,
+const SortableTopSectionTab = ({
   section,
-  modules,
-  selectedItemId,
-  onSelectItem,
-  removeItem,
-  updateItem,
-  indentItem,
-  outdentItem,
-  updateChildItem
+  isDragOver,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  children,
 }: {
-  item: MenuItem;
-  itemIndex: number;
   section: MenuSection;
-  modules?: any[];
-  selectedItemId?: string | null;
-  onSelectItem?: (itemId: string | null) => void;
-  removeItem: (secId: string, itemId: string) => void;
-  updateItem: (secId: string, itemId: string, updates: Partial<MenuItem>) => void;
-  indentItem: (secId: string, idx: number) => void;
-  outdentItem: (secId: string, parentId: string, childId: string) => void;
-  updateChildItem: (secId: string, parentId: string, childId: string, updates: Partial<MenuItem>) => void;
+  isDragOver: boolean;
+  onDragOver: (e: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent) => void;
+  children: ReactNode;
 }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: item.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: section.id,
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -609,295 +1127,137 @@ const SortableItemRow = ({
     opacity: isDragging ? 0.4 : 1,
   };
 
-  const isSelected = selectedItemId === item.id;
-  const IconComponent = (LucideIcons as any)[item.iconName] || LucideIcons.Link2;
-
-  const isQueue = Boolean(
-    item.queueConfig || 
-    item.isUnifiedQueue || 
-    item.moduleId || 
-    (item.moduleIds && item.moduleIds.length > 0) || 
-    item.to?.startsWith('/workspace/queues/') || 
-    item.to?.includes('queueId=')
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={cn(
+        'relative h-full flex items-center group/top-tab rounded-xl transition-colors',
+        isDragOver && 'ring-2 ring-indigo-500/50 bg-indigo-50/70 dark:bg-indigo-500/15'
+      )}
+    >
+      <div
+        {...attributes}
+        {...listeners}
+        className="opacity-0 group-hover/top-tab:opacity-100 transition-opacity cursor-grab active:cursor-grabbing text-zinc-400 hover:text-indigo-500 pl-0.5 -mr-1 z-10"
+        title="Drag Category to Reorder"
+      >
+        <GripVertical size={11} />
+      </div>
+      {children}
+    </div>
   );
-  const ruleCount = item.queueConfig?.conditions?.rules?.length || 0;
-  const targetModName = item.moduleId ? modules?.find((m: any) => m.id === item.moduleId)?.name : null;
+};
 
-  const isPage = !isQueue && Boolean(
-    item.to?.startsWith('/workspace/pages/') ||
-    (item.id && modules?.some((m: any) => m.type === 'PAGE' && (`module:${m.id}` === item.id || m.id === item.id)))
-  );
-  const matchedPage = isPage ? modules?.find((m: any) => 
-    m.type === 'PAGE' && (
-      `module:${m.id}` === item.id ||
-      m.id === item.id ||
-      (item.to && (
-        item.to === `/workspace/pages/${slugify(m.name)}` ||
-        item.to === `/workspace/pages/${m.id}` ||
-        item.to.replace('/workspace/pages/', '') === slugify(m.name)
-      )) ||
-      (item.to?.startsWith('/workspace/pages/') && slugify(m.name) === slugify(item.label))
-    )
-  ) : null;
+const SortableStudioItemWrapper = ({
+  item,
+  itemIndex,
+  depth,
+  parentId,
+  isSelected,
+  onIndent,
+  onOutdent,
+  onToggleVisibility,
+  onRemove,
+  children,
+}: {
+  item: MenuItem;
+  section: MenuSection;
+  itemIndex: number;
+  depth: number;
+  parentId?: string;
+  isSelected: boolean;
+  onIndent: () => void;
+  onOutdent: () => void;
+  onToggleVisibility: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) => {
+  const isNested = depth > 0;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    disabled: isNested,
+  });
 
-  const isSite = !isQueue && !isPage && Boolean(
-    item.id?.startsWith('site:') || 
-    item.to?.startsWith('/public/portal/') || 
-    item.to?.startsWith('/workspace/platform/sites/')
-  );
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.35 : 1,
+  };
 
   return (
-    <div ref={setNodeRef} style={style} className="space-y-1">
+    <div ref={setNodeRef} style={style} className="relative group/studio-item">
+      {children}
+
+      {/* Floating hover-only micro action pill (never alters real menu item layout) */}
       <div
-        onClick={(e) => {
-          e.stopPropagation();
-          if (onSelectItem) onSelectItem(item.id);
-        }}
+        onClick={(e) => e.stopPropagation()}
         className={cn(
-          "group flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer select-none",
-          isSelected 
-            ? "bg-indigo-500/[0.08] dark:bg-indigo-500/[0.12] border-indigo-500 ring-2 ring-indigo-500/20" 
-            : "bg-white/60 dark:bg-white/[0.03] border-zinc-200/60 dark:border-white/5 hover:border-indigo-500/40 hover:bg-white dark:hover:bg-white/[0.06]"
+          'absolute right-1 top-1/2 -translate-y-1/2 z-20 flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-white/95 dark:bg-zinc-900/95 border border-zinc-200/90 dark:border-zinc-700/90 shadow-sm transition-opacity',
+          isSelected
+            ? 'opacity-100'
+            : 'opacity-0 group-hover/studio-item:opacity-100 pointer-events-none group-hover/studio-item:pointer-events-auto'
         )}
       >
-        {/* Left Side: Drag handle, Icon, Label, Path */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        {!isNested && (
           <div
             {...attributes}
             {...listeners}
-            className="cursor-grab active:cursor-grabbing text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded transition-colors"
+            className="p-0.5 rounded text-zinc-400 hover:text-zinc-800 dark:hover:text-white cursor-grab active:cursor-grabbing"
+            title="Drag to reorder"
           >
-            <GripVertical size={14} />
+            <GripVertical size={11} />
           </div>
+        )}
 
-          {/* Icon Badge */}
-          <div className={cn(
-            "p-2 rounded-lg border transition-all shrink-0",
-            isSelected 
-              ? "bg-indigo-500 text-white border-indigo-400" 
-              : "bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 group-hover:text-indigo-500"
-          )}>
-            <IconComponent size={15} />
-          </div>
+        {!isNested && itemIndex > 0 && (
+          <button
+            type="button"
+            onClick={onIndent}
+            className="p-0.5 rounded text-zinc-400 hover:text-indigo-500 cursor-pointer"
+            title="Nest under item above"
+          >
+            <CornerDownRight size={11} />
+          </button>
+        )}
 
-          {/* Label & Details */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className={cn(
-                "text-xs font-bold truncate",
-                isSelected ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-900 dark:text-white"
-              )}>
-                {item.label}
-              </span>
+        {isNested && parentId && (
+          <button
+            type="button"
+            onClick={onOutdent}
+            className="p-0.5 rounded text-zinc-400 hover:text-indigo-500 cursor-pointer"
+            title="Move up a level"
+          >
+            <ChevronLeft size={11} />
+          </button>
+        )}
 
-              {isQueue && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center gap-1 shrink-0">
-                  <Cpu size={10} />
-                  {item.isUnifiedQueue ? `Unified Queue (${item.moduleIds?.length || 0} modules)` : `Queue${targetModName ? `: ${targetModName}` : ''}`}
-                  {ruleCount > 0 && <span className="opacity-75">• {ruleCount} rules</span>}
-                </span>
-              )}
-
-              {isPage && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1 shrink-0">
-                  <Layout size={10} />
-                  Page{matchedPage?.name && matchedPage.name !== item.label ? `: ${matchedPage.name}` : ''}
-                </span>
-              )}
-
-              {isSite && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1 shrink-0">
-                  <Globe size={10} />
-                  Site / Portal
-                </span>
-              )}
-
-              {item.isSubtitle && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border border-zinc-200 dark:border-zinc-700">
-                  Label
-                </span>
-              )}
-
-              {item.children && item.children.length > 0 && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                  {item.children.length} sub-items
-                </span>
-              )}
-            </div>
-
-            {item.to && (
-              <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
-                {item.to}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Right Side: Visibility, Indent, Remove */}
-        <div className="flex items-center gap-1.5 shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
-
-          {/* Indent button */}
-          {itemIndex > 0 && (
-            <button
-              onClick={() => indentItem(section.id, itemIndex)}
-              className="p-1 rounded-lg text-zinc-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors"
-              title="Nest under item above"
-            >
-              <CornerDownRight size={13} />
-            </button>
+        <button
+          type="button"
+          onClick={onToggleVisibility}
+          className={cn(
+            'p-0.5 rounded cursor-pointer',
+            item.isVisible === false
+              ? 'text-amber-500'
+              : 'text-zinc-400 hover:text-zinc-800 dark:hover:text-white'
           )}
+          title={item.isVisible === false ? 'Hidden (click to show)' : 'Visible (click to hide)'}
+        >
+          {item.isVisible === false ? <EyeOff size={11} /> : <Eye size={11} />}
+        </button>
 
-          {/* Visibility Toggle */}
-          <button
-            onClick={() => updateItem(section.id, item.id, { isVisible: item.isVisible === false ? true : false })}
-            className={cn(
-              "p-1.5 rounded-lg transition-colors",
-              item.isVisible === false 
-                ? "text-amber-500 bg-amber-500/10" 
-                : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-            )}
-            title={item.isVisible === false ? "Hidden from menu" : "Visible in menu"}
-          >
-            {item.isVisible === false ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-
-          {/* Remove item */}
-          <button
-            onClick={() => removeItem(section.id, item.id)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
-            title="Remove menu item"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="p-0.5 rounded text-zinc-400 hover:text-red-500 cursor-pointer"
+          title="Remove item"
+        >
+          <Trash2 size={11} />
+        </button>
       </div>
-
-      {/* Sub-items / Nested Children */}
-      {item.children && item.children.length > 0 && (
-        <div className="pl-6 space-y-1.5 pt-1 border-l-2 border-indigo-500/20 ml-4">
-          {item.children.map((child) => {
-            const ChildIcon = (LucideIcons as any)[child.iconName] || LucideIcons.Link2;
-            const isChildSelected = selectedItemId === child.id;
-
-            const isChildQueue = Boolean(
-              child.queueConfig || 
-              child.isUnifiedQueue || 
-              child.moduleId || 
-              (child.moduleIds && child.moduleIds.length > 0) || 
-              child.to?.startsWith('/workspace/queues/') || 
-              child.to?.includes('queueId=')
-            );
-            const childRuleCount = child.queueConfig?.conditions?.rules?.length || 0;
-            const childTargetModName = child.moduleId ? modules?.find((m: any) => m.id === child.moduleId)?.name : null;
-
-            const isChildPage = !isChildQueue && Boolean(
-              child.to?.startsWith('/workspace/pages/') ||
-              (child.id && modules?.some((m: any) => m.type === 'PAGE' && (`module:${m.id}` === child.id || m.id === child.id)))
-            );
-            const matchedChildPage = isChildPage ? modules?.find((m: any) => 
-              m.type === 'PAGE' && (
-                `module:${m.id}` === child.id ||
-                m.id === child.id ||
-                (child.to && (
-                  child.to === `/workspace/pages/${slugify(m.name)}` ||
-                  child.to === `/workspace/pages/${m.id}` ||
-                  child.to.replace('/workspace/pages/', '') === slugify(m.name)
-                )) ||
-                (child.to?.startsWith('/workspace/pages/') && slugify(m.name) === slugify(child.label))
-              )
-            ) : null;
-
-            const isChildSite = !isChildQueue && !isChildPage && Boolean(
-              child.id?.startsWith('site:') ||
-              child.to?.startsWith('/public/portal/') ||
-              child.to?.startsWith('/workspace/platform/sites/')
-            );
-
-            return (
-              <div
-                key={child.id}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (onSelectItem) onSelectItem(child.id);
-                }}
-                className={cn(
-                  "group flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none",
-                  isChildSelected
-                    ? "bg-indigo-500/[0.08] dark:bg-indigo-500/[0.12] border-indigo-500 ring-2 ring-indigo-500/20"
-                    : "bg-white/40 dark:bg-white/[0.02] border-zinc-200/50 dark:border-white/5 hover:border-indigo-500/40"
-                )}
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <div className={cn(
-                    "p-1.5 rounded-lg border transition-all shrink-0",
-                    isChildSelected 
-                      ? "bg-indigo-500 text-white border-indigo-400" 
-                      : "bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
-                  )}>
-                    <ChildIcon size={13} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={cn(
-                        "text-xs font-semibold truncate block",
-                        isChildSelected ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-800 dark:text-zinc-200"
-                      )}>
-                        {child.label}
-                      </span>
-                      {isChildQueue && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center gap-1 shrink-0">
-                          <Cpu size={10} />
-                          {child.isUnifiedQueue ? `Unified Queue (${child.moduleIds?.length || 0} modules)` : `Queue${childTargetModName ? `: ${childTargetModName}` : ''}`}
-                          {childRuleCount > 0 && <span className="opacity-75">• {childRuleCount} rules</span>}
-                        </span>
-                      )}
-                      {isChildPage && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1 shrink-0">
-                          <Layout size={10} />
-                          Page{matchedChildPage?.name && matchedChildPage.name !== child.label ? `: ${matchedChildPage.name}` : ''}
-                        </span>
-                      )}
-                      {isChildSite && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1 shrink-0">
-                          <Globe size={10} />
-                          Site / Portal
-                        </span>
-                      )}
-                    </div>
-                    {child.to && (
-                      <span className="text-[9px] font-mono text-zinc-400 truncate block">
-                        {child.to}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={() => outdentItem(section.id, item.id, child.id)}
-                    className="p-1 rounded-lg text-zinc-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors"
-                    title="Promote to top level"
-                  >
-                    <ChevronLeft size={13} />
-                  </button>
-
-                  <button
-                    onClick={() => updateChildItem(section.id, item.id, child.id, { isVisible: child.isVisible === false ? true : false })}
-                    className={cn(
-                      "p-1 rounded-lg transition-colors",
-                      child.isVisible === false ? "text-amber-500 bg-amber-500/10" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    )}
-                    title={child.isVisible === false ? "Hidden" : "Visible"}
-                  >
-                    {child.isVisible === false ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 };

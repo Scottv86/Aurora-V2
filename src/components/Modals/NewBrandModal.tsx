@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Layers, 
-  LayoutGrid, 
-  Cpu, 
-  ArrowRight, 
-  ArrowLeft, 
-  Search, 
-  Loader2, 
-  Sparkles, 
-  Palette, 
-  Wand2 
+import {
+  X,
+  Layers,
+  LayoutGrid,
+  Cpu,
+  ArrowRight,
+  ArrowLeft,
+  Search,
+  Sparkles,
+  Palette,
+  Wand2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useBrandKits } from '../../hooks/useBrandKits';
@@ -20,6 +19,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
 import { toast } from 'sonner';
 import { AuroraModal } from '../UI/AuroraModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface NewBrandModalProps {
   isOpen: boolean;
@@ -798,7 +798,7 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
                   disabled={aiGenerating || !aiPrompt.trim()}
                   className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  {aiGenerating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {aiGenerating ? <AuroraSpinner size={15} /> : <Sparkles size={15} />}
                   <span>{aiGenerating ? 'Generating Design System...' : 'Generate Brand & Open Studio'}</span>
                 </button>
               </div>

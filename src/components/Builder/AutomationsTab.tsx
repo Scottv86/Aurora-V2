@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { cn, flattenFields } from '../../lib/utils';
 import { PLATFORM_MODULES } from '../../config/platformModules';
 import { DeleteConfirmationModal } from '../Common/DeleteConfirmationModal';
+import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
 
 interface AutomationsTabProps {
   moduleId: string | undefined;
@@ -1687,7 +1688,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                           <div className="space-y-2">
                             <div className="flex items-center justify-between mb-1">
                               <div>
-                                <label className="text-[10px] font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Set Field Values</label>
+                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Set Field Values</label>
                                 <p className="text-[8px] text-zinc-400">Specify what information should be filled into the record.</p>
                               </div>
                               <button
@@ -1915,7 +1916,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                           <div className="space-y-2">
                             <div className="flex items-center justify-between mb-1">
                               <div>
-                                <label className="text-[10px] font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Set Field Values</label>
+                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Set Field Values</label>
                                 <p className="text-[8px] text-zinc-400">Specify what fields to update on the record.</p>
                               </div>
                               <button
@@ -2675,7 +2676,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                                 }}
                                 className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white"
                               >
-                                <option value="AI_AGENT">AI Agent (Agent Builder)</option>
+                                <option value="AI_AGENT">AI Agent (Agent Studio)</option>
                                 <option value="HUMAN">Human Operator</option>
                               </select>
                             </div>
@@ -3294,206 +3295,152 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
       )}
 
       {/* Trigger Picker Modal */}
-      <AnimatePresence>
-      {showTriggerModal && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs"
-          onClick={() => setShowTriggerModal(false)}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 10 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[82vh] overflow-hidden shadow-2xl flex flex-col"
-          >
-            <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Zap size={18} />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Choose Trigger</h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Select the event that starts this automation.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowTriggerModal(false)}
-                className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="px-6 py-3 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 shrink-0">
-              <div className="relative">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={triggerSearch}
-                  onChange={(e) => setTriggerSearch(e.target.value)}
-                  placeholder="Search triggers (e.g. Created, Status, Cron, SLA...)"
-                  className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {TRIGGER_CATALOG.filter(t => {
-                  const q = triggerSearch.trim().toLowerCase();
-                  return !q || t.label.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
-                }).map(trig => {
-                  const active = triggerType === trig.id;
-                  return (
-                    <button
-                      key={trig.id}
-                      type="button"
-                      onClick={() => {
-                        setTriggerType(trig.id);
-                        setShowTriggerModal(false);
-                      }}
-                      className={cn(
-                        'p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer',
-                        active
-                          ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-400 dark:border-indigo-500/50 ring-1 ring-indigo-500/30'
-                          : 'bg-white dark:bg-zinc-900/60 border-zinc-200/90 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
-                      )}
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <Zap size={15} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{trig.label}</span>
-                          <span className="text-[10px] text-zinc-400 shrink-0">{trig.category}</span>
-                        </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">{trig.desc}</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+      <AuroraModal
+        isOpen={Boolean(showTriggerModal)}
+        onClose={() => setShowTriggerModal(false)}
+        className="max-w-3xl max-h-[82vh]"
+      >
+        <AuroraModalHeader
+          title="Choose Trigger"
+          subtitle="Select the event that starts this automation."
+          icon={<Zap size={18} />}
+          tone="indigo"
+          onClose={() => setShowTriggerModal(false)}
+        />
+        <div className="px-6 py-3 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 shrink-0">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              autoFocus
+              value={triggerSearch}
+              onChange={(e) => setTriggerSearch(e.target.value)}
+              placeholder="Search triggers (e.g. Created, Status, Cron, SLA...)"
+              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {TRIGGER_CATALOG.filter(t => {
+              const q = triggerSearch.trim().toLowerCase();
+              return !q || t.label.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
+            }).map(trig => {
+              const active = triggerType === trig.id;
+              return (
+                <button
+                  key={trig.id}
+                  type="button"
+                  onClick={() => {
+                    setTriggerType(trig.id);
+                    setShowTriggerModal(false);
+                  }}
+                  className={cn(
+                    'p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer',
+                    active
+                      ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-400 dark:border-indigo-500/50 ring-1 ring-indigo-500/30'
+                      : 'bg-white dark:bg-zinc-900/60 border-zinc-200/90 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/50'
+                  )}
+                >
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Zap size={15} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{trig.label}</span>
+                      <span className="text-[10px] text-zinc-400 shrink-0">{trig.category}</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">{trig.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </AuroraModal>
 
       {/* Action Picker Modal */}
-      <AnimatePresence>
-      {showActionModal && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs"
-          onClick={() => setShowActionModal(false)}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 10 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-4xl max-h-[84vh] overflow-hidden shadow-2xl flex flex-col"
-          >
-            <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Plus size={18} />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Add Automation Action</h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Choose an action step to append to this automation.</p>
-                </div>
-              </div>
+      <AuroraModal
+        isOpen={Boolean(showActionModal)}
+        onClose={() => setShowActionModal(false)}
+        className="max-w-4xl max-h-[84vh]"
+      >
+        <AuroraModalHeader
+          title="Add Automation Action"
+          subtitle="Choose an action step to append to this automation."
+          icon={<Plus size={18} />}
+          tone="indigo"
+          onClose={() => setShowActionModal(false)}
+        />
+        <div className="px-6 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-3 shrink-0">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              autoFocus
+              value={actionSearch}
+              onChange={(e) => setActionSearch(e.target.value)}
+              placeholder="Search actions (e.g. Create record, Email, Webhook, AI...)"
+              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {['All', 'Records & Data', 'Communication', 'Logic & Flow', 'AI & Documents', 'Integrations', 'Service Desk'].map(cat => (
               <button
+                key={cat}
                 type="button"
-                onClick={() => setShowActionModal(false)}
-                className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                onClick={() => setActionCategory(cat)}
+                className={cn(
+                  'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
+                  actionCategory === cat
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                )}
               >
-                <X size={18} />
+                {cat}
               </button>
-            </div>
-            <div className="px-6 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-3 shrink-0">
-              <div className="relative">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={actionSearch}
-                  onChange={(e) => setActionSearch(e.target.value)}
-                  placeholder="Search actions (e.g. Create record, Email, Webhook, AI...)"
-                  className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {['All', 'Records & Data', 'Communication', 'Logic & Flow', 'AI & Documents', 'Integrations', 'Service Desk'].map(cat => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setActionCategory(cat)}
-                    className={cn(
-                      'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                      actionCategory === cat
-                        ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
-                        : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
-                    )}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {ACTION_CATALOG.filter(a => {
-                  const matchesCat = actionCategory === 'All' || a.category === actionCategory;
-                  const q = actionSearch.trim().toLowerCase();
-                  const matchesQ = !q || a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q) || a.category.toLowerCase().includes(q);
-                  return matchesCat && matchesQ;
-                }).map(act => {
-                  const Icon = act.icon;
-                  return (
-                    <button
-                      key={act.id}
-                      type="button"
-                      onClick={() => {
-                        handleAddAction(act.id);
-                        setShowActionModal(false);
-                      }}
-                      className="group p-4 rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-zinc-50/60 dark:hover:bg-zinc-900 text-left transition-all flex flex-col gap-2.5 cursor-pointer"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                          <Icon size={16} />
-                        </div>
-                        <span className="text-[10px] font-medium text-zinc-400">{act.category}</span>
-                      </div>
-                      <div>
-                        <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                          {act.label}
-                        </h3>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed line-clamp-2">
-                          {act.desc}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {ACTION_CATALOG.filter(a => {
+              const matchesCat = actionCategory === 'All' || a.category === actionCategory;
+              const q = actionSearch.trim().toLowerCase();
+              const matchesQ = !q || a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q) || a.category.toLowerCase().includes(q);
+              return matchesCat && matchesQ;
+            }).map(act => {
+              const Icon = act.icon;
+              return (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => {
+                    handleAddAction(act.id);
+                    setShowActionModal(false);
+                  }}
+                  className="group p-4 rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-zinc-50/60 dark:hover:bg-zinc-900 text-left transition-all flex flex-col gap-2.5 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <Icon size={16} />
+                    </div>
+                    <span className="text-[10px] font-medium text-zinc-400">{act.category}</span>
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      {act.label}
+                    </h3>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed line-clamp-2">
+                      {act.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </AuroraModal>
 
       <DeleteConfirmationModal
         isOpen={Boolean(ruleToDelete)}

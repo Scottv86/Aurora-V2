@@ -1,17 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  UploadCloud, 
-  FileText, 
-  Image as ImageIcon, 
-  FileCode, 
-  Trash2, 
-  Eye, 
-  Download, 
-  Sparkles, 
-  Lock, 
-  Loader2,
+import {
+  UploadCloud,
+  FileText,
+  Image as ImageIcon,
+  FileCode,
+  Trash2,
+  Eye,
+  Download,
+  Sparkles,
+  Lock,
   FolderLock,
-  X
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
@@ -20,6 +19,8 @@ import { UniversalDocument, AiExtractionResult } from '../../types/document';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '../../config';
 import { useAIFeatures } from '../../hooks/useAIFeatures';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
 
 interface DocumentFieldProps {
   field: any;
@@ -324,10 +325,7 @@ export const DocumentField: React.FC<DocumentFieldProps> = ({
         )}
       >
         {isUploading ? (
-          <div className="flex flex-col items-center gap-2 py-2">
-            <Loader2 size={24} className="text-indigo-500 animate-spin" />
-            <span className="text-xs font-semibold text-zinc-500">Uploading & running AI analysis...</span>
-          </div>
+          <PageLoader variant="compact" label="Uploading & running AI analysis..." className="py-3" />
         ) : (
           <>
             <div className="w-10 h-10 rounded-full bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
@@ -360,78 +358,53 @@ export const DocumentField: React.FC<DocumentFieldProps> = ({
       </div>
 
       {/* Drive Document Picker Modal */}
-      <AnimatePresence>
-        {isDrivePickerOpen && (
-          <div className="fixed inset-0 z-[1001] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsDrivePickerOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[80vh] flex flex-col"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
-                    <FolderLock size={16} />
-                  </div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                    Select Document from Aurora Drive
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDrivePickerOpen(false)}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                >
-                  <X size={16} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={Boolean(isDrivePickerOpen)}
+        onClose={() => setIsDrivePickerOpen(false)}
+        className="max-w-lg max-h-[80vh]"
+      >
+        <AuroraModalHeader
+          title="Select Document from Aurora Drive"
+          icon={<FolderLock size={16} />}
+          tone="indigo"
+          onClose={() => setIsDrivePickerOpen(false)}
+        />
 
-              <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800 space-y-1">
-                {driveDocs.length === 0 ? (
-                  <p className="text-xs text-zinc-400 text-center py-8">No documents found in Drive.</p>
-                ) : (
-                  driveDocs.map(d => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => {
-                        setDocData(d);
-                        onChange(d.id, d);
-                        setIsDrivePickerOpen(false);
-                        toast.success(`Attached "${d.originalFilename || d.name}" from Aurora Drive.`);
-                      }}
-                      className="w-full text-left p-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText size={16} className="text-indigo-500 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate group-hover:text-indigo-500">
-                            {d.originalFilename || d.name}
-                          </p>
-                          <p className="text-[10px] text-zinc-400">
-                            {d.documentType} • {(d.sizeBytes / 1024).toFixed(1)} KB
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity">
-                        Attach
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        <div className="flex-1 overflow-y-auto p-4 divide-y divide-zinc-100 dark:divide-zinc-800 space-y-1 custom-scrollbar">
+          {driveDocs.length === 0 ? (
+            <p className="text-xs text-zinc-400 text-center py-8">No documents found in Drive.</p>
+          ) : (
+            driveDocs.map(d => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => {
+                  setDocData(d);
+                  onChange(d.id, d);
+                  setIsDrivePickerOpen(false);
+                  toast.success(`Attached "${d.originalFilename || d.name}" from Aurora Drive.`);
+                }}
+                className="w-full text-left p-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileText size={16} className="text-indigo-500 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate group-hover:text-indigo-500">
+                      {d.originalFilename || d.name}
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      {d.documentType} • {(d.sizeBytes / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-bold text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                  Attach
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </AuroraModal>
     </div>
   );
 };

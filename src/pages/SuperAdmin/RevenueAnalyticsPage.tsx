@@ -1,9 +1,17 @@
-import { useState, useEffect } from 'react';
-import { TrendingUp, DollarSign, Sparkles, Loader2, CreditCard, ArrowUpRight } from 'lucide-react';
+import {
+  useState,
+  useEffect } from 'react';
+import { TrendingUp,
+  DollarSign,
+  Sparkles,
+  CreditCard,
+  ArrowUpRight,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../../hooks/useAuth';
 import { PageHeader } from '../../components/UI/PageHeader';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const RevenueAnalyticsPage = () => {
   const { session } = useAuth();
@@ -33,9 +41,7 @@ export const RevenueAnalyticsPage = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Revenue Analytics..." className="h-[calc(100vh-12rem)]" />
     );
   }
 

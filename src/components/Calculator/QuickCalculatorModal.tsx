@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Calculator as CalcIcon, 
-  X, 
   Copy, 
   Check, 
   ExternalLink,
   PanelRight
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { evaluateExpression } from '../../lib/calcEvaluator';
 import { fetchRecords } from '../../services/dataService';
 import { toast } from 'sonner';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+} from '../UI/AuroraModal';
 
 interface QuickCalculatorModalProps {
   isOpen: boolean;
@@ -121,58 +123,44 @@ export const QuickCalculatorModal: React.FC<QuickCalculatorModalProps> = ({ isOp
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, expression]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 flex flex-col gap-4 font-sans text-zinc-900 dark:text-zinc-100"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <CalcIcon size={16} />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold leading-tight">Quick Calculator</h3>
-              <span className="text-[10px] text-zinc-400">Aurora Floating Pad</span>
-            </div>
-          </div>
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-sm font-sans text-zinc-900 dark:text-zinc-100">
+      <AuroraModalHeader
+        title="Quick Calculator"
+        subtitle="Aurora Floating Pad"
+        icon={<CalcIcon size={16} />}
+        tone="indigo"
+        onClose={onClose}
+        actions={
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 setIsCalculatorDocked(true);
                 toast.success('Calculator docked to right of screen');
               }}
               title="Dock to right side of screen (pushing content)"
-              className="p-1.5 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
             >
               <PanelRight size={14} />
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate('/workspace/apps/calculator');
               }}
               title="Open full workspace app"
-              className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
             >
               <ExternalLink size={14} />
             </button>
-            <button
-              onClick={onClose}
-              className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            >
-              <X size={16} />
-            </button>
           </div>
-        </div>
+        }
+      />
 
+      <div className="p-5 flex flex-col gap-4">
         {/* Display */}
         <div className="bg-zinc-50 dark:bg-zinc-950 rounded-2xl p-4 border border-zinc-200/80 dark:border-zinc-800/80 flex flex-col items-end justify-between min-h-[85px] relative group">
           <span className="text-xs text-zinc-400 font-mono truncate w-full text-right">{expression || '0'}</span>
@@ -214,31 +202,31 @@ export const QuickCalculatorModal: React.FC<QuickCalculatorModalProps> = ({ isOp
 
         {/* Keypad */}
         <div className="grid grid-cols-4 gap-2">
-          <button onClick={handleClear} className="py-2.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 text-rose-600">AC</button>
-          <button onClick={handleBackspace} className="py-2.5 rounded-xl text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300">⌫</button>
-          <button onClick={() => handleInput('%')} className="py-2.5 rounded-xl text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300">%</button>
-          <button onClick={() => handleInput(' ÷ ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600">÷</button>
+          <button onClick={handleClear} className="py-2.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 text-rose-600 cursor-pointer">AC</button>
+          <button onClick={handleBackspace} className="py-2.5 rounded-xl text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 cursor-pointer">⌫</button>
+          <button onClick={() => handleInput('%')} className="py-2.5 rounded-xl text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 cursor-pointer">%</button>
+          <button onClick={() => handleInput(' ÷ ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 cursor-pointer">÷</button>
 
-          <button onClick={() => handleInput('7')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">7</button>
-          <button onClick={() => handleInput('8')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">8</button>
-          <button onClick={() => handleInput('9')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">9</button>
-          <button onClick={() => handleInput(' × ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600">×</button>
+          <button onClick={() => handleInput('7')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">7</button>
+          <button onClick={() => handleInput('8')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">8</button>
+          <button onClick={() => handleInput('9')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">9</button>
+          <button onClick={() => handleInput(' × ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 cursor-pointer">×</button>
 
-          <button onClick={() => handleInput('4')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">4</button>
-          <button onClick={() => handleInput('5')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">5</button>
-          <button onClick={() => handleInput('6')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">6</button>
-          <button onClick={() => handleInput(' - ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600">-</button>
+          <button onClick={() => handleInput('4')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">4</button>
+          <button onClick={() => handleInput('5')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">5</button>
+          <button onClick={() => handleInput('6')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">6</button>
+          <button onClick={() => handleInput(' - ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 cursor-pointer">-</button>
 
-          <button onClick={() => handleInput('1')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">1</button>
-          <button onClick={() => handleInput('2')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">2</button>
-          <button onClick={() => handleInput('3')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">3</button>
-          <button onClick={() => handleInput(' + ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600">+</button>
+          <button onClick={() => handleInput('1')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">1</button>
+          <button onClick={() => handleInput('2')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">2</button>
+          <button onClick={() => handleInput('3')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">3</button>
+          <button onClick={() => handleInput(' + ')} className="py-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 cursor-pointer">+</button>
 
-          <button onClick={() => handleInput('0')} className="col-span-2 py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">0</button>
-          <button onClick={() => handleInput('.')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200">.</button>
-          <button onClick={handleEvaluate} className="py-2.5 rounded-xl text-sm font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs">=</button>
+          <button onClick={() => handleInput('0')} className="col-span-2 py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">0</button>
+          <button onClick={() => handleInput('.')} className="py-2.5 rounded-xl text-sm font-bold bg-zinc-100/60 dark:bg-zinc-800/40 hover:bg-zinc-200 cursor-pointer">.</button>
+          <button onClick={handleEvaluate} className="py-2.5 rounded-xl text-sm font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer">=</button>
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </AuroraModal>
   );
 };

@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
   ArrowLeft,
@@ -16,9 +14,8 @@ import {
   Sparkles,
   Globe,
   Layout,
-  Loader2,
   Search,
-  Users
+  Users,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
@@ -31,6 +28,8 @@ import { generateMockDataset } from '../../utils/mockDataGenerator';
 import { fetchRecords } from '../../services/dataService';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraModal } from '../UI/AuroraModal';
 
 interface ModulePreviewModalProps {
   isOpen: boolean;
@@ -112,15 +111,21 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const formMenuRef = useRef<HTMLDivElement>(null);
 
-  // Escape key & outside clicks
+  // Escape key (for nested menus / record drill-in) & outside clicks
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isRoleMenuOpen) setIsRoleMenuOpen(false);
-        else if (isFormMenuOpen) setIsFormMenuOpen(false);
-        else if (activeRecordId) setActiveRecordId(null);
-        else onClose();
+        if (isRoleMenuOpen) {
+          e.stopPropagation();
+          setIsRoleMenuOpen(false);
+        } else if (isFormMenuOpen) {
+          e.stopPropagation();
+          setIsFormMenuOpen(false);
+        } else if (activeRecordId) {
+          e.stopPropagation();
+          setActiveRecordId(null);
+        }
       }
     };
     const handleOutside = (e: MouseEvent) => {
@@ -137,7 +142,7 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleOutside);
     };
-  }, [isOpen, isRoleMenuOpen, isFormMenuOpen, activeRecordId, onClose]);
+  }, [isOpen, isRoleMenuOpen, isFormMenuOpen, activeRecordId]);
 
   const generateDummyRecords = useCallback(() => {
     const layout = (draftModule as any)?.layout || [];
@@ -404,29 +409,13 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
     });
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
-          />
-
-          {/* Large Full-Studio Preview Modal */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="relative w-[96vw] max-w-[1720px] h-[93vh] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col z-10"
-          >
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      containerClassName="p-2 sm:p-4"
+      className="w-[96vw] max-w-[1720px] h-[93vh] bg-zinc-50 dark:bg-zinc-950"
+    >
             {/* Top 48px Sandbox Chrome Bar */}
             <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0 relative z-[60]">
               {/* Left: Sandbox Pill + Back / Surface Switcher */}
@@ -889,10 +878,7 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
             {/* Modal Body: Real Workspace UI or Real Public/Portal FormRenderer */}
             <div className="flex-1 min-h-0 flex justify-center overflow-hidden bg-zinc-100/70 dark:bg-zinc-950">
               {isLoadingActual ? (
-                <div className="flex-1 flex flex-col items-center justify-center gap-3 text-zinc-500">
-                  <Loader2 size={24} className="animate-spin text-indigo-500" />
-                  <p className="text-xs font-medium">Loading sandbox snapshot...</p>
-                </div>
+                <PageLoader variant="panel" label="Loading sandbox snapshot..." className="flex-1" />
               ) : (
                 <div
                   className={cn(
@@ -955,10 +941,6 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+    </AuroraModal>
   );
 };

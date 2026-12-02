@@ -16,6 +16,7 @@ import { useChat } from '../../context/ChatContext';
 import { usePlatform } from '../../hooks/usePlatform';
 import { ChatMessageItem } from '../Apps/Chat/ChatMessageItem';
 import { ChatComposer } from '../Apps/Chat/ChatComposer';
+import { ChatTypingIndicator } from '../Apps/Chat/ChatTypingIndicator';
 import { NewConversationModal } from '../Apps/Chat/NewConversationModal';
 import { AudioCallModal } from '../Apps/Chat/AudioCallModal';
 import { cn } from '../../lib/utils';
@@ -154,6 +155,7 @@ export const SideDockedChatPanel: React.FC = () => {
                 <Hash size={11} />
               )}
               <span className="truncate max-w-[110px]">{displayName}</span>
+              <ChatTypingIndicator channelId={ch.id} variant="compact" isActiveRow={isSelected} />
               {ch.unreadCount && ch.unreadCount > 0 ? (
                 <span
                   className={cn(
@@ -189,7 +191,10 @@ export const SideDockedChatPanel: React.FC = () => {
             <div ref={messagesEndRef} />
           </div>
 
+          <ChatTypingIndicator channelId={activeChannel.id} />
+
           <ChatComposer
+            channelId={activeChannel.id}
             placeholder={
               activeChannel.type === 'direct'
                 ? `Message ${activeChannel.dmRecipient?.name || activeChannel.name}...`

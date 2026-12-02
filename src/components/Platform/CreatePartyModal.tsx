@@ -29,7 +29,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { API_BASE_URL } from '../../config';
 import { AuroraModal } from '../UI/AuroraModal';
-import { Input, Button } from '../UI/Primitives';
+import { Input, Button, AuroraSpinner } from '../UI/Primitives';
 import { DatePicker } from '../UI/DatePicker';
 import { EntityAvatarUpload } from './EntityAvatarUpload';
 import { toast } from 'sonner';
@@ -1389,7 +1389,7 @@ export const CreatePartyModal: React.FC<CreatePartyModalProps> = ({
             >
               {loading ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <AuroraSpinner className="w-4 h-4 text-white" />
                   <span>Registering...</span>
                 </>
               ) : (

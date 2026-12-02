@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  Sparkles, 
-  Loader2, 
-  X,
+import {
+  FileText,
+  Sparkles,
   Eye,
-  Zap
+  Zap,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { DocumentTemplate, GeneratedDocument } from '../types/platform';
@@ -13,6 +11,15 @@ import { DocumentService } from '../services/documentService';
 import { usePlatform } from '../hooks/usePlatform';
 import { toast } from 'sonner';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
+import { PageLoader } from './UI/PageLoader';
+import { AuroraSpinner } from './UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 
 interface DocumentGeneratorModalProps {
   recordData: any;
@@ -73,60 +80,55 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md text-zinc-200">
-      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-4xl h-[80vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-500/10 rounded-lg">
-              <Zap className="w-5 h-5 text-indigo-400" />
-            </div>
-            <h3 className="text-lg font-bold text-white">Generate Document</h3>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-2 hover:bg-zinc-800 rounded-lg transition-colors text-zinc-400 hover:text-white"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={generating ? () => {} : onClose}
+      closeOnBackdropClick={!generating}
+      className="max-w-4xl h-[80vh]"
+    >
+      <AuroraModalHeader
+        title="Generate Document"
+        subtitle="Select a published template to merge with current record data"
+        icon={<Zap className="w-4 h-4" />}
+        tone="indigo"
+        onClose={onClose}
+        closeDisabled={generating}
+      />
 
         <div className="flex-1 flex overflow-hidden">
           {/* Template Selection */}
-          <div className="w-1/3 border-r border-zinc-800 overflow-y-auto p-6 bg-zinc-950">
+          <div className="w-1/3 border-r border-zinc-200 dark:border-zinc-800 overflow-y-auto p-6 bg-zinc-50/50 dark:bg-zinc-950/60">
             <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4">
               Select Template
             </h4>
             <div className="space-y-3">
               {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
-                </div>
+                <PageLoader variant="compact" label="Loading templates..." className="py-12" />
               ) : templates.length > 0 ? (
                 templates.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
                     onClick={() => setSelectedTemplate(t)}
                     className={cn(
-                      "w-full flex items-center gap-3 p-4 rounded-xl border transition-all text-left group",
+                      "w-full flex items-center gap-3 p-4 rounded-xl border transition-all text-left group cursor-pointer",
                       selectedTemplate?.id === t.id 
-                        ? "bg-zinc-900 border-indigo-500 shadow-lg ring-2 ring-indigo-500/20" 
-                        : "bg-zinc-900/50 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900"
+                        ? "bg-white dark:bg-zinc-900 border-indigo-500 shadow-sm ring-2 ring-indigo-500/20" 
+                        : "bg-white/70 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900"
                     )}
                   >
                     <div className={cn(
                       "p-2 rounded-lg transition-colors",
-                      selectedTemplate?.id === t.id ? "bg-indigo-500/10" : "bg-zinc-800 group-hover:bg-indigo-500/10"
+                      selectedTemplate?.id === t.id ? "bg-indigo-500/10" : "bg-zinc-100 dark:bg-zinc-800 group-hover:bg-indigo-500/10"
                     )}>
                       <FileText className={cn(
                         "w-4 h-4 transition-colors",
-                        selectedTemplate?.id === t.id ? "text-indigo-400" : "text-zinc-500 group-hover:text-indigo-400"
+                        selectedTemplate?.id === t.id ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-500 group-hover:text-indigo-500 dark:group-hover:text-indigo-400"
                       )} />
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-white">{t.name}</p>
+                      <p className="text-sm font-bold text-zinc-900 dark:text-white">{t.name}</p>
                       <p className="text-xs text-zinc-500">v{t.version}</p>
                     </div>
                   </button>
@@ -140,22 +142,22 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({
           </div>
 
           {/* Preview Area */}
-          <div className="flex-1 overflow-y-auto p-8 bg-zinc-900">
+          <div className="flex-1 overflow-y-auto p-8 bg-zinc-100/60 dark:bg-zinc-900/60">
             {selectedTemplate ? (
-              <div className="max-w-2xl mx-auto bg-zinc-950 border border-zinc-800 shadow-2xl rounded-xl p-12 min-h-[800px] prose prose-invert prose-indigo text-zinc-200">
-                <div className="flex items-center justify-between mb-8 pb-4 border-b border-zinc-800">
-                  <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Preview Mode</span>
+              <div className="max-w-2xl mx-auto bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 shadow-lg rounded-xl p-10 min-h-[600px] prose dark:prose-invert prose-indigo text-zinc-800 dark:text-zinc-200">
+                <div className="flex items-center justify-between mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+                  <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">Preview Mode</span>
                   <span className="text-[10px] text-zinc-500 italic">Data merged from current record</span>
                 </div>
                 <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedTemplate.content) }} />
               </div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center p-12">
-                <div className="p-6 bg-zinc-950 rounded-full shadow-inner mb-4">
-                  <Eye className="w-12 h-12 text-zinc-800" />
+                <div className="p-6 bg-white dark:bg-zinc-950 rounded-full shadow-inner border border-zinc-200/70 dark:border-zinc-800 mb-4">
+                  <Eye className="w-12 h-12 text-zinc-300 dark:text-zinc-700" />
                 </div>
-                <h4 className="text-lg font-bold text-white mb-2">Select a template to preview</h4>
-                <p className="text-sm text-zinc-500 max-w-xs">
+                <h4 className="text-base font-bold text-zinc-900 dark:text-white mb-2">Select a template to preview</h4>
+                <p className="text-xs text-zinc-500 max-w-xs">
                   Choose a template from the list on the left to see how it will look with your data.
                 </p>
               </div>
@@ -163,35 +165,34 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-zinc-800 flex justify-end gap-3 bg-zinc-950">
+        <AuroraModalFooter>
           <button 
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 text-zinc-400 font-bold hover:text-white hover:bg-zinc-900 rounded-lg transition-colors"
+            disabled={generating}
+            className={AURORA_MODAL_CANCEL_BTN}
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleGenerate}
             disabled={!selectedTemplate || generating}
-            className={cn(
-              "flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all font-bold shadow-lg shadow-indigo-500/20",
-              (!selectedTemplate || generating) && "opacity-50 cursor-not-allowed"
-            )}
+            className={AURORA_MODAL_PRIMARY_BTN}
           >
             {generating ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <AuroraSpinner className="w-3.5 h-3.5" />
                 Generating...
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-3.5 h-3.5" />
                 Generate & Save
               </>
             )}
           </button>
-        </div>
-      </div>
-    </div>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

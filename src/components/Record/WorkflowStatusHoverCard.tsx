@@ -1,20 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  ArrowRight, 
-  Check, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Workflow as WorkflowIcon, 
-  ChevronRight, 
-  ChevronDown, 
-  Play, 
-  RotateCcw, 
-  Loader2, 
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Workflow as WorkflowIcon,
+  ChevronRight,
+  ChevronDown,
+  Play,
+  RotateCcw,
   ExternalLink,
   Layers,
-  ListChecks
+  ListChecks,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { 
@@ -23,6 +24,7 @@ import type {
   SlaTrafficLightInfo
 } from '../../lib/workflowProcessUtils';
 import type { SubstepStatus } from '../../types/platform';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface WorkflowStatusHoverCardProps {
   currentStatus: string;
@@ -386,7 +388,7 @@ export const WorkflowStatusHoverCard: React.FC<WorkflowStatusHoverCardProps> = (
                     >
                       <span className="flex items-center gap-2 truncate">
                         {isTransitioning && transitioningTarget === primaryTransition.targetNodeId ? (
-                          <Loader2 size={13} className="animate-spin shrink-0" />
+                          <AuroraSpinner size={13} className="shrink-0" />
                         ) : primaryTransition.variant === 'destructive' ? (
                           <RotateCcw size={13} className="shrink-0 group-hover:-rotate-45 transition-transform" />
                         ) : (
@@ -421,7 +423,7 @@ export const WorkflowStatusHoverCard: React.FC<WorkflowStatusHoverCardProps> = (
                       >
                         <span className="flex items-center gap-1.5 truncate">
                           {isActionTransitioning ? (
-                            <Loader2 size={12} className="animate-spin shrink-0" />
+                            <AuroraSpinner size={12} className="shrink-0" />
                           ) : isDestructive ? (
                             <RotateCcw size={12} className="shrink-0 opacity-70 group-hover:-rotate-45 transition-transform" />
                           ) : (

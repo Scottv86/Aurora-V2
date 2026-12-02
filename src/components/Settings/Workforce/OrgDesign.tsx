@@ -185,7 +185,7 @@ export const OrgDesign = ({
             onChange={(e) => setNewPosition(prev => ({ ...prev, description: e.target.value }))}
           />
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Reporting Line (Optional)</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Reporting Line (Optional)</label>
             <select
               className="flex h-11 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
               value={newPosition.parentId}

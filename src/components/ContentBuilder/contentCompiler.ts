@@ -5,6 +5,8 @@ import {
   ContentBlockCondition, 
   ContentBlockRule
 } from '../../types/platform';
+import { KpiService } from '../../services/kpiService';
+import { KpiEvaluationContext } from '../../types/kpi';
 
 export interface FontFamilyConfig {
   id: string;
@@ -458,6 +460,22 @@ export const createBlock = (type: ContentBlockType, initialData: Record<string, 
         }
       };
 
+    case 'global_metric':
+      return {
+        id,
+        type: 'global_metric',
+        data: {
+          kpiId: initialData.kpiId || '',
+          metricConfig: initialData.metricConfig || { kpiId: initialData.kpiId || '', variant: 'compact' },
+          ...initialData
+        },
+        styles: {
+          padding: '12px',
+          borderRadius: '14px',
+          ...initialStyles
+        }
+      };
+
     case 'code':
       return {
         id,
@@ -772,6 +790,31 @@ export const compileBlocksToHTML = (
         break;
       }
 
+      case 'global_metric': {
+        const cfg = block.data.metricConfig || { kpiId: block.data.kpiId || '' };
+        const kpiId = cfg.kpiId || block.data.kpiId || '';
+        const snap = data?.kpiSnapshots?.[kpiId];
+        const title = cfg.titleOverride || snap?.definition?.name || 'Global Metric';
+        const value = snap?.result?.formattedValue || (kpiId ? `{{kpi.${kpiId}.value}}` : '—');
+        const statusLabel = snap?.result?.statusLabel || '';
+        const statusColor = snap?.result?.statusColor || 'zinc';
+        const badgeBg = statusColor === 'emerald' ? '#ecfdf5' : statusColor === 'rose' ? '#fff1f2' : statusColor === 'amber' ? '#fffbeb' : '#f4f4f5';
+        const badgeText = statusColor === 'emerald' ? '#059669' : statusColor === 'rose' ? '#e11d48' : statusColor === 'amber' ? '#d97706' : '#52525b';
+        const changePct = snap?.result?.changePercent;
+        const trendHtml = changePct !== undefined && cfg.showTrend !== false
+          ? `<div style="font-size: 11px; font-weight: 600; color: ${changePct >= 0 ? '#059669' : '#e11d48'}; margin-top: 4px;">${changePct > 0 ? `+${changePct}%` : `${changePct}%`} vs prior</div>`
+          : '';
+        html = `<div style="border: 1px solid #e4e4e7; border-radius: 14px; padding: 16px 20px; margin: 14px 0; background: #ffffff; font-family: ${font};">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+            <div style="font-size: 12px; font-weight: 600; color: #52525b; text-transform: uppercase; letter-spacing: 0.04em;">${title}</div>
+            ${statusLabel ? `<span style="font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: ${badgeBg}; color: ${badgeText};">${statusLabel}</span>` : ''}
+          </div>
+          <div style="font-size: 28px; font-weight: 800; color: #18181b; margin-top: 6px; letter-spacing: -0.02em;">${value}</div>
+          ${trendHtml}
+        </div>`;
+        break;
+      }
+
       case 'code': {
         const bg = s.bgColor || '#18181b';
         const textC = s.textColor || '#a5b4fc';
@@ -790,6 +833,60 @@ export const compileBlocksToHTML = (
   });
 
   return `<div style="font-family: ${globalFont};">${blockHtmls.filter(Boolean).join('\n')}</div>`;
+};
+
+/**
+ * Batch-evaluates all `global_metric` blocks in a document/email template
+ * so `compileBlocksToHTML` renders live, frozen KPI snapshots at generation time.
+ */
+export const resolveKpiSnapshotsForBlocks = async (
+  tenantId: string,
+  blocks: ContentBlock[],
+  context?: KpiEvaluationContext
+): Promise<{
+  kpiSnapshots: Record<string, { definition?: any; result?: any }>;
+  kpi: Record<string, { value: any; formattedValue: string; target?: any; statusLabel?: string }>;
+}> => {
+  const kpiIds = Array.from(
+    new Set(
+      (blocks || [])
+        .filter((b) => b.type === 'global_metric')
+        .map((b) => b.data?.metricConfig?.kpiId || b.data?.kpiId)
+        .filter(Boolean)
+    )
+  ) as string[];
+
+  if (kpiIds.length === 0) {
+    return { kpiSnapshots: {}, kpi: {} };
+  }
+
+  try {
+    const batch = await KpiService.evaluateBatch(
+      tenantId,
+      kpiIds.map((id) => ({ key: id, kpiId: id, context }))
+    );
+    const kpiSnapshots: Record<string, { definition?: any; result?: any }> = {};
+    const kpi: Record<string, { value: any; formattedValue: string; target?: any; statusLabel?: string }> = {};
+
+    for (const id of kpiIds) {
+      const def = batch.definitions?.[id];
+      const res = batch.results?.[id];
+      kpiSnapshots[id] = { definition: def, result: res };
+      if (res) {
+        const entry = {
+          value: res.formattedValue || res.value,
+          formattedValue: res.formattedValue || String(res.value),
+          target: res.targetValue,
+          statusLabel: res.statusLabel
+        };
+        kpi[id] = entry;
+        if (def?.slug) kpi[def.slug] = entry;
+      }
+    }
+    return { kpiSnapshots, kpi };
+  } catch {
+    return { kpiSnapshots: {}, kpi: {} };
+  }
 };
 
 /**

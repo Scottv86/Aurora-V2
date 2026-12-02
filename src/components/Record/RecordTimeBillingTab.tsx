@@ -1,23 +1,22 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { 
-  Clock, 
-  Play, 
-  Square, 
-  Plus, 
-  FileText, 
-  CheckCircle2, 
-  DollarSign, 
-  AlertCircle, 
-  Calendar, 
-  User as UserIcon, 
-  Building2, 
-  Tag, 
-  ChevronDown, 
-  ChevronUp, 
-  Loader2, 
+import {
+  Clock,
+  Play,
+  Square,
+  Plus,
+  FileText,
+  CheckCircle2,
+  DollarSign,
+  AlertCircle,
+  Calendar,
+  User as UserIcon,
+  Building2,
+  Tag,
+  ChevronDown,
+  ChevronUp,
   Check,
   Briefcase,
-  Receipt
+  Receipt,
 } from 'lucide-react';
 import { cn, formatLocalizedDate } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
@@ -26,6 +25,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { GenerateInvoiceModal } from '../Navigation/Widgets/GenerateInvoiceModal';
 import { DirectoryLookup } from '../Common/DirectoryLookup';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
 
 const TIMER_STORAGE_KEY = 'aurora_time_tracker_state_v2';
 
@@ -320,7 +320,7 @@ export const RecordTimeBillingTab: React.FC<RecordTimeBillingTabProps> = ({
     <div className="flex flex-col h-full overflow-y-auto p-4 space-y-4">
       {/* 1. Client / Directory Association Header */}
       <div className="p-3 bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/80 dark:border-zinc-800 rounded-xl">
-        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1.5 flex items-center gap-1">
+        <label className="text-xs font-medium text-zinc-400 block mb-1.5 flex items-center gap-1">
           <Building2 size={11} />
           <span>Billed Client (Directory)</span>
         </label>
@@ -503,7 +503,7 @@ export const RecordTimeBillingTab: React.FC<RecordTimeBillingTabProps> = ({
                 disabled={isLogging}
                 className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-sm cursor-pointer disabled:opacity-50"
               >
-                {isLogging ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
+                {isLogging ? <AuroraSpinner size={11} /> : <Check size={11} />}
                 <span>Save Entry</span>
               </button>
             </div>
@@ -541,7 +541,7 @@ export const RecordTimeBillingTab: React.FC<RecordTimeBillingTabProps> = ({
         {/* Entries List */}
         {loading ? (
           <div className="py-8 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
-            <Loader2 size={13} className="animate-spin text-indigo-500" />
+            <AuroraSpinner size={13} className="text-indigo-500" />
             <span>Loading matter time ledger...</span>
           </div>
         ) : filteredEntries.length === 0 ? (

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, Play, ShieldAlert, CheckCircle2, HelpCircle } from 'lucide-react';
+import { Play, ShieldAlert, CheckCircle2, HelpCircle } from 'lucide-react';
 import { API_BASE_URL } from '../../config';
 import { Button } from '../UI/Primitives';
 import { toast } from 'sonner';
-import { motion, AnimatePresence } from 'motion/react';
+import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
 
 interface RoutingSandboxModalProps {
   isOpen: boolean;
@@ -120,52 +120,22 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/75 backdrop-blur-sm"
-          />
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-6xl max-h-[85vh]"
+    >
+      <AuroraModalHeader
+        title={singleRuleMode ? `Test Rule: ${ruleName || 'Unnamed Rule'}` : 'Test Work Distribution Logic'}
+        badge={singleRuleMode ? 'Rule Sandbox' : 'Routing Sandbox'}
+        subtitle={singleRuleMode ? 'Isolated Simulation' : 'Dry-Run Simulator'}
+        icon={<Play size={16} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
-          {/* Modal Container */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative bg-zinc-950 border border-zinc-900 rounded-3xl w-full max-w-6xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl z-10"
-          >
-            {/* Header */}
-        <div className="flex justify-between items-center px-8 py-5 border-b border-zinc-900 shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black tracking-widest text-indigo-500 uppercase">
-                {singleRuleMode ? 'Rule Sandbox' : 'Routing Sandbox'}
-              </span>
-              <span className="h-3 w-px bg-zinc-800"></span>
-              <span className="text-[10px] font-bold text-zinc-450">
-                {singleRuleMode ? 'Isolated Simulation' : 'Dry-Run Simulator'}
-              </span>
-            </div>
-            <h4 className="text-sm font-black text-white mt-1">
-              {singleRuleMode ? `Test Rule: ${ruleName || 'Unnamed Rule'}` : 'Test Work Distribution Logic'}
-            </h4>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-1.5 hover:bg-zinc-900 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Content Split */}
-        <div className="flex-1 flex min-h-0 overflow-y-auto">
+      {/* Content Split */}
+      <div className="flex-1 flex min-h-0 overflow-y-auto bg-zinc-950 text-zinc-100">
           {/* Left panel: Inputs */}
           <div className="w-1/2 border-r border-zinc-900 p-8 space-y-6 overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
@@ -186,7 +156,7 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
                     const val = payloadFields[key] ?? '';
                     return (
                       <div key={f.id}>
-                        <label className="block text-[10px] font-bold text-zinc-450 uppercase mb-1.5">{f.label || f.name}</label>
+                        <label className="block text-xs font-medium text-zinc-450 mb-1.5">{f.label || f.name}</label>
                         {f.type === 'textarea' ? (
                           <textarea
                             value={val}
@@ -234,7 +204,7 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
               ) : (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-450 uppercase mb-1.5">Submitted By</label>
+                    <label className="block text-xs font-medium text-zinc-450 mb-1.5">Submitted By</label>
                     <input 
                       type="text" 
                       value={submittedBy}
@@ -243,7 +213,7 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-450 uppercase mb-1.5">Email Address</label>
+                    <label className="block text-xs font-medium text-zinc-450 mb-1.5">Email Address</label>
                     <input 
                       type="email" 
                       value={email}
@@ -252,7 +222,7 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-450 uppercase mb-1.5">Description (Intake Text)</label>
+                    <label className="block text-xs font-medium text-zinc-450 mb-1.5">Description (Intake Text)</label>
                     <textarea 
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
@@ -264,7 +234,7 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
               )
             ) : (
               <div>
-                <label className="block text-[10px] font-bold text-zinc-450 uppercase mb-1.5">Raw JSON Ingestion Fields</label>
+                <label className="block text-xs font-medium text-zinc-450 mb-1.5">Raw JSON Ingestion Fields</label>
                 <textarea 
                   value={customJson}
                   onChange={(e) => setCustomJson(e.target.value)}
@@ -417,11 +387,8 @@ export const RoutingSandboxModal: React.FC<RoutingSandboxModalProps> = ({
                 })()}
               </div>
             )}
-          </div>
         </div>
-      </motion.div>
-    </div>
-  )}
-</AnimatePresence>
+      </div>
+    </AuroraModal>
   );
 };

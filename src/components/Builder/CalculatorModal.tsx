@@ -44,6 +44,15 @@ import { DATA_API_URL } from '../../config';
 import { generateExpression, fixExpression } from '../../services/aiService';
 import { createFormulaContext } from '../../lib/formulaEngine';
 import { supabase } from '../../lib/supabase';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface Snapshot {
   logic: string;
@@ -1758,44 +1767,18 @@ export const CalculatorModal = ({
   });
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[1001] flex items-center justify-center p-4">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-white/60 dark:bg-black/80 backdrop-blur-xl"
-          />
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 40 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 40 }}
-            className="relative w-full max-w-[90vw] h-[90vh] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[3rem] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col"
-          >
-            {/* Modal Header */}
-            <div className="px-6 py-2.5 border-b border-zinc-100 dark:border-zinc-900/50 flex items-center justify-between bg-zinc-50/30 dark:bg-zinc-900/20">
-              <div className="flex items-center gap-6">
-                <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-2xl shadow-indigo-500/30">
-                  <FunctionSquare size={20} className="text-white" />
-                </div>
-                <div className="space-y-1">
-                  <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">Expression Editor</h2>
-                  <div className="flex items-center gap-3">
-                    <span className="px-3 py-1 bg-indigo-500/10 text-indigo-500 rounded-lg text-xs font-black uppercase tracking-tight">{targetLabel}</span>
-                  </div>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={onClose}
-                className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl transition-all"
-              >
-                <X size={20} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-[90vw] h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Expression Editor"
+        badge={targetLabel}
+        icon={<FunctionSquare size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
             {/* Modal Body */}
             <div className="flex-1 flex overflow-hidden">
@@ -2080,10 +2063,7 @@ export const CalculatorModal = ({
 
                           {relSource === 'lists' && (
                             isFetchingGlobalLists ? (
-                              <div className="p-8 text-center space-y-3">
-                                <RotateCcw size={20} className="text-indigo-500 animate-spin mx-auto" />
-                                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Loading Lists...</p>
-                              </div>
+                              <PageLoader variant="compact" label="Loading Lists..." className="py-8" />
                             ) : globalLists.length > 0 ? (
                               globalLists.map(list => (
                                 <button
@@ -2136,12 +2116,7 @@ export const CalculatorModal = ({
                             }
                             
                             return isFetchingLibrary ? (
-                              <div className="p-8 text-center space-y-3">
-                                <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-900 rounded-xl flex items-center justify-center mx-auto animate-spin">
-                                  <RotateCcw size={16} className="text-indigo-500" />
-                                </div>
-                                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Accessing Schema...</p>
-                              </div>
+                              <PageLoader variant="compact" label="Accessing Schema..." className="py-8" />
                             ) : schema.length > 0 ? (
                               schema
                                 .filter(rf => rf.type !== 'group' && rf.type !== 'fieldGroup')
@@ -2457,7 +2432,7 @@ export const CalculatorModal = ({
                                 >
                                   {isAiGenerating ? (
                                     <>
-                                      <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                      <AuroraSpinner className="w-3 h-3 text-white" />
                                       <span>Architecting...</span>
                                     </>
                                   ) : (
@@ -3387,32 +3362,24 @@ export const CalculatorModal = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-2.5 border-t border-zinc-100 dark:border-zinc-900/50 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-end gap-3">
-                <button 
-                  type="button"
-                  onClick={onClose}
-                  className="px-6 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="button"
-                  disabled={validation.errors.length > 0}
-                  onClick={() => onSave(logic, triggers, showAsCurrency, currencySymbol)}
-                  className={cn(
-                    "px-10 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all flex items-center gap-3",
-                    validation.errors.length > 0 
-                      ? "bg-zinc-200 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed" 
-                      : "bg-indigo-600 text-white hover:bg-indigo-500 shadow-2xl shadow-indigo-500/30"
-                  )}
-                >
-                  <Check size={18} />
-                  <span>Apply Calculation</span>
-                </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={onClose}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={validation.errors.length > 0}
+                onClick={() => onSave(logic, triggers, showAsCurrency, currencySymbol)}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                <Check size={15} />
+                <span>Apply Calculation</span>
+              </button>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

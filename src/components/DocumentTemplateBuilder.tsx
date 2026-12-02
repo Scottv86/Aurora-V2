@@ -70,6 +70,7 @@ import { UnsavedChangesModal } from './Common/UnsavedChangesModal';
 import { BuilderOverlayShell, useBuilderExit } from './Builders/Common/BuilderOverlayShell';
 import { BlockCanvas } from './ContentBuilder/BlockCanvas';
 import { BlockSettingsDrawer } from './ContentBuilder/BlockSettingsDrawer';
+import { AuroraSpinner } from './UI/Primitives';
 import { 
   compileBlocksToHTML, 
   createBlock, 
@@ -657,7 +658,7 @@ Rule: ${typeInstructions[contentType]}`;
       onBackdropClick={requestClose}
       onEscape={showUnsavedConfirm ? undefined : requestClose}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Content Builder..."
+      loaderLabel="Loading Content Studio..."
       loaderIcon={Mail}
     >
     <div className="flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 h-full overflow-hidden">
@@ -669,7 +670,7 @@ Rule: ${typeInstructions[contentType]}`;
           </div>
 
           <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-            Content Builder
+            Content Studio
           </span>
           <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
@@ -1281,7 +1282,7 @@ Rule: ${typeInstructions[contentType]}`;
 
                 <div className="space-y-2.5">
                   <div>
-                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
                       Recipient / Customer Name
                     </label>
                     <input
@@ -1299,7 +1300,7 @@ Rule: ${typeInstructions[contentType]}`;
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
                       Account Tier (for conditional rules)
                     </label>
                     <select
@@ -1314,7 +1315,7 @@ Rule: ${typeInstructions[contentType]}`;
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
                       Deal Amount ($)
                     </label>
                     <input
@@ -1326,7 +1327,7 @@ Rule: ${typeInstructions[contentType]}`;
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
                       Company / Organization
                     </label>
                     <input
@@ -1338,7 +1339,7 @@ Rule: ${typeInstructions[contentType]}`;
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
                       Record Status
                     </label>
                     <select
@@ -1691,7 +1692,7 @@ Rule: ${typeInstructions[contentType]}`;
                 {/* Editor Box */}
                 {activeTab === 'editor' ? (
                   <div className="space-y-3">
-                    <label className={cn("text-[11px] font-bold uppercase tracking-wider block", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-600")}>
+                    <label className={cn("text-xs font-medium block", previewMode ==='dark'?"text-zinc-400":"text-zinc-600")}>
                       Interactive Message Blocks:
                     </label>
                     <BlockCanvas
@@ -1760,7 +1761,7 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Quick Starters */}
               <div>
-                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2 flex items-center gap-1">
                   <Sparkles size={11} className="text-amber-500 dark:text-amber-400" />
                   <span>Quick Starters</span>
                 </label>
@@ -1779,7 +1780,7 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Tone & Style Selector */}
               <div>
-                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1.5">
+                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1.5">
                   Tone & Style
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1807,7 +1808,7 @@ Rule: ${typeInstructions[contentType]}`;
 
               {/* Prompt Area */}
               <div>
-                <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1.5">
+                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1.5">
                   Prompt Instructions
                 </label>
                 <textarea
@@ -1827,7 +1828,7 @@ Rule: ${typeInstructions[contentType]}`;
               >
                 {isGenerating ? (
                   <>
-                    <div className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                    <AuroraSpinner className="w-3.5 h-3.5 text-white" />
                     <span>Drafting with AI...</span>
                   </>
                 ) : (
@@ -1841,7 +1842,7 @@ Rule: ${typeInstructions[contentType]}`;
               {/* Quick Refine Tools (When Blocks Exist) */}
               {blocks.length > 0 && (
                 <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-                  <label className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
                     1-Click Refinement
                   </label>
                   <div className="grid grid-cols-1 gap-1.5">

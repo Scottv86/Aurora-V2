@@ -1,25 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Star, 
-  Archive, 
-  Trash2, 
-  Reply, 
-  ReplyAll, 
-  Forward, 
-  Paperclip, 
-  FolderPlus, 
-  Sparkles, 
-  ShieldCheck, 
-  Clock, 
-  Layers, 
-  ChevronDown, 
-  ChevronUp, 
-  FileText, 
-  Loader2, 
-  Search, 
-  User, 
-  Check, 
-  X 
+import {
+  Star,
+  Archive,
+  Trash2,
+  Reply,
+  ReplyAll,
+  Forward,
+  Paperclip,
+  FolderPlus,
+  Sparkles,
+  ShieldCheck,
+  Clock,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Search,
+  User,
+  Check,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { EmailThread, EmailMessage, EmailAttachment } from '../../../types/inbox';
@@ -28,6 +27,7 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 interface InboxThreadViewProps {
   thread: EmailThread;
@@ -803,7 +803,7 @@ export const InboxThreadView: React.FC<InboxThreadViewProps> = ({
                                 title="Save to Aurora Drive"
                               >
                                 {savingAttachmentId === att.id ? (
-                                  <Loader2 size={12} className="animate-spin" />
+                                  <AuroraSpinner size={12} />
                                 ) : (
                                   <FolderPlus size={12} />
                                 )}
@@ -859,7 +859,7 @@ export const InboxThreadView: React.FC<InboxThreadViewProps> = ({
 
           {loadingReplies ? (
             <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Loader2 size={13} className="animate-spin" />
+              <AuroraSpinner size={13} />
               <span>Analyzing conversation context...</span>
             </div>
           ) : (

@@ -181,6 +181,14 @@ router.get('/workspace-context', async (req: TenantRequest, res) => {
 
 // POST /api/solutions/orchestrate - Reuse-First AI Solution Orchestrator (supports NDJSON live status stream)
 router.post('/orchestrate', async (req: TenantRequest, res) => {
+  const abortController = new AbortController();
+  const handleClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  res.on('close', handleClose);
+
   try {
     const tenantId = req.tenantId || 'default-tenant';
     const {
@@ -206,7 +214,7 @@ router.post('/orchestrate', async (req: TenantRequest, res) => {
         (res as any).flushHeaders();
       }
       const writeEvent = (obj: Record<string, any>) => {
-        if (!res.writableEnded) {
+        if (!res.writableEnded && !abortController.signal.aborted) {
           res.write(`${JSON.stringify(obj)}\n`);
         }
       };
@@ -220,13 +228,18 @@ router.post('/orchestrate', async (req: TenantRequest, res) => {
           chatHistory,
           pinnedContext,
           modelTier,
+          signal: abortController.signal,
           onProgress: (label) => writeEvent({ type: 'status', label }),
           onToolEvent: (ev) => writeEvent(ev),
         });
         writeEvent({ type: 'result', data: result });
       } catch (err: any) {
-        console.error('[SolutionRoutes] POST /orchestrate (stream) Error:', err);
-        writeEvent({ type: 'error', error: err.message || 'Failed to orchestrate solution.' });
+        if (abortController.signal.aborted || err?.name === 'AbortError') {
+          console.log('[SolutionRoutes] POST /orchestrate (stream) cancelled by client.');
+        } else {
+          console.error('[SolutionRoutes] POST /orchestrate (stream) Error:', err);
+          writeEvent({ type: 'error', error: err.message || 'Failed to orchestrate solution.' });
+        }
       } finally {
         if (!res.writableEnded) res.end();
       }
@@ -242,12 +255,24 @@ router.post('/orchestrate', async (req: TenantRequest, res) => {
       chatHistory,
       pinnedContext,
       modelTier,
+      signal: abortController.signal,
     });
 
-    res.json(result);
+    if (!abortController.signal.aborted && !res.writableEnded) {
+      res.json(result);
+    }
   } catch (err: any) {
+    if (abortController.signal.aborted || err?.name === 'AbortError') {
+      console.log('[SolutionRoutes] POST /orchestrate cancelled by client.');
+      if (!res.writableEnded) res.end();
+      return;
+    }
     console.error('[SolutionRoutes] POST /orchestrate Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to orchestrate solution.' });
+    if (!res.headersSent) {
+      res.status(500).json({ error: err.message || 'Failed to orchestrate solution.' });
+    }
+  } finally {
+    res.off('close', handleClose);
   }
 });
 

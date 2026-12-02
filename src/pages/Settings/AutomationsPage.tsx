@@ -346,7 +346,7 @@ export const AutomationsPage: React.FC = () => {
             setSelectedRuleId(null);
           }}
           title={selectedRule ? selectedRule.name : 'New Automation'}
-          builderName="Automation Builder"
+          builderName="Automation Studio"
           builderIcon={Zap}
           backLabel="Back to Automations"
           builderContext={{ mode: 'global' }}

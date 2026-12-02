@@ -25,6 +25,14 @@ import { motion, AnimatePresence } from 'motion/react';
 import { DriveItem, DriveType, DocumentClassification } from '../../types/drive';
 import { DriveService, DEFAULT_DISPOSAL_SCHEDULES, sendToGlobalRecyclingBin } from '../../services/driveService';
 import { DeleteConfirmModal } from '../../components/Drive/DeleteConfirmModal';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../lib/utils';
@@ -834,7 +842,7 @@ export const DriveApp = () => {
 
                     {/* Document Classification */}
                     <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Document Classification</label>
+                      <label className="text-xs font-medium text-zinc-400">Document Classification</label>
                       <select
                         value={selectedItem.recordsMetadata.classification}
                         onChange={(e) => handleUpdateClassification(e.target.value as DocumentClassification)}
@@ -849,7 +857,7 @@ export const DriveApp = () => {
 
                     {/* Retention & Disposal Schedule */}
                     <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Disposal Schedule</label>
+                      <label className="text-xs font-medium text-zinc-400">Disposal Schedule</label>
                       <select
                         value={selectedItem.recordsMetadata.retentionScheduleId || ''}
                         onChange={(e) => handleUpdateRetentionSchedule(e.target.value)}
@@ -897,109 +905,128 @@ export const DriveApp = () => {
       </div>
 
       {/* CREATE FOLDER MODAL */}
-      {isCreateFolderOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">Create New Folder</h3>
-            <input
-              type="text"
-              placeholder="Folder Name (e.g. Q3 Audits)..."
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setIsCreateFolderOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateFolder}
-                className="px-4 py-2 text-xs font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-500 shadow-md shadow-indigo-500/20"
-              >
-                Create Folder
-              </button>
-            </div>
-          </div>
+      <AuroraModal
+        isOpen={isCreateFolderOpen}
+        onClose={() => setIsCreateFolderOpen(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Create New Folder"
+          icon={<FolderPlus size={18} />}
+          tone="indigo"
+          onClose={() => setIsCreateFolderOpen(false)}
+        />
+        <div className="p-6">
+          <input
+            type="text"
+            placeholder="Folder Name (e.g. Q3 Audits)..."
+            value={newFolderName}
+            onChange={(e) => setNewFolderName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()}
+            className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            autoFocus
+          />
         </div>
-      )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsCreateFolderOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateFolder}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Create Folder
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* UPLOAD MOCK FILE MODAL */}
-      {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">Upload File</h3>
-            <input
-              type="text"
-              placeholder="Filename (e.g. Executive_Summary.pdf)..."
-              value={uploadFileName}
-              onChange={(e) => setUploadFileName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleUploadMockFile()}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setIsUploadOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleUploadMockFile}
-                className="px-4 py-2 text-xs font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-500 shadow-md shadow-indigo-500/20"
-              >
-                Upload File
-              </button>
-            </div>
-          </div>
+      <AuroraModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Upload File"
+          icon={<Upload size={18} />}
+          tone="indigo"
+          onClose={() => setIsUploadOpen(false)}
+        />
+        <div className="p-6">
+          <input
+            type="text"
+            placeholder="Filename (e.g. Executive_Summary.pdf)..."
+            value={uploadFileName}
+            onChange={(e) => setUploadFileName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleUploadMockFile()}
+            className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            autoFocus
+          />
         </div>
-      )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsUploadOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleUploadMockFile}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Upload File
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* LEGAL HOLD REASON MODAL */}
-      {isLegalHoldModalOpen && selectedItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-2 text-rose-500">
-              <Lock size={20} />
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                {selectedItem.recordsMetadata.isLegalHold ? "Release Legal Hold" : "Apply Immutable Legal Hold"}
-              </h3>
-            </div>
-            {!selectedItem.recordsMetadata.isLegalHold && (
-              <input
-                type="text"
-                placeholder="Reason / Case Reference (e.g. SEC Audit Hold 2026)..."
-                value={legalHoldReason}
-                onChange={(e) => setLegalHoldReason(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
-                autoFocus
-              />
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setIsLegalHoldModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleToggleLegalHold}
-                className={cn(
-                  "px-4 py-2 text-xs font-bold text-white rounded-xl shadow-md transition-colors",
-                  selectedItem.recordsMetadata.isLegalHold ? "bg-zinc-700 hover:bg-zinc-600" : "bg-rose-600 hover:bg-rose-500 shadow-rose-500/20"
-                )}
-              >
-                Confirm {selectedItem.recordsMetadata.isLegalHold ? "Release" : "Freeze"}
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={Boolean(isLegalHoldModalOpen && selectedItem)}
+        onClose={() => setIsLegalHoldModalOpen(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title={selectedItem?.recordsMetadata.isLegalHold ? "Release Legal Hold" : "Apply Immutable Legal Hold"}
+          icon={<Lock size={18} />}
+          tone="rose"
+          onClose={() => setIsLegalHoldModalOpen(false)}
+        />
+        {!selectedItem?.recordsMetadata.isLegalHold && (
+          <div className="p-6">
+            <input
+              type="text"
+              placeholder="Reason / Case Reference (e.g. SEC Audit Hold 2026)..."
+              value={legalHoldReason}
+              onChange={(e) => setLegalHoldReason(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+              autoFocus
+            />
           </div>
-        </div>
-      )}
+        )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsLegalHoldModalOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleLegalHold}
+            className={selectedItem?.recordsMetadata.isLegalHold ? AURORA_MODAL_PRIMARY_BTN : AURORA_MODAL_DANGER_BTN}
+          >
+            Confirm {selectedItem?.recordsMetadata.isLegalHold ? "Release" : "Freeze"}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Premium Aurora Delete Confirmation Modal */}
       <DeleteConfirmModal

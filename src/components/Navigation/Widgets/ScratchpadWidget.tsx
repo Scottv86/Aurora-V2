@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { StickyNote, Copy, Check, Trash2, SlidersHorizontal, Cloud, CloudCheck, Loader2 } from 'lucide-react';
+import { StickyNote, Copy, Check, Trash2, SlidersHorizontal, Cloud, CloudCheck } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { WidgetCommonProps } from './types';
 import { NotesClientService } from '../../../services/notesService';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 export const ScratchpadWidget: React.FC<WidgetCommonProps> = ({ onOpenCustomize, isCompact }) => {
   const { tenant } = usePlatform();
@@ -210,7 +211,7 @@ export const ScratchpadWidget: React.FC<WidgetCommonProps> = ({ onOpenCustomize,
               <span className="flex items-center gap-1 font-sans">
                 {syncStatus === 'saving' && (
                   <>
-                    <Loader2 size={10} className="animate-spin text-amber-500" />
+                    <AuroraSpinner size={10} className="text-amber-500" />
                     <span className="text-amber-500">Saving...</span>
                   </>
                 )}

@@ -17,6 +17,14 @@ import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { usePlatform } from '../hooks/usePlatform';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { PageLoader } from './UI/PageLoader';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 
 interface DocumentListProps {
   recordId?: string;
@@ -109,9 +117,7 @@ export const DocumentList: React.FC<DocumentListProps> = ({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12">
-        <div className="w-8 h-8 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
-      </div>
+      <PageLoader variant="compact" label="Loading documents..." className="py-12" />
     );
   }
 
@@ -238,37 +244,39 @@ export const DocumentList: React.FC<DocumentListProps> = ({
       </div>
 
       {/* Document Preview Modal */}
-      {selectedDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/50">
-              <div className="flex items-center gap-3">
-                <FileText className="w-5 h-5 text-indigo-400" />
-                <h3 className="text-lg font-bold text-white">{selectedDoc.name}</h3>
-              </div>
-              <button 
-                onClick={() => setSelectedDoc(null)}
-                className="p-2 hover:bg-zinc-800 rounded-lg transition-colors text-zinc-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <AuroraModal
+        isOpen={Boolean(selectedDoc)}
+        onClose={() => setSelectedDoc(null)}
+        className="max-w-5xl h-[90vh]"
+      >
+        <AuroraModalHeader
+          title={selectedDoc?.name || 'Document Preview'}
+          icon={<FileText className="w-4 h-4" />}
+          tone="indigo"
+          onClose={() => setSelectedDoc(null)}
+        />
+        <div className="flex-1 overflow-y-auto p-8 sm:p-12 bg-zinc-50 dark:bg-zinc-900 custom-scrollbar">
+          {selectedDoc && (
+            <div className="max-w-4xl mx-auto bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 shadow-xl rounded-xl p-8 sm:p-12 min-h-[1056px] prose dark:prose-invert prose-indigo text-zinc-800 dark:text-zinc-200">
+              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedDoc.content) }} />
             </div>
-            <div className="flex-1 overflow-y-auto p-12 bg-zinc-900">
-              <div className="max-w-4xl mx-auto bg-zinc-950 border border-zinc-800 shadow-2xl rounded-xl p-12 min-h-[1056px] prose prose-invert prose-indigo text-zinc-200">
-                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedDoc.content) }} />
-              </div>
-            </div>
-            <div className="px-6 py-4 border-t border-zinc-800 flex justify-end gap-3 bg-zinc-950">
-              <button className="px-4 py-2 text-zinc-400 font-bold hover:text-white hover:bg-zinc-900 rounded-lg transition-colors">
-                Download PDF
-              </button>
-              <button className="px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-500/20">
-                Email Document
-              </button>
-            </div>
-          </div>
+          )}
         </div>
-      )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Download PDF
+          </button>
+          <button
+            type="button"
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Email Document
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

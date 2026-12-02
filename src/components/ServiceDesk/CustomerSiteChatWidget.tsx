@@ -31,6 +31,7 @@ import { ServiceDeskService } from '../../services/serviceDeskService';
 import { ServiceDeskMessageBubble } from './ServiceDeskMessageBubble';
 import { Site } from '../../services/siteService';
 import { cn } from '../../lib/utils';
+import { PageLoader } from '../UI/PageLoader';
 
 interface CustomerSiteChatWidgetProps {
   site: Site;
@@ -415,7 +416,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
 
           <div className="space-y-3">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              <label className="block text-xs font-medium text-zinc-500 mb-1">
                 Your Name *
               </label>
               <input
@@ -428,7 +429,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              <label className="block text-xs font-medium text-zinc-500 mb-1">
                 Email Address *
               </label>
               <input
@@ -441,7 +442,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+              <label className="block text-xs font-medium text-zinc-500 mb-1">
                 Company / Organization (Optional)
               </label>
               <input
@@ -479,10 +480,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
           {/* Messages Stream */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-zinc-50/50 dark:bg-zinc-950/40">
             {isLoadingSession && !session ? (
-              <div className="h-full flex flex-col items-center justify-center text-zinc-400 gap-2 py-12">
-                <RefreshCw size={20} className="animate-spin text-indigo-500" />
-                <span className="text-xs font-medium">Connecting to {site.name} Service Desk...</span>
-              </div>
+              <PageLoader variant="compact" label={`Connecting to ${site.name} Service Desk...`} className="h-full py-12" />
             ) : (
               <>
                 {(session?.messages || []).map((msg: ServiceDeskMessage) => (

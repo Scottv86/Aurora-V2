@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion } from 'motion/react';
 import { 
-  X, 
   Database, 
   AlertTriangle, 
   CheckCircle2, 
@@ -28,6 +26,14 @@ import { Field } from '../../types/versionControl';
 import { deploymentQueueService } from '../../utils/deploymentQueueService';
 import { ScheduledDeployment } from '../../types/deployments';
 import { releaseNotesGenerator } from '../../utils/releaseNotesGenerator';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../UI/AuroraModal';
 
 export interface SchemaChange {
   id: string;
@@ -471,72 +477,32 @@ export const SchemaDiffModal: React.FC<SchemaDiffModalProps> = ({
   const warningCount = changes.filter(c => c.riskLevel === 'warning').length;
   const safeCount = changes.filter(c => c.riskLevel === 'safe').length;
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/60 backdrop-blur-md"
-      />
-
-      {/* Modal Dialog */}
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.95, opacity: 0, y: 10 }}
-        className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
-      >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/60 dark:bg-zinc-900/60">
-          <div className="flex items-center gap-3">
-            <div className={cn(
-              "w-10 h-10 rounded-2xl flex items-center justify-center border",
-              overallRisk === 'critical'
-                ? "bg-rose-500/10 text-rose-600 border-rose-500/20"
-                : overallRisk === 'warning'
-                ? "bg-amber-500/10 text-amber-600 border-amber-500/20"
-                : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-            )}>
-              <Database size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                  Database Schema Diff & Deployment
-                </h3>
-                <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
-                  v{currentVersion} → v{nextVersion}
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500">
-                {moduleName} &bull; Review structural modifications, automated release notes, and deployment strategy
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {onOpenQueue && (
-              <button
-                onClick={onOpenQueue}
-                className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5"
-              >
-                <Calendar size={13} className="text-indigo-500" />
-                <span>View Queue</span>
-              </button>
-            )}
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Database Schema Diff & Deployment"
+        badge={`v${currentVersion} → v${nextVersion}`}
+        subtitle={`${moduleName} • Review structural modifications, automated release notes, and deployment strategy`}
+        icon={<Database size={18} />}
+        tone={overallRisk === 'critical' ? 'rose' : overallRisk === 'warning' ? 'amber' : 'emerald'}
+        actions={
+          onOpenQueue ? (
             <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              type="button"
+              onClick={onOpenQueue}
+              className="px-3 h-8 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <X size={16} />
+              <Calendar size={13} className="text-indigo-500" />
+              <span>View Queue</span>
             </button>
-          </div>
-        </div>
+          ) : undefined
+        }
+        onClose={onClose}
+      />
 
         {/* Risk Summary Banner */}
         <div className={cn(
@@ -817,7 +783,7 @@ export const SchemaDiffModal: React.FC<SchemaDiffModalProps> = ({
               {deploymentStrategy === 'scheduled' && (
                 <div className="p-5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-4">
                   <div>
-                    <label className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-tight block mb-2">
+                    <label className="text-xs font-medium text-zinc-900 dark:text-white tracking-tight block mb-2">
                       Select Maintenance Window Preset
                     </label>
                     <div className="grid grid-cols-3 gap-3">
@@ -845,7 +811,7 @@ export const SchemaDiffModal: React.FC<SchemaDiffModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-tight block mb-2">
+                    <label className="text-xs font-medium text-zinc-900 dark:text-white tracking-tight block mb-2">
                       Or Pick Custom Date & Time
                     </label>
                     <div className="flex items-center gap-3">
@@ -1017,59 +983,56 @@ export const SchemaDiffModal: React.FC<SchemaDiffModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-          <button
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            Cancel
-          </button>
-
-          <div className="flex items-center gap-3">
+        <AuroraModalFooter
+          left={
             <button
+              type="button"
               onClick={() => setActiveTab('notes')}
-              className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               <FileText size={14} />
               <span>Release Notes</span>
             </button>
+          }
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
 
-            {deploymentStrategy === 'scheduled' ? (
-              <button
-                onClick={executeScheduleDeployment}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 flex items-center gap-2"
-              >
-                <Calendar size={14} />
-                <span>Schedule Deployment ({calculateTargetDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })})</span>
-              </button>
-            ) : (
-              <button
-                onClick={executeDeployImmediate}
-                disabled={isDeploying}
-                className={cn(
-                  "px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-lg flex items-center gap-2",
-                  criticalCount > 0
-                    ? "bg-rose-600 hover:bg-rose-500 shadow-rose-500/20"
-                    : "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/20",
-                  isDeploying && "opacity-75 cursor-not-allowed"
-                )}
-              >
-                {isDeploying ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" />
-                    <span>Deploying Schema...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={14} />
-                    <span>Deploy Now (v{nextVersion})</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    </div>
+          {deploymentStrategy === 'scheduled' ? (
+            <button
+              type="button"
+              onClick={executeScheduleDeployment}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <Calendar size={14} />
+              <span>Schedule Deployment ({calculateTargetDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })})</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={executeDeployImmediate}
+              disabled={isDeploying}
+              className={criticalCount > 0 ? AURORA_MODAL_DANGER_BTN : AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isDeploying ? (
+                <>
+                  <RefreshCw size={14} className="animate-spin" />
+                  <span>Deploying Schema...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} />
+                  <span>Deploy Now (v{nextVersion})</span>
+                </>
+              )}
+            </button>
+          )}
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

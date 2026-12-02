@@ -16,10 +16,11 @@ import {
 import { usePosition, usePositions } from '../../hooks/usePositions';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useUsers } from '../../hooks/useUsers';
-import { Button, Input, Select, Badge } from '../../components/UI/Primitives';
+import { Button, Input, Select, Badge, AuroraSpinner } from '../../components/UI/Primitives';
 import { Tabs } from '../../components/UI/TabsAndModal';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { Table } from '../../components/UI/Table';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const PositionDetailView = () => {
   const { id } = useParams();
@@ -116,12 +117,7 @@ export const PositionDetailView = () => {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <div className="p-8 rounded-[2rem] bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-zinc-200/20 border-t-indigo-600" />
-          <p className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] animate-pulse">Accessing Position Records</p>
-        </div>
-      </div>
+      <PageLoader variant="panel" label="Loading Position Profile..." className="min-h-[60vh] bg-transparent dark:bg-transparent" />
     );
   }
 
@@ -161,7 +157,7 @@ export const PositionDetailView = () => {
             Delete Position
           </Button>
           <Button onClick={handleSave} disabled={isSaving} className="gap-2 px-6">
-            {isSaving ? <div className="h-4 w-4 border-2 border-white/20 border-t-white rounded-full animate-spin" /> : <Save size={16} />}
+            {isSaving ? <AuroraSpinner className="h-4 w-4 text-white" /> : <Save size={16} />}
             Save Changes
           </Button>
         </div>
@@ -217,7 +213,7 @@ export const PositionDetailView = () => {
                    />
 
                    <div className="space-y-1.5 pt-2">
-                      <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Post Description & Requirements</label>
+                      <label className="text-xs font-medium text-zinc-500">Post Description & Requirements</label>
                       <textarea 
                         className="w-full h-32 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 text-sm resize-none focus:ring-2 focus:ring-blue-500 outline-none"
                         placeholder="Describe the responsibilities associated with this position..."

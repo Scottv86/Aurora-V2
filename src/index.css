@@ -701,6 +701,16 @@ input[type=number] {
   gap: 2px !important;
 }
 
+/* When a toast has action/cancel buttons, keep icon + content on the full first row
+   so buttons wrap cleanly onto a dedicated footer row instead of squeezing the text */
+[data-sonner-toast]:not([data-styled="false"]):has([data-button]):has([data-icon]) [data-content] {
+  flex: 1 1 calc(100% - 44px) !important;
+}
+
+[data-sonner-toast]:not([data-styled="false"]):has([data-button]):not(:has([data-icon])) [data-content] {
+  flex: 1 1 100% !important;
+}
+
 /* Toast Title and Description */
 [data-sonner-toast]:not([data-styled="false"]) [data-title] {
   font-weight: 600 !important;
@@ -731,8 +741,8 @@ input[type=number] {
 
 /* Action & Cancel Buttons */
 [data-sonner-toast]:not([data-styled="false"]) [data-button] {
-  margin-top: 6px !important;
-  margin-bottom: 1px !important;
+  margin-top: 2px !important;
+  margin-bottom: 0 !important;
   height: 28px !important;
   padding: 0 12px !important;
   font-size: 0.75rem !important;
@@ -743,6 +753,7 @@ input[type=number] {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
+  white-space: nowrap !important;
   transition: all 0.15s ease !important;
   box-sizing: border-box !important;
   text-decoration: none !important;
@@ -753,7 +764,7 @@ input[type=number] {
 }
 
 [data-sonner-toast]:not([data-styled="false"]) [data-button] + [data-button] {
-  margin-left: 6px !important;
+  margin-left: -4px !important;
 }
 
 [data-sonner-toast]:not([data-styled="false"]) [data-cancel] {
@@ -779,26 +790,26 @@ input[type=number] {
 }
 
 [data-sonner-toast]:not([data-styled="false"]) [data-action] {
-  background: #18181b !important;
+  background: var(--brand-primary, #4f46e5) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(24, 24, 27, 0.85) !important;
-  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.16) !important;
+  border: 1px solid color-mix(in srgb, var(--brand-primary, #4f46e5) 85%, #000000) !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand-primary, #4f46e5) 28%, transparent) !important;
 }
 
 [data-sonner-toast]:not([data-styled="false"]) [data-action]:hover {
-  background: #27272a !important;
+  background: color-mix(in srgb, var(--brand-primary, #4f46e5) 88%, #000000) !important;
   transform: translateY(-1px) !important;
 }
 
 .dark [data-sonner-toast]:not([data-styled="false"]) [data-action] {
-  background: #ffffff !important;
-  color: #09090b !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4) !important;
+  background: var(--brand-primary, #6366f1) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand-primary, #6366f1) 35%, transparent) !important;
 }
 
 .dark [data-sonner-toast]:not([data-styled="false"]) [data-action]:hover {
-  background: #e4e4e7 !important;
+  background: color-mix(in srgb, var(--brand-primary, #6366f1) 88%, #ffffff) !important;
   transform: translateY(-1px) !important;
 }
 

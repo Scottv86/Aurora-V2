@@ -1,22 +1,74 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { cn, slugify } from '../lib/utils';
+import {
+  useParams,
+  useNavigate,
+  useSearchParams,
+  Link } from 'react-router-dom';
+import { cn,
+  slugify } from '../lib/utils';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
-import { io, Socket } from 'socket.io-client';
+import { motion,
+  AnimatePresence } from 'motion/react';
+import { io,
+  Socket } from 'socket.io-client';
 import { Navbar } from './Navigation/Navbar';
 import { GlobalDrawers } from './Navigation/GlobalDrawers';
 import { AppViewSwitcher } from './WorkspaceApps/AppViewSwitcher';
 import { SideDockedAppPanel } from './WorkspaceApps/SideDockedAppPanel';
 import { BottomDockedAppsBar } from './WorkspaceApps/BottomDockedAppsBar';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 import { 
-  Sparkles, Bot, Terminal, Play, CheckCircle2, AlertCircle, 
-  Loader2, Trash2, Send, Mic, MicOff, Plus, FileText, CheckSquare, 
-  Copy, Table, Compass, Layers, X,
-  Code, Globe, Plug, Paperclip, ChevronDown, ChevronRight, MoreVertical,
-  Layout, Zap, Cpu, Check, Square, Pin, FolderPlus, Edit2,
-  Calendar, Folder, Settings, Clock, Share2, Building, Users, Lock, User,
-  Eye, EyeOff, LayoutGrid
+  Sparkles,
+  Bot,
+  Terminal,
+  Play,
+  CheckCircle2,
+  AlertCircle,
+  Trash2,
+  Send,
+  Mic,
+  MicOff,
+  Plus,
+  FileText,
+  CheckSquare,
+  Copy,
+  Table,
+  Compass,
+  Layers,
+  X,
+  Code,
+  Globe,
+  Plug,
+  Paperclip,
+  ChevronDown,
+  ChevronRight,
+  MoreVertical,
+  Layout,
+  Zap,
+  Cpu,
+  Check,
+  Square,
+  Pin,
+  FolderPlus,
+  Edit2,
+  Calendar,
+  Folder,
+  Settings,
+  Clock,
+  Share2,
+  Building,
+  Users,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  LayoutGrid,
 } from 'lucide-react';
 import { usePlatform } from '../hooks/usePlatform';
 import { useAuth } from '../hooks/useAuth';
@@ -29,6 +81,8 @@ import { NewScheduledTaskModal, ScheduledTaskData } from './chat/NewScheduledTas
 import { ShareChatModal } from './chat/ShareChatModal';
 import { DriveService } from '../services/driveService';
 import { AgentExecutionTrace } from './AI/AgentExecutionTrace';
+
+import { AuroraSpinner } from './UI/Primitives';
 
 import { 
   InlineChartRenderer, InlineMapRenderer, ThoughtTraceAccordion, MediaCarousel, 
@@ -1765,7 +1819,7 @@ export const AntigravityChat = () => {
       if (parts[0] === 'workspace') {
         if (parts[1] === 'settings' && parts[2] === 'builder' && parts[3]) {
           contextId = parts[3];
-          contextType = 'Module Builder';
+          contextType = 'Module Studio';
           const matched = explorerData.modules.find((m: any) => m.id === contextId || slugify(m.name) === contextId);
           contextName = matched?.name || '';
         } else if (parts[1] === 'modules' && parts[2]) {
@@ -3362,7 +3416,7 @@ export const AntigravityChat = () => {
                                       to={builderPath}
                                       className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-sm flex items-center gap-1"
                                     >
-                                      <Code size={11} /> Open in Builder
+                                      <Code size={11} /> Open in Studio
                                     </Link>
                                     <Link 
                                       to={viewPath}
@@ -3510,7 +3564,7 @@ export const AntigravityChat = () => {
               {streamingText && (
                 <div className="w-full space-y-3 py-2 border-b border-zinc-250/20 dark:border-zinc-800/30 pb-6">
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-450 font-medium select-none">
-                    <Loader2 className="h-3 w-3 animate-spin text-indigo-500" />
+                    <AuroraSpinner className="h-3 w-3 text-indigo-500" />
                     <span>Streaming response...</span>
                   </div>
                   <div className="text-sm text-zinc-750 dark:text-zinc-300 leading-relaxed font-sans">
@@ -3542,7 +3596,7 @@ export const AntigravityChat = () => {
             {loading && (
               <div className="border-b border-zinc-200/50 dark:border-zinc-800/40 pb-2 mb-1">
                 <div className="flex items-center gap-1.5 text-[11px] text-zinc-550 dark:text-zinc-400 font-semibold">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" /> Assistant is thinking...
+                  <AuroraSpinner className="h-3.5 w-3.5 text-indigo-500" /> Assistant is thinking...
                 </div>
               </div>
             )}
@@ -3863,7 +3917,7 @@ export const AntigravityChat = () => {
                   disabled={sqlLoading}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-450 dark:disabled:text-zinc-500 text-white rounded-lg text-[10.5px] transition-all font-semibold shadow-sm"
                 >
-                  {sqlLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3 w-3" />} Execute
+                  {sqlLoading ? <AuroraSpinner className="h-3.5 w-3.5" /> : <Play className="h-3 w-3" />} Execute
                 </button>
               </div>
               
@@ -3917,7 +3971,7 @@ export const AntigravityChat = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-2 mb-2">
                 <span className="font-semibold text-xs tracking-wide">Interactive Form Preview</span>
-                <span className="text-[10px] text-zinc-500 font-mono">Form Builder</span>
+                <span className="text-[10px] text-zinc-500 font-mono">Form Studio</span>
               </div>
               <div className="p-4 bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800/80 rounded-xl space-y-4">
                 {explorerData.modules.length === 0 ? (
@@ -3964,7 +4018,7 @@ export const AntigravityChat = () => {
                   disabled={scratchLoading || !sessionId}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-450 dark:disabled:text-zinc-500 text-white rounded-lg text-[10.5px] transition-all font-semibold shadow-sm"
                 >
-                  {scratchLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3 w-3" />} Run Script
+                  {scratchLoading ? <AuroraSpinner className="h-3.5 w-3.5" /> : <Play className="h-3 w-3" />} Run Script
                 </button>
               </div>
 
@@ -4224,22 +4278,24 @@ export const AntigravityChat = () => {
         document.body
       )}
 
-      {showQuickKeyModal && (() => {
+      {(() => {
         const config = PROVIDER_QUICK_KEY_CONFIGS[quickKeyProvider] || PROVIDER_QUICK_KEY_CONFIGS.google;
         const modelLabel = quickKeyModel ? getModelDisplayName(quickKeyModel) : config.name;
         return (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
-              <div className="flex items-center gap-3 text-amber-500">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center shrink-0">
-                  <Zap className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100">Traffic Limit Reached</h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">The request for {modelLabel} reached {config.name}'s limit.</p>
-                </div>
-              </div>
+          <AuroraModal
+            isOpen={Boolean(showQuickKeyModal)}
+            onClose={() => setShowQuickKeyModal(false)}
+            className="max-w-md"
+          >
+            <AuroraModalHeader
+              title="Traffic Limit Reached"
+              subtitle={`The request for ${modelLabel} reached ${config.name}'s limit.`}
+              icon={<Zap className="h-4 w-4" />}
+              tone="amber"
+              onClose={() => setShowQuickKeyModal(false)}
+            />
 
+            <div className="p-6 space-y-4">
               <div className="p-3 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 rounded-xl text-xs space-y-1">
                 <div className="font-bold text-indigo-700 dark:text-indigo-300">Get your personal {config.name} API Key:</div>
                 <p className="text-zinc-600 dark:text-zinc-400">
@@ -4252,7 +4308,7 @@ export const AntigravityChat = () => {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{config.label}</label>
-                <input 
+                <input
                   type="password"
                   placeholder={config.placeholder}
                   value={quickApiKey}
@@ -4260,107 +4316,81 @@ export const AntigravityChat = () => {
                   className="w-full px-3.5 py-2.5 bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setShowQuickKeyModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all"
-                >
-                  Dismiss
-                </button>
-                <button
-                  onClick={handleSaveQuickKey}
-                  disabled={!quickApiKey.trim() || savingQuickKey}
-                  className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl shadow-md transition-all flex items-center gap-1.5"
-                >
-                  {savingQuickKey ? 'Saving...' : 'Save & Bypass Limit'}
-                </button>
-              </div>
             </div>
-          </div>
+
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setShowQuickKeyModal(false)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveQuickKey}
+                disabled={!quickApiKey.trim() || savingQuickKey}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {savingQuickKey ? 'Saving...' : 'Save & Bypass Limit'}
+              </button>
+            </AuroraModalFooter>
+          </AuroraModal>
         );
       })()}
 
-      {/* Premium Aurora Create Folder Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {isCreatingFolder && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setIsCreatingFolder(false)}
-                className="absolute inset-0 bg-white/60 dark:bg-black/65 backdrop-blur-md"
-              />
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95, y: 15 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-3xl shadow-2xl overflow-hidden z-10"
-              >
-                {/* Header */}
-                <div className="p-5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl">
-                      <FolderPlus size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">Create New Folder</h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Organize your co-pilot conversations</p>
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => setIsCreatingFolder(false)}
-                    className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full cursor-pointer"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
+      {/* Create New Folder Modal */}
+      <AuroraModal
+        isOpen={Boolean(isCreatingFolder)}
+        onClose={() => setIsCreatingFolder(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Create New Folder"
+          subtitle="Organize your co-pilot conversations"
+          icon={<FolderPlus size={18} />}
+          tone="indigo"
+          onClose={() => setIsCreatingFolder(false)}
+        />
 
-                {/* Form Body */}
-                <div className="p-6 space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
-                      Folder Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Sales Automations, Finance, Marketing..."
-                      value={newFolderName}
-                      onChange={(e) => setNewFolderName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleCreateFolder();
-                        if (e.key === 'Escape') setIsCreatingFolder(false);
-                      }}
-                      autoFocus
-                      className="w-full px-4 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all"
-                    />
-                  </div>
-                </div>
+        <div className="p-6 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
+              Folder Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Sales Automations, Finance, Marketing..."
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleCreateFolder();
+                if (e.key === 'Escape') setIsCreatingFolder(false);
+              }}
+              autoFocus
+              className="w-full px-4 py-2.5 text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all"
+            />
+          </div>
+        </div>
 
-                {/* Footer Actions */}
-                <div className="p-4 bg-zinc-50/80 dark:bg-zinc-900/80 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-end gap-2">
-                  <button
-                    onClick={() => setIsCreatingFolder(false)}
-                    className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleCreateFolder}
-                    disabled={!newFolderName.trim()}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Plus size={14} /> Create Folder
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsCreatingFolder(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateFolder}
+            disabled={!newFolderName.trim()}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            <Plus size={14} /> Create Folder
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
       
       <NewScheduledTaskModal
         isOpen={isNewScheduledTaskModalOpen}

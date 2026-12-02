@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -22,6 +21,13 @@ import {
   Lock
 } from 'lucide-react';
 import { Button, Badge, cn } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
 import { PageLoader } from '../../components/UI/PageLoader';
 import { AI_FEATURES_CATALOG, AI_CATEGORY_LABELS, AIFeatureCategory } from '../../types/aiGovernance';
@@ -249,7 +255,6 @@ export const AISettingsPage = () => {
       AI_FEATURES_CATALOG.forEach(f => {
         if (
           f.key === 'ai:formula_assistant' ||
-          f.key === 'ai:ask_aurora_filter' ||
           f.key === 'ai:record_summary' ||
           f.key === 'ai:report_generator' ||
           f.key === 'ai:document_template' ||
@@ -1148,72 +1153,84 @@ export const AISettingsPage = () => {
       )}
 
       {/* Add API Key Modal */}
-      {isAddModalOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/60 dark:bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 space-y-5 shadow-2xl">
-            <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50">Configure {selectedProvider.toUpperCase()} Key</h3>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Key Alias / Name</label>
-                <input 
-                  type="text" 
-                  value={keyAlias}
-                  onChange={(e) => setKeyAlias(e.target.value)}
-                  placeholder="e.g. Primary Enterprise Key"
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-bold"
-                />
-              </div>
+      <AuroraModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        className="max-w-md max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title={`Configure ${selectedProvider.toUpperCase()} Key`}
+          icon={<Key size={18} />}
+          tone="blue"
+          onClose={() => setIsAddModalOpen(false)}
+        />
 
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">API Key / Token</label>
-                <input 
-                  type="password" 
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="sk-..."
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
-                />
-              </div>
-
-              {(selectedProvider === 'azure_openai' || selectedProvider === 'ollama' || selectedProvider === 'openrouter') && (
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-400 mb-1">Custom Endpoint Base URL</label>
-                  <input 
-                    type="text" 
-                    value={baseUrlInput}
-                    onChange={(e) => setBaseUrlInput(e.target.value)}
-                    placeholder="https://your-resource.openai.azure.com/"
-                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3">
-              <Button 
-                variant="secondary" 
-                onClick={() => handleTestConnection(selectedProvider, apiKeyInput, baseUrlInput || undefined)}
-                disabled={isTesting || !apiKeyInput}
-                className="text-xs font-bold"
-              >
-                {isTesting ? 'Testing...' : 'Test Connection'}
-              </Button>
-              <Button variant="ghost" onClick={() => setIsAddModalOpen(false)} className="text-xs font-bold">
-                Cancel
-              </Button>
-              <Button 
-                onClick={handleSaveKey}
-                disabled={savingKey}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
-              >
-                {savingKey ? 'Saving...' : 'Save API Key'}
-              </Button>
-            </div>
+        <div className="p-6 space-y-4 overflow-y-auto flex-1">
+          <div>
+            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Key Alias / Name</label>
+            <input 
+              type="text" 
+              value={keyAlias}
+              onChange={(e) => setKeyAlias(e.target.value)}
+              placeholder="e.g. Primary Enterprise Key"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-bold"
+            />
           </div>
-        </div>,
-        document.body
-      )}
+
+          <div>
+            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">API Key / Token</label>
+            <input 
+              type="password" 
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="sk-..."
+              className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
+            />
+          </div>
+
+          {(selectedProvider === 'azure_openai' || selectedProvider === 'ollama' || selectedProvider === 'openrouter') && (
+            <div>
+              <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Custom Endpoint Base URL</label>
+              <input 
+                type="text" 
+                value={baseUrlInput}
+                onChange={(e) => setBaseUrlInput(e.target.value)}
+                placeholder="https://your-resource.openai.azure.com/"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
+              />
+            </div>
+          )}
+        </div>
+
+        <AuroraModalFooter
+          left={
+            <button
+              type="button"
+              onClick={() => handleTestConnection(selectedProvider, apiKeyInput, baseUrlInput || undefined)}
+              disabled={isTesting || !apiKeyInput}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              {isTesting ? 'Testing...' : 'Test Connection'}
+            </button>
+          }
+        >
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveKey}
+            disabled={savingKey}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            {savingKey ? 'Saving...' : 'Save API Key'}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </SettingsSubNavLayout>
   );
 };

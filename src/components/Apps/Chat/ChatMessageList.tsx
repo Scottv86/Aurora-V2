@@ -11,12 +11,12 @@ interface ChatMessageListProps {
 }
 
 export const ChatMessageList: React.FC<ChatMessageListProps> = ({ channel, messages }) => {
-  const { typingUsers, users, userPresence, isMessagesLoading } = useChat();
+  const { users, userPresence, isMessagesLoading } = useChat();
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, typingUsers]);
+  }, [messages]);
 
   const welcomeContact = channel?.dmRecipient;
   const matchedWelcomeUser = welcomeContact?.id ? (userPresence[welcomeContact.id] || users.find(u => u.id === welcomeContact.id)) : users.find(u => u.name === channel?.name);
@@ -150,20 +150,6 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ channel, messa
           </div>
         </div>
       ))}
-
-      {/* Typing Indicator */}
-      {typingUsers.length > 0 && (
-        <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 italic px-4 py-1 animate-pulse">
-          <div className="flex gap-1 items-center">
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce"></span>
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.2s]"></span>
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.4s]"></span>
-          </div>
-          <span>
-            {typingUsers.join(', ')} {typingUsers.length === 1 ? 'is' : 'are'} typing...
-          </span>
-        </div>
-      )}
 
       </div>
       <div ref={bottomRef} />

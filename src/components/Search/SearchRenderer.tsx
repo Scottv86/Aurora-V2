@@ -1,15 +1,41 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  createPortal } from 'react-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  Search, Download, Table as TableIcon, LayoutGrid, Columns,
-  ChevronLeft, ChevronRight, ExternalLink,
-  Loader2, ArrowUp, ArrowDown, ArrowUpDown, X, Maximize2,
-  CheckSquare, Square, MinusSquare, Sparkles,
-  Bookmark, Plus, Check, RefreshCw, BarChart2
+  Search,
+  Download,
+  Table as TableIcon,
+  LayoutGrid,
+  Columns,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  X,
+  Maximize2,
+  CheckSquare,
+  Square,
+  MinusSquare,
+  Sparkles,
+  Bookmark,
+  Plus,
+  Check,
+  RefreshCw,
+  BarChart2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 import { SearchFilterBar } from './SearchFilterBar';
 import { SavedSearchEntity } from '../../types/searchBuilder';
 import { QueryColumnConfig } from '../../types/queryBuilder';
@@ -21,6 +47,7 @@ import { useNavigate } from 'react-router-dom';
 import { RecordDetailView } from '../../pages/Record/RecordDetailView';
 import { extractWorkflowStatusesFromModules } from '../../utils/workflowStatusExtractor';
 import { API_BASE_URL } from '../../config';
+import { PageLoader } from '../UI/PageLoader';
 
 const DEFAULT_COLUMNS: QueryColumnConfig[] = [
   { name: 'title', label: 'Record / Title', type: 'link', visible: true },
@@ -313,7 +340,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
         reportTitle: `${searchName} Analytics Report`
       }
     });
-    toast.success('Transferring query to Visual Report Builder...');
+    toast.success('Transferring query to Visual Report Studio...');
   };
 
   // Bulk Status Update Handler
@@ -433,10 +460,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
   if (loadingDef) {
     return (
-      <div className="flex items-center justify-center p-12 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">
-        <Loader2 size={24} className="animate-spin text-indigo-600" />
-        <span className="ml-3 text-xs text-zinc-500 font-medium">Loading search view...</span>
-      </div>
+      <PageLoader variant="panel" label="Loading search view..." className="rounded-3xl border border-zinc-200 dark:border-zinc-800 min-h-[240px]" />
     );
   }
 
@@ -776,10 +800,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
             {/* Table / Card List */}
             <div className={cn("flex-1 overflow-y-auto custom-scrollbar", viewMode === 'split' && selectedRecord ? "w-1/2 border-r border-zinc-200 dark:border-zinc-800" : "w-full")}>
               {isSearching ? (
-                <div className="flex flex-col items-center justify-center p-16 space-y-3">
-                  <Loader2 size={24} className="animate-spin text-indigo-600" />
-                  <p className="text-xs text-zinc-500 font-medium">Filtering records across custom modules...</p>
-                </div>
+                <PageLoader variant="compact" label="Filtering records across custom modules..." className="py-16" />
               ) : results.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-16 space-y-3 text-center">
                   <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400">
@@ -836,7 +857,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                             .slice(0, 4)
                             .map(col => (
                               <div key={col.name} className="truncate">
-                                <span className="text-[9px] text-zinc-400 uppercase font-semibold block">{col.label || col.name}</span>
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium block">{col.label || col.name}</span>
                                 <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate mt-0.5">
                                   {renderCellValue(col, r)}
                                 </div>
@@ -970,11 +991,11 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase">Status</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
                     <p className="font-semibold text-zinc-900 dark:text-white mt-1">{selectedRecord.status}</p>
                   </div>
                   <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase">Assignee</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Assignee</span>
                     <p className="font-semibold text-zinc-900 dark:text-white mt-1">{selectedRecord.assignee_name}</p>
                   </div>
                 </div>
@@ -982,7 +1003,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                 {/* Custom Fields in Data */}
                 {selectedRecord.data && typeof selectedRecord.data === 'object' && (
                   <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
-                    <h6 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Record Attributes</h6>
+                    <h6 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Record Attributes</h6>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       {Object.entries(selectedRecord.data)
                         .filter(([k]) => !['title', 'name', 'assigneeId'].includes(k))
@@ -1144,53 +1165,57 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
       )}
 
       {/* Bulk Status Update Modal */}
-      {typeof document !== 'undefined' && isBulkStatusModalOpen && createPortal(
-        <div className="fixed inset-0 z-[10001] flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setIsBulkStatusModalOpen(false)} />
-          <div className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl max-w-md w-full space-y-4 z-10">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-              Bulk Update Status
-            </h3>
-            <p className="text-xs text-zinc-500">
-              Apply a new workflow status across all <strong className="text-indigo-600">{selectedRowIds.size}</strong> selected records.
-            </p>
+      <AuroraModal
+        isOpen={Boolean(isBulkStatusModalOpen)}
+        onClose={() => setIsBulkStatusModalOpen(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Bulk Update Status"
+          subtitle={
+            <>
+              Apply a new workflow status across all <strong className="text-indigo-600 dark:text-indigo-400">{selectedRowIds.size}</strong> selected records.
+            </>
+          }
+          icon={<CheckSquare size={18} />}
+          tone="indigo"
+          onClose={() => setIsBulkStatusModalOpen(false)}
+          closeDisabled={isBulkUpdating}
+        />
 
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Target Workflow Status</label>
-              <select
-                value={bulkTargetStatus}
-                onChange={(e) => setBulkTargetStatus(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100"
-              >
-                <option value="">Select status...</option>
-                {availableStatuses.map(st => (
-                  <option key={st.value} value={st.value}>{st.label}</option>
-                ))}
-              </select>
-            </div>
+        <div className="p-6 space-y-2">
+          <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Target Workflow Status</label>
+          <select
+            value={bulkTargetStatus}
+            onChange={(e) => setBulkTargetStatus(e.target.value)}
+            className="w-full px-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100"
+          >
+            <option value="">Select status...</option>
+            {availableStatuses.map(st => (
+              <option key={st.value} value={st.value}>{st.label}</option>
+            ))}
+          </select>
+        </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsBulkStatusModalOpen(false)}
-                disabled={isBulkUpdating}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleBulkUpdateStatus}
-                disabled={!bulkTargetStatus || isBulkUpdating}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
-              >
-                {isBulkUpdating ? 'Updating...' : `Update ${selectedRowIds.size} Records`}
-              </Button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsBulkStatusModalOpen(false)}
+            disabled={isBulkUpdating}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleBulkUpdateStatus}
+            disabled={!bulkTargetStatus || isBulkUpdating}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            {isBulkUpdating ? 'Updating...' : `Update ${selectedRowIds.size} Records`}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

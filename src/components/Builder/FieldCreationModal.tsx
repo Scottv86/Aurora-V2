@@ -1,20 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  X, 
-  Sparkles, 
-  Check, 
-  Type, 
-  Hash, 
-  Calendar, 
-  CheckSquare, 
-  Layout, 
-  Loader2,
+  Sparkles,
+  Check,
+  Type,
+  Hash,
+  Calendar,
+  CheckSquare,
+  Layout,
   Info,
-  Link
+  Link,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface FieldCreationModalProps {
   isOpen: boolean;
@@ -83,50 +87,19 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
     }
   };
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/40 backdrop-blur-md pointer-events-auto"
-          />
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="relative w-full max-w-4xl bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border border-zinc-200/50 dark:border-zinc-800/50 rounded-[40px] shadow-2xl overflow-hidden flex flex-col pointer-events-auto h-[80vh]"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-8 py-6 border-b border-zinc-200/50 dark:border-zinc-800/50 shrink-0">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
-                  <Sparkles size={20} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-zinc-900 dark:text-white uppercase tracking-tight">Create New Field</h2>
-                  <p className="text-[10px] text-indigo-500 font-bold uppercase tracking-widest mt-0.5">Nexus AI Schema Architect</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <button 
-                  onClick={handleSave}
-                  disabled={isSaving || !name}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 disabled:opacity-50"
-                >
-                  {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                  Create & Map Field
-                </button>
-                <button onClick={onClose} className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all">
-                  <X size={24} />
-                </button>
-              </div>
-            </div>
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl max-h-[85vh]"
+    >
+      <AuroraModalHeader
+        title="Create New Field"
+        subtitle="Nexus AI Schema Architect"
+        icon={<Sparkles size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
             {/* Content Area */}
             <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
@@ -135,7 +108,7 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
                 <div className="lg:col-span-7 space-y-10">
                   {/* Field Name */}
                   <div className="space-y-3">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Field Label</label>
+                    <label className="text-xs font-medium text-zinc-500 px-1">Field Label</label>
                     <input 
                       type="text"
                       value={name}
@@ -148,7 +121,7 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
                   {/* Suggested Type */}
                   <div className="space-y-4">
                     <div className="flex items-center justify-between px-1">
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Inferred Schema Type</label>
+                      <label className="text-xs font-medium text-zinc-500">Inferred Schema Type</label>
                       {inferenceActive && (
                         <div className="flex items-center gap-2 text-[10px] font-bold text-indigo-500 uppercase tracking-widest animate-pulse">
                           <Sparkles size={12} className="animate-spin-slow" />
@@ -239,10 +212,25 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
                 </div>
               </div>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={onClose}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={isSaving || !name}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {isSaving ? <AuroraSpinner size={14} /> : <Sparkles size={14} />}
+                <span>Create & Map Field</span>
+              </button>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

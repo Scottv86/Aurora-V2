@@ -8,6 +8,8 @@ import {
 import { ContentBlock } from '../../types/platform';
 import { getFontFamilyCSS } from './contentCompiler';
 import { cn } from '../../lib/utils';
+import { GlobalMetricEmbed } from '../UI/GlobalMetricEmbed';
+import { GlobalMetricConfigPanel } from '../UI/GlobalMetricConfigPanel';
 
 interface BlockRendererProps {
   block: ContentBlock;
@@ -631,6 +633,26 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
             }}
             className="w-full bg-transparent border-none p-0 focus:outline-none resize-none font-mono"
           />
+        </div>
+      );
+    }
+
+    case 'global_metric': {
+      const metricConfig = block.data.metricConfig || { kpiId: block.data.kpiId || '', variant: 'compact' as const };
+      return (
+        <div className="my-2 space-y-2.5">
+          <GlobalMetricEmbed config={metricConfig} editMode={true} />
+          <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 px-3 py-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-zinc-600 dark:text-zinc-300 select-none">
+              Configure Global Metric Block
+            </summary>
+            <div className="pt-3">
+              <GlobalMetricConfigPanel
+                config={metricConfig}
+                onChange={(next) => onUpdateData({ metricConfig: next, kpiId: next.kpiId })}
+              />
+            </div>
+          </details>
         </div>
       );
     }

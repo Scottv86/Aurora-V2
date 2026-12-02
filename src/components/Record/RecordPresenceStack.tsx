@@ -118,11 +118,11 @@ export const RecordPresenceStack: React.FC<RecordPresenceStackProps> = ({
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
           onMouseEnter={() => setIsOpen(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100/80 dark:bg-zinc-800/60 hover:bg-zinc-200/80 dark:hover:bg-zinc-700/80 border border-zinc-200/60 dark:border-zinc-700/60 text-[11px] text-zinc-500 dark:text-zinc-400 select-none cursor-pointer transition-colors shadow-2xs"
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400 select-none cursor-pointer transition-colors"
           title="Live collaboration active. Click to see status."
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]" />
-          <span className="text-[10px] font-medium hidden sm:inline">Live</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.5)]" />
+          <span className="text-[11px] font-medium hidden sm:inline">Live</span>
         </button>
       )}
 

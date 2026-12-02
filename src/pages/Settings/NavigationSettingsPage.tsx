@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import {
+  useNavigate,
+  useSearchParams,
+  useLocation } from 'react-router-dom';
 import { 
   Save,
   Plus,
@@ -17,7 +20,6 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
-  Loader2,
   Search,
   ExternalLink,
   Globe,
@@ -25,7 +27,7 @@ import {
   PanelLeftClose,
   PanelTop,
   BarChart3,
-  X
+  X,
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { toast } from 'sonner';
@@ -67,6 +69,7 @@ const COMMON_ICONS = [
 ];
 
 import { AURORA_APPS, AppItem as CatalogAppItem } from '../../config/appsCatalog';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const NavigationSettingsPage = () => {
   const navigate = useNavigate();
@@ -917,7 +920,7 @@ export const NavigationSettingsPage = () => {
   if (loading) {
     return (
       <BuilderOverlayShell isOpen={isOverlayVisible} onBackdropClick={requestExitMenu} onEscape={requestExitMenu} onExitComplete={handleMenuExitComplete}>
-        <BuilderLoader label="Loading Menu Builder..." icon={Compass} />
+        <BuilderLoader label="Loading Menu Studio..." icon={Compass} />
       </BuilderOverlayShell>
     );
   }
@@ -928,7 +931,7 @@ export const NavigationSettingsPage = () => {
       onBackdropClick={requestExitMenu}
       onEscape={showUnsavedConfirm ? undefined : requestExitMenu}
       onExitComplete={handleMenuExitComplete}
-      loaderLabel="Loading Menu Builder..."
+      loaderLabel="Loading Menu Studio..."
       loaderIcon={Compass}
       isLoading={loading}
     >
@@ -943,7 +946,7 @@ export const NavigationSettingsPage = () => {
             <Compass size={15} />
           </div>
           <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-            Menu Builder
+            Menu Studio
           </span>
           <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
           <div className="flex items-center gap-2 min-w-0">
@@ -1204,7 +1207,7 @@ export const NavigationSettingsPage = () => {
               </div>
               <div>
                 <h4 className="font-bold text-zinc-800 dark:text-white">Custom Modules</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link custom modules created in Module Builder.</p>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link custom modules created in Module Studio.</p>
               </div>
             </button>
 
@@ -1291,11 +1294,12 @@ export const NavigationSettingsPage = () => {
           className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] relative custom-scrollbar select-none z-10"
           onClick={() => setSelectedItemId(null)}
         >
-          {/* Tree Architect Canvas */}
+          {/* Live Menu Canvas */}
           <NavigationArchitect 
             sections={activeSections} 
             onChange={handleSectionsChange}
             layout={layoutStyle}
+            showBreadcrumbs={showBreadcrumbs}
             modules={modules}
             selectedItemId={selectedItemId}
             onSelectItem={setSelectedItemId}
@@ -1323,7 +1327,7 @@ export const NavigationSettingsPage = () => {
               <div className="space-y-4 text-xs">
                 {/* Item Label */}
                 <div className="space-y-1.5">
-                  <label className="font-bold text-zinc-500 uppercase tracking-wider block">Item Label</label>
+                  <label className="font-medium text-zinc-500 block">Item Label</label>
                   <input
                     type="text"
                     value={selectedItemInfo.item.label}
@@ -1351,7 +1355,7 @@ export const NavigationSettingsPage = () => {
                 {/* Route Path */}
                 {!selectedItemInfo.item.isSubtitle && (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-zinc-500 uppercase tracking-wider block">Route Path</label>
+                    <label className="font-medium text-zinc-500 block">Route Path</label>
                     <input
                       type="text"
                       value={selectedItemInfo.item.to || ''}
@@ -1365,7 +1369,7 @@ export const NavigationSettingsPage = () => {
 
                 {/* Icon Selection */}
                 <div className="space-y-1.5">
-                  <label className="font-bold text-zinc-500 uppercase tracking-wider block">Icon Name</label>
+                  <label className="font-medium text-zinc-500 block">Icon Name</label>
                   <select
                     value={selectedItemInfo.item.iconName}
                     onChange={(e) => {
@@ -1402,7 +1406,7 @@ export const NavigationSettingsPage = () => {
                 {!selectedItemInfo.item.isSubtitle && isSelectedItemQueue && (
                   <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block flex items-center gap-1.5 text-[11px]">
+                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
                         <Cpu size={13} className="text-indigo-500" /> Work Queue Configuration
                       </label>
                       <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
@@ -1459,7 +1463,7 @@ export const NavigationSettingsPage = () => {
 
                       {/* Switch Queue from Library */}
                       <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Switch Queue</label>
+                        <label className="text-xs font-medium text-zinc-400 block">Switch Queue</label>
                         <select
                           value=""
                           onChange={(e) => {
@@ -1520,7 +1524,7 @@ export const NavigationSettingsPage = () => {
                 {!selectedItemInfo.item.isSubtitle && isSelectedItemPage && (
                   <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block flex items-center gap-1.5 text-[11px]">
+                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
                         <Layout size={13} className="text-indigo-500" /> Linked Workspace Page
                       </label>
                       <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
@@ -1563,7 +1567,7 @@ export const NavigationSettingsPage = () => {
 
                       {/* Switch Page from Library */}
                       <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Switch Linked Page</label>
+                        <label className="text-xs font-medium text-zinc-400 block">Switch Linked Page</label>
                         <select
                           value={selectedItemPage?.id || ''}
                           onChange={(e) => {
@@ -1597,7 +1601,7 @@ export const NavigationSettingsPage = () => {
                 {!selectedItemInfo.item.isSubtitle && isSelectedItemSite && (
                   <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block flex items-center gap-1.5 text-[11px]">
+                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
                         <Globe size={13} className="text-emerald-500" /> Linked Site / Portal
                       </label>
                       <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
@@ -1655,7 +1659,7 @@ export const NavigationSettingsPage = () => {
 
                       {/* Switch Site from Library */}
                       <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Switch Linked Site</label>
+                        <label className="text-xs font-medium text-zinc-400 block">Switch Linked Site</label>
                         <select
                           value={selectedItemSite?.id || ''}
                           onChange={(e) => {
@@ -2206,10 +2210,7 @@ export const NavigationSettingsPage = () => {
 
           <div className="space-y-2">
             {loadingSites ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
-                <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-                <span>Loading sites...</span>
-              </div>
+              <PageLoader variant="compact" label="Loading sites..." className="py-8" />
             ) : filteredSites.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
                 <p>No sites found matching &quot;{siteSearchQuery}&quot;</p>
@@ -2222,7 +2223,7 @@ export const NavigationSettingsPage = () => {
                   }}
                   className="gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
                 >
-                  <Plus size={13} /> Create Site in Site Builder
+                  <Plus size={13} /> Create Site in Site Studio
                 </Button>
               </div>
             ) : (
@@ -2322,10 +2323,7 @@ export const NavigationSettingsPage = () => {
 
           <div className="space-y-2">
             {loadingSearches ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
-                <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
-                <span>Loading searches...</span>
-              </div>
+              <PageLoader variant="compact" label="Loading searches..." className="py-8" />
             ) : filteredSavedSearches.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
                 <p>No searches found matching &quot;{searchFilterQuery}&quot;</p>
@@ -2432,10 +2430,7 @@ export const NavigationSettingsPage = () => {
 
           <div className="space-y-2">
             {loadingReports ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400 text-xs">
-                <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
-                <span>Loading reports...</span>
-              </div>
+              <PageLoader variant="compact" label="Loading reports..." className="py-8" />
             ) : filteredReports.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
                 <p>No reports found matching &quot;{reportFilterQuery}&quot;</p>
@@ -2447,7 +2442,7 @@ export const NavigationSettingsPage = () => {
                   }}
                   className="gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
                 >
-                  <Plus size={13} /> Open Report Builder
+                  <Plus size={13} /> Open Report Studio
                 </Button>
               </div>
             ) : (
@@ -2510,7 +2505,7 @@ export const NavigationSettingsPage = () => {
             setEditingQueueForStudio(null);
           }}
           builderContext={{ mode: 'global' }}
-          builderName="Queue Builder"
+          builderName="Queue Studio"
           backLabel="Back to Menus"
           title={editingQueueForStudio ? editingQueueForStudio.name : 'New Queue'}
         >

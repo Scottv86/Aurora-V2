@@ -266,7 +266,7 @@ export const ScheduledDeploymentsDrawer: React.FC<ScheduledDeploymentsDrawerProp
                   </div>
                   <h4 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Deployments in Queue</h4>
                   <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-1 mb-4">
-                    Stage modifications in the Module Builder and schedule migrations for off-peak maintenance windows.
+                    Stage modifications in the Module Studio and schedule migrations for off-peak maintenance windows.
                   </p>
                   {onOpenDeployModal && (
                     <button

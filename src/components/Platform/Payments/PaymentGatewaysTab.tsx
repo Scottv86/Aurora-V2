@@ -35,6 +35,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
 import { AuroraModal } from '../../UI/AuroraModal';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface PaymentGatewaysTabProps {
   tenantId: string;
@@ -578,7 +579,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase">Terminal Cloud / Pair ID</label>
+                      <label className="text-xs font-medium text-zinc-500">Terminal Cloud / Pair ID</label>
                       <input
                         type="text"
                         value={channelConfigs.pos.terminalId}
@@ -591,7 +592,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase">IP Address / Port</label>
+                      <label className="text-xs font-medium text-zinc-500">IP Address / Port</label>
                       <input
                         type="text"
                         value={channelConfigs.pos.terminalIp}
@@ -648,7 +649,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                 {/* Surcharge & Cash Rules */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Card Surcharge (%)</label>
+                    <label className="text-xs font-medium text-zinc-500">Card Surcharge (%)</label>
                     <div className="relative mt-1">
                       <input
                         type="number"
@@ -664,7 +665,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Cash Float Alert ($)</label>
+                    <label className="text-xs font-medium text-zinc-500">Cash Float Alert ($)</label>
                     <div className="relative mt-1">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 font-bold">$</span>
                       <input
@@ -986,7 +987,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                   </label>
 
                   <div className="pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Settlement Webhook Notification URL</label>
+                    <label className="text-xs font-medium text-zinc-500">Settlement Webhook Notification URL</label>
                     <input
                       type="url"
                       value={channelConfigs.forms.webhookNotificationUrl}
@@ -1038,10 +1039,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
           </div>
 
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center space-y-3">
-              <RefreshCw className="w-6 h-6 animate-spin text-zinc-400" />
-              <p className="text-xs text-zinc-500">Loading merchant gateway connections...</p>
-            </div>
+            <PageLoader variant="compact" label="Loading merchant gateway connections..." className="py-20" />
           ) : connections.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 p-12 text-center bg-white dark:bg-zinc-900/50 flex flex-col items-center justify-center">
               <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 border border-indigo-500/20">

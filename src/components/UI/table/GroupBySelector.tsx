@@ -63,15 +63,15 @@ export function GroupBySelector<T>({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          "inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg border text-xs font-medium transition-all shadow-2xs select-none cursor-pointer",
+          "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors select-none cursor-pointer",
           activeGroupConfig
-            ? "bg-white dark:bg-zinc-800 border-indigo-300 dark:border-indigo-700/60 text-indigo-700 dark:text-indigo-300 font-semibold"
-            : "bg-white dark:bg-zinc-800/80 border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 hover:border-zinc-300 dark:hover:border-zinc-700"
+            ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+            : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
         )}
       >
         <Layers size={13} className={activeGroupConfig ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"} />
         <span className="max-w-[130px] truncate">
-          Group: {activeLabel}
+          {activeGroupConfig ? `Group: ${activeLabel}` : 'Group'}
         </span>
         <ChevronDown size={12} className="text-zinc-400 opacity-80 shrink-0" />
       </button>

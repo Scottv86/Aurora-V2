@@ -1,36 +1,16 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Sparkles, Mail, Lock, Eye, EyeOff, ArrowRight, RotateCcw } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, RotateCcw, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { useTheme } from '../../hooks/useTheme';
 import { AuroraSpinner } from '../UI/Primitives';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
-/* ─── tiny utility: animated orb ─────────────────────────────────── */
-const Orb = ({
-  size,
-  color,
-  style,
-}: {
-  size: string;
-  color: string;
-  style?: React.CSSProperties;
-}) => (
-  <div
-    className="absolute rounded-full pointer-events-none"
-    style={{
-      width: size,
-      height: size,
-      background: color,
-      filter: 'blur(80px)',
-      opacity: 0.35,
-      ...style,
-    }}
-  />
-);
-
 export const Login = () => {
   const { signInWithEmail, createWithEmail, resetPassword, user, loading, isSuperAdmin } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -39,22 +19,6 @@ export const Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
-
-  // Subtle mouse-parallax state for the card
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = (e.clientX - cx) / rect.width;
-    const dy = (e.clientY - cy) / rect.height;
-    setTilt({ x: dy * 4, y: -dx * 4 });
-  };
-
-  const handleMouseLeave = () => setTilt({ x: 0, y: 0 });
 
   // Redirect once authenticated
   useEffect(() => {
@@ -70,11 +34,26 @@ export const Login = () => {
     }
   }, [user, loading, isSuperAdmin, navigate, location.state]);
 
-  // Show spinner while Auth resolves initial state
+  // Google-style minimal loading state while Auth resolves initial session
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
-        <AuroraSpinner size="md" className="text-indigo-500" />
+      <div className="relative flex flex-col items-center justify-center min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 select-none overflow-hidden">
+        <div className="absolute top-0 inset-x-0 h-0.5 bg-indigo-500/15 overflow-hidden">
+          <motion.div
+            className="h-full w-1/3 bg-indigo-600 dark:bg-indigo-400 rounded-full"
+            initial={{ x: '-100%' }}
+            animate={{ x: '400%' }}
+            transition={{ repeat: Infinity, duration: 1.25, ease: [0.4, 0, 0.2, 1] }}
+          />
+        </div>
+        <div className="flex flex-col items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex items-center justify-center overflow-hidden">
+            <img src="/logo.svg" alt="Aurora" className="w-full h-full object-cover" />
+          </div>
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Checking session...
+          </p>
+        </div>
       </div>
     );
   }
@@ -99,28 +78,34 @@ export const Login = () => {
     }
   };
 
-  const modeConfig = {
+  const modeConfig: Record<
+    AuthMode,
+    {
+      title: string;
+      subtitle: string;
+      cta: string;
+      switchAction: () => void;
+      switchLabel: string;
+    }
+  > = {
     signin: {
-      title: 'Welcome back',
-      subtitle: 'Sign in to your Aurora workspace',
-      cta: 'Sign In',
-      switchText: "Don't have an account?",
+      title: 'Sign in',
+      subtitle: 'Use your Aurora workspace account to continue',
+      cta: 'Sign in',
       switchAction: () => setMode('signup'),
-      switchLabel: 'Create one',
+      switchLabel: 'Create account',
     },
     signup: {
       title: 'Create account',
-      subtitle: 'Join the Aurora platform today',
-      cta: 'Create Account',
-      switchText: 'Already have an account?',
+      subtitle: 'Set up your Aurora workspace account',
+      cta: 'Create account',
       switchAction: () => setMode('signin'),
-      switchLabel: 'Sign in',
+      switchLabel: 'Sign in instead',
     },
     reset: {
       title: 'Reset password',
-      subtitle: "We'll send a reset link to your inbox",
-      cta: 'Send Reset Link',
-      switchText: 'Remembered it?',
+      subtitle: "Enter your email and we'll send you a reset link",
+      cta: 'Send reset link',
       switchAction: () => setMode('signin'),
       switchLabel: 'Back to sign in',
     },
@@ -129,320 +114,198 @@ export const Login = () => {
   const cfg = modeConfig[mode];
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden"
-      style={{ background: 'radial-gradient(ellipse at 50% 0%, #0d0d1a 0%, #090910 60%, #050508 100%)' }}
-    >
-      {/* ── Animated ambient orbs ── */}
-      <Orb
-        size="700px"
-        color="radial-gradient(circle, rgba(99,102,241,0.6) 0%, transparent 70%)"
-        style={{ top: '-15%', left: '50%', transform: 'translateX(-50%)', animation: 'orbFloat1 12s ease-in-out infinite' }}
-      />
-      <Orb
-        size="500px"
-        color="radial-gradient(circle, rgba(139,92,246,0.5) 0%, transparent 70%)"
-        style={{ bottom: '-10%', right: '-5%', animation: 'orbFloat2 15s ease-in-out infinite' }}
-      />
-      <Orb
-        size="400px"
-        color="radial-gradient(circle, rgba(59,130,246,0.4) 0%, transparent 70%)"
-        style={{ bottom: '10%', left: '-8%', animation: 'orbFloat3 18s ease-in-out infinite' }}
-      />
-
-      {/* ── Subtle grid overlay ── */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(rgba(99,102,241,0.03) 1px, transparent 1px),
-                            linear-gradient(90deg, rgba(99,102,241,0.03) 1px, transparent 1px)`,
-          backgroundSize: '48px 48px',
-        }}
-      />
-
-      {/* ── Noise texture overlay ── */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-[0.025]"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          backgroundRepeat: 'repeat',
-          backgroundSize: '256px 256px',
-        }}
-      />
-
-      <div className="max-w-md w-full space-y-8 relative z-10">
-
-        {/* ── Logo mark ── */}
-        <div className="text-center space-y-4" style={{ animation: 'fadeSlideUp 0.6s ease both' }}>
-          {/* Icon */}
-          <div className="relative mx-auto w-fit">
-            {/* Glow ring behind icon */}
-            <div
-              className="absolute inset-0 rounded-2xl"
-              style={{
-                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-                filter: 'blur(18px)',
-                opacity: 0.6,
-                transform: 'scale(1.3)',
-              }}
-            />
-            <div
-              className="relative w-16 h-16 rounded-2xl flex items-center justify-center"
-              style={{
-                background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #6366f1 100%)',
-                boxShadow: '0 0 0 1px rgba(255,255,255,0.15) inset, 0 20px 40px -10px rgba(99,102,241,0.5)',
-              }}
-            >
-              <Sparkles size={30} className="text-white" />
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-[820px]"
+      >
+        {/* Google-style floating auth card */}
+        <div className="relative overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-2xl shadow-sm">
+          {/* Slim indeterminate top progress bar while submitting */}
+          {isSubmitting && (
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-indigo-500/15 overflow-hidden z-10">
+              <motion.div
+                className="h-full w-1/3 bg-indigo-600 dark:bg-indigo-400 rounded-full"
+                initial={{ x: '-100%' }}
+                animate={{ x: '400%' }}
+                transition={{ repeat: Infinity, duration: 1.25, ease: [0.4, 0, 0.2, 1] }}
+              />
             </div>
-          </div>
+          )}
 
-          <div>
-            <h1
-              className="text-4xl font-bold tracking-tight"
-              style={{
-                background: 'linear-gradient(135deg, #ffffff 30%, #a5b4fc 70%, #818cf8 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                backgroundClip: 'text',
-              }}
-            >
-              Aurora
-            </h1>
-            <p className="text-zinc-500 text-sm mt-1.5 tracking-wide">
-              The AI-Powered Business Operating Platform
-            </p>
-          </div>
-        </div>
-
-        {/* ── Glass card ── */}
-        <div
-          ref={cardRef}
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-          className="relative"
-          style={{
-            animation: 'fadeSlideUp 0.7s ease 0.1s both',
-            transform: `perspective(800px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
-            transition: 'transform 0.3s ease',
-          }}
-        >
-          {/* Gradient border glow */}
-          <div
-            className="absolute -inset-[1px] rounded-[24px] pointer-events-none"
-            style={{
-              background: 'linear-gradient(135deg, rgba(99,102,241,0.5) 0%, rgba(139,92,246,0.3) 50%, rgba(59,130,246,0.2) 100%)',
-              zIndex: 0,
-            }}
-          />
-
-          {/* Frosted glass panel */}
-          <div
-            className="relative rounded-[23px] p-8 space-y-6"
-            style={{
-              background: 'rgba(14, 14, 26, 0.75)',
-              backdropFilter: 'blur(32px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-              boxShadow: `
-                0 0 0 1px rgba(255,255,255,0.06) inset,
-                0 1px 0 0 rgba(255,255,255,0.1) inset,
-                0 40px 80px -20px rgba(0,0,0,0.8),
-                0 20px 40px -10px rgba(99,102,241,0.15)
-              `,
-              zIndex: 1,
-            }}
-          >
-            {/* Mode header */}
-            <div>
-              <h2 className="text-xl font-semibold text-white tracking-tight">{cfg.title}</h2>
-              <p className="text-zinc-500 text-sm mt-0.5">{cfg.subtitle}</p>
-            </div>
-
-            {/* ── Form ── */}
-            <form onSubmit={handleEmailSubmit} className="space-y-4">
-
-              {/* Email field */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">
-                  Email
-                </label>
-                <div
-                  className="relative rounded-xl transition-all duration-300"
-                  style={{
-                    boxShadow: focusedField === 'email'
-                      ? '0 0 0 1px rgba(99,102,241,0.6), 0 0 20px -4px rgba(99,102,241,0.25)'
-                      : '0 0 0 1px rgba(255,255,255,0.07)',
-                  }}
-                >
-                  <Mail
-                    size={14}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200"
-                    style={{ color: focusedField === 'email' ? '#818cf8' : '#52525b' }}
-                  />
-                  <input
-                    type="email"
-                    id="aurora-login-email"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    onFocus={() => setFocusedField('email')}
-                    onBlur={() => setFocusedField(null)}
-                    placeholder="you@company.com"
-                    required
-                    className="w-full text-white placeholder-zinc-600 rounded-xl pl-10 pr-4 py-3 text-sm outline-none transition-all font-sans"
-                    style={{
-                      background: focusedField === 'email'
-                        ? 'rgba(99,102,241,0.06)'
-                        : 'rgba(255,255,255,0.04)',
-                    }}
-                  />
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 p-7 sm:p-10">
+            {/* Left column: Brand & Heading */}
+            <div className="md:col-span-5 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl border border-zinc-200/80 dark:border-zinc-800 shadow-xs overflow-hidden shrink-0">
+                    <img src="/logo.svg" alt="Aurora" className="w-full h-full object-cover" />
+                  </div>
+                  <span className="text-base font-semibold tracking-tight text-zinc-900 dark:text-white">
+                    Aurora
+                  </span>
                 </div>
+
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={mode}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    className="space-y-1.5"
+                  >
+                    <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-zinc-900 dark:text-white leading-tight">
+                      {cfg.title}
+                    </h1>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                      {cfg.subtitle}
+                    </p>
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
-              {/* Password field */}
-              {mode !== 'reset' && (
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">
-                    Password
-                  </label>
-                  <div
-                    className="relative rounded-xl transition-all duration-300"
-                    style={{
-                      boxShadow: focusedField === 'password'
-                        ? '0 0 0 1px rgba(99,102,241,0.6), 0 0 20px -4px rgba(99,102,241,0.25)'
-                        : '0 0 0 1px rgba(255,255,255,0.07)',
-                    }}
-                  >
-                    <Lock
-                      size={14}
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-200"
-                      style={{ color: focusedField === 'password' ? '#818cf8' : '#52525b' }}
-                    />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      id="aurora-login-password"
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      onFocus={() => setFocusedField('password')}
-                      onBlur={() => setFocusedField(null)}
-                      placeholder="••••••••"
-                      required
-                      minLength={6}
-                      className="w-full text-white placeholder-zinc-600 rounded-xl pl-10 pr-10 py-3 text-sm outline-none transition-all font-sans"
-                      style={{
-                        background: focusedField === 'password'
-                          ? 'rgba(99,102,241,0.06)'
-                          : 'rgba(255,255,255,0.04)',
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(v => !v)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300 transition-colors"
-                    >
-                      {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Forgot password */}
-              {mode === 'signin' && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setMode('reset')}
-                    className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-              )}
-
-              {/* Submit CTA */}
-              <button
-                type="submit"
-                id="aurora-login-submit"
-                disabled={isSubmitting}
-                className="w-full relative py-3 rounded-xl font-semibold text-sm text-white overflow-hidden transition-all duration-300 group disabled:opacity-50 disabled:cursor-not-allowed"
-                style={{
-                  background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 50%, #7c3aed 100%)',
-                  boxShadow: '0 4px 24px -4px rgba(99,102,241,0.5), 0 0 0 1px rgba(255,255,255,0.1) inset',
-                }}
-              >
-                {/* Hover sheen */}
-                <span
-                  className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                  style={{
-                    background: 'linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 60%)',
-                  }}
-                />
-                <span className="relative flex items-center justify-center gap-2">
-                  {isSubmitting ? (
-                    <AuroraSpinner />
-                  ) : mode === 'reset' ? (
-                    <>
-                      <RotateCcw size={14} />
-                      {cfg.cta}
-                    </>
-                  ) : (
-                    <>
-                      {cfg.cta}
-                      <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform duration-200" />
-                    </>
-                  )}
-                </span>
-              </button>
-            </form>
-
-            {/* Divider */}
-            <div className="relative flex items-center gap-3">
-              <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
-              <span className="text-[11px] text-zinc-600 uppercase tracking-widest">or</span>
-              <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
+              <p className="hidden md:block text-xs text-zinc-400 dark:text-zinc-500 leading-relaxed">
+                The AI-Powered Business Operating Platform
+              </p>
             </div>
 
-            {/* Mode switch */}
-            <p className="text-center text-sm text-zinc-500">
-              {cfg.switchText}{' '}
-              <button
-                onClick={cfg.switchAction}
-                className="text-indigo-400 hover:text-indigo-300 font-semibold transition-colors underline underline-offset-2 decoration-indigo-400/40"
-              >
-                {cfg.switchLabel}
-              </button>
-            </p>
+            {/* Right column: Auth Form */}
+            <div className="md:col-span-7 flex flex-col justify-center">
+              <form onSubmit={handleEmailSubmit} className="space-y-4">
+                {/* Email field */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="aurora-login-email"
+                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Email
+                  </label>
+                  <div className="relative group">
+                    <Mail
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 group-focus-within:text-indigo-600 dark:group-focus-within:text-indigo-400 transition-colors pointer-events-none"
+                    />
+                    <input
+                      type="email"
+                      id="aurora-login-email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      required
+                      disabled={isSubmitting}
+                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15 outline-none transition-all disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+
+                {/* Password field */}
+                {mode !== 'reset' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="aurora-login-password"
+                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                      >
+                        Password
+                      </label>
+                      {mode === 'signin' && (
+                        <button
+                          type="button"
+                          onClick={() => setMode('reset')}
+                          className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative group">
+                      <Lock
+                        size={15}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 group-focus-within:text-indigo-600 dark:group-focus-within:text-indigo-400 transition-colors pointer-events-none"
+                      />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        id="aurora-login-password"
+                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        required
+                        minLength={6}
+                        disabled={isSubmitting}
+                        className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-xl pl-10 pr-10 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15 outline-none transition-all disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(v => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action bar: Secondary mode switch left, Primary pill CTA right */}
+                <div className="pt-5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={cfg.switchAction}
+                    disabled={isSubmitting}
+                    className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 px-3 py-2 -ml-3 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {cfg.switchLabel}
+                  </button>
+
+                  <button
+                    type="submit"
+                    id="aurora-login-submit"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-medium shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <AuroraSpinner size="sm" />
+                        <span>Please wait...</span>
+                      </>
+                    ) : mode === 'reset' ? (
+                      <>
+                        <RotateCcw size={14} />
+                        <span>{cfg.cta}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{cfg.cta}</span>
+                        <ArrowRight size={14} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <p
-          className="text-center text-[10px] text-zinc-700 uppercase tracking-[0.2em] font-bold"
-          style={{ animation: 'fadeSlideUp 0.8s ease 0.2s both' }}
-        >
-          Secure&nbsp;&bull;&nbsp;Enterprise Ready&nbsp;&bull;&nbsp;AI Driven
-        </p>
-      </div>
+        {/* Subtle external footer bar */}
+        <div className="mt-4 px-1 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 dark:text-zinc-500">
+          <span>AuroraOS &middot; Secure &middot; Enterprise Ready</span>
 
-      {/* ── Keyframe animations injected inline ── */}
-      <style>{`
-        @keyframes orbFloat1 {
-          0%, 100% { transform: translateX(-50%) translateY(0px) scale(1); }
-          33%       { transform: translateX(-48%) translateY(-30px) scale(1.05); }
-          66%       { transform: translateX(-52%) translateY(20px) scale(0.97); }
-        }
-        @keyframes orbFloat2 {
-          0%, 100% { transform: translateY(0px) scale(1); }
-          50%       { transform: translateY(-40px) scale(1.08); }
-        }
-        @keyframes orbFloat3 {
-          0%, 100% { transform: translateY(0px) scale(1); }
-          50%       { transform: translateY(30px) scale(0.95); }
-        }
-        @keyframes fadeSlideUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors cursor-pointer"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          >
+            {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+        </div>
+      </motion.div>
     </div>
   );
 };

@@ -183,6 +183,14 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
 
   const versionsMenuRef = useRef<HTMLDivElement>(null);
   const editBuilderMenuRef = useRef<HTMLDivElement>(null);
+  const orchestrateAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      orchestrateAbortRef.current?.abort();
+      orchestrateAbortRef.current = null;
+    };
+  }, []);
 
   const draftRoleOptions = React.useMemo(() => {
     const customRoles = artifacts
@@ -240,7 +248,26 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
+  const handleStopGeneration = () => {
+    if (!orchestrateAbortRef.current && !isThinking) return;
+    if (orchestrateAbortRef.current) {
+      orchestrateAbortRef.current.abort();
+      orchestrateAbortRef.current = null;
+    }
+    setLiveStatus(null);
+    setLiveTrace([]);
+    setIsThinking(false);
+    toast.info('Generation stopped.');
+    appendChatMessage({
+      id: `msg_${Date.now() + 1}`,
+      role: 'aurora',
+      text: 'Stopped generating a response.',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    });
+  };
+
   const handleSendMessage = async (text: string, model: string) => {
+    if (isThinking) return;
     const activePin = pinnedContext;
     const userMsg: SolutionChatMessage = {
       id: `msg_${Date.now()}`,
@@ -249,6 +276,9 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       pinnedContext: activePin || undefined,
     };
+
+    const controller = new AbortController();
+    orchestrateAbortRef.current = controller;
 
     appendChatMessage(userMsg);
     setIsThinking(true);
@@ -262,6 +292,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
     try {
       setLiveStatus(null);
       const token = await getAuthToken();
+      if (controller.signal.aborted) return;
 
       const res = await fetch(`${API_BASE_URL}/api/solutions/orchestrate`, {
         method: 'POST',
@@ -270,6 +301,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
           ...(token && { Authorization: `Bearer ${token}` }),
           'x-tenant-id': tenant?.id || 'default-tenant',
         },
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: text,
           solutionName,
@@ -293,8 +325,12 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
         const decoder = new TextDecoder();
         let buffer = '';
         while (true) {
+          if (controller.signal.aborted) {
+            await reader.cancel().catch(() => {});
+            return;
+          }
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done || controller.signal.aborted) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
           buffer = lines.pop() || '';
@@ -341,6 +377,8 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
       } else {
         data = await res.json();
       }
+
+      if (controller.signal.aborted) return;
 
       if (data.solutionName && (solutionName === 'Untitled Solution' || artifacts.length === 0)) {
         setSolutionName(data.solutionName);
@@ -459,6 +497,9 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
 
       toast.success('Solution draft updated!');
     } catch (err: any) {
+      if (controller.signal.aborted || err?.name === 'AbortError') {
+        return;
+      }
       console.error('Reuse-First Orchestration error:', err);
       const errMsg = err.message || 'AI request failed.';
       toast.error(errMsg);
@@ -470,9 +511,12 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
         suggestedActions: ['Retry Prompt'],
       });
     } finally {
-      setLiveStatus(null);
-      setLiveTrace([]);
-      setIsThinking(false);
+      if (orchestrateAbortRef.current === controller) {
+        orchestrateAbortRef.current = null;
+        setLiveStatus(null);
+        setLiveTrace([]);
+        setIsThinking(false);
+      }
     }
   };
 
@@ -836,7 +880,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
       onBackdropClick={handleBack}
       onEscape={showUnsavedConfirm ? undefined : handleBack}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Solution Builder..."
+      loaderLabel="Loading Solution Studio..."
       loaderIcon={Boxes}
     >
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans">
@@ -849,7 +893,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
           </div>
 
           <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-            Solution Builder
+            Solution Studio
           </span>
           <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
@@ -1091,6 +1135,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
                       toast.success('Source removed.');
                     }}
                     onSendMessage={handleSendMessage}
+                    onStopGeneration={handleStopGeneration}
                     onApplySuggestedAction={handleApplySuggestedAction}
                     onAnswerGuidedDiscovery={handleAnswerGuidedDiscovery}
                     pinnedContext={pinnedContext}
@@ -1284,7 +1329,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
                         className="h-8 px-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <SlidersHorizontal size={12} />
-                        <span>Edit in Builder</span>
+                        <span>Edit in Studio</span>
                       </button>
                       <button
                         type="button"

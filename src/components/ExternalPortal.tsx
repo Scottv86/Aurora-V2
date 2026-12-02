@@ -21,6 +21,8 @@ import { FieldInput } from './FieldInput';
 import { FormRenderer } from './Builders/FormBuilder/FormRenderer';
 import { calculateDefaultValue } from '../services/fieldService';
 import { toast } from 'sonner';
+import { PageLoader } from './UI/PageLoader';
+import { AuroraSpinner } from './UI/Primitives';
 
 export const ExternalPortal = () => {
   const { formId: routeFormId } = useParams<{ formId?: string }>();
@@ -277,10 +279,7 @@ export const ExternalPortal = () => {
                 className="space-y-12"
               >
                 {loadingForm ? (
-                  <div className="flex flex-col items-center justify-center py-20 space-y-4">
-                    <div className="w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                    <p className="text-sm text-zinc-500 font-bold uppercase tracking-wider">Loading form layout...</p>
-                  </div>
+                  <PageLoader variant="compact" label="Loading form layout..." className="py-20" />
                 ) : formError ? (
                   <div className="p-8 bg-rose-500/5 border border-rose-500/20 rounded-3xl text-center space-y-4 max-w-md mx-auto">
                     <AlertCircle className="mx-auto text-rose-500" size={32} />
@@ -315,7 +314,7 @@ export const ExternalPortal = () => {
                     <div className="space-y-8 p-8 bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-sm">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
-                          <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Full Name</label>
+                          <label className="text-xs font-medium text-zinc-500">Full Name</label>
                           <input 
                             type="text" 
                             value={formData.fullName}
@@ -324,7 +323,7 @@ export const ExternalPortal = () => {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Email Address</label>
+                          <label className="text-xs font-medium text-zinc-500">Email Address</label>
                           <input 
                             type="email" 
                             value={formData.email}
@@ -335,7 +334,7 @@ export const ExternalPortal = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Request Type</label>
+                        <label className="text-xs font-medium text-zinc-500">Request Type</label>
                         <select 
                           value={formData.type}
                           onChange={(e) => setFormData({...formData, type: e.target.value})}
@@ -349,7 +348,7 @@ export const ExternalPortal = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Description</label>
+                        <label className="text-xs font-medium text-zinc-500">Description</label>
                         <textarea 
                           value={formData.description}
                           onChange={(e) => setFormData({...formData, description: e.target.value})}
@@ -358,7 +357,7 @@ export const ExternalPortal = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Supporting Documents</label>
+                        <label className="text-xs font-medium text-zinc-500">Supporting Documents</label>
                         <div className="border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center space-y-4 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer group">
                           <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-950 rounded-full flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-600 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                             <CloudUpload size={24} />
@@ -376,7 +375,7 @@ export const ExternalPortal = () => {
                         className="w-full py-4 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-500 transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isSubmitting ? (
-                          <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                          <AuroraSpinner className="w-5 h-5 text-white" />
                         ) : (
                           <>
                             <span>Submit Request</span>

@@ -1,10 +1,11 @@
-import { Sun, Calendar, StickyNote, Timer, Clock } from 'lucide-react';
+import { Sun, Calendar, StickyNote, Timer, Clock, Target } from 'lucide-react';
 import { WidgetDefinition } from './types';
 import { WeatherWidget } from './WeatherWidget';
 import { MeetingRadarWidget } from './MeetingRadarWidget';
 import { ScratchpadWidget } from './ScratchpadWidget';
 import { FocusTimerWidget } from './FocusTimerWidget';
 import { TimeTrackerWidget } from './TimeTrackerWidget';
+import { GlobalMetricsWidget } from './GlobalMetricsWidget';
 
 export const WIDGET_REGISTRY: Record<string, WidgetDefinition> = {
   weather: {
@@ -61,6 +62,17 @@ export const WIDGET_REGISTRY: Record<string, WidgetDefinition> = {
     defaultEnabled: false,
     defaultOrder: 4,
     component: TimeTrackerWidget
+  },
+  'global-metrics': {
+    id: 'global-metrics',
+    name: 'Global Metrics Pills',
+    shortName: 'Metrics',
+    description: 'Pin up to 3 live Global Metrics from Metric Studio directly in your top header.',
+    category: 'operations',
+    icon: Target,
+    defaultEnabled: false,
+    defaultOrder: 5,
+    component: GlobalMetricsWidget
   }
 };
 

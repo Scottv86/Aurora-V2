@@ -6,6 +6,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { API_BASE_URL } from '../../../config';
 import { toast } from 'sonner';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface PermissionsTabProps {
   memberId: string;
@@ -72,9 +73,7 @@ export const PermissionsTab = ({ memberId, assignedGroups, onUpdate }: Permissio
 
   if (groupsLoading) {
     return (
-      <div className="flex items-center justify-center p-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-200 border-t-blue-500" />
-      </div>
+      <PageLoader variant="compact" label="Loading permissions..." className="py-12" />
     );
   }
 

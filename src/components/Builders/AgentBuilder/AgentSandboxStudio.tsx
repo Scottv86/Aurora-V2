@@ -23,6 +23,7 @@ import { AgentBlueprint, AgentSandboxMessage } from '../../../types/agent';
 import { simulateAgentExecution } from '../../../services/agentBuilderService';
 import { AgentAnalyticsView } from './AgentAnalyticsView';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 export interface AgentSandboxStudioProps {
   blueprint: AgentBlueprint;
@@ -287,8 +288,8 @@ export const AgentSandboxStudio: React.FC<AgentSandboxStudioProps> = ({
 
             {isRunning && (
               <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white animate-spin">
-                  <Activity size={16} />
+                <div className="w-8 h-8 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <AuroraSpinner size={18} />
                 </div>
                 <div className="text-xs">
                   <p className="font-bold text-zinc-900 dark:text-white">Executing Agent Reasoning Loop...</p>

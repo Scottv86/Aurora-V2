@@ -1,18 +1,21 @@
-import { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  useState,
+  useRef,
+  useEffect } from 'react';
+import { useLocation,
+  useNavigate } from 'react-router-dom';
 import { 
-  Sparkles, 
-  Search, 
-  Moon, 
-  Sun, 
-  Bell, 
+  Sparkles,
+  Search,
+  Moon,
+  Sun,
+  Bell,
   User as UserIcon,
   LogOut,
   Settings as SettingsIcon,
   ChevronDown,
   MessageSquare,
   LayoutGrid,
-  Loader2,
   Trash2,
   ShieldCheck,
   StickyNote,
@@ -20,7 +23,7 @@ import {
   Plane,
   Clock,
   FileText,
-  Briefcase
+  Briefcase,
 } from 'lucide-react';
 import { QuickCalculatorModal } from '../Calculator/QuickCalculatorModal';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -36,6 +39,7 @@ import { MorningHandoverModal } from '../Twin/MorningHandoverModal';
 import { AccountModal } from '../Settings/AccountModal';
 import { WorkspaceCommandPalette } from './WorkspaceCommandPalette';
 import { WidgetBar } from './Widgets/WidgetBar';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export const Navbar = () => {
   const { 
@@ -338,7 +342,7 @@ export const Navbar = () => {
           </div>
           {safeRunningTasks.length > 0 && (
             <span className="hidden md:flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
-              <Loader2 size={10} className="animate-spin text-amber-500 shrink-0" />
+              <AuroraSpinner size={10} className="text-amber-500 shrink-0" />
               <span>Task Running</span>
             </span>
           )}

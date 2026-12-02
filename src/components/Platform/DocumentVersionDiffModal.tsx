@@ -1,19 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  GitCompare, 
-  X, 
-  ArrowRight, 
-  PlusCircle, 
-  MinusCircle, 
-  Edit3, 
-  Sparkles, 
-  CheckCircle2, 
+import {
+  GitCompare,
+  ArrowRight,
+  PlusCircle,
+  MinusCircle,
+  Edit3,
+  Sparkles,
+  CheckCircle2,
   AlertTriangle,
-  Loader2
 } from 'lucide-react';
 import { UniversalDocument, VersionDiffResult } from '../../types/document';
 import { DocumentClientService } from '../../services/documentClientService';
 import { toast } from 'sonner';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 
 interface DocumentVersionDiffModalProps {
   isOpen: boolean;
@@ -26,7 +32,7 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
   onClose,
   document
 }) => {
-  const versions = document.versions || [];
+  const versions = document?.versions || [];
   const latestVer = versions[0]?.versionNumber || 1;
   const [versionA, setVersionA] = useState<number>(Math.max(1, latestVer - 1));
   const [versionB, setVersionB] = useState<number>(latestVer);
@@ -37,7 +43,7 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
     if (isOpen && document) {
       handleRunComparison();
     }
-  }, [isOpen, document.id]);
+  }, [isOpen, document?.id]);
 
   const handleRunComparison = async () => {
     try {
@@ -51,36 +57,20 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200 dark:border-indigo-800/60">
-              <GitCompare className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                Version Comparator & Legal Diff
-                <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-medium">
-                  AI Diff
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {document.name} • Identifying clause alterations and revisions
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && document)}
+      onClose={onClose}
+      className="max-w-4xl max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Version Comparator & Legal Diff"
+        badge="AI Diff"
+        subtitle={`${document?.name || ''} • Identifying clause alterations and revisions`}
+        icon={<GitCompare className="w-5 h-5" />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
         {/* Version Selectors Bar */}
         <div className="px-6 py-3 bg-zinc-100/60 dark:bg-zinc-800/40 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-4">
@@ -131,7 +121,7 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
             disabled={loading}
             className="flex items-center gap-2 px-4 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:opacity-50"
           >
-            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            {loading ? <AuroraSpinner className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
             Re-Analyze Diff
           </button>
         </div>
@@ -139,11 +129,7 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-center">
-              <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mb-3" />
-              <p className="text-sm font-medium text-zinc-900 dark:text-white">Comparing versions...</p>
-              <p className="text-xs text-zinc-500">Multimodal Gemini is analyzing clause differences and modifications.</p>
-            </div>
+            <PageLoader variant="compact" label="Comparing versions..." className="py-20" />
           ) : diff ? (
             <>
               {/* Executive Summary Card */}
@@ -235,15 +221,15 @@ export const DocumentVersionDiffModal: React.FC<DocumentVersionDiffModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex justify-end">
+        <AuroraModalFooter>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white transition-colors"
+            className={AURORA_MODAL_CANCEL_BTN}
           >
             Close Comparator
           </button>
-        </div>
-      </div>
-    </div>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

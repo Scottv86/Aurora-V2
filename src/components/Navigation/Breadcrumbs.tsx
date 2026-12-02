@@ -1,8 +1,17 @@
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Copy, Check } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { DriveService } from '../../services/driveService';
 import { cn, slugify } from '../../lib/utils';
+
+export interface BreadcrumbsProps {
+  trailingCrumb?: {
+    label: string;
+    copyValue?: string;
+    mono?: boolean;
+  } | null;
+}
 
 const PATH_MAP: Record<string, string> = {
   workspace: 'Workspace',
@@ -92,9 +101,10 @@ const PATH_MAP: Record<string, string> = {
 
 
 
-export const Breadcrumbs = () => {
+export const Breadcrumbs = ({ trailingCrumb }: BreadcrumbsProps = {}) => {
   const location = useLocation();
   const { modules, breadcrumbOverrides, menuConfig } = usePlatform();
+  const [copiedTrailing, setCopiedTrailing] = useState(false);
   
   const pathnames = location.pathname.split('/').filter(x => x);
   
@@ -232,7 +242,7 @@ export const Breadcrumbs = () => {
   return (
     <nav className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
       {breadcrumbItems.map((item, index) => {
-        const isLast = index === breadcrumbItems.length - 1;
+        const isLast = !trailingCrumb && index === breadcrumbItems.length - 1;
         
         // Check if we should use the indigo "active mode" style
         // This is typically for "Workspace", "Admin", "Settings", or anything that isn't the final leaf
@@ -241,11 +251,11 @@ export const Breadcrumbs = () => {
         return (
           <div key={`${item.to}-${index}`} className="flex items-center gap-1.5 shrink-0">
             {index > 0 && (
-              <ChevronRight size={12} className="text-indigo-600 dark:text-indigo-400" />
+              <ChevronRight size={12} className="text-zinc-300 dark:text-zinc-700" />
             )}
             {isLast ? (
               <span className={cn(
-                "text-[11px] font-bold",
+                "text-xs font-semibold",
                 isMode 
                   ? "text-indigo-600 dark:text-indigo-400" 
                   : "text-zinc-900 dark:text-white"
@@ -256,10 +266,10 @@ export const Breadcrumbs = () => {
               <Link
                 to={item.to}
                 className={cn(
-                  "text-[11px] transition-colors hover:text-indigo-600 dark:hover:text-indigo-400",
+                  "text-xs transition-colors hover:text-indigo-600 dark:hover:text-indigo-400",
                   isMode 
-                    ? "text-indigo-600/80 dark:text-indigo-400/80 font-bold" 
-                    : "text-zinc-400 dark:text-zinc-500 font-medium"
+                    ? "text-zinc-500 dark:text-zinc-400 font-medium" 
+                    : "text-zinc-600 dark:text-zinc-300 font-medium"
                 )}
               >
                 {item.label}
@@ -268,6 +278,40 @@ export const Breadcrumbs = () => {
           </div>
         );
       })}
+      {trailingCrumb && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          <ChevronRight size={12} className="text-zinc-300 dark:text-zinc-700" />
+          {trailingCrumb.copyValue ? (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(trailingCrumb.copyValue!);
+                setCopiedTrailing(true);
+                window.setTimeout(() => setCopiedTrailing(false), 1500);
+              }}
+              className={cn(
+                "group inline-flex items-center gap-1.5 px-1.5 py-0.5 -mx-1 rounded-md text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer",
+                trailingCrumb.mono && "font-mono tracking-tight"
+              )}
+              title={`Copy ${trailingCrumb.copyValue}`}
+            >
+              <span>{trailingCrumb.label}</span>
+              {copiedTrailing ? (
+                <Check size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              ) : (
+                <Copy size={11} className="text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+              )}
+            </button>
+          ) : (
+            <span className={cn(
+              "text-xs font-semibold text-zinc-900 dark:text-white",
+              trailingCrumb.mono && "font-mono tracking-tight"
+            )}>
+              {trailingCrumb.label}
+            </span>
+          )}
+        </div>
+      )}
     </nav>
   );
 };

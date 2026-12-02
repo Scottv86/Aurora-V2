@@ -11,7 +11,6 @@ import {
   Wrench,
   AlertTriangle,
   CheckCircle2,
-  Loader2,
   X,
 } from 'lucide-react';
 import {
@@ -27,6 +26,7 @@ import {
 } from './solutionComponentCatalog';
 import { AddSolutionComponentModal } from './AddSolutionComponentModal';
 import { cn } from '../../../lib/utils';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 export interface SolutionAuditFindingUI {
   severity: 'CRITICAL' | 'WARNING' | 'SUGGESTION';
@@ -162,7 +162,7 @@ export const SolutionComponentsGrid: React.FC<SolutionComponentsGridProps> = ({
               className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer shrink-0"
               title="Check for unlinked forms, missing PII role masks, and workflow drift"
             >
-              {auditing ? <Loader2 size={13} className="animate-spin text-indigo-500" /> : <ShieldCheck size={13} className="text-indigo-500" />}
+              {auditing ? <AuroraSpinner size={13} className="text-indigo-500" /> : <ShieldCheck size={13} className="text-indigo-500" />}
               <span>{auditing ? 'Auditing...' : 'Audit Solution'}</span>
             </button>
           )}
@@ -395,7 +395,7 @@ export const SolutionComponentsGrid: React.FC<SolutionComponentsGridProps> = ({
                               className="flex-1 h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg bg-zinc-100 hover:bg-indigo-600 text-zinc-700 hover:text-white dark:bg-zinc-800 dark:hover:bg-indigo-600 dark:text-zinc-200 dark:hover:text-white text-[11px] font-medium transition-colors cursor-pointer"
                             >
                               <SlidersHorizontal size={12} />
-                              <span>Edit in Builder</span>
+                              <span>Edit in Studio</span>
                             </button>
 
                             <button

@@ -332,8 +332,18 @@ export async function executeAICompletion(
     systemInstruction?: string;
     tools?: any[];
     config?: Record<string, any>;
+    signal?: AbortSignal;
   }
 ): Promise<{ candidates: any[]; text?: string; usageMetadata?: any }> {
+  const throwIfAborted = () => {
+    if (params.signal?.aborted) {
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+  };
+  throwIfAborted();
+
   // If provider is Google or key is a Google AI Studio key (AIzaSy...)
   if (client.provider === 'google' || !client.provider || (client.apiKey && client.apiKey.startsWith('AIzaSy'))) {
     const ai = new GoogleGenAI({ apiKey: client.apiKey });
@@ -341,6 +351,7 @@ export async function executeAICompletion(
     let lastGoogleError: any = null;
     
     for (const apiModel of googleModels) {
+      throwIfAborted();
       try {
         const response = await ai.models.generateContent({
           model: apiModel,
@@ -348,11 +359,15 @@ export async function executeAICompletion(
           config: {
             ...(params.config || {}),
             systemInstruction: params.systemInstruction ?? params.config?.systemInstruction,
-            tools: params.tools ?? params.config?.tools
+            tools: params.tools ?? params.config?.tools,
+            ...(params.signal ? { abortSignal: params.signal } : {})
           }
         });
         return response as any;
       } catch (err: any) {
+        if (params.signal?.aborted || err?.name === 'AbortError') {
+          throw err;
+        }
         lastGoogleError = err;
         if (err.message && (err.message.includes('429') || err.message.includes('RESOURCE_EXHAUSTED') || err.message.includes('quota') || err.message.includes('rate limit'))) {
           console.warn(`[AIProviderService] Google API rate limit hit on ${apiModel}. Rotating to next model...`);
@@ -361,6 +376,8 @@ export async function executeAICompletion(
         throw err;
       }
     }
+
+    throwIfAborted();
 
     // If Google model buckets are rate-limited, failover to OpenRouter Stunt Double with clean headers
     console.warn('[AIProviderService] Google key buckets rate limited. Executing OpenRouter Stunt Double failover...');
@@ -576,10 +593,12 @@ function normalizeJsonSchema(schema: any): any {
   const maxRetries = 3;
 
   while (attempt <= maxRetries) {
+    throwIfAborted();
     response = await fetch(url, {
       method: 'POST',
       headers: requestHeaders,
-      body: JSON.stringify(bodyPayload)
+      body: JSON.stringify(bodyPayload),
+      ...(params.signal ? { signal: params.signal } : {})
     });
 
     data = await response.json();

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Headset,
@@ -7,14 +6,19 @@ import {
   PanelRight,
   Maximize2,
   ExternalLink,
-  X,
-  Sparkles,
   Check,
   ArrowRight
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { ServiceDeskDisplayMode } from '../../types/serviceDesk';
 import { cn } from '../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export const ServiceDeskLaunchModal: React.FC = () => {
   const navigate = useNavigate();
@@ -211,8 +215,6 @@ export const ServiceDeskLaunchModal: React.FC = () => {
     }
   ];
 
-  if (!isServiceDeskLaunchModalOpen) return null;
-
   const modeLabelMap: Record<ServiceDeskDisplayMode, string> = {
     facebook_dock: 'Bottom Chat Heads',
     side_dock: 'Docked Side Panel',
@@ -221,50 +223,21 @@ export const ServiceDeskLaunchModal: React.FC = () => {
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => setIsServiceDeskLaunchModalOpen(false)}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-md transition-all"
-        />
+    <AuroraModal
+      isOpen={isServiceDeskLaunchModalOpen}
+      onClose={() => setIsServiceDeskLaunchModalOpen(false)}
+      className="max-w-4xl max-h-[90vh] font-sans"
+    >
+      <AuroraModalHeader
+        title="Launch Service Desk"
+        subtitle="Choose how you want to view and manage live Site Chats, AI Agent handoffs, and Voice Calls"
+        icon={<Headset size={18} />}
+        tone="indigo"
+        onClose={() => setIsServiceDeskLaunchModalOpen(false)}
+      />
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-          className="relative z-10 w-full max-w-4xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden font-sans"
-        >
-          {/* Header */}
-          <div className="px-6 py-4 bg-zinc-50/70 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                <Headset size={19} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white tracking-tight">
-                  Launch Service Desk
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Choose how you want to view and manage live Site Chats, AI Agent handoffs, and Voice Calls
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setIsServiceDeskLaunchModalOpen(false)}
-              className="p-2 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-              title="Close (Esc)"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Body: 4 Mode Selection Cards */}
-          <div className="p-6 space-y-4">
+      {/* Body: 4 Mode Selection Cards */}
+      <div className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {modes.map(mode => {
                 const Icon = mode.icon;
@@ -364,24 +337,24 @@ export const ServiceDeskLaunchModal: React.FC = () => {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <AuroraModalFooter>
             <button
+              type="button"
               onClick={() => setIsServiceDeskLaunchModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
 
             <button
+              type="button"
               onClick={() => handleLaunch(selectedMode)}
-              className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+              className={AURORA_MODAL_PRIMARY_BTN}
             >
               <span>Launch {modeLabelMap[selectedMode]}</span>
               <ArrowRight size={14} />
             </button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
-  );
-};
+          </AuroraModalFooter>
+        </AuroraModal>
+      );
+    };

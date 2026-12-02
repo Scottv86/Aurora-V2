@@ -1,23 +1,25 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { motion, AnimatePresence, type Variants } from 'motion/react';
+import {
+  motion,
+  AnimatePresence,
+  type Variants } from 'motion/react';
 import { 
-  History, 
-  StickyNote, 
-  Files, 
-  Calendar, 
-  Send, 
-  Plus, 
-  Trash2, 
-  Download, 
-  Clock, 
-  PanelRightClose, 
+  History,
+  StickyNote,
+  Files,
+  Calendar,
+  Send,
+  Plus,
+  Trash2,
+  Download,
+  Clock,
+  PanelRightClose,
   PanelRightOpen,
   Pin,
   X,
   CheckCircle2,
   Circle,
   UploadCloud,
-  Loader2,
   SlidersHorizontal,
   User,
   Users,
@@ -46,7 +48,7 @@ import {
   FileText,
   UserPlus,
   DollarSign,
-  Pencil
+  Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatLocalizedDate } from '../../lib/utils';
@@ -76,6 +78,7 @@ import {
   ScheduledActivity
 } from '../../lib/workflowProcessUtils';
 import { TransitionRequirementsModal } from '../Platform/TransitionRequirementsModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export type ContextRailTab = 'overview' | 'workflow' | 'activity' | 'notes' | 'files' | 'tasks' | 'time';
 
@@ -1365,7 +1368,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                     className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center disabled:opacity-50"
                     title="Duplicate Record"
                   >
-                    {isCloning ? <Loader2 size={13} className="animate-spin text-zinc-400" /> : <CopyPlus size={13} />}
+                    {isCloning ? <AuroraSpinner size={13} className="text-zinc-400" /> : <CopyPlus size={13} />}
                   </button>
                 )}
 
@@ -1434,7 +1437,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700">
                       {recordKey}
                     </span>
                     <button
@@ -1480,7 +1483,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
 
               {/* 2. Status & Workflow Section */}
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2 relative">
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
                   Workflow Status
                 </span>
 
@@ -1505,7 +1508,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
 
               {/* 3. People Section */}
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   People
                 </span>
 
@@ -1896,7 +1899,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
               {/* 3.5 Pinned Key Properties (configured in Module Builder) */}
               {Array.isArray(contextRailConfig?.pinnedFieldIds) && contextRailConfig.pinnedFieldIds.length > 0 && (
                 <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                     <Pin size={11} className="text-indigo-500" />
                     <span>Key Properties</span>
                   </span>
@@ -1921,7 +1924,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
 
               {/* 4. Dates & Audit */}
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   Dates & Audit
                 </span>
 
@@ -1994,7 +1997,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                   {/* 1. Current Stage Hero Card */}
                   <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                         <Workflow size={11} className="text-indigo-500" />
                         <span>Current Stage</span>
                       </span>
@@ -2092,7 +2095,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                           className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60"
                         >
                           {isTransitioning ? (
-                            <Loader2 size={13} className="animate-spin" />
+                            <AuroraSpinner size={13} />
                           ) : (
                             <Play size={13} className="fill-current" />
                           )}
@@ -2116,7 +2119,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                     </div>
                   ) : resolution.availableTransitions.length > 0 ? (
                     <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
-                      <div className="flex items-center justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                      <div className="flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
                         <span>Transition workflow</span>
                         <span className="font-normal lowercase font-mono">
                           {resolution.availableTransitions.length} option{resolution.availableTransitions.length === 1 ? '' : 's'}
@@ -2146,7 +2149,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                             >
                               <span className="flex items-center gap-2 truncate">
                                 {isActionTransitioning ? (
-                                  <Loader2 size={13} className="animate-spin shrink-0" />
+                                  <AuroraSpinner size={13} className="shrink-0" />
                                 ) : isDestructive ? (
                                   <RotateCcw size={13} className="shrink-0 group-hover:-rotate-45 transition-transform" />
                                 ) : (
@@ -2171,7 +2174,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                   {currentStageSubstepsSummary && currentStageSubstepsSummary.total > 0 && (
                     <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                           <CheckSquare size={11} className="text-indigo-500" />
                           <span>Stage Checklist</span>
                         </span>
@@ -2319,7 +2322,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                   {/* 4. Active Stage Automated Triggers */}
                   {currentStageNode?.automatedActions && currentStageNode.automatedActions.length > 0 && (
                     <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                         <Zap size={11} className="text-amber-500" />
                         <span>Automated Triggers</span>
                       </div>
@@ -2343,7 +2346,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
 
                   {/* 5. Vertical Pipeline Timeline (Process Stages Tree) */}
                   <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                    <div className="flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
                       <span>Workflow</span>
                       {resolution.stages.length > 0 && (
                         <span className="font-normal font-mono lowercase">
@@ -2374,7 +2377,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                                   : "bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-400"
                               )}>
                                 {isStageTransitioning ? (
-                                  <Loader2 size={11} className="animate-spin text-indigo-500" />
+                                  <AuroraSpinner size={11} className="text-indigo-500" />
                                 ) : isCompleted ? (
                                   <Check size={11} className="stroke-[2.5]" />
                                 ) : isCurrent ? (
@@ -2662,7 +2665,7 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                 className="w-full py-3 px-3 border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-500 rounded-xl text-xs font-semibold text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50/20 transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
               >
                 {uploadingFile ? (
-                  <Loader2 size={16} className="animate-spin text-indigo-500" />
+                  <AuroraSpinner size={16} className="text-indigo-500" />
                 ) : (
                   <>
                     <UploadCloud size={16} className="text-zinc-400" />

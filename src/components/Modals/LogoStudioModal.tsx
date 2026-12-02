@@ -1,16 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  X, 
-  Sparkles, 
-  Check, 
-  Download, 
-  Wand2, 
-  Loader2,
+import {
+  X,
+  Sparkles,
+  Check,
+  Download,
+  Wand2,
   Sun,
   Moon,
-  Globe
+  Globe,
 } from 'lucide-react';
-import { Button, Input } from '../UI/Primitives';
+import { Button, Input, AuroraSpinner } from '../UI/Primitives';
 import { AuroraModal } from '../UI/AuroraModal';
 import { 
   LogoMarkType, 
@@ -234,7 +233,7 @@ export const LogoStudioModal: React.FC<LogoStudioModalProps> = ({
                 <Sparkles size={13} className="text-indigo-600 dark:text-indigo-400" />
                 AI Style Assistant
               </span>
-              {isAiLoading && <Loader2 size={13} className="animate-spin text-indigo-600 dark:text-indigo-400" />}
+              {isAiLoading && <AuroraSpinner size={13} className="text-indigo-600 dark:text-indigo-400" />}
             </div>
             <div className="flex gap-2">
               <Input

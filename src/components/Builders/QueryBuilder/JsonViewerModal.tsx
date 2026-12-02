@@ -1,6 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
   Copy, 
@@ -16,6 +14,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../../UI/AuroraModal';
 
 export interface FieldMetaInfo {
   id: string;
@@ -332,68 +336,32 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
       });
   }, [parsedData, searchFilter, fieldDictionary]);
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 select-none">
-          {/* Backdrop with Aurora blur and smooth fade */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/75 backdrop-blur-md"
-          />
-
-          {/* Modal Dialog with signature Aurora spring scale and slide in/out */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 16 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-4xl max-h-[90vh] bg-zinc-900 border border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-zinc-200 z-10"
-            onClick={(e) => e.stopPropagation()}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      containerClassName="select-none"
+      className="max-w-4xl max-h-[90vh] bg-zinc-900 dark:bg-zinc-900 border-zinc-800 text-zinc-200"
+    >
+      <AuroraModalHeader
+        title="JSON Inspector"
+        badge={rowIndex !== undefined ? `${columnName} · Row #${rowIndex + 1}` : columnName}
+        subtitle="Inspect structure, copy values, and generate PostgreSQL paths"
+        icon={<span className="font-mono text-xs font-bold">{'{ }'}</span>}
+        tone="indigo"
+        className="bg-zinc-950/70 dark:bg-zinc-950/70 border-zinc-800/80"
+        actions={
+          <button
+            type="button"
+            onClick={handleCopyAll}
+            className="flex items-center gap-1.5 px-3 h-8 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-xl transition-all cursor-pointer font-medium"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80 bg-zinc-950/70">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-mono text-sm font-bold shadow-inner">
-                  {"{ }"}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-white">JSON Inspector</h3>
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-950/70 border border-indigo-800/60 text-[11px] font-mono text-indigo-300">
-                      {columnName}
-                    </span>
-                    {rowIndex !== undefined && (
-                      <span className="text-xs text-zinc-500">Row #{rowIndex + 1}</span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-zinc-400">Inspect structure, copy values, and generate PostgreSQL paths</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyAll}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-xl transition-all cursor-pointer font-medium"
-                >
-                  {isCopiedAll ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-                  <span>Copy JSON</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-full transition-colors cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
+            {isCopiedAll ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+            <span>Copy JSON</span>
+          </button>
+        }
+        onClose={onClose}
+      />
 
             {/* Toolbar: Views & Display Mode Toggles */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 border-b border-zinc-800/60 bg-zinc-900/40">
@@ -616,24 +584,23 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
             </div>
 
             {/* Footer info banner */}
-            <div className="px-6 py-3 border-t border-zinc-800/80 bg-zinc-950/80 flex items-center justify-between text-xs text-zinc-400">
-              <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500">
-                <Terminal size={12} className="text-indigo-400" />
-                <span>Postgres syntax: <code className="text-zinc-300">{columnName}-&gt;&gt;'{'{id}'}' AS slug</code></span>
-              </div>
-
+            <AuroraModalFooter
+              className="bg-zinc-950/80 dark:bg-zinc-950/80 border-zinc-800/80"
+              left={
+                <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500">
+                  <Terminal size={12} className="text-indigo-400" />
+                  <span>Postgres syntax: <code className="text-zinc-300">{columnName}-&gt;&gt;'{'{id}'}' AS slug</code></span>
+                </div>
+              }
+            >
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Close
               </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

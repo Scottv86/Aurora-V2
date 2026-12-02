@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import {
+  Outlet,
+  useNavigate,
+  useLocation } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import { Trash2, Plus, Loader2, Search } from 'lucide-react';
+import { Trash2,
+  Plus,
+  Search,
+} from 'lucide-react';
 
 import { PageHeader } from '../../../components/UI/PageHeader';
-import { Button } from '../../../components/UI/Primitives';
+import { Button, AuroraSpinner } from '../../../components/UI/Primitives';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -199,7 +205,7 @@ export const PlatformModulesSettings = () => {
                             className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
                             title="Delete Module"
                           >
-                            {deletingId === mod.id ? <Loader2 size={13} className="animate-spin text-rose-500" /> : <Trash2 size={13} />}
+                            {deletingId === mod.id ? <AuroraSpinner size={13} className="text-rose-500" /> : <Trash2 size={13} />}
                           </button>
                         ) : undefined
                       }

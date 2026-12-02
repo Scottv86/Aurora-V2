@@ -1,20 +1,10 @@
-import React from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
-  useReactFlow,
+  getSmoothStepPath,
 } from '@xyflow/react';
-import { Plus, X, Activity, GitFork, Zap, Clock } from 'lucide-react';
+import { Plus, RotateCcw } from 'lucide-react';
 import { cn } from '../../../lib/utils';
-import { WorkflowNodeType } from '../../../types/platform';
-
-const nodeTypesList: { type: WorkflowNodeType; icon: any; color: string }[] = [
-  { type: 'STATUS', icon: Activity, color: 'indigo' },
-  { type: 'DECISION', icon: GitFork, color: 'amber' },
-  { type: 'ACTION', icon: Zap, color: 'emerald' },
-  { type: 'DELAY', icon: Clock, color: 'zinc' },
-];
 
 export const CustomWorkflowEdge = ({
   id,
@@ -26,127 +16,120 @@ export const CustomWorkflowEdge = ({
   targetPosition,
   style = {},
   markerEnd,
+  label,
+  selected,
+  data,
 }: any) => {
-  const { setEdges, setNodes } = useReactFlow();
-  const [showMenu, setShowMenu] = React.useState(false);
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetPosition,
-    targetX,
-    targetY,
-  });
+  const isBackEdge = Boolean(data?.isBackEdge);
+  const isDropTarget = Boolean(data?.isDropTarget);
+  const readOnly = Boolean(data?.readOnly);
 
-  const onEdgeClick = (evt: React.MouseEvent) => {
-    evt.stopPropagation();
-    setEdges((edges) => edges.filter((edge) => edge.id !== id));
-  };
+  let edgePath = '';
+  let labelX = (sourceX + targetX) / 2;
+  let labelY = (sourceY + targetY) / 2;
 
-  const onAddBetween = (type: WorkflowNodeType) => {
-    const newNodeId = `node-${Date.now()}`;
-    const newNode = {
-      id: newNodeId,
-      type: 'workflowNode',
-      position: { x: labelX - 100, y: labelY - 40 },
-      data: { 
-        label: `New ${type}`, 
-        type,
-        onDelete: (id: string) => setNodes((nds) => nds.filter(node => node.id !== id))
-      },
-    };
-
-    // Find the original edge to get source/target
-    setEdges((edges) => {
-      const originalEdge = edges.find((e) => e.id === id);
-      if (!originalEdge) return edges;
-
-      const newEdges = [
-        ...edges.filter((e) => e.id !== id),
-        {
-          id: `e-${originalEdge.source}-${newNodeId}`,
-          source: originalEdge.source,
-          target: newNodeId,
-          type: 'workflowEdge',
-          animated: true,
-        },
-        {
-          id: `e-${newNodeId}-${originalEdge.target}`,
-          source: newNodeId,
-          target: originalEdge.target,
-          type: 'workflowEdge',
-          animated: true,
-        },
-      ];
-      return newEdges;
+  if (isBackEdge) {
+    // Route loop-back edges (e.g., Rejected -> Draft) cleanly around the right margin
+    const offsetX = Math.max(sourceX, targetX) + 190;
+    edgePath = `M ${sourceX} ${sourceY} C ${offsetX} ${sourceY + 40}, ${offsetX} ${targetY - 40}, ${targetX} ${targetY}`;
+    labelX = offsetX - 30;
+    labelY = (sourceY + targetY) / 2;
+  } else {
+    const [path, lx, ly] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetPosition,
+      targetX,
+      targetY,
+      borderRadius: 16,
     });
+    edgePath = path;
+    labelX = lx;
+    labelY = ly;
+  }
 
-    setNodes((nodes) => nodes.concat(newNode));
-    setShowMenu(false);
-  };
+  const displayLabel =
+    (typeof label === 'string' && label.trim()) ||
+    (data?.actionButtonLabel && String(data.actionButtonLabel).trim()) ||
+    '';
+
+  const variantClasses =
+    data?.buttonVariant === 'success'
+      ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+      : data?.buttonVariant === 'destructive'
+        ? 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+        : selected
+          ? 'bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border-indigo-400'
+          : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700';
 
   return (
     <>
-      <BaseEdge path={edgePath} markerEnd={markerEnd} style={{ ...style, strokeWidth: 2 }} />
+      <BaseEdge
+        path={edgePath}
+        markerEnd={markerEnd}
+        style={{
+          ...style,
+          strokeWidth: selected || isDropTarget ? 2.5 : 1.75,
+          stroke: isDropTarget
+            ? '#6366f1'
+            : selected
+              ? '#6366f1'
+              : isBackEdge
+                ? '#a1a1aa'
+                : undefined,
+          strokeDasharray: isBackEdge ? '6 4' : undefined,
+        }}
+      />
+
       <EdgeLabelRenderer>
         <div
           style={{
             position: 'absolute',
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-            fontSize: 12,
             pointerEvents: 'all',
           }}
-          className="nodrag nopan flex items-center gap-1"
+          className="nodrag nopan flex items-center gap-1.5"
         >
-          {!showMenu ? (
-            <div className="flex items-center gap-1 opacity-0 hover:opacity-100 transition-opacity duration-200">
-              <button
-                className="w-6 h-6 bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-white rounded-full flex items-center justify-center hover:bg-indigo-600 transition-colors shadow-lg"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowMenu(true);
-                }}
-                title="Add node between"
-              >
-                <Plus size={12} />
-              </button>
-              <button
-                className="w-6 h-6 bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-rose-500 rounded-full flex items-center justify-center hover:bg-rose-600 hover:text-white transition-colors shadow-lg"
-                onClick={onEdgeClick}
-                title="Remove connection"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-1 rounded-full shadow-2xl animate-in zoom-in-95 duration-200">
-              {nodeTypesList.map((node) => (
-                <button
-                  key={node.type}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAddBetween(node.type);
-                  }}
-                  className={cn(
-                    "w-7 h-7 rounded-full flex items-center justify-center transition-all",
-                    `bg-${node.color}-500/10 text-${node.color}-500 hover:bg-${node.color}-500 hover:text-white`
-                  )}
-                  title={`Add ${node.type}`}
-                >
-                  <node.icon size={12} />
-                </button>
-              ))}
-              <div className="w-px h-4 bg-zinc-800 mx-1" />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowMenu(false);
-                }}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:bg-zinc-800"
-              >
-                <X size={12} />
-              </button>
-            </div>
+          {/* Condition / Transition Label Pill */}
+          {displayLabel && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                data?.onSelectEdge?.(id);
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border shadow-2xs transition-colors max-w-[160px] truncate cursor-pointer',
+                variantClasses
+              )}
+              title={displayLabel}
+            >
+              {isBackEdge && <RotateCcw size={9} className="shrink-0 opacity-70" />}
+              <span className="truncate">{displayLabel}</span>
+            </button>
+          )}
+
+          {/* Always-accessible "+" Insertion Button (or glowing Drop Target) */}
+          {!readOnly && !isBackEdge && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                data?.onOpenInsertPicker?.(id, rect.left + rect.width / 2, rect.bottom);
+              }}
+              className={cn(
+                'flex items-center justify-center rounded-full border transition-all cursor-pointer shadow-xs',
+                isDropTarget
+                  ? 'px-2.5 h-6 gap-1 bg-indigo-600 border-indigo-500 text-white text-[10px] font-semibold scale-110 shadow-md ring-4 ring-indigo-500/20'
+                  : 'w-5 h-5 bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:w-6 hover:h-6 hover:bg-indigo-600 hover:border-indigo-600 hover:text-white'
+              )}
+              title="Insert step here"
+            >
+              <Plus size={11} />
+              {isDropTarget && <span>Drop here</span>}
+            </button>
           )}
         </div>
       </EdgeLabelRenderer>

@@ -30,6 +30,7 @@ import { CreditNoteDocumentModal, CreditNoteData } from '../../../components/Pla
 import { RmaClientService } from '../../../services/rmaService';
 import { RmaTriageModal } from '../../../components/Platform/RMA/RmaTriageModal';
 import { AuroraModal } from '../../../components/UI/AuroraModal';
+import { PageLoader } from '../../../components/UI/PageLoader';
 
 export const TransactionsPage: React.FC = () => {
   const { tenant } = usePlatform();
@@ -501,8 +502,7 @@ export const TransactionsPage: React.FC = () => {
                     {loading && transactions.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="py-12 text-center text-zinc-500">
-                          <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-indigo-500" />
-                          Loading payment transactions...
+                          <PageLoader variant="compact" label="Loading payment transactions..." className="py-4" />
                         </td>
                       </tr>
                     ) : transactions.length === 0 ? (
@@ -696,8 +696,7 @@ export const TransactionsPage: React.FC = () => {
               {rmaLoading && rmaRequests.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-zinc-500">
-                    <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-indigo-500" />
-                    Loading return requests...
+                    <PageLoader variant="compact" label="Loading return requests..." className="py-4" />
                   </td>
                 </tr>
               ) : rmaRequests.length === 0 ? (

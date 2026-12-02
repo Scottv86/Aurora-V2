@@ -20,6 +20,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { ChatService } from '../../services/chatService';
 import { ChatChannel, ChatMessage } from '../../types/chat';
 import { useAuth } from '../../hooks/useAuth';
+import { ChatTypingIndicator } from '../Apps/Chat/ChatTypingIndicator';
 
 interface DockedChatHead {
   channelId: string;
@@ -44,7 +45,9 @@ export const FacebookDockedChat: React.FC = () => {
     messages: activeChannelMessages,
     unreadTotal,
     sendMessageToChannel,
-    setActiveChannel
+    setActiveChannel,
+    setTyping,
+    typingByChannel
   } = useChat();
 
   const [isRosterExpanded, setIsRosterExpanded] = useState(true);
@@ -125,6 +128,7 @@ export const FacebookDockedChat: React.FC = () => {
   };
 
   const closeHead = (channelId: string) => {
+    setTyping(false, { channelId });
     setDockedHeads((prev) => prev.filter((h) => h.channelId !== channelId));
   };
 
@@ -132,6 +136,7 @@ export const FacebookDockedChat: React.FC = () => {
     const text = (composerTexts[channel.id] || '').trim();
     if (!text) return;
     setComposerTexts((prev) => ({ ...prev, [channel.id]: '' }));
+    setTyping(false, { channelId: channel.id });
     const sent = await sendMessageToChannel(channel.id, text);
     if (sent) {
       setHeadMessages((prev) => ({
@@ -169,6 +174,7 @@ export const FacebookDockedChat: React.FC = () => {
                   {isDirect ? <MessageSquare size={11} /> : <Hash size={11} />}
                 </div>
                 <span className="text-xs font-semibold truncate">{displayName}</span>
+                <ChatTypingIndicator channelId={channel.id} variant="compact" />
                 {channel.unreadCount && channel.unreadCount > 0 ? (
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 ) : null}
@@ -288,15 +294,21 @@ export const FacebookDockedChat: React.FC = () => {
               )}
             </div>
 
+            {/* Typing Indicator */}
+            <ChatTypingIndicator channelId={channel.id} />
+
             {/* Compact Composer */}
             <div className="p-2.5 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
                   value={composerTexts[channel.id] || ''}
-                  onChange={(e) =>
-                    setComposerTexts((prev) => ({ ...prev, [channel.id]: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setComposerTexts((prev) => ({ ...prev, [channel.id]: val }));
+                    setTyping(val.trim().length > 0, { channelId: channel.id });
+                  }}
+                  onBlur={() => setTyping(false, { channelId: channel.id })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
@@ -406,9 +418,13 @@ export const FacebookDockedChat: React.FC = () => {
                           <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                             {name}
                           </div>
-                          <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {ch.lastMessage?.content || ch.topic || (isDirect ? 'Direct Message' : 'Channel')}
-                          </div>
+                          {typingByChannel[ch.id]?.length ? (
+                            <ChatTypingIndicator channelId={ch.id} variant="inline-text" />
+                          ) : (
+                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                              {ch.lastMessage?.content || ch.topic || (isDirect ? 'Direct Message' : 'Channel')}
+                            </div>
+                          )}
                         </div>
                       </div>
 

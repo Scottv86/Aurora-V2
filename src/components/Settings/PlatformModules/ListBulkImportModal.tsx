@@ -1,10 +1,7 @@
 import React, { useState, useId } from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
 import { 
   Upload, 
   FileSpreadsheet, 
-  X, 
   Check, 
   ArrowLeft,
   ClipboardPaste,
@@ -17,6 +14,12 @@ import {
   ListFilter
 } from 'lucide-react';
 import { Button } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../../UI/AuroraModal';
 import { ListColumn, GlobalList } from '../../../hooks/useGlobalList';
 import { cn } from '../../../lib/utils';
 import { toast } from 'sonner';
@@ -61,8 +64,6 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
   const [parsedRows, setParsedRows] = useState<Record<string, any>[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputId = useId();
-
-  if (!isOpen) return null;
 
   // --- PARSING UTILITIES ---
   const detectDelimiter = (text: string): string => {
@@ -333,51 +334,22 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
     }
   };
 
-  const modalNode = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm animate-in fade-in duration-200">
-      <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
-        onClick={onClose} 
-        className="absolute inset-0 bg-zinc-950/75 backdrop-blur-sm" 
+  return (
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-5xl max-h-[90vh]">
+      <AuroraModalHeader
+        title={existingList ? `Bulk Import into "${existingList.name}"` : 'Bulk Upload from CSV / Spreadsheet'}
+        badge={step === 'upload' ? 'Step 1 of 2: Source' : 'Step 2 of 2: Preview & Configure'}
+        subtitle={
+          step === 'upload'
+            ? 'Upload a CSV/TSV spreadsheet or paste raw data directly.'
+            : 'Review detected column types, customize field names, and preview parsed records.'
+        }
+        icon={<FileSpreadsheet size={18} />}
+        tone="indigo"
+        onClose={onClose}
       />
 
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.96, y: 16 }} 
-        animate={{ opacity: 1, scale: 1, y: 0 }} 
-        exit={{ opacity: 0, scale: 0.96, y: 16 }} 
-        className="relative w-full max-w-5xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
-      >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 rounded-xl">
-              <FileSpreadsheet size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-zinc-950 dark:text-white flex items-center gap-2">
-                {existingList ? `Bulk Import into "${existingList.name}"` : 'Bulk Upload from CSV / Spreadsheet'}
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                  {step === 'upload' ? 'Step 1 of 2: Source' : 'Step 2 of 2: Preview & Configure'}
-                </span>
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {step === 'upload' 
-                  ? 'Upload a CSV/TSV spreadsheet or paste raw data directly.'
-                  : 'Review detected column types, customize field names, and preview parsed records.'}
-              </p>
-            </div>
-          </div>
-          <button 
-            onClick={onClose} 
-            className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Modal Content */}
+      {/* Modal Content */}
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6">
           {step === 'upload' ? (
             <div className="space-y-6 max-w-2xl mx-auto py-2">
@@ -630,47 +602,42 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50 shrink-0">
-          {step === 'preview' ? (
+      {/* Footer Actions */}
+      <AuroraModalFooter
+        left={
+          step === 'preview' ? (
             <button
               type="button"
               onClick={() => setStep('upload')}
               disabled={isSubmitting}
-              className="flex items-center gap-1.5 px-4 py-2 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer disabled:opacity-50"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               <ArrowLeft size={14} />
               <span>Back</span>
             </button>
-          ) : (
-            <div />
-          )}
+          ) : undefined
+        }
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSubmitting}
+          className={AURORA_MODAL_CANCEL_BTN}
+        >
+          Cancel
+        </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="px-4 py-2 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer disabled:opacity-50"
-            >
-              Cancel
-            </button>
-
-            {step === 'preview' && (
-              <Button
-                onClick={handleExecuteImport}
-                loading={isSubmitting}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2 rounded-xl shadow-md cursor-pointer"
-              >
-                <Check size={14} className="mr-1.5" />
-                <span>{existingList ? `Import ${parsedRows.length} Records into Builder` : `Load into List Builder (${parsedRows.length} Records)`}</span>
-              </Button>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    </div>
+        {step === 'preview' && (
+          <Button
+            onClick={handleExecuteImport}
+            loading={isSubmitting}
+            className="px-5 h-9 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl shadow-sm shadow-indigo-500/25 cursor-pointer"
+          >
+            <Check size={14} className="mr-1.5" />
+            <span>{existingList ? `Import ${parsedRows.length} Records into Studio` : `Load into List Studio (${parsedRows.length} Records)`}</span>
+          </Button>
+        )}
+      </AuroraModalFooter>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

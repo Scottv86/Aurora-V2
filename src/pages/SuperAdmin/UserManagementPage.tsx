@@ -1,27 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { 
-  Users, 
-  Search, 
-  ShieldCheck, 
-  UserCheck, 
-  Loader2, 
+  Users,
+  Search,
+  ShieldCheck,
+  UserCheck,
   Building,
   Mail,
   Lock,
   Plus,
   Pencil,
   Trash2,
-  X,
   AlertTriangle,
-  Zap
+  Zap,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
 import { useAuth } from '../../hooks/useAuth';
 import { Table } from '../../components/UI/Table';
 import { PageHeader } from '../../components/UI/PageHeader';
+import { PageLoader } from '../../components/UI/PageLoader';
+import { AuroraSpinner } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 
 const API_BASE = 'http://localhost:3001/api/admin';
 
@@ -226,9 +235,7 @@ export const UserManagementPage = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Users..." className="h-[calc(100vh-12rem)]" />
     );
   }
 
@@ -428,307 +435,298 @@ export const UserManagementPage = () => {
       </motion.div>
 
       {/* CREATE User Modal */}
-      <AnimatePresence>
-        {isCreatingUser && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/40">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-600 rounded-2xl shadow-lg">
-                    <Plus size={18} className="text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Create New User Account</h3>
-                    <p className="text-xs text-zinc-500 font-mono">Register user, assign tenant, role authority & license seat</p>
-                  </div>
-                </div>
-                <button onClick={() => setIsCreatingUser(false)} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                  <X size={18} />
-                </button>
+      <AuroraModal
+        isOpen={isCreatingUser}
+        onClose={() => setIsCreatingUser(false)}
+        className="max-w-xl max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Create New User Account"
+          subtitle="Register user, assign tenant, role authority & license seat"
+          icon={<Plus size={18} />}
+          tone="indigo"
+          onClose={() => setIsCreatingUser(false)}
+        />
+
+        <form onSubmit={handleCreateUser} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-500 pl-1">Email Address</label>
+              <input 
+                required
+                type="email" 
+                placeholder="user@company.com"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                value={createForm.email}
+                onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">First Name</label>
+                <input 
+                  type="text" 
+                  placeholder="Jane"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                  value={createForm.firstName}
+                  onChange={e => setCreateForm({ ...createForm, firstName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Last Name</label>
+                <input 
+                  type="text" 
+                  placeholder="Doe"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                  value={createForm.lastName}
+                  onChange={e => setCreateForm({ ...createForm, lastName: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-500 pl-1">Assign Primary Tenant</label>
+              <select
+                value={createForm.tenantId}
+                onChange={e => setCreateForm({ ...createForm, tenantId: e.target.value })}
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+              >
+                <option value="">Global User (No Primary Tenant)</option>
+                {tenants.map(t => (
+                  <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Workspace Role</label>
+                <select
+                  value={createForm.roleId}
+                  onChange={e => setCreateForm({ ...createForm, roleId: e.target.value })}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Admin">Tenant Admin</option>
+                  <option value="Developer">Developer Role</option>
+                  <option value="USER">Standard User</option>
+                </select>
               </div>
 
-              <form onSubmit={handleCreateUser} className="p-6 space-y-5">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Email Address</label>
-                  <input 
-                    required
-                    type="email" 
-                    placeholder="user@company.com"
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    value={createForm.email}
-                    onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">License Tier</label>
+                <select
+                  value={createForm.licenceType}
+                  onChange={e => setCreateForm({ ...createForm, licenceType: e.target.value })}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Developer">Developer (Full Access)</option>
+                  <option value="Growth">Growth Seat</option>
+                  <option value="Standard">Standard Seat</option>
+                </select>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">First Name</label>
-                    <input 
-                      type="text" 
-                      placeholder="Jane"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={createForm.firstName}
-                      onChange={e => setCreateForm({ ...createForm, firstName: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Last Name</label>
-                    <input 
-                      type="text" 
-                      placeholder="Doe"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={createForm.lastName}
-                      onChange={e => setCreateForm({ ...createForm, lastName: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Assign Primary Tenant</label>
-                  <select
-                    value={createForm.tenantId}
-                    onChange={e => setCreateForm({ ...createForm, tenantId: e.target.value })}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="">Global User (No Primary Tenant)</option>
-                    {tenants.map(t => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Workspace Role</label>
-                    <select
-                      value={createForm.roleId}
-                      onChange={e => setCreateForm({ ...createForm, roleId: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="Admin">Tenant Admin</option>
-                      <option value="Developer">Developer Role</option>
-                      <option value="USER">Standard User</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">License Tier</label>
-                    <select
-                      value={createForm.licenceType}
-                      onChange={e => setCreateForm({ ...createForm, licenceType: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="Developer">Developer (Full Access)</option>
-                      <option value="Growth">Growth Seat</option>
-                      <option value="Standard">Standard Seat</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-2">
-                  <input 
-                    type="checkbox"
-                    id="isSuperAdminCreate"
-                    checked={createForm.isSuperAdmin}
-                    onChange={e => setCreateForm({ ...createForm, isSuperAdmin: e.target.checked })}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <label htmlFor="isSuperAdminCreate" className="text-xs font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
-                    Grant SuperAdmin Root Privileges
-                  </label>
-                </div>
-
-                <div className="pt-2">
-                  <button 
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 bg-indigo-600 text-white text-xs font-bold rounded-xl uppercase tracking-wider hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Create Account</span>}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
+            <div className="flex items-center gap-3 pt-2">
+              <input 
+                type="checkbox"
+                id="isSuperAdminCreate"
+                checked={createForm.isSuperAdmin}
+                onChange={e => setCreateForm({ ...createForm, isSuperAdmin: e.target.checked })}
+                className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+              />
+              <label htmlFor="isSuperAdminCreate" className="text-xs font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                Grant SuperAdmin Root Privileges
+              </label>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsCreatingUser(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button 
+              type="submit"
+              disabled={isSubmitting}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Create Account</span>}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
 
       {/* EDIT User Modal */}
-      <AnimatePresence>
+      <AuroraModal
+        isOpen={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        className="max-w-xl max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Edit User Account"
+          subtitle={editingUser ? `Modifying profile, role authority & license seat for ${editingUser.email}` : undefined}
+          icon={<Pencil size={18} />}
+          tone="indigo"
+          onClose={() => setEditingUser(null)}
+        />
+
         {editingUser && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/40">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-600 rounded-2xl shadow-lg">
-                    <Pencil size={18} className="text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Edit User Account</h3>
-                    <p className="text-xs text-zinc-500 font-mono">Modifying profile, role authority & license seat for {editingUser.email}</p>
-                  </div>
-                </div>
-                <button onClick={() => setEditingUser(null)} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                  <X size={18} />
-                </button>
+          <form onSubmit={handleUpdateUser} className="flex flex-col flex-1 min-h-0">
+            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Email Address</label>
+                <input 
+                  required
+                  type="email" 
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                  value={editForm.email}
+                  onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                />
               </div>
 
-              <form onSubmit={handleUpdateUser} className="p-6 space-y-5">
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Email Address</label>
+                  <label className="text-xs font-medium text-zinc-500 pl-1">First Name</label>
                   <input 
-                    required
-                    type="email" 
+                    type="text" 
                     className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    value={editForm.email}
-                    onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                    value={editForm.firstName}
+                    onChange={e => setEditForm({ ...editForm, firstName: e.target.value })}
                   />
                 </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">First Name</label>
-                    <input 
-                      type="text" 
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={editForm.firstName}
-                      onChange={e => setEditForm({ ...editForm, firstName: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Last Name</label>
-                    <input 
-                      type="text" 
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={editForm.lastName}
-                      onChange={e => setEditForm({ ...editForm, lastName: e.target.value })}
-                    />
-                  </div>
-                </div>
-
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Primary Tenant</label>
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Last Name</label>
+                  <input 
+                    type="text" 
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                    value={editForm.lastName}
+                    onChange={e => setEditForm({ ...editForm, lastName: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Primary Tenant</label>
+                <select
+                  value={editForm.tenantId}
+                  onChange={e => setEditForm({ ...editForm, tenantId: e.target.value })}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Global User (No Tenant)</option>
+                  {tenants.map(t => (
+                    <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Workspace Role</label>
                   <select
-                    value={editForm.tenantId}
-                    onChange={e => setEditForm({ ...editForm, tenantId: e.target.value })}
+                    value={editForm.roleId}
+                    onChange={e => setEditForm({ ...editForm, roleId: e.target.value })}
                     className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">Global User (No Tenant)</option>
-                    {tenants.map(t => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>
-                    ))}
+                    <option value="Admin">Tenant Admin</option>
+                    <option value="Developer">Developer Role</option>
+                    <option value="USER">Standard User</option>
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Workspace Role</label>
-                    <select
-                      value={editForm.roleId}
-                      onChange={e => setEditForm({ ...editForm, roleId: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="Admin">Tenant Admin</option>
-                      <option value="Developer">Developer Role</option>
-                      <option value="USER">Standard User</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">License Tier</label>
-                    <select
-                      value={editForm.licenceType}
-                      onChange={e => setEditForm({ ...editForm, licenceType: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="Developer">Developer (Full Access)</option>
-                      <option value="Growth">Growth Seat</option>
-                      <option value="Standard">Standard Seat</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-2">
-                  <input 
-                    type="checkbox"
-                    id="isSuperAdminEdit"
-                    checked={editForm.isSuperAdmin}
-                    onChange={e => setEditForm({ ...editForm, isSuperAdmin: e.target.checked })}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <label htmlFor="isSuperAdminEdit" className="text-xs font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
-                    Grant SuperAdmin Root Privileges
-                  </label>
-                </div>
-
-                <div className="pt-2">
-                  <button 
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 bg-indigo-600 text-white text-xs font-bold rounded-xl uppercase tracking-wider hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">License Tier</label>
+                  <select
+                    value={editForm.licenceType}
+                    onChange={e => setEditForm({ ...editForm, licenceType: e.target.value })}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
                   >
-                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Save User Changes</span>}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* DELETE User Modal */}
-      <AnimatePresence>
-        {deletingUser && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-6"
-            >
-              <div className="flex items-center gap-3 text-rose-500">
-                <div className="p-3 bg-rose-500/10 rounded-2xl border border-rose-500/20">
-                  <AlertTriangle size={24} />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Delete User?</h3>
-                  <p className="text-xs text-zinc-500 font-mono">This action cannot be undone.</p>
+                    <option value="Developer">Developer (Full Access)</option>
+                    <option value="Growth">Growth Seat</option>
+                    <option value="Standard">Standard Seat</option>
+                  </select>
                 </div>
               </div>
 
+              <div className="flex items-center gap-3 pt-2">
+                <input 
+                  type="checkbox"
+                  id="isSuperAdminEdit"
+                  checked={editForm.isSuperAdmin}
+                  onChange={e => setEditForm({ ...editForm, isSuperAdmin: e.target.checked })}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <label htmlFor="isSuperAdminEdit" className="text-xs font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                  Grant SuperAdmin Root Privileges
+                </label>
+              </div>
+            </div>
+
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button 
+                type="submit"
+                disabled={isSubmitting}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Save User Changes</span>}
+              </button>
+            </AuroraModalFooter>
+          </form>
+        )}
+      </AuroraModal>
+
+      {/* DELETE User Modal */}
+      <AuroraModal
+        isOpen={Boolean(deletingUser)}
+        onClose={() => setDeletingUser(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete User?"
+          subtitle="This action cannot be undone."
+          icon={<AlertTriangle size={18} />}
+          tone="rose"
+          onClose={() => setDeletingUser(null)}
+        />
+
+        {deletingUser && (
+          <>
+            <div className="p-6">
               <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
                 Are you sure you want to permanently delete user <strong className="text-zinc-900 dark:text-white">{deletingUser.email}</strong>? All workspace memberships and permissions associated with this account will be revoked.
               </p>
+            </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button 
-                  onClick={() => setDeletingUser(null)}
-                  className="px-4 py-2.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={handleDeleteUser}
-                  disabled={isSubmitting}
-                  className="px-5 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-500 transition-all shadow-lg shadow-rose-500/30 flex items-center gap-2"
-                >
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Delete Account</span>}
-                </button>
-              </div>
-            </motion.div>
-          </div>
+            <AuroraModalFooter>
+              <button 
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button 
+                type="button"
+                onClick={handleDeleteUser}
+                disabled={isSubmitting}
+                className={AURORA_MODAL_DANGER_BTN}
+              >
+                {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Delete Account</span>}
+              </button>
+            </AuroraModalFooter>
+          </>
         )}
-      </AnimatePresence>
+      </AuroraModal>
     </div>
   );
 };

@@ -1,6 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { cn } from '../../../lib/utils';
+import { GlobalMetricEmbedConfig } from '../../../types/kpi';
+import { GlobalMetricRuntimeContext } from '../../UI/GlobalMetricEmbed';
+import { KpiRibbon } from '../../UI/KpiRibbon';
 
 export interface RecordHeaderSurfaceProps {
   /** Optional animation key when switching records */
@@ -17,6 +20,9 @@ export interface RecordHeaderSurfaceProps {
   subtitleSlot?: React.ReactNode;
   /** Right-side presence stack, quick actions, and status controls */
   actionsSlot?: React.ReactNode;
+  /** Optional record-scoped Global Metrics pinned in the record header */
+  headerMetrics?: GlobalMetricEmbedConfig[];
+  runtimeContext?: GlobalMetricRuntimeContext;
   /** Sticky / embedded mode modifiers */
   sticky?: boolean;
   isEmbedded?: boolean;
@@ -41,6 +47,8 @@ export const RecordHeaderSurface: React.FC<RecordHeaderSurfaceProps> = ({
   title,
   subtitleSlot,
   actionsSlot,
+  headerMetrics,
+  runtimeContext,
   sticky = false,
   isEmbedded = false,
   designMode = false,
@@ -48,43 +56,53 @@ export const RecordHeaderSurface: React.FC<RecordHeaderSurfaceProps> = ({
   onSelectHeader,
   className,
 }) => {
+  const hasTitle = Boolean(title);
+  const showKeyInSubtitle = Boolean(recordKey && hasTitle);
+
   const titleBlock = (
     <div className="min-w-0 flex flex-col justify-center">
-      {/* Title Row: Monospace Key Badge + Descriptive Title */}
+      {/* Title Row: Clean, unobstructed record title */}
       <div className="flex items-center gap-2 min-w-0">
-        {recordKey && (
-          <span className="px-2 py-0.5 font-mono text-[11px] font-bold rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0 select-all tracking-tight shadow-2xs">
-            {recordKey}
-          </span>
-        )}
         {designMode ? (
           <div
             onClick={onSelectHeader}
             className={cn(
-              'text-sm font-bold leading-none truncate cursor-pointer rounded-md px-1.5 py-0.5 -mx-1 transition-all flex items-center gap-1.5',
+              'text-base font-semibold leading-tight truncate cursor-pointer rounded-md px-1.5 py-0.5 -mx-1 transition-all flex items-center gap-1.5',
               isHeaderSelected
                 ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 ring-2 ring-indigo-500/30'
-                : 'text-zinc-950 dark:text-white hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                : 'text-zinc-900 dark:text-white hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800'
             )}
             title="Click to configure Record Title & Subtitle fields"
           >
-            {title}
+            {title || recordKey}
           </div>
-        ) : (
+        ) : hasTitle ? (
           title
-        )}
+        ) : recordKey ? (
+          <h1 className="text-base font-semibold text-zinc-900 dark:text-white leading-tight truncate select-all">
+            {recordKey}
+          </h1>
+        ) : null}
       </div>
 
-      {/* Subtitle Row */}
-      {subtitleSlot && (
+      {/* Subtitle Metadata Row: Quiet key + metadata */}
+      {(showKeyInSubtitle || subtitleSlot) && (
         <div
           onClick={designMode ? onSelectHeader : undefined}
           className={cn(
-            'flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-zinc-500 dark:text-zinc-400',
+            'flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 leading-none',
             designMode && 'cursor-pointer hover:text-indigo-500 transition-colors'
           )}
           title={designMode ? 'Click to configure Subtitle Metadata fields' : undefined}
         >
+          {showKeyInSubtitle && (
+            <>
+              <span className="font-medium text-zinc-500 dark:text-zinc-400 select-all">
+                {recordKey}
+              </span>
+              {subtitleSlot && <span className="text-zinc-300 dark:text-zinc-700">·</span>}
+            </>
+          )}
           {subtitleSlot}
         </div>
       )}
@@ -94,7 +112,7 @@ export const RecordHeaderSurface: React.FC<RecordHeaderSurfaceProps> = ({
   return (
     <div
       className={cn(
-        'w-full px-5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 z-30',
+        'w-full px-5 py-2.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 z-30',
         sticky && !isEmbedded && 'sticky top-0',
         isEmbedded && 'h-[54px] py-0 px-5 box-border flex-row items-center',
         designMode && 'select-none z-20',
@@ -125,6 +143,17 @@ export const RecordHeaderSurface: React.FC<RecordHeaderSurfaceProps> = ({
           titleBlock
         )}
       </div>
+
+      {/* Center/Right: Optional Record-Scoped Global Metrics Pills */}
+      {headerMetrics && headerMetrics.length > 0 && (
+        <div className="hidden xl:flex items-center max-w-md overflow-x-auto no-scrollbar">
+          <KpiRibbon
+            metrics={headerMetrics.slice(0, 3)}
+            runtimeContext={runtimeContext}
+            variant="pill"
+          />
+        </div>
+      )}
 
       {/* Right: Presence Stack + Quick Actions Cluster */}
       {actionsSlot && (

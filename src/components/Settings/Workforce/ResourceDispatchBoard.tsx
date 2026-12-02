@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Clock, 
-  AlertTriangle, 
-  UserCheck, 
-  Search, 
-  Briefcase, 
+import {
+  Clock,
+  AlertTriangle,
+  UserCheck,
+  Search,
+  Briefcase,
   Award,
   UserX,
   CalendarDays,
-  Loader2
 } from 'lucide-react';
 import { usePlatform } from '../../../context/PlatformContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
 import { toast } from 'sonner';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface WorkforceMemberWithHR {
   id: string;
@@ -235,10 +235,7 @@ export const ResourceDispatchBoard: React.FC = () => {
 
       {/* Main Grid: Unassigned Orders on Left, Workforce Roster on Right */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center p-16 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 text-zinc-400 gap-3 shadow-xs">
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
-          <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Loading workforce dispatch schedule...</span>
-        </div>
+        <PageLoader variant="panel" label="Loading workforce dispatch schedule..." className="rounded-3xl border border-zinc-200 dark:border-zinc-800 min-h-[260px]" />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Unassigned Dispatch Orders */}

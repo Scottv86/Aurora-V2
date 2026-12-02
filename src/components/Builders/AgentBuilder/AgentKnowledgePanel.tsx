@@ -626,7 +626,7 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
               {memory.enabled && (
                 <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/60">
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Memory Architecture</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">Memory Architecture</label>
                     <select
                       value={memory.memoryType}
                       onChange={(e) => updateMemory({ memoryType: e.target.value as any })}
@@ -841,7 +841,7 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
               {blueprint.queueAutoPilot?.enabled && (
                 <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/60">
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Target Work Queue</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">Target Work Queue</label>
                     <select
                       value={blueprint.queueAutoPilot?.queueId || 'queue_global_triage'}
                       onChange={(e) => onChange({
@@ -856,7 +856,7 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Polling Cadence</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">Polling Cadence</label>
                     <select
                       value={blueprint.queueAutoPilot?.pollingIntervalMinutes || 5}
                       onChange={(e) => onChange({

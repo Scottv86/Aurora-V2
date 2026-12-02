@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
-import { 
-  EyeOff, 
-  X, 
-  ShieldAlert, 
-  CheckSquare, 
-  Square, 
-  Plus, 
-  Loader2
+import {
+  EyeOff,
+  ShieldAlert,
+  CheckSquare,
+  Square,
+  Plus,
 } from 'lucide-react';
 import { UniversalDocument } from '../../types/document';
 import { DocumentClientService } from '../../services/documentClientService';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../UI/AuroraModal';
 
 interface DocumentRedactionModalProps {
   isOpen: boolean;
@@ -25,7 +31,7 @@ export const DocumentRedactionModal: React.FC<DocumentRedactionModalProps> = ({
   document,
   onRedacted
 }) => {
-  const detectedPii = document.aiMetadata?.detectedPii || [];
+  const detectedPii = document?.aiMetadata?.detectedPii || [];
   const [selectedItems, setSelectedItems] = useState<string[]>(
     detectedPii.length > 0 ? detectedPii : ['BANK_ACCOUNT', 'CREDIT_CARD', 'TAX_FILE_NUMBER']
   );
@@ -65,36 +71,20 @@ export const DocumentRedactionModal: React.FC<DocumentRedactionModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200 dark:border-rose-800/60">
-              <EyeOff className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                AI PII Redaction & Sanitiser
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-medium">
-                  Compliance
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {document.name} • Masks sensitive data for safe external distribution
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && document)}
+      onClose={onClose}
+      className="max-w-lg max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="AI PII Redaction & Sanitiser"
+        badge="Compliance"
+        subtitle={`${document?.name || ''} • Masks sensitive data for safe external distribution`}
+        icon={<EyeOff className="w-5 h-5" />}
+        tone="rose"
+        onClose={onClose}
+      />
 
         {/* Content */}
         <div className="p-6 space-y-5 flex-1 overflow-y-auto">
@@ -102,7 +92,7 @@ export const DocumentRedactionModal: React.FC<DocumentRedactionModalProps> = ({
           <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
             <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-              Redactions permanently black-box sensitive values. A new clean revision <span className="font-mono font-semibold">v{(document.versions?.[0]?.versionNumber || 1) + 1}</span> is published while the original remains safely locked under retention.
+              Redactions permanently black-box sensitive values. A new clean revision <span className="font-mono font-semibold">v{(document?.versions?.[0]?.versionNumber || 1) + 1}</span> is published while the original remains safely locked under retention.
             </div>
           </div>
 
@@ -155,7 +145,7 @@ export const DocumentRedactionModal: React.FC<DocumentRedactionModalProps> = ({
 
           {/* Custom Keyword Redaction */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Add Specific Word / Phrase to Blackout
             </label>
             <div className="flex gap-2">
@@ -180,27 +170,28 @@ export const DocumentRedactionModal: React.FC<DocumentRedactionModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between">
+        <AuroraModalFooter>
           <button
+            type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+            className={AURORA_MODAL_CANCEL_BTN}
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleApplyRedaction}
             disabled={isProcessing || selectedItems.length === 0}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors disabled:opacity-50 shadow-sm"
+            className={AURORA_MODAL_DANGER_BTN}
           >
             {isProcessing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <AuroraSpinner className="w-3.5 h-3.5" />
             ) : (
               <EyeOff className="w-3.5 h-3.5" />
             )}
             Sanitise & Create Clean Version ({selectedItems.length})
           </button>
-        </div>
-      </div>
-    </div>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

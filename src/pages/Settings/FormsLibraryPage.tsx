@@ -112,7 +112,7 @@ export const FormsLibraryPage: React.FC = () => {
         version: 1,
       });
       setIsBuilderOpen(true);
-      toast.info('Loaded form draft from Solution Builder');
+      toast.info('Loaded form draft from Solution Studio');
     }
   }, [location.state]);
 
@@ -501,7 +501,7 @@ export const FormsLibraryPage: React.FC = () => {
           setSelectedForm(null);
         }}
         title={selectedForm?.name || 'Untitled Form'}
-        builderName="Form Builder"
+        builderName="Form Studio"
         builderIcon={FileText}
         backLabel="Back to Forms"
         builderContext={{ mode: 'global' }}

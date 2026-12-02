@@ -1,6 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from './AuroraModal';
 import { 
   X, 
   UserCheck, 
@@ -384,59 +390,44 @@ export function FloatingBulkActionBar<T extends Record<string, any>>({
       </AnimatePresence>
 
       {/* Bulk Delete Confirmation Modal */}
-      {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          <div className="fixed inset-0 z-[999999] flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowBulkDeleteModal(false)}
-              className="absolute inset-0 bg-black/75 backdrop-blur-md"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-8 space-y-6"
-            >
-              <div className="w-14 h-14 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                <Trash2 size={26} />
-              </div>
-              <div className="text-center space-y-1.5">
-                <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
-                  {deleteTitle || `Move ${selectedCount} ${selectedCount === 1 ? 'record' : 'records'} to Recycling Bin?`}
-                </h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-xs leading-relaxed">
-                  {deleteDescription || `Are you sure you want to delete ${selectedCount} selected ${selectedCount === 1 ? 'entry' : 'entries'}? These will be moved to the Recycling Bin and can be restored at any time.`}
-                </p>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button 
-                  type="button"
-                  onClick={() => setShowBulkDeleteModal(false)}
-                  className="flex-1 py-2.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-semibold text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => {
-                    if (onBulkDelete) {
-                      onBulkDelete(selectedIds, selectedItems, onClearSelection);
-                    }
-                    setShowBulkDeleteModal(false);
-                  }}
-                  className="flex-1 py-2.5 bg-rose-600 text-white rounded-xl font-semibold text-xs hover:bg-rose-700 transition-all shadow-lg shadow-rose-500/20 cursor-pointer"
-                >
-                  Move to Recycling Bin
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        </AnimatePresence>,
-        document.body
-      )}
+      <AuroraModal
+        isOpen={showBulkDeleteModal}
+        onClose={() => setShowBulkDeleteModal(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title={deleteTitle || `Move ${selectedCount} ${selectedCount === 1 ? 'record' : 'records'} to Recycling Bin?`}
+          icon={<Trash2 size={18} />}
+          tone="rose"
+          onClose={() => setShowBulkDeleteModal(false)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm leading-relaxed">
+            {deleteDescription || `Are you sure you want to delete ${selectedCount} selected ${selectedCount === 1 ? 'entry' : 'entries'}? These will be moved to the Recycling Bin and can be restored at any time.`}
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowBulkDeleteModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (onBulkDelete) {
+                onBulkDelete(selectedIds, selectedItems, onClearSelection);
+              }
+              setShowBulkDeleteModal(false);
+            }}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Move to Recycling Bin
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </>
   );
 }

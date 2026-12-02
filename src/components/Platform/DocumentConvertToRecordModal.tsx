@@ -1,21 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  FileOutput, 
-  X, 
-  Users, 
-  Database, 
-  Sparkles, 
-  AlertTriangle, 
-  Loader2, 
-  Table, 
+import {
+  FileOutput,
+  Users,
+  Database,
+  Sparkles,
+  AlertTriangle,
+  Table,
   ShieldCheck,
-  Check
+  Check,
 } from 'lucide-react';
 import { UniversalDocument, DocumentConversionDraft, LineItemRow } from '../../types/document';
 import { DocumentClientService } from '../../services/documentClientService';
 import { usePlatform } from '../../hooks/usePlatform';
 import { PLATFORM_MODULES } from '../../config/platformModules';
 import { toast } from 'sonner';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface DocumentConvertToRecordModalProps {
   isOpen: boolean;
@@ -148,36 +155,20 @@ export const DocumentConvertToRecordModal: React.FC<DocumentConvertToRecordModal
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200 dark:border-indigo-800/60">
-              <FileOutput className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                AI Convert to Record
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-medium">
-                  Zero Manual Entry
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Transform {document.name} directly into a living CRM/ERP record with automatic polymorphic linkage
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && document)}
+      onClose={onClose}
+      className="max-w-5xl max-h-[92vh]"
+    >
+      <AuroraModalHeader
+        title="AI Convert to Record"
+        badge="Zero Manual Entry"
+        subtitle={`Transform ${document?.name || 'document'} directly into a living CRM/ERP record with automatic polymorphic linkage`}
+        icon={<FileOutput className="w-5 h-5" />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
         {/* Target Selector Toolbar */}
         <div className="px-6 py-3 bg-zinc-100/60 dark:bg-zinc-800/40 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-4">
@@ -245,13 +236,7 @@ export const DocumentConvertToRecordModal: React.FC<DocumentConvertToRecordModal
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {loading ? (
-            <div className="py-24 flex flex-col items-center justify-center text-center">
-              <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mb-3" />
-              <p className="text-sm font-medium text-zinc-900 dark:text-white">Extracting and mapping entities...</p>
-              <p className="text-xs text-zinc-500">
-                Gemini is cross-referencing document text with the destination schema.
-              </p>
-            </div>
+            <PageLoader variant="compact" label="Extracting and mapping entities..." className="py-24" />
           ) : createdResult ? (
             <div className="py-16 text-center max-w-md mx-auto">
               <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center mb-4">
@@ -261,11 +246,12 @@ export const DocumentConvertToRecordModal: React.FC<DocumentConvertToRecordModal
                 Record Successfully Created!
               </h3>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-6">
-                Created <span className="font-semibold text-zinc-900 dark:text-white font-mono">{createdResult.recordName}</span>. Source file <span className="font-medium">{document.name}</span> has been permanently linked with cryptographic provenance.
+                Created <span className="font-semibold text-zinc-900 dark:text-white font-mono">{createdResult.recordName}</span>. Source file <span className="font-medium">{document?.name}</span> has been permanently linked with cryptographic provenance.
               </p>
               <button
+                type="button"
                 onClick={onClose}
-                className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                className={AURORA_MODAL_PRIMARY_BTN}
               >
                 Done
               </button>
@@ -420,28 +406,29 @@ export const DocumentConvertToRecordModal: React.FC<DocumentConvertToRecordModal
 
         {/* Footer */}
         {!createdResult && (
-          <div className="px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between">
+          <AuroraModalFooter>
             <button
+              type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleExecuteCreate}
               disabled={isExecuting || loading}
-              className="flex items-center gap-1.5 px-5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:opacity-50 shadow-sm"
+              className={AURORA_MODAL_PRIMARY_BTN}
             >
               {isExecuting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <AuroraSpinner className="w-3.5 h-3.5" />
               ) : (
                 <FileOutput className="w-3.5 h-3.5" />
               )}
               Create {targetType === 'PEOPLE_ORG' ? (entityType === 'PERSON' ? 'Person' : 'Organisation') : 'Record'} & Attach File
             </button>
-          </div>
+          </AuroraModalFooter>
         )}
-      </div>
-    </div>
+    </AuroraModal>
   );
 };

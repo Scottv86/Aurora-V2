@@ -1,13 +1,12 @@
-import { 
-  ShieldCheck, 
-  Globe, 
-  Layers, 
-  Activity, 
-  Plus, 
+import {
+  ShieldCheck,
+  Globe,
+  Layers,
+  Activity,
+  Plus,
   MoreVertical,
   Search,
   X,
-  Loader2,
   Cpu,
   Zap,
   ChevronRight,
@@ -21,6 +20,15 @@ import { cn } from '../lib/utils';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
 import { Table } from './UI/Table';
+import { PageLoader } from './UI/PageLoader';
+import { AuroraSpinner } from './UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 
 const API_BASE = 'http://localhost:3001/api/admin';
 
@@ -117,9 +125,7 @@ export const SuperAdmin = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Platform Overview..." className="h-[calc(100vh-12rem)]" />
     );
   }
 
@@ -362,113 +368,105 @@ export const SuperAdmin = () => {
         />
       </motion.div>
 
-      {/* 🔮 Registry Provisioning Modal (Adaptive Theme Style) */}
-      <AnimatePresence>
-        {isProvisioning && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl overflow-hidden"
-            >
-              <div className="p-8 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/40">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-indigo-600 rounded-2xl shadow-lg">
-                    <Plus size={20} className="text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-zinc-900 dark:text-white tracking-tight">Provision Registry Node</h3>
-                    <p className="text-xs text-zinc-500 font-mono tracking-tighter">Initializing new tenanted cloud infrastructure...</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setIsProvisioning(false)}
-                  className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                >
-                  <X size={20} />
-                </button>
+      {/* Registry Provisioning Modal */}
+      <AuroraModal
+        isOpen={Boolean(isProvisioning)}
+        onClose={() => setIsProvisioning(false)}
+        className="max-w-xl"
+      >
+        <AuroraModalHeader
+          title="Provision Registry Node"
+          subtitle="Initializing new tenanted cloud infrastructure..."
+          icon={<Plus size={18} />}
+          tone="indigo"
+          onClose={() => setIsProvisioning(false)}
+        />
+        <form onSubmit={handleProvision} className="flex flex-col">
+          <div className="p-6 space-y-5">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 pl-1">Entity Descriptor</label>
+                <input
+                  required
+                  type="text"
+                  placeholder="e.g. Stark Industries"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                  value={formData.name}
+                  onChange={e => setFormData({ ...formData, name: e.target.value })}
+                />
               </div>
-              <form onSubmit={handleProvision} className="p-8 space-y-6">
-                <div className="grid grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] pl-1">Entity Descriptor</label>
-                    <input 
-                      required
-                      type="text" 
-                      placeholder="e.g. Stark Industries"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
-                      value={formData.name}
-                      onChange={e => setFormData({ ...formData, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] pl-1">Grid Subdomain</label>
-                    <input 
-                      required
-                      type="text" 
-                      placeholder="stark-net"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm font-mono focus:outline-none focus:border-indigo-500 transition-colors"
-                      value={formData.subdomain}
-                      onChange={e => setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
-                    />
-                  </div>
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 pl-1">Grid Subdomain</label>
+                <input
+                  required
+                  type="text"
+                  placeholder="stark-net"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500 transition-colors"
+                  value={formData.subdomain}
+                  onChange={e => setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
+                />
+              </div>
+            </div>
 
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] pl-1">Root Admin Protocol</label>
-                  <input 
-                    required
-                    type="email" 
-                    placeholder="admin@stark.id"
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
-                    value={formData.adminEmail}
-                    onChange={e => setFormData({ ...formData, adminEmail: e.target.value })}
-                  />
-                </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 pl-1">Root Admin Protocol</label>
+              <input
+                required
+                type="email"
+                placeholder="admin@stark.id"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                value={formData.adminEmail}
+                onChange={e => setFormData({ ...formData, adminEmail: e.target.value })}
+              />
+            </div>
 
-                <div className="space-y-3">
-                  <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] pl-1">Priority Layer (Tier)</label>
-                  <div className="grid grid-cols-3 gap-3">
-                    {['standard', 'growth', 'enterprise'].map(p => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, plan: p })}
-                        className={cn(
-                          "py-3 rounded-xl text-[10px] font-bold border uppercase tracking-widest transition-all",
-                          formData.plan === p 
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20" 
-                            : "bg-zinc-50 dark:bg-zinc-950 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
-                        )}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-4 flex items-center gap-4">
-                  <button 
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-4 bg-indigo-600 text-white text-sm font-bold rounded-2xl uppercase tracking-[0.1em] hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <>
-                        <Zap size={18} fill="white" />
-                        <span>Execute Provisioning</span>
-                      </>
+            <div className="space-y-2.5">
+              <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 pl-1">Priority Layer (Tier)</label>
+              <div className="grid grid-cols-3 gap-3">
+                {['standard', 'growth', 'enterprise'].map(p => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, plan: p })}
+                    className={cn(
+                      "py-2.5 rounded-xl text-[10px] font-bold border uppercase tracking-widest transition-all cursor-pointer",
+                      formData.plan === p
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20"
+                        : "bg-zinc-50 dark:bg-zinc-950 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
                     )}
+                  >
+                    {p}
                   </button>
-                </div>
-              </form>
-            </motion.div>
+                ))}
+              </div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsProvisioning(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSubmitting ? (
+                <AuroraSpinner className="w-4 h-4" />
+              ) : (
+                <>
+                  <Zap size={14} fill="white" />
+                  <span>Execute Provisioning</span>
+                </>
+              )}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
   );
 };

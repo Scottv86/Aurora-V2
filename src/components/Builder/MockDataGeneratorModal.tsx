@@ -1,7 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
   Sparkles, 
   Database, 
   RefreshCw, 
@@ -18,6 +16,13 @@ import {
 import { generateMockDataset, exportRecordsToCsv, MockDataOptions } from '../../utils/mockDataGenerator';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface MockDataGeneratorModalProps {
   isOpen: boolean;
@@ -84,55 +89,25 @@ export const MockDataGeneratorModal: React.FC<MockDataGeneratorModalProps> = ({
     toast.success('Downloaded mock data as JSON');
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl transition-opacity"
-        />
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-2xl overflow-hidden z-10 flex flex-col my-auto max-h-[90vh]"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-8 pt-8 pb-5 border-b border-zinc-100 dark:border-zinc-800 relative z-10">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-                <Sparkles size={22} />
-              </div>
-              <div>
-                <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                  Mock Data Sandbox Generator
-                </h2>
-                <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                  Generate realistic test datasets tailored to your schema to evaluate views, formulas, and rules.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={20} />
-            </button>
-          </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Mock Data Sandbox Generator"
+        subtitle="Generate realistic test datasets tailored to your schema to evaluate views, formulas, and rules."
+        icon={<Sparkles size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
           {/* Body */}
           <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
             {/* Domain Selection */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3">
+              <label className="block text-xs font-medium text-zinc-400 mb-3">
                 1. Select Industry / Domain Preset
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -173,7 +148,7 @@ export const MockDataGeneratorModal: React.FC<MockDataGeneratorModalProps> = ({
             {/* Record Count Selector */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">
+                <label className="text-xs font-medium text-zinc-400">
                   2. Dataset Size
                 </label>
                 <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
@@ -202,7 +177,7 @@ export const MockDataGeneratorModal: React.FC<MockDataGeneratorModalProps> = ({
             {/* Live Sample Preview Table */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+                <label className="text-xs font-medium text-zinc-400 flex items-center gap-2">
                   <span>3. Sample Preview (Showing First 3 Rows)</span>
                 </label>
                 <button
@@ -245,46 +220,44 @@ export const MockDataGeneratorModal: React.FC<MockDataGeneratorModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="px-8 py-5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all shadow-sm"
-              >
-                <FileSpreadsheet size={14} className="text-emerald-500" />
-                <span>Export CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all shadow-sm"
-              >
-                <FileCode size={14} className="text-amber-500" />
-                <span>Export JSON</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-white dark:bg-zinc-800 transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleApply}
-                className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-indigo-500/20"
-              >
-                <Database size={15} />
-                <span>Apply to Preview ({count} Rows)</span>
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          <AuroraModalFooter
+            left={
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className={AURORA_MODAL_CANCEL_BTN}
+                >
+                  <FileSpreadsheet size={14} className="text-emerald-500" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className={AURORA_MODAL_CANCEL_BTN}
+                >
+                  <FileCode size={14} className="text-amber-500" />
+                  <span>Export JSON</span>
+                </button>
+              </div>
+            }
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleApply}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <Database size={14} />
+              <span>Apply to Preview ({count} Rows)</span>
+            </button>
+          </AuroraModalFooter>
+    </AuroraModal>
   );
 };

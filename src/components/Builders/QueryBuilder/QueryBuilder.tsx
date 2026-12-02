@@ -1,35 +1,34 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  Database, 
-  Play, 
-  ArrowLeft, 
-  Plus, 
-  Trash2, 
-  ChevronRight, 
-  ChevronDown, 
-  Table as TableIcon, 
-  Columns as ColumnsIcon, 
+import {
+  Database,
+  Play,
+  ArrowLeft,
+  Plus,
+  Trash2,
+  ChevronRight,
+  ChevronDown,
+  Table as TableIcon,
+  Columns as ColumnsIcon,
   Key as KeyIcon,
   Link2,
   ArrowRight,
-  Search, 
-  Loader2, 
-  Sliders, 
-  Layers, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Download, 
-  Sparkles, 
-  Maximize2, 
-  Minimize2, 
-  Tag, 
-  Code, 
+  Search,
+  Sliders,
+  Layers,
+  CheckCircle2,
+  AlertTriangle,
+  Download,
+  Sparkles,
+  Maximize2,
+  Minimize2,
+  Tag,
+  Code,
   Info,
   Split,
-  X
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '../../UI/Primitives';
+import { Button, AuroraSpinner } from '../../UI/Primitives';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
@@ -885,7 +884,7 @@ LIMIT 50;`
       {/* Unified Google-Style Top Bar */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Query Builder'}
+        builderName={draftMode ? '' : 'Query Studio'}
         builderIcon={draftMode ? undefined : Database}
         onClose={draftMode ? undefined : requestClose}
         isDirty={!draftMode && isDirty}
@@ -919,7 +918,7 @@ LIMIT 50;`
               className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
             >
               {executing ? (
-                <Loader2 size={13} className="animate-spin" />
+                <AuroraSpinner size={13} />
               ) : (
                 <Play size={13} className="fill-current" />
               )}
@@ -1038,7 +1037,7 @@ LIMIT 50;`
 
                   {schemaLoading ? (
                     <div className="flex items-center justify-center py-8 text-zinc-500 dark:text-zinc-400 text-xs gap-2">
-                      <Loader2 size={14} className="animate-spin" />
+                      <AuroraSpinner size={14} />
                       <span>Loading schema definitions...</span>
                     </div>
                   ) : (
@@ -1183,7 +1182,7 @@ LIMIT 50;`
                         </button>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Token Name</label>
+                          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Token Name</label>
                           <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 focus-within:border-indigo-500">
                             <span className="text-indigo-600 dark:text-indigo-400 font-mono text-xs font-bold">:</span>
                             <input
@@ -1201,7 +1200,7 @@ LIMIT 50;`
 
                         <div className="grid grid-cols-2 gap-2">
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Label</label>
+                            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Label</label>
                             <input
                               type="text"
                               value={param.label}
@@ -1215,7 +1214,7 @@ LIMIT 50;`
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Data Type</label>
+                            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Data Type</label>
                             <select
                               value={param.type}
                               onChange={e => {
@@ -1234,7 +1233,7 @@ LIMIT 50;`
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Default Value</label>
+                          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Default Value</label>
                           <input
                             type="text"
                             value={param.defaultValue ?? ''}
@@ -1258,7 +1257,7 @@ LIMIT 50;`
             {leftTab === 'settings' && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Description</label>
+                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Description</label>
                   <textarea
                     value={description}
                     onChange={e => setDescription(e.target.value)}
@@ -1269,7 +1268,7 @@ LIMIT 50;`
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Category</label>
+                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Category</label>
                   <select
                     value={category}
                     onChange={e => setCategory(e.target.value)}
@@ -1285,7 +1284,7 @@ LIMIT 50;`
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Cache Policy (TTL)</label>
+                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Cache Policy (TTL)</label>
                   <select
                     value={cacheTtl}
                     onChange={e => setCacheTtl(Number(e.target.value))}
@@ -1300,7 +1299,7 @@ LIMIT 50;`
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Search Tags</label>
+                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Search Tags</label>
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {tags.map(t => (
                       <span key={t} className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
@@ -1959,7 +1958,7 @@ LIMIT 50;`
       onBackdropClick={requestClose}
       onEscape={showUnsavedConfirm ? undefined : requestClose}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Query Builder..."
+      loaderLabel="Loading Query Studio..."
       loaderIcon={Database}
     >
       {studioContent}

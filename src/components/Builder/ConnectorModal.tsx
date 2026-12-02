@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Search, Zap, Plus, Globe, Shield } from 'lucide-react';
+import { Search, Zap, Plus, Globe, Shield } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 
 interface ConnectorModalProps {
   isOpen: boolean;
@@ -48,41 +54,18 @@ export const ConnectorModal: React.FC<ConnectorModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/40 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 12 }}
-            className="relative w-full max-w-3xl max-h-[82vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl overflow-hidden flex flex-col"
-          >
-            {/* Header */}
-            <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60 rounded-lg flex items-center justify-center">
-                  <Zap size={16} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Connect Integration</h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Select an active integration or activate one from the registry.</p>
-                </div>
-              </div>
-              <button
-                onClick={onClose}
-                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-3xl max-h-[82vh]"
+    >
+      <AuroraModalHeader
+        title="Connect Integration"
+        subtitle="Select an active integration or activate one from the registry."
+        icon={<Zap size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
             {/* Toolbar */}
             <div className="px-5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/70 dark:bg-zinc-950/40">
@@ -188,7 +171,7 @@ export const ConnectorModal: React.FC<ConnectorModalProps> = ({
                         className="w-full h-8 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         {isActivating === conn.id ? (
-                          <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                          <AuroraSpinner className="w-3.5 h-3.5" />
                         ) : (
                           <>
                             <Plus size={13} />
@@ -208,22 +191,22 @@ export const ConnectorModal: React.FC<ConnectorModalProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-950/40">
-              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                <Shield size={13} className="text-emerald-500" />
-                <span>Tenant-isolated encrypted secrets proxy</span>
-              </div>
+            <AuroraModalFooter
+              left={
+                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                  <Shield size={13} className="text-emerald-500" />
+                  <span>Tenant-isolated encrypted secrets proxy</span>
+                </div>
+              }
+            >
               <button
                 type="button"
                 onClick={onClose}
-                className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Close
               </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

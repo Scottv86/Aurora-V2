@@ -1,25 +1,24 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Database, 
-  Folder, 
-  FolderOpen, 
-  Play, 
-  Trash2, 
-  Download, 
-  ChevronRight, 
-  ChevronDown, 
+import {
+  Database,
+  Folder,
+  FolderOpen,
+  Play,
+  Trash2,
+  Download,
+  ChevronRight,
+  ChevronDown,
   Table as TableIcon,
   Columns as ColumnsIcon,
   Key as KeyIcon,
   Link2,
   ArrowRight,
-  Search, 
-  Loader2,
+  Search,
   Terminal,
   AlertTriangle,
   CheckCircle2,
   ArrowLeft,
-  Sparkles
+  Sparkles,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -31,6 +30,8 @@ import { supabase } from '../../lib/supabase';
 import { cn } from '../../lib/utils';
 import { SqlEditor } from '../../components/Builders/QueryBuilder/SqlEditor';
 import { ReferencingRecordPopover } from '../../components/UI/ReferencingRecordPopover';
+import { PageLoader } from '../../components/UI/PageLoader';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 
 interface ColumnSchema {
   name: string;
@@ -432,7 +433,7 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
             className="text-zinc-500 hover:text-zinc-300 disabled:opacity-50 transition-colors"
             title="Refresh Schema"
           >
-            <Loader2 size={12} className={cn("animate-spin", !schemaLoading && "hidden")} />
+            <AuroraSpinner size={12} className={cn("animate-spin", !schemaLoading && "hidden")} />
             {!schemaLoading && <span className="text-[10px] font-bold uppercase tracking-wider">Reload</span>}
           </button>
         </div>
@@ -461,7 +462,7 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
         <div className="flex-1 overflow-y-auto p-2 text-xs font-mono">
           {schemaLoading ? (
             <div className="flex flex-col items-center justify-center py-10 gap-2 text-zinc-500">
-              <Loader2 size={16} className="animate-spin text-blue-400" />
+              <AuroraSpinner size={16} className="text-blue-400" />
               <span>Cataloging schema...</span>
             </div>
           ) : (
@@ -619,7 +620,7 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
               title="Execute SQL Query (Ctrl+Enter)"
             >
               {executing ? (
-                <Loader2 size={12} className="animate-spin" />
+                <AuroraSpinner size={12} />
               ) : (
                 <Play size={12} fill="currentColor" />
               )}
@@ -657,10 +658,10 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
                 });
               }}
               className="flex items-center gap-1.5 px-2.5 py-1 text-indigo-400 hover:text-indigo-200 bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-500/30 text-xs rounded-lg transition-all font-medium cursor-pointer shadow-xs"
-              title="Open in Query Builder to save as a reusable dataset"
+              title="Open in Query Studio to save as a reusable dataset"
             >
               <Sparkles size={12} />
-              <span>Save to Query Builder</span>
+              <span>Save to Query Studio</span>
             </button>
           </div>
 
@@ -670,7 +671,7 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
             <div className="flex items-center gap-4 text-xs font-mono text-zinc-500">
             {executing ? (
               <span className="text-blue-400 flex items-center gap-1.5">
-                <Loader2 size={12} className="animate-spin" />
+                <AuroraSpinner size={12} />
                 Executing query...
               </span>
             ) : queryError ? (
@@ -754,10 +755,7 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
                   className="w-full h-full flex flex-col"
                 >
                   {executing ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-900/80">
-                      <Loader2 className="animate-spin text-blue-500" size={28} />
-                      <span className="text-zinc-400 font-semibold text-xs tracking-wider uppercase">Executing Query...</span>
-                    </div>
+                    <PageLoader variant="panel" label="Executing Query..." className="absolute inset-0 bg-zinc-900/85 dark:bg-zinc-900/85" />
                   ) : results.length > 0 ? (
                     <div className="flex-1 flex flex-col overflow-hidden">
                       {/* Grid Data Container */}

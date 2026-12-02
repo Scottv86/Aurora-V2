@@ -51,7 +51,7 @@ export const AutomationBuilder: React.FC<AutomationBuilderProps> = ({
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 flex flex-col overflow-hidden">
       <BuilderTopBar
-        builderName="Automation Builder"
+        builderName="Automation Studio"
         builderIcon={Zap}
         title="Tenant Global Automations"
       />

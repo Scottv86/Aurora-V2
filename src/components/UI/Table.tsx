@@ -1,13 +1,19 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { cn, Button } from './Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from './AuroraModal';
 import { 
   ChevronLeft, ChevronRight, ArrowUpDown, ChevronUp, ChevronDown, 
   Check, Minus, Download, Trash2, UserCheck, Tag, X, Inbox, Search, Filter,
-  BarChart3, Table as TableIcon, Edit3, MoreHorizontal,
-  FolderInput, Star
+  Table as TableIcon, Edit3, MoreHorizontal,
+  FolderInput, Star, GripVertical
 } from 'lucide-react';
-import { Skeleton } from './Skeleton';
+import { PageLoader, TopProgressBar } from './PageLoader';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { 
@@ -29,11 +35,12 @@ import {
 import { SpreadsheetGrid } from './table/SpreadsheetGrid';
 import { GroupConfig, GroupHeaderRow, groupDataRecords, getRecordValue } from './table/TableGrouping';
 import { GroupBySelector } from './table/GroupBySelector';
-import { AskAuroraFilter } from './table/AskAuroraFilter';
 import { TableChartVisualizer } from './table/TableChartVisualizer';
 import { DataLineageModal } from './table/DataLineageModal';
 
 export interface Column<T> {
+  id?: string;
+  removable?: boolean;
   header: string;
   accessor: keyof T | ((item: T) => React.ReactNode);
   sortable?: boolean;
@@ -142,9 +149,6 @@ export interface TableProps<T> {
   viewMode?: 'table' | 'chart';
   onViewModeChange?: (mode: 'table' | 'chart') => void;
 
-  // NEW: Ask Aurora Natural Language
-  enableAskAurora?: boolean;
-
   // NEW: Row Actions & Command Palette
   rowActions?: (item: T) => TableRowAction<T>[];
   renderRowActions?: (item: T) => React.ReactNode;
@@ -156,6 +160,16 @@ export interface TableProps<T> {
   // NEW: Conditional Formatting & Row Styles
   rowClassName?: (item: T) => string | undefined;
   rowStyle?: (item: T) => React.CSSProperties | undefined;
+
+  // Design Mode (Module Studio interactive column editing)
+  designMode?: {
+    selectedColumnId?: string | null;
+    onSelectColumn?: (colId: string) => void;
+    onReorderColumn?: (sourceColId: string, targetColId: string, position: 'before' | 'after') => void;
+    onResizeColumn?: (colId: string, widthPx: number) => void;
+    onRemoveColumn?: (colId: string) => void;
+    onDropField?: (fieldId: string, isSystem: boolean, targetColId: string | null, position: 'before' | 'after') => void;
+  };
 }
 
 // Custom Glass Checkbox
@@ -176,16 +190,16 @@ const GlassCheckbox: React.FC<{
         onChange(e);
       }}
       className={cn(
-        "w-4 h-4 rounded-md border flex items-center justify-center transition-all duration-150 cursor-pointer focus:outline-none select-none",
+        "w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center transition-all duration-150 cursor-pointer focus:outline-none select-none",
         checked || indeterminate
           ? "bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-500/30 dark:bg-indigo-500 dark:border-indigo-500"
           : "border-zinc-300 dark:border-zinc-700 bg-white/50 dark:bg-zinc-800/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-white dark:hover:bg-zinc-800"
       )}
     >
       {checked ? (
-        <Check size={11} strokeWidth={3} className="animate-in fade-in zoom-in duration-100" />
+        <Check size={10} strokeWidth={3} className="animate-in fade-in zoom-in duration-100" />
       ) : indeterminate ? (
-        <Minus size={11} strokeWidth={3} className="animate-in fade-in zoom-in duration-100" />
+        <Minus size={10} strokeWidth={3} className="animate-in fade-in zoom-in duration-100" />
       ) : null}
     </button>
   );
@@ -258,18 +272,47 @@ export function Table<T extends { id: string | number }>({
   groupConfig: controlledGroupConfig,
   onGroupChange,
 
-  enableChartToggle = true,
+  enableChartToggle: _enableChartToggle = false,
   viewMode: controlledViewMode,
-  onViewModeChange,
+  onViewModeChange: _onViewModeChange,
 
-  enableAskAurora = true,
   rowActions,
   renderRowActions,
   enableLineage: _enableLineage = true,
   onExplainLineage,
   rowClassName,
-  rowStyle
+  rowStyle,
+  designMode
 }: TableProps<T>) {
+  const [designDraggingColId, setDesignDraggingColId] = useState<string | null>(null);
+  const [designDropTarget, setDesignDropTarget] = useState<{ colId: string; side: 'before' | 'after' } | null>(null);
+  const [designResizingCol, setDesignResizingCol] = useState<{ colId: string; width: number } | null>(null);
+  const designResizeStateRef = useRef<{ colId: string; startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    if (!designResizingCol) return;
+    const handleMouseMove = (e: MouseEvent) => {
+      const state = designResizeStateRef.current;
+      if (!state) return;
+      const nextWidth = Math.max(72, Math.min(600, Math.round(state.startWidth + (e.clientX - state.startX))));
+      setDesignResizingCol({ colId: state.colId, width: nextWidth });
+    };
+    const handleMouseUp = (e: MouseEvent) => {
+      const state = designResizeStateRef.current;
+      if (state) {
+        const finalWidth = Math.max(72, Math.min(600, Math.round(state.startWidth + (e.clientX - state.startX))));
+        designMode?.onResizeColumn?.(state.colId, finalWidth);
+      }
+      designResizeStateRef.current = null;
+      setDesignResizingCol(null);
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [designResizingCol !== null, designMode]);
   const [internalPage, setInternalPage] = useState(1);
   const [internalPageSize, setInternalPageSize] = useState(initialPageSize);
   const [sortConfig, setSortConfig] = useState<{ key: keyof T; direction: 'asc' | 'desc' } | null>(null);
@@ -283,12 +326,8 @@ export function Table<T extends { id: string | number }>({
     else setInternalEditMode(mode);
   };
 
-  const [internalViewMode, setInternalViewMode] = useState<'table' | 'chart'>('table');
+  const [internalViewMode] = useState<'table' | 'chart'>('table');
   const activeViewMode = controlledViewMode !== undefined ? controlledViewMode : internalViewMode;
-  const setViewMode = (mode: 'table' | 'chart') => {
-    if (onViewModeChange) onViewModeChange(mode);
-    else setInternalViewMode(mode);
-  };
 
   // Grouping State
   const [internalGroupConfig, setInternalGroupConfig] = useState<GroupConfig | null>(null);
@@ -621,10 +660,10 @@ export function Table<T extends { id: string | number }>({
   };
 
   // Density styles
-  const paddingClass = density === 'compact' ? 'px-3.5 py-2' : density === 'spacious' ? 'px-6 py-3.5' : 'px-4 py-2.5';
-  const headerPaddingClass = density === 'compact' ? 'px-3.5 py-2' : density === 'spacious' ? 'px-6 py-3' : 'px-4 py-2.5';
-  const checkboxPaddingClass = density === 'compact' ? 'py-2' : density === 'spacious' ? 'py-3.5' : 'py-2.5';
-  const headerTextSize = 'text-[11px]';
+  const paddingClass = density === 'compact' ? 'px-3 py-1' : density === 'spacious' ? 'px-4 py-3.5' : 'px-3.5 py-2';
+  const headerPaddingClass = density === 'compact' ? 'px-3 py-1.5' : density === 'spacious' ? 'px-4 py-2.5' : 'px-3.5 py-2';
+  const checkboxPaddingClass = density === 'compact' ? 'py-1' : density === 'spacious' ? 'py-3.5' : 'py-2';
+  const headerTextSize = 'text-xs';
   const bodyTextSize = density === 'compact' ? 'text-xs' : density === 'spacious' ? 'text-sm' : 'text-[13px]';
 
   // Pagination bounds
@@ -700,6 +739,18 @@ export function Table<T extends { id: string | number }>({
       return <CurrencyCell amount={rawVal} currency={col.currency || 'USD'} />;
     }
 
+    if (colType === 'number') {
+      if (rawVal === null || rawVal === undefined || rawVal === '') {
+        return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      }
+      const num = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+      return (
+        <span className="tabular-nums font-normal text-zinc-700 dark:text-zinc-200">
+          {Number.isFinite(num) ? num.toLocaleString() : String(rawVal)}
+        </span>
+      );
+    }
+
     if (colType === 'calculated' || col.lineage) {
       const lin = typeof col.lineage === 'function' ? col.lineage(item) : col.lineage;
       return (
@@ -727,7 +778,7 @@ export function Table<T extends { id: string | number }>({
       
       {/* Unified Single-Row Workbench Toolbar & Filter Bar */}
       <TableFilterBar
-        className={density === 'compact' ? "px-3" : "px-6"}
+        className="px-5"
         fields={computedFilterFields}
         filterState={activeFilterState}
         onChange={handleFilterChange}
@@ -743,7 +794,7 @@ export function Table<T extends { id: string | number }>({
         totalFilteredRecords={sortedData.length}
         totalRecords={data.length}
         leftSlot={
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             {title && (
               <div className="flex items-center gap-2 mr-1">
                 <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
@@ -756,7 +807,31 @@ export function Table<T extends { id: string | number }>({
               </div>
             )}
 
-            {/* Group By Selector matching Views and Filters styling */}
+            {/* Prominent Google-style Tonal Search Pill */}
+            {searchable && (
+              <div className="relative w-56 sm:w-72 focus-within:sm:w-80 h-8 flex items-center transition-all duration-200">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none" size={14} />
+                <input
+                  type="text"
+                  placeholder={searchPlaceholder}
+                  value={activeSearch}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  className="w-full h-8 bg-zinc-100/85 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-white dark:focus:bg-zinc-900 border border-transparent focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 rounded-full pl-8.5 pr-7 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none transition-all"
+                />
+                {activeSearch && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition-colors cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Group By Selector */}
             {enableGrouping && (
               <GroupBySelector
                 columns={columns}
@@ -770,80 +845,28 @@ export function Table<T extends { id: string | number }>({
           </div>
         }
         rightSlot={
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Ask Aurora AI Natural Language Query */}
-            {enableAskAurora && (
-              <AskAuroraFilter 
-                fields={computedFilterFields} 
-                data={sortedData && sortedData.length > 0 ? sortedData : (data || [])}
-                assigneeOptions={assigneeOptions}
-                currentUserId={currentUserId}
-                currentUserName={currentUserName}
-                onApplyFilters={handleFilterChange}
-                onViewModeChange={setViewMode}
-              />
-            )}
-
-            {searchable && (
-              <div className="relative w-36 sm:w-52 h-7.5 flex items-center">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" size={13} />
-                <input
-                  type="text"
-                  placeholder={searchPlaceholder}
-                  value={activeSearch}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  className="w-full h-7.5 bg-white dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-800 rounded-lg pl-8 pr-2.5 text-xs text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-all shadow-2xs"
-                />
-              </div>
-            )}
-
-            {/* Multi-modal View Switcher (Table | Chart) */}
-            {enableChartToggle && (
-              <div className="flex items-center h-7.5 bg-zinc-100/80 dark:bg-zinc-800/80 p-0.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('table')}
+          (enableSpreadsheetMode || onSaveBatch || headerActions) ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Opt-In Spreadsheet Edit Mode Toggle */}
+              {(enableSpreadsheetMode || onSaveBatch) && activeViewMode === 'table' && (
+                <Button
+                  variant={isEditMode ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => setEditMode(!isEditMode)}
                   className={cn(
-                    "h-6.5 px-1.5 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center justify-center",
-                    activeViewMode === 'table' ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-semibold" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    "h-8 text-xs font-medium gap-1.5 transition-all px-2.5 rounded-lg",
+                    isEditMode ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-600" : "text-zinc-700 dark:text-zinc-300"
                   )}
-                  title="Table Grid View"
+                  title="Toggle Excel-style keyboard navigation and multi-cell edit mode"
                 >
-                  <TableIcon size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('chart')}
-                  className={cn(
-                    "h-6.5 px-1.5 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center justify-center",
-                    activeViewMode === 'chart' ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-semibold" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                  )}
-                  title="Instant Chart Visualizer"
-                >
-                  <BarChart3 size={13} />
-                </button>
-              </div>
-            )}
+                  <Edit3 size={13} />
+                  <span>{isEditMode ? 'Exit Edit' : 'Edit Mode'}</span>
+                </Button>
+              )}
 
-            {/* Opt-In Spreadsheet Edit Mode Toggle */}
-            {(enableSpreadsheetMode || onSaveBatch) && activeViewMode === 'table' && (
-              <Button
-                variant={isEditMode ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setEditMode(!isEditMode)}
-                className={cn(
-                  "h-7.5 text-xs font-medium gap-1.5 transition-all px-2.5 rounded-lg shadow-2xs",
-                  isEditMode ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-600" : "text-zinc-700 dark:text-zinc-300"
-                )}
-                title="Toggle Excel-style keyboard navigation and multi-cell edit mode"
-              >
-                <Edit3 size={13} />
-                <span>{isEditMode ? 'Exit Edit' : 'Edit Mode'}</span>
-              </Button>
-            )}
-
-            {headerActions}
-          </div>
+              {headerActions}
+            </div>
+          ) : undefined
         }
       />
 
@@ -872,17 +895,48 @@ export function Table<T extends { id: string | number }>({
         </div>
       ) : (
         /* VIEW MODE 3: STANDARD HIGH-SPEED READ & TRIAGE GRID (DEFAULT) */
-        <div className="overflow-auto custom-scrollbar flex-1 min-h-0 relative bg-white dark:bg-[#101010]">
+        <div
+          className="overflow-auto custom-scrollbar flex-1 min-h-0 relative bg-white dark:bg-[#101010]"
+          onDragOver={designMode ? (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          } : undefined}
+          onDragLeave={designMode ? (e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setDesignDropTarget(null);
+            }
+          } : undefined}
+          onDrop={designMode ? (e) => {
+            e.preventDefault();
+            setDesignDropTarget(null);
+            setDesignDraggingColId(null);
+            const jsonStr = e.dataTransfer.getData('application/json');
+            if (jsonStr) {
+              try {
+                const data = JSON.parse(jsonStr);
+                if (data?.type === 'master-column-add' && data.fieldId) {
+                  e.stopPropagation();
+                  designMode.onDropField?.(data.fieldId, Boolean(data.isSystem), null, 'after');
+                }
+              } catch { /* ignore malformed drag payload */ }
+            }
+          } : undefined}
+        >
+          {loading && (
+            <div className="sticky top-0 left-0 right-0 z-30 h-0 overflow-visible pointer-events-none">
+              <TopProgressBar />
+            </div>
+          )}
           <table className={cn("w-full text-left border-separate border-spacing-0", bodyTextSize)}>
             <thead className={cn(
-              "bg-zinc-50 dark:bg-zinc-900/95 font-semibold uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-400",
+              "bg-zinc-50/90 dark:bg-zinc-900/95 font-medium text-zinc-500 dark:text-zinc-400",
               stickyHeader && "sticky top-0 z-20",
               headerTextSize
             )}>
               <tr>
                 {/* Selection Checkbox */}
                 {enableSelection && (
-                  <th className={cn("w-12 py-2.5 text-center transition-colors relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none", noContainer ? "pl-5 pr-2" : "px-3", stickyHeader && "sticky top-0 bg-zinc-50 dark:bg-zinc-900/95")}>
+                  <th className={cn("w-10 py-2 text-center transition-colors relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none", noContainer ? "pl-4 pr-2" : "px-2.5", stickyHeader && "sticky top-0 bg-zinc-50/90 dark:bg-zinc-900/95")}>
                     <div className="flex items-center justify-center">
                       <GlassCheckbox
                         checked={isPageFullySelected}
@@ -895,51 +949,154 @@ export function Table<T extends { id: string | number }>({
                 )}
 
                 {columns.map((col, idx) => {
-                  const isSortable = col.sortable && (col.sortKey || typeof col.accessor === 'string');
+                  const isSortable = !designMode && col.sortable && (col.sortKey || typeof col.accessor === 'string');
                   const sortKey = col.sortKey || (typeof col.accessor === 'string' ? col.accessor as keyof T : null);
                   const isSorted = sortConfig?.key === sortKey;
                   const isFirstCol = idx === 0 && !enableSelection;
                   const isLastCol = idx === columns.length - 1 && !headerActions && !rowActions;
 
                   const colFilterKey = col.filterKey || (typeof col.accessor === 'string' ? String(col.accessor) : null);
-                  const matchingFilterField = colFilterKey ? computedFilterFields.find(f => f.id === colFilterKey || f.label.toLowerCase() === col.header.toLowerCase()) : null;
+                  const matchingFilterField = !designMode && colFilterKey ? computedFilterFields.find(f => f.id === colFilterKey || f.label.toLowerCase() === col.header.toLowerCase()) : null;
                   const isFilterActiveOnCol = matchingFilterField ? activeFilterState.clauses.some(c => c.fieldId === matchingFilterField.id) : false;
 
                   const isStickyRight = col.sticky === 'right';
                   const isStickyLeft = col.sticky === 'left';
 
+                  const isDesignEditable = Boolean(designMode && col.id);
+                  const isDesignDraggable = Boolean(isDesignEditable && col.id !== '_record_key');
+                  const isDesignRemovable = Boolean(isDesignEditable && col.id !== '_record_key' && col.removable !== false);
+                  const isDesignSelected = Boolean(isDesignEditable && designMode?.selectedColumnId === col.id);
+                  const isDropBefore = Boolean(isDesignEditable && designDropTarget?.colId === col.id && designDropTarget.side === 'before');
+                  const isDropAfter = Boolean(isDesignEditable && designDropTarget?.colId === col.id && designDropTarget.side === 'after');
+                  const liveResizeWidth = designResizingCol && designResizingCol.colId === col.id ? designResizingCol.width : undefined;
+
                   return (
                     <th 
-                      key={idx} 
+                      key={col.id || idx}
+                      draggable={isDesignDraggable}
+                      onDragStart={isDesignDraggable ? (e) => {
+                        e.dataTransfer.setData('application/x-aurora-col', col.id!);
+                        e.dataTransfer.effectAllowed = 'move';
+                        setDesignDraggingColId(col.id!);
+                      } : undefined}
+                      onDragEnd={isDesignEditable ? () => {
+                        setDesignDraggingColId(null);
+                        setDesignDropTarget(null);
+                      } : undefined}
+                      onDragOver={isDesignEditable ? (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        const side: 'before' | 'after' = col.id === '_record_key'
+                          ? 'after'
+                          : (e.clientX - rect.left < rect.width / 2 ? 'before' : 'after');
+                        if (designDropTarget?.colId !== col.id || designDropTarget?.side !== side) {
+                          setDesignDropTarget({ colId: col.id!, side });
+                        }
+                      } : undefined}
+                      onDragLeave={isDesignEditable ? (e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDesignDropTarget(prev => prev?.colId === col.id ? null : prev);
+                        }
+                      } : undefined}
+                      onDrop={isDesignEditable ? (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const side: 'before' | 'after' = designDropTarget?.colId === col.id
+                          ? designDropTarget.side
+                          : (col.id === '_record_key' ? 'after' : 'before');
+                        setDesignDropTarget(null);
+                        setDesignDraggingColId(null);
+
+                        const draggedColId = e.dataTransfer.getData('application/x-aurora-col');
+                        if (draggedColId) {
+                          if (draggedColId !== col.id) {
+                            designMode?.onReorderColumn?.(draggedColId, col.id!, side);
+                          }
+                          return;
+                        }
+
+                        const jsonStr = e.dataTransfer.getData('application/json');
+                        if (jsonStr) {
+                          try {
+                            const data = JSON.parse(jsonStr);
+                            if (data?.type === 'master-column-add' && data.fieldId) {
+                              designMode?.onDropField?.(data.fieldId, Boolean(data.isSystem), col.id!, side);
+                            }
+                          } catch { /* ignore malformed drag payload */ }
+                        }
+                      } : undefined}
                       className={cn(
                         headerPaddingClass,
-                        isFirstCol && noContainer && "pl-5",
-                        isLastCol && noContainer && "pr-5",
+                        isFirstCol && noContainer && "pl-4",
+                        isLastCol && noContainer && "pr-4",
                         col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
-                        'transition-colors text-[11px] font-semibold uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-400 select-none whitespace-nowrap group relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none',
+                        'transition-colors text-xs font-medium text-zinc-500 dark:text-zinc-400 select-none whitespace-nowrap group relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none',
                         isSortable && 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200',
-                        isStickyRight && "sticky right-0 bg-zinc-50 dark:bg-zinc-900/95 z-20 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
-                        isStickyLeft && "sticky left-0 bg-zinc-50 dark:bg-zinc-900/95 z-20 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
+                        isDesignEditable && (isDesignDraggable ? 'cursor-grab active:cursor-grabbing hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 hover:text-zinc-900 dark:hover:text-white' : 'cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10'),
+                        isDesignSelected && 'bg-indigo-50/80 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+                        designDraggingColId === col.id && 'opacity-40',
+                        isStickyRight && "sticky right-0 bg-zinc-50/90 dark:bg-zinc-900/95 z-20",
+                        isStickyLeft && "sticky left-0 bg-zinc-50/90 dark:bg-zinc-900/95 z-20 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                       )}
                       style={{ 
-                        width: col.width, 
-                        minWidth: col.minWidth || col.width, 
+                        width: liveResizeWidth ? `${liveResizeWidth}px` : col.width, 
+                        minWidth: liveResizeWidth ? `${liveResizeWidth}px` : (col.minWidth || col.width), 
                         maxWidth: col.maxWidth,
-                        ...col.style 
+                        ...col.style,
+                        ...(liveResizeWidth ? { width: `${liveResizeWidth}px`, minWidth: `${liveResizeWidth}px` } : {})
                       }}
-                      onClick={() => isSortable && handleSort(col)}
+                      onClick={(e) => {
+                        if (isDesignEditable) {
+                          e.stopPropagation();
+                          designMode?.onSelectColumn?.(col.id!);
+                        } else if (isSortable) {
+                          handleSort(col);
+                        }
+                      }}
+                      title={isDesignEditable ? (isDesignDraggable ? 'Click to configure · Drag to reorder · Drag right edge to resize' : 'Click to configure · Drag right edge to resize') : undefined}
                     >
+                      {/* Drop insertion indicator bars */}
+                      {isDropBefore && (
+                        <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-indigo-500 z-30 pointer-events-none shadow-[0_0_6px_rgba(99,102,241,0.8)]" />
+                      )}
+                      {isDropAfter && (
+                        <div className="absolute right-0 top-0 bottom-0 w-0.5 bg-indigo-500 z-30 pointer-events-none shadow-[0_0_6px_rgba(99,102,241,0.8)]" />
+                      )}
+
                       <div className={cn(
-                        "flex items-center gap-1.5",
+                        "flex items-center gap-1",
                         col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : 'justify-start'
                       )}>
+                        {isDesignDraggable && (
+                          <GripVertical size={11} className="text-zinc-300 dark:text-zinc-600 group-hover:text-indigo-500 shrink-0 -ml-0.5 transition-colors" />
+                        )}
                         <span>{col.header}</span>
+                        {isDesignRemovable && (
+                          <button
+                            type="button"
+                            draggable={false}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              designMode?.onRemoveColumn?.(col.id!);
+                            }}
+                            className="ml-0.5 p-0.5 rounded hover:bg-rose-100 dark:hover:bg-rose-500/20 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            title="Remove column"
+                          >
+                            <X size={11} />
+                          </button>
+                        )}
                         {isSortable && (
-                          <div className="flex items-center opacity-40 group-hover:opacity-100 transition-opacity">
+                          <div className={cn(
+                            "flex items-center transition-opacity",
+                            isSorted ? "opacity-100" : "opacity-0 group-hover:opacity-70"
+                          )}>
                             {isSorted ? (
-                              sortConfig.direction === 'asc' ? <ChevronUp size={11} className="text-indigo-500" /> : <ChevronDown size={11} className="text-indigo-500" />
+                              sortConfig.direction === 'asc' ? <ChevronUp size={12} className="text-indigo-500" /> : <ChevronDown size={12} className="text-indigo-500" />
                             ) : (
-                              <ArrowUpDown size={10} className="text-zinc-400" />
+                              <ArrowUpDown size={11} className="text-zinc-400" />
                             )}
                           </div>
                         )}
@@ -959,35 +1116,60 @@ export function Table<T extends { id: string | number }>({
                           </button>
                         )}
                       </div>
+
+                      {/* Right-edge column resize handle in design mode */}
+                      {isDesignEditable && (
+                        <div
+                          draggable={false}
+                          onClick={(e) => e.stopPropagation()}
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            const th = e.currentTarget.parentElement;
+                            const startWidth = th ? th.getBoundingClientRect().width : 160;
+                            designResizeStateRef.current = {
+                              colId: col.id!,
+                              startX: e.clientX,
+                              startWidth
+                            };
+                            setDesignResizingCol({ colId: col.id!, width: Math.round(startWidth) });
+                          }}
+                          className={cn(
+                            "absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors",
+                            designResizingCol?.colId === col.id
+                              ? "bg-indigo-500"
+                              : "hover:bg-indigo-400/60"
+                          )}
+                          title="Drag to resize column"
+                        />
+                      )}
                     </th>
                   );
                 })}
 
                 {/* Contextual Row Action Column */}
                 {(rowActions || renderRowActions) && (
-                  <th className={cn("w-12 text-center text-[10px] font-bold uppercase tracking-wider text-zinc-400 py-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200/50 dark:after:bg-zinc-800/50 after:pointer-events-none", noContainer ? "pr-6" : "px-3")}>
-                    Actions
+                  <th className={cn("w-10 text-center py-2 relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1px] after:bg-zinc-200 dark:after:bg-zinc-800 after:pointer-events-none", noContainer ? "pr-4" : "px-2.5")}>
+                    <span className="sr-only">Actions</span>
                   </th>
                 )}
               </tr>
             </thead>
             <tbody className="bg-white dark:bg-[#101010]">
-              {loading ? (
-                Array.from({ length: currentPageSize }).map((_, i) => (
-                  <tr key={i} className="animate-pulse bg-white dark:bg-[#101010]">
-                    {enableSelection && (
-                      <td className={cn("w-12 text-center border-b border-zinc-200/50 dark:border-zinc-800/50", checkboxPaddingClass, noContainer ? "pl-6 pr-2" : "px-3")}>
-                        <Skeleton variant="rounded" className="w-4 h-4 rounded-md mx-auto" />
-                      </td>
-                    )}
-                    {columns.map((_col, j) => (
-                      <td key={j} className={cn("border-b border-zinc-200/50 dark:border-zinc-800/50", paddingClass)}>
-                        <Skeleton variant="text" className="w-24 h-3 opacity-60" />
-                      </td>
-                    ))}
-                    {(rowActions || renderRowActions) && <td className="border-b border-zinc-200/50 dark:border-zinc-800/50" />}
-                  </tr>
-                ))
+              {loading && paginatedData.length === 0 ? (
+                <tr className="bg-white dark:bg-[#101010]">
+                  <td
+                    colSpan={columns.length + (enableSelection ? 1 : 0) + (rowActions || renderRowActions ? 1 : 0)}
+                    className="py-16 text-center"
+                  >
+                    <PageLoader
+                      variant="compact"
+                      icon={TableIcon}
+                      label="Loading records..."
+                      className="py-8"
+                    />
+                  </td>
+                </tr>
               ) : paginatedData.length === 0 ? (
                 <tr className="bg-white dark:bg-[#101010]">
                   <td 
@@ -1047,7 +1229,7 @@ export function Table<T extends { id: string | number }>({
                           >
                             {enableSelection && (
                               <td 
-                                className={cn("w-12 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-5 pr-2" : "px-3")}
+                                className={cn("w-10 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-4 pr-2" : "px-2.5")}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center justify-center">
@@ -1070,7 +1252,7 @@ export function Table<T extends { id: string | number }>({
                                     col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
                                     'text-zinc-700 dark:text-zinc-300 align-middle leading-5 border-b border-zinc-100 dark:border-zinc-800/70', 
                                     col.className,
-                                    isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
+                                    isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:z-20 group-hover:bg-zinc-50/95 dark:group-hover:bg-zinc-900/95",
                                     isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                                   )} 
                                   style={{ 
@@ -1157,7 +1339,7 @@ export function Table<T extends { id: string | number }>({
                     >
                       {enableSelection && (
                         <td 
-                          className={cn("w-12 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-5 pr-2" : "px-3")}
+                          className={cn("w-10 text-center align-middle border-b border-zinc-100 dark:border-zinc-800/70", checkboxPaddingClass, noContainer ? "pl-4 pr-2" : "px-2.5")}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-center">
@@ -1180,7 +1362,7 @@ export function Table<T extends { id: string | number }>({
                               col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
                               'text-zinc-700 dark:text-zinc-300 align-middle leading-5 border-b border-zinc-100 dark:border-zinc-800/70', 
                               col.className,
-                              isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[-4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.2)]",
+                              isStickyRight && "sticky right-0 bg-white dark:bg-[#101010] z-10 group-hover:z-20 group-hover:bg-zinc-50/95 dark:group-hover:bg-zinc-900/95",
                               isStickyLeft && "sticky left-0 bg-white dark:bg-[#101010] z-10 group-hover:bg-zinc-50/90 dark:group-hover:bg-zinc-900/90 shadow-[4px_0_8px_rgba(0,0,0,0.03)] dark:shadow-[4px_0_8px_rgba(0,0,0,0.2)]"
                             )} 
                             style={{ 
@@ -1406,21 +1588,10 @@ export function Table<T extends { id: string | number }>({
       {/* Pagination & Footer Bar */}
       {pagination && activeViewMode === 'table' && (
         totalItems > 0 ? (
-          <div className={cn(
-            "flex flex-row items-center justify-between border-t border-zinc-200 dark:border-zinc-800 gap-2 bg-zinc-50/80 dark:bg-zinc-900/90 shrink-0 select-none",
-            density === 'compact' ? "h-9 px-3.5 text-xs" : "h-11 px-5"
-          )}>
+          <div className="flex flex-row items-center justify-between border-t border-zinc-200 dark:border-zinc-800 gap-2 bg-zinc-50/70 dark:bg-zinc-900/90 shrink-0 select-none h-12 px-4">
             <div className="flex items-center gap-3 min-w-0">
               <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
-                {density === 'compact' ? (
-                  <>
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-zinc-800 dark:text-zinc-200">{totalItems}</span>
-                  </>
-                ) : (
-                  <>
-                    Showing <span className="font-semibold text-zinc-800 dark:text-zinc-200">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-zinc-800 dark:text-zinc-200">{totalItems}</span> records
-                  </>
-                )}
+                Showing <span className="font-semibold text-zinc-800 dark:text-zinc-200">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-zinc-800 dark:text-zinc-200">{totalItems}</span>
               </div>
 
               {normalizedPageSizeOptions.length > 1 && (
@@ -1443,7 +1614,7 @@ export function Table<T extends { id: string | number }>({
               <Button 
                 variant="secondary" 
                 size="sm" 
-                className={cn("p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100", density === 'compact' ? "h-6 w-6" : "h-7 w-7")}
+                className="h-7 w-7 p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100"
                 disabled={currentPage === 1}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1467,10 +1638,9 @@ export function Table<T extends { id: string | number }>({
                         setCurrentPage(pageNum);
                       }}
                       className={cn(
-                        'px-1.5 rounded-md font-bold transition-all cursor-pointer select-none',
-                        density === 'compact' ? 'h-6 min-w-[24px] text-[10px]' : 'h-7 min-w-[28px] text-xs',
+                        'h-7 min-w-[28px] px-1.5 rounded-md text-xs font-medium transition-all cursor-pointer select-none tabular-nums',
                         currentPage === pageNum 
-                          ? 'bg-indigo-600 text-white shadow-xs' 
+                          ? 'bg-indigo-600 text-white shadow-2xs' 
                           : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5'
                       )}
                     >
@@ -1483,7 +1653,7 @@ export function Table<T extends { id: string | number }>({
               <Button 
                 variant="secondary" 
                 size="sm" 
-                className={cn("p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100", density === 'compact' ? "h-6 w-6" : "h-7 w-7")}
+                className="h-7 w-7 p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100"
                 disabled={currentPage === totalPages}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1507,59 +1677,44 @@ export function Table<T extends { id: string | number }>({
       />
 
       {/* Bulk Delete Modal */}
-      {!hideInternalBulkBar && typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {showBulkDeleteModal && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowBulkDeleteModal(false)}
-                className="absolute inset-0 bg-white/60 dark:bg-black/60 backdrop-blur-md"
-              />
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl p-10 space-y-8"
-              >
-                <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                  <Trash2 size={32} />
-                </div>
-                <div className="text-center space-y-2">
-                  <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
-                    Move {selectedSet.size} {selectedSet.size === 1 ? 'record' : 'records'} to Recycling Bin?
-                  </h3>
-                  <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                    Are you sure you want to delete {selectedSet.size} selected {selectedSet.size === 1 ? 'entry' : 'entries'}? These will be moved to the Recycling Bin and can be restored at any time.
-                  </p>
-                </div>
-                <div className="flex gap-4 pt-4">
-                  <button 
-                    onClick={() => setShowBulkDeleteModal(false)}
-                    className="flex-1 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (onBulkDelete) {
-                        onBulkDelete(Array.from(selectedSet), selectedItems, clearSelection);
-                      }
-                      setShowBulkDeleteModal(false);
-                    }}
-                    className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-bold text-sm hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20 cursor-pointer"
-                  >
-                    Move to Recycling Bin
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+      <AuroraModal
+        isOpen={!hideInternalBulkBar && showBulkDeleteModal}
+        onClose={() => setShowBulkDeleteModal(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title={`Move ${selectedSet.size} ${selectedSet.size === 1 ? 'record' : 'records'} to Recycling Bin?`}
+          icon={<Trash2 size={18} />}
+          tone="rose"
+          onClose={() => setShowBulkDeleteModal(false)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm leading-relaxed">
+            Are you sure you want to delete {selectedSet.size} selected {selectedSet.size === 1 ? 'entry' : 'entries'}? These will be moved to the Recycling Bin and can be restored at any time.
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowBulkDeleteModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (onBulkDelete) {
+                onBulkDelete(Array.from(selectedSet), selectedItems, clearSelection);
+              }
+              setShowBulkDeleteModal(false);
+            }}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Move to Recycling Bin
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 

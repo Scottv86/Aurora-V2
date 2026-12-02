@@ -1,7 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
   Search, 
   Users,
   Type, 
@@ -33,6 +31,13 @@ import {
 import { cn } from '../../lib/utils';
 import { Field } from '../ModuleEditor';
 import { FieldType } from '../../types/platform';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface FieldSelectorModalProps {
   isOpen: boolean;
@@ -147,41 +152,18 @@ export const FieldSelectorModal = ({
   const hasResults = Object.values(groupedFields).some(g => g.length > 0);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[1001] flex items-center justify-center p-4">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-white/60 dark:bg-black/80 backdrop-blur-xl"
-          />
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 40 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 40 }}
-            className="relative w-full max-w-2xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col max-h-[80vh]"
-          >
-            {/* Header */}
-            <div className="px-8 py-5 border-b border-zinc-100 dark:border-zinc-900/50 flex items-center justify-between bg-zinc-50/30 dark:bg-zinc-900/20">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                  <Database size={20} className="text-white" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight">{title}</h2>
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Select a target for data mapping</p>
-                </div>
-              </div>
-              <button 
-                onClick={onClose}
-                className="w-10 h-10 flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl transition-all"
-              >
-                <X size={20} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-2xl max-h-[82vh]"
+    >
+      <AuroraModalHeader
+        title={title}
+        subtitle="Select a target for data mapping"
+        icon={<Database size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
             {/* Search */}
             <div className="px-8 py-4 border-b border-zinc-100 dark:border-zinc-900/50">
@@ -291,44 +273,36 @@ export const FieldSelectorModal = ({
             </div>
 
             {/* Footer */}
-            <div className="px-8 py-4 border-t border-zinc-100 dark:border-zinc-900/50 bg-zinc-50/50 dark:bg-zinc-900/50 flex justify-between items-center">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                {multi && multiSelectedIds.length > 0 
-                  ? `${multiSelectedIds.length} fields selected`
-                  : `Showing ${filteredFields.length} of ${fields.length} available fields`}
-              </p>
-              <div className="flex gap-3">
-                <button 
-                  onClick={onClose}
-                  className="px-6 py-2.5 bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-zinc-200 transition-all"
+            <AuroraModalFooter
+              left={
+                <p className="text-[11px] font-medium text-zinc-500">
+                  {multi && multiSelectedIds.length > 0
+                    ? `${multiSelectedIds.length} fields selected`
+                    : `Showing ${filteredFields.length} of ${fields.length} available fields`}
+                </p>
+              }
+            >
+              <button
+                type="button"
+                onClick={onClose}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                {multi ? 'Cancel' : 'Close'}
+              </button>
+              {multi && (
+                <button
+                  type="button"
+                  disabled={multiSelectedIds.length === 0}
+                  onClick={() => {
+                    if (onSelectMultiple) onSelectMultiple(multiSelectedIds);
+                    onClose();
+                  }}
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
-                  Cancel
+                  Add {multiSelectedIds.length > 0 ? multiSelectedIds.length : ''} Fields
                 </button>
-                {multi && (
-                  <button 
-                    disabled={multiSelectedIds.length === 0}
-                    onClick={() => {
-                      if (onSelectMultiple) onSelectMultiple(multiSelectedIds);
-                      onClose();
-                    }}
-                    className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-indigo-500/20"
-                  >
-                    Add {multiSelectedIds.length > 0 ? multiSelectedIds.length : ''} Fields
-                  </button>
-                )}
-                {!multi && (
-                  <button 
-                    onClick={onClose}
-                    className="px-6 py-2.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 transition-all shadow-lg"
-                  >
-                    Close
-                  </button>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+              )}
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

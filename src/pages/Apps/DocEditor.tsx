@@ -28,6 +28,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { DriveItem, DriveType, MergeFieldToken, DocumentClassification } from '../../types/drive';
 import { DriveService, SYSTEM_MERGE_FIELDS, DEFAULT_DISPOSAL_SCHEDULES, sendToGlobalRecyclingBin, convertMarkdownToDocumentHtml } from '../../services/driveService';
 import { DrivePickerModal } from '../../components/Drive/DrivePickerModal';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 import { DeleteConfirmModal } from '../../components/Drive/DeleteConfirmModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -593,7 +600,7 @@ export const DocEditor = () => {
 
                 {/* Classification */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Document Classification</label>
+                  <label className="text-xs font-medium text-zinc-400">Document Classification</label>
                   <select
                     value={documentItem.recordsMetadata.classification}
                     onChange={(e) => handleUpdateClassification(e.target.value as DocumentClassification)}
@@ -608,7 +615,7 @@ export const DocEditor = () => {
 
                 {/* Disposal Schedule */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Disposal Schedule</label>
+                  <label className="text-xs font-medium text-zinc-400">Disposal Schedule</label>
                   <select
                     value={documentItem.recordsMetadata.retentionScheduleId || ''}
                     onChange={(e) => handleUpdateSchedule(e.target.value)}
@@ -639,36 +646,46 @@ export const DocEditor = () => {
 
 
       {/* LEGAL HOLD MODAL */}
-      {isLegalHoldModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-              {documentItem.recordsMetadata.isLegalHold ? "Release Legal Hold" : "Apply Immutable Legal Hold"}
-            </h3>
-            {!documentItem.recordsMetadata.isLegalHold && (
-              <input
-                type="text"
-                placeholder="Reason / Case Reference..."
-                value={legalHoldReason}
-                onChange={(e) => setLegalHoldReason(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
-                autoFocus
-              />
-            )}
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setIsLegalHoldModalOpen(false)} className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400">
-                Cancel
-              </button>
-              <button
-                onClick={handleToggleLegalHold}
-                className="px-4 py-2 text-xs font-bold bg-rose-600 text-white rounded-xl hover:bg-rose-500"
-              >
-                Confirm
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={isLegalHoldModalOpen}
+        onClose={() => setIsLegalHoldModalOpen(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title={documentItem.recordsMetadata.isLegalHold ? "Release Legal Hold" : "Apply Immutable Legal Hold"}
+          icon={<Lock size={18} />}
+          tone="rose"
+          onClose={() => setIsLegalHoldModalOpen(false)}
+        />
+        {!documentItem.recordsMetadata.isLegalHold && (
+          <div className="p-6">
+            <input
+              type="text"
+              placeholder="Reason / Case Reference..."
+              value={legalHoldReason}
+              onChange={(e) => setLegalHoldReason(e.target.value)}
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+              autoFocus
+            />
           </div>
-        </div>
-      )}
+        )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsLegalHoldModalOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleLegalHold}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Confirm
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Premium Aurora Delete Confirmation Modal */}
       <DeleteConfirmModal

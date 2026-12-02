@@ -1,10 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Plus, Trash2, Edit3, Command, FileText, Check, Loader2 } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Edit3,
+  Command,
+  FileText,
+  Check,
+} from 'lucide-react';
 import { EmailSnippet } from '../../../types/inbox';
 import { InboxService } from '../../../services/inboxService';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 interface InboxSnippetsModalProps {
   isOpen: boolean;
@@ -74,51 +87,26 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
-          />
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-2xl max-h-[85vh]">
+      <AuroraModalHeader
+        title="Canned Snippets & Slash Commands"
+        subtitle={
+          <>
+            Type <code className="bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded font-mono">/shortcut</code> in the email composer for instant response insertion.
+          </>
+        }
+        icon={<Command size={16} />}
+        tone="zinc"
+        onClose={onClose}
+      />
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] z-10"
-          >
-            {/* Header */}
-            <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center border border-zinc-200 dark:border-zinc-700/60 shadow-sm">
-                  <Command size={16} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Canned Snippets & Slash Commands</h2>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Type <code className="bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded font-mono">/shortcut</code> in the email composer for instant response insertion.</p>
-                </div>
-              </div>
-
-              <button
-                onClick={onClose}
-                className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Content Body */}
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+      {/* Content Body */}
+      <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
               {editingSnippet ? (
                 <form onSubmit={handleSave} className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Snippet Title</label>
+                      <label className="text-xs font-medium text-zinc-500">Snippet Title</label>
                       <input
                         type="text"
                         required
@@ -130,7 +118,7 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
                     </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Slash Shortcut</label>
+                  <label className="text-xs font-medium text-zinc-500">Slash Shortcut</label>
                   <input
                     type="text"
                     required
@@ -147,7 +135,7 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Category</label>
+                <label className="text-xs font-medium text-zinc-500">Category</label>
                 <input
                   type="text"
                   value={editingSnippet.category || 'General'}
@@ -158,7 +146,7 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Message Content</label>
+                <label className="text-xs font-medium text-zinc-500">Message Content</label>
                 <textarea
                   required
                   rows={6}
@@ -173,16 +161,16 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingSnippet(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className={AURORA_MODAL_CANCEL_BTN}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
-                  {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                  {isSaving ? <AuroraSpinner size={13} /> : <Check size={13} />}
                   <span>Save Snippet</span>
                 </button>
               </div>
@@ -193,7 +181,7 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
                 <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Saved Snippets ({snippets.length})</span>
                 <button
                   onClick={() => setEditingSnippet({ title: '', shortcut: '/', category: 'General', content: '' })}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-sm cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
                   <Plus size={13} />
                   <span>Create Snippet</span>
@@ -202,7 +190,7 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
 
               {loading ? (
                 <div className="py-12 flex items-center justify-center text-zinc-400 gap-2 text-xs">
-                  <Loader2 size={16} className="animate-spin" />
+                  <AuroraSpinner size={16} />
                   <span>Loading snippets...</span>
                 </div>
               ) : snippets.length === 0 ? (
@@ -265,10 +253,6 @@ export const InboxSnippetsModal: React.FC<InboxSnippetsModalProps> = ({
             </div>
           )}
         </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  );
-};
+      </AuroraModal>
+    );
+  };

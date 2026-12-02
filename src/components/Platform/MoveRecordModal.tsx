@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { 
-  Sparkles, 
-  Check, 
-  X, 
-  Search, 
-  Layers, 
-  ArrowRightLeft, 
-  Loader2, 
+  Sparkles,
+  Check,
+  X,
+  Search,
+  Layers,
+  ArrowRightLeft,
   AlertCircle,
   RefreshCw,
   FolderInput,
@@ -15,15 +13,22 @@ import {
   Link2,
   Unlink,
   CheckCircle2,
-  MousePointerClick
+  MousePointerClick,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { DATA_API_URL } from '../../config';
 import { cn, flattenFields } from '../../lib/utils';
 import { DynamicIcon } from '../UI/DynamicIcon';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface MoveRecordModalProps {
   isOpen: boolean;
@@ -479,87 +484,31 @@ const extractModuleFields = (mod?: any): any[] => {
     }
   };
 
-  // Prevent body scrolling when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
-
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 overflow-hidden">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-sm cursor-pointer"
-          />
-
-          {/* Modal Window with signature Aurora spring physics */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="relative w-full max-w-5xl max-h-[92vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden z-10"
-          >
-          {/* Header */}
-          <div className="px-6 py-4 sm:py-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                <FolderInput size={20} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  Move Record{sourceRecords.length > 1 ? 's' : ''} to Another Module
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                    {sourceRecords.length} selected
-                  </span>
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Migrate record data from <span className="font-semibold text-zinc-700 dark:text-zinc-300">{sourceModuleName}</span> with drag-and-drop & smart field mapping
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-5xl max-h-[92vh]"
+    >
+      <AuroraModalHeader
+        title={`Move Record${sourceRecords.length > 1 ? 's' : ''} to Another Module`}
+        badge={`${sourceRecords.length} selected`}
+        subtitle={
+          <>
+            Migrate record data from <span className="font-semibold text-zinc-700 dark:text-zinc-300">{sourceModuleName}</span> with drag-and-drop & smart field mapping
+          </>
+        }
+        icon={<FolderInput size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
           {/* Body Content */}
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 custom-scrollbar">
             {/* Step 1: Select Target Module */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                   <span className="w-4 h-4 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-[10px] font-black">1</span>
                   <span>Select Destination Module</span>
                 </label>
@@ -628,7 +577,7 @@ const extractModuleFields = (mod?: any): any[] => {
                 {/* Section Header & Toolbar */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1 border-b border-zinc-100 dark:border-zinc-800">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                       <span className="w-4 h-4 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-[10px] font-black">2</span>
                       <span>Field Mapping Canvas</span>
                     </label>
@@ -1166,12 +1115,12 @@ const extractModuleFields = (mod?: any): any[] => {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
+          <AuroraModalFooter>
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-xl hover:bg-zinc-200/50 dark:hover:bg-zinc-800 transition-colors"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
@@ -1180,11 +1129,11 @@ const extractModuleFields = (mod?: any): any[] => {
               type="button"
               onClick={handleExecuteMove}
               disabled={!selectedTargetModuleId || isSubmitting || !isAllRequiredMapped}
-              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className={AURORA_MODAL_PRIMARY_BTN}
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <AuroraSpinner size={14} />
                   <span>Moving...</span>
                 </>
               ) : (
@@ -1196,12 +1145,8 @@ const extractModuleFields = (mod?: any): any[] => {
                 </>
               )}
             </button>
-          </div>
-        </motion.div>
-      </div>
-    )}
-  </AnimatePresence>,
-  document.body
-);
+          </AuroraModalFooter>
+    </AuroraModal>
+  );
 };
 

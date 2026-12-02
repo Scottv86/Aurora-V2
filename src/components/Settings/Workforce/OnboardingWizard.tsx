@@ -1,11 +1,14 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  useState,
+  useEffect } from 'react';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  User, 
-  Bot, 
-  Shield, 
-  Mail, 
-  ArrowRight, 
+  User,
+  Bot,
+  Shield,
+  Mail,
+  ArrowRight,
   Sparkles,
   Briefcase,
   UserPlus,
@@ -14,9 +17,8 @@ import {
   HardHat,
   BookOpen,
   Cpu,
-  Loader2,
   Check,
-  HelpCircle
+  HelpCircle,
 } from 'lucide-react';
 import { Button, Input, Select, cn } from '../../UI/Primitives';
 import { Modal } from '../../UI/TabsAndModal';
@@ -25,6 +27,7 @@ import { useTeams } from '../../../hooks/useTeams';
 import { usePositions } from '../../../hooks/usePositions';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { generateTrainingQuestions, compileAgentDirectives, generateAgentAvatar } from '../../../services/aiService';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface OnboardingWizardProps {
   isOpen: boolean;
@@ -502,7 +505,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                     <>
                       {/* Classification Switcher */}
                       <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Agent Type</label>
+                        <label className="text-xs font-medium text-zinc-400">Agent Type</label>
                         <div className="grid grid-cols-2 gap-4">
                           <button
                             onClick={() => updateForm({ agentClassification: 'CUSTOM', firstName: '', systemPrompt: '' })}
@@ -591,7 +594,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                               )}
                             </div>
                             <div className="flex-1 space-y-1.5 text-left">
-                              <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Generate Agent Avatar</label>
+                              <label className="text-xs font-medium text-zinc-400">Generate Agent Avatar</label>
                               <div className="flex gap-2">
                                 <Input 
                                   placeholder="e.g. clean blue robot face vector icon, flat design" 
@@ -614,7 +617,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase text-zinc-500">Agent Task Scope & Description</label>
+                            <label className="text-xs font-medium text-zinc-500">Agent Task Scope & Description</label>
                             <textarea 
                               className="w-full h-24 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none font-medium leading-relaxed"
                               placeholder="Describe what business process this agent runs, what decisions it makes, and what metrics it monitors..."
@@ -719,10 +722,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                 </div>
 
                 {loadingQuestions ? (
-                  <div className="flex flex-col items-center justify-center py-20 space-y-4">
-                    <Loader2 className="animate-spin text-indigo-600 animate-duration-1000" size={32} />
-                    <p className="text-xs font-black uppercase tracking-widest text-zinc-400">AI is analyzing scope and generating training questions...</p>
-                  </div>
+                  <PageLoader variant="compact" label="AI is analyzing scope and generating training questions..." className="py-20" />
                 ) : (
                   <div className="space-y-4 max-h-[320px] overflow-y-auto pr-2">
                     {formData.trainingQuestions.map((q, idx) => (
@@ -814,7 +814,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                   <div className="grid grid-cols-2 gap-4">
                     {formData.type === 'agent' ? (
                       <div className="space-y-1.5 text-left">
-                        <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Aurora Licence Type</label>
+                        <label className="text-xs font-medium text-zinc-500">Aurora Licence Type</label>
                         <div className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 dark:border-zinc-800 dark:bg-white/5 px-3 flex items-center text-xs font-bold text-zinc-500">
                           AI Agent Seat
                         </div>
@@ -867,15 +867,12 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                 </div>
 
                 {loadingCompile ? (
-                  <div className="flex flex-col items-center justify-center py-20 space-y-4">
-                    <Loader2 className="animate-spin text-blue-600 animate-duration-1000" size={32} />
-                    <p className="text-xs font-black uppercase tracking-widest text-zinc-400">Gemini is compiling training responses into system directives...</p>
-                  </div>
+                  <PageLoader variant="compact" label="Gemini is compiling training responses into system directives..." className="py-20" />
                 ) : (
                   <div className="grid gap-6">
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold uppercase text-zinc-500 flex items-center gap-2">
+                        <label className="text-xs font-medium text-zinc-500 flex items-center gap-2">
                           <Smile size={14} /> AI Humour / Personality
                         </label>
                         <span className="text-xs font-mono font-bold text-blue-600">{Math.round(formData.aiHumour * 100)}%</span>
@@ -896,7 +893,7 @@ export const OnboardingWizard = ({ isOpen, onClose, cloneFrom, defaultType }: On
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold uppercase text-zinc-500">Compiled System Prompt / Directives</label>
+                      <label className="text-xs font-medium text-zinc-500">Compiled System Prompt / Directives</label>
                       <textarea 
                         className="w-full h-48 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none font-medium leading-relaxed shadow-inner"
                         placeholder="System instructions compiled by AI..."

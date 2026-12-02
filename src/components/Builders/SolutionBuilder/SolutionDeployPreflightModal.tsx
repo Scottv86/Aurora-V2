@@ -1,19 +1,25 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
 import {
-  X,
   Rocket,
   CheckCircle2,
   AlertTriangle,
   XCircle,
   Lock,
-  Loader2,
   ShieldCheck,
   Sparkles,
   GitBranch,
   Wrench,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { PageLoader } from '../../UI/PageLoader';
+import { AuroraSpinner } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 export interface PreFlightCheckItem {
   id: string;
@@ -89,48 +95,26 @@ export const SolutionDeployPreflightModal: React.FC<SolutionDeployPreflightModal
   onAutoFixCompliance,
   onGenerateBlastRadiusFixes,
 }) => {
-  if (!isOpen) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[10060] flex items-center justify-center bg-zinc-950/45 backdrop-blur-[2px] p-4"
-      onClick={deploying ? undefined : onClose}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={deploying ? () => {} : onClose}
+      closeOnBackdropClick={!deploying}
+      className="max-w-2xl max-h-[86vh]"
     >
-      <div
-        className="w-full max-w-2xl max-h-[86vh] flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Slim Google-UI Header */}
-        <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-              Pre-Flight Check · {solutionName}
-            </h3>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-              {solutionVersion}
-            </span>
-          </div>
-          {!deploying && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+      <AuroraModalHeader
+        title={`Pre-Flight Check · ${solutionName}`}
+        badge={solutionVersion}
+        icon={<ShieldCheck size={18} />}
+        tone="indigo"
+        onClose={onClose}
+        closeDisabled={deploying}
+      />
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5 custom-scrollbar">
           {loading || !report ? (
-            <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-500">
-              <Loader2 size={22} className="animate-spin text-indigo-600" />
-              <p className="text-xs font-medium">
-                Validating cross-component links, roles, and Core asset extensions...
-              </p>
-            </div>
+            <PageLoader variant="compact" label="Validating cross-component links, roles, and Core asset extensions..." className="py-16" />
           ) : (
             <>
               {/* Summary Strip */}
@@ -177,7 +161,7 @@ export const SolutionDeployPreflightModal: React.FC<SolutionDeployPreflightModal
                       className="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                     >
                       {fixingCompliance ? (
-                        <Loader2 size={12} className="animate-spin" />
+                        <AuroraSpinner size={12} />
                       ) : (
                         <Wrench size={12} />
                       )}
@@ -371,46 +355,40 @@ export const SolutionDeployPreflightModal: React.FC<SolutionDeployPreflightModal
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 flex items-center justify-between gap-3 shrink-0">
-          <span className="text-[11px] text-zinc-500">
-            All provisioned assets remain editable in both Solution Studio and standalone builders.
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={deploying}
-              onClick={onClose}
-              className="h-8 px-3 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={loading || deploying || !report?.canDeploy}
-              onClick={onConfirmDeploy}
-              className={cn(
-                'h-8 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors',
-                loading || deploying || !report?.canDeploy
-                  ? 'bg-zinc-300 dark:bg-zinc-700 text-zinc-500 cursor-not-allowed'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
-              )}
-            >
-              {deploying ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Deploying...</span>
-                </>
-              ) : (
-                <>
-                  <Rocket size={13} />
-                  <span>Confirm & Deploy</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+        <AuroraModalFooter
+          left={
+            <span className="text-[11px] text-zinc-500">
+              All provisioned assets remain editable in both Solution Studio and standalone builders.
+            </span>
+          }
+        >
+          <button
+            type="button"
+            disabled={deploying}
+            onClick={onClose}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={loading || deploying || !report?.canDeploy}
+            onClick={onConfirmDeploy}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            {deploying ? (
+              <>
+                <AuroraSpinner size={13} />
+                <span>Deploying...</span>
+              </>
+            ) : (
+              <>
+                <Rocket size={13} />
+                <span>Confirm &amp; Deploy</span>
+              </>
+            )}
+          </button>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

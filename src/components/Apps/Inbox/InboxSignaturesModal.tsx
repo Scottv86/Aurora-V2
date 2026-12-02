@@ -1,10 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Plus, Edit3, PenTool, Check, Loader2 } from 'lucide-react';
+import {
+  Plus,
+  Edit3,
+  PenTool,
+  Check,
+} from 'lucide-react';
 import { EmailSignature, EmailAccount } from '../../../types/inbox';
 import { InboxService } from '../../../services/inboxService';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 interface InboxSignaturesModalProps {
   isOpen: boolean;
@@ -66,52 +77,22 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
-          />
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-2xl max-h-[85vh]">
+      <AuroraModalHeader
+        title="Email Signatures"
+        subtitle="Configure corporate branding and per-account signatures."
+        icon={<PenTool size={16} />}
+        tone="zinc"
+        onClose={onClose}
+      />
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] z-10"
-          >
-            
-            {/* Header */}
-            <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center border border-zinc-200 dark:border-zinc-700/60 shadow-sm">
-                  <PenTool size={16} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Email Signatures</h2>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Configure corporate branding and per-account signatures.</p>
-                </div>
-              </div>
-
-              <button
-                onClick={onClose}
-                className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+      {/* Content Body */}
+      <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           {editingSig ? (
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Signature Name</label>
+                  <label className="text-xs font-medium text-zinc-500">Signature Name</label>
                   <input
                     type="text"
                     required
@@ -123,7 +104,7 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Apply to Account</label>
+                  <label className="text-xs font-medium text-zinc-500">Apply to Account</label>
                   <select
                     value={editingSig.accountId || ''}
                     onChange={e => setEditingSig({ ...editingSig, accountId: e.target.value })}
@@ -139,7 +120,7 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">HTML Signature Template</label>
+                  <label className="text-xs font-medium text-zinc-500">HTML Signature Template</label>
                   <button
                     type="button"
                     onClick={() => setEditingSig({
@@ -168,7 +149,7 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
               {/* Live Preview */}
               {editingSig.contentHtml && (
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Signature Preview</label>
+                  <label className="text-xs font-medium text-zinc-400">Signature Preview</label>
                   <div 
                     className="p-3 bg-zinc-50 dark:bg-zinc-950/50 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-xs"
                     dangerouslySetInnerHTML={{ __html: editingSig.contentHtml }}
@@ -180,16 +161,16 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingSig(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className={AURORA_MODAL_CANCEL_BTN}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
-                  {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                  {isSaving ? <AuroraSpinner size={13} /> : <Check size={13} />}
                   <span>Save Signature</span>
                 </button>
               </div>
@@ -200,7 +181,7 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
                 <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Active Signatures ({signatures.length})</span>
                 <button
                   onClick={() => setEditingSig({ name: '', accountId: '', isDefault: true, contentHtml: '' })}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-sm cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all"
+                  className={AURORA_MODAL_PRIMARY_BTN}
                 >
                   <Plus size={13} />
                   <span>New Signature</span>
@@ -209,7 +190,7 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
 
               {loading ? (
                 <div className="py-12 flex items-center justify-center text-zinc-400 gap-2 text-xs">
-                  <Loader2 size={16} className="animate-spin" />
+                  <AuroraSpinner size={16} />
                   <span>Loading signatures...</span>
                 </div>
               ) : (
@@ -254,10 +235,6 @@ export const InboxSignaturesModal: React.FC<InboxSignaturesModalProps> = ({
             </div>
           )}
         </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  );
-};
+      </AuroraModal>
+    );
+  };

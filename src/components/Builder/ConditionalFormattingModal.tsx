@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  X,
   Layers,
   Palette,
   Check,
@@ -23,6 +20,13 @@ import {
 import { cn, PRESET_FORMATTING_MAP } from '../../lib/utils';
 import { ConditionalFormattingRule, FormattingPreset, VisibilityRule } from '../../types/platform';
 import { ConditionModal } from './ConditionModal';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface ConditionalFormattingModalProps {
   isOpen: boolean;
@@ -123,27 +127,19 @@ export const ConditionalFormattingModal: React.FC<ConditionalFormattingModalProp
     }
   }, [isOpen, initialRule]);
 
-  // Escape & click-outside handlers
+  // Click-outside handler for column picker
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isColPickerOpen) setIsColPickerOpen(false);
-        else if (!showConditionEditor) onClose();
-      }
-    };
     const handleOutside = (e: MouseEvent) => {
       if (colPickerRef.current && !colPickerRef.current.contains(e.target as Node)) {
         setIsColPickerOpen(false);
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('mousedown', handleOutside);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleOutside);
     };
-  }, [isOpen, isColPickerOpen, showConditionEditor, onClose]);
+  }, [isOpen]);
 
   const activePresetConfig = PRESET_FORMATTING_MAP[preset] || PRESET_FORMATTING_MAP.danger;
 
@@ -176,53 +172,20 @@ export const ConditionalFormattingModal: React.FC<ConditionalFormattingModalProp
     onClose();
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
+  return (
     <>
-      <AnimatePresence>
-        {isOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            {/* Calm Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={onClose}
-              className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-            />
-
-            {/* Google-Style Modal */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 8 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="relative z-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
-            >
-              {/* Header */}
-              <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <Palette size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{title}</h2>
-                    <p className="text-xs text-zinc-500 truncate">
-                      Highlight rows, columns, or fields dynamically when conditions match
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
-                  title="Close (Esc)"
-                >
-                  <X size={16} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={isOpen}
+        onClose={onClose}
+        className="max-w-2xl max-h-[88vh]"
+      >
+        <AuroraModalHeader
+          title={title}
+          subtitle="Highlight rows, columns, or fields dynamically when conditions match"
+          icon={<Palette size={18} />}
+          tone="indigo"
+          onClose={onClose}
+        />
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
@@ -593,58 +556,52 @@ export const ConditionalFormattingModal: React.FC<ConditionalFormattingModalProp
               </div>
 
               {/* Footer */}
-              <div className="px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0">
-                <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={enabled}
-                    onChange={(e) => setEnabled(e.target.checked)}
-                    className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Rule active</span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    className="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Check size={14} />
-                    <span>Save Rule</span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              <AuroraModalFooter
+                left={
+                  <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => setEnabled(e.target.checked)}
+                      className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>Rule active</span>
+                  </label>
+                }
+              >
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={AURORA_MODAL_CANCEL_BTN}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className={AURORA_MODAL_PRIMARY_BTN}
+                >
+                  <Check size={14} />
+                  <span>Save Rule</span>
+                </button>
+              </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Submodal for Condition Logic Builder */}
-      {showConditionEditor && (
-        <ConditionModal
-          isOpen={showConditionEditor}
-          onClose={() => setShowConditionEditor(false)}
-          onSave={(newRule) => {
-            if (newRule) setCondition(newRule);
-            setShowConditionEditor(false);
-          }}
-          initialRule={condition}
-          availableFields={availableFields as any}
-          tabs={tabs as any}
-          targetLabel={name || 'Conditional Formatting'}
-          title="Formatting Trigger Condition"
-          hideActionSelector={true}
-        />
-      )}
-    </>,
-    document.body
+      <ConditionModal
+        isOpen={showConditionEditor}
+        onClose={() => setShowConditionEditor(false)}
+        onSave={(newRule) => {
+          if (newRule) setCondition(newRule);
+          setShowConditionEditor(false);
+        }}
+        initialRule={condition}
+        availableFields={availableFields as any}
+        tabs={tabs as any}
+        targetLabel={name || 'Conditional Formatting'}
+        title="Formatting Trigger Condition"
+        hideActionSelector={true}
+      />
+    </>
   );
 };

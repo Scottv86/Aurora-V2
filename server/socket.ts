@@ -23,6 +23,55 @@ export interface RecordCollaborator {
 const recordPresenceMap = new Map<string, Map<string, RecordCollaborator>>();
 const recordTenantMap = new Map<string, string>();
 
+// Real-Time Team Chat Typing Indicator State (keyed by socketId -> scopeKey -> entry)
+interface ActiveChatTyper {
+  tenantId: string;
+  channelId: string;
+  parentMessageId?: string;
+  userId: string;
+  userName: string;
+  avatarUrl?: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const activeChatTypers = new Map<string, Map<string, ActiveChatTyper>>();
+const CHAT_TYPING_SERVER_TTL_MS = 6000;
+
+const getTypingScopeKey = (channelId: string, parentMessageId?: string) =>
+  parentMessageId ? `${channelId}:${parentMessageId}` : channelId;
+
+const clearSocketTypingEntry = (socket: Socket, scopeKey: string, broadcast = true) => {
+  const socketMap = activeChatTypers.get(socket.id);
+  if (!socketMap) return;
+  const entry = socketMap.get(scopeKey);
+  if (!entry) return;
+
+  clearTimeout(entry.timer);
+  socketMap.delete(scopeKey);
+  if (socketMap.size === 0) {
+    activeChatTypers.delete(socket.id);
+  }
+
+  if (broadcast) {
+    socket.to(`tenant_${entry.tenantId}`).emit('chat:user_typing', {
+      tenantId: entry.tenantId,
+      channelId: entry.channelId,
+      parentMessageId: entry.parentMessageId,
+      userId: entry.userId,
+      userName: entry.userName,
+      avatarUrl: entry.avatarUrl,
+      isTyping: false,
+    });
+  }
+};
+
+const clearAllSocketTyping = (socket: Socket) => {
+  const socketMap = activeChatTypers.get(socket.id);
+  if (!socketMap) return;
+  const scopeKeys = Array.from(socketMap.keys());
+  scopeKeys.forEach((scopeKey) => clearSocketTypingEntry(socket, scopeKey, true));
+};
+
 export const getRecordCollaborators = (recordId: string): RecordCollaborator[] => {
   const roomMap = recordPresenceMap.get(recordId);
   return roomMap ? Array.from(roomMap.values()) : [];
@@ -199,10 +248,82 @@ export const initSocket = (httpServer: HttpServer) => {
       socket.leave(`channel_${channelId}`);
     });
 
-    // Real-time typing indicator
-    socket.on('chat:typing', (data: { tenantId: string; channelId: string; userId: string; userName: string; isTyping: boolean }) => {
-      if (data.tenantId && (socket.data.user?.tenantIds.includes(data.tenantId) || socket.data.user?.isSuperAdmin)) {
-        socket.to(`tenant_${data.tenantId}`).emit('chat:user_typing', data);
+    // Real-time typing indicator (with identity verification, thread scoping, TTL, and disconnect cleanup)
+    socket.on('chat:typing', (data: {
+      tenantId: string;
+      channelId: string;
+      parentMessageId?: string;
+      userId?: string;
+      userName: string;
+      avatarUrl?: string;
+      isTyping: boolean;
+    }) => {
+      if (!data?.tenantId || !data?.channelId || typeof data.channelId !== 'string') return;
+      if (!(socket.data.user?.tenantIds.includes(data.tenantId) || socket.data.user?.isSuperAdmin)) return;
+
+      const authenticatedUserId = socket.data.user?.uid || data.userId;
+      if (!authenticatedUserId) return;
+
+      const parentMessageId = data.parentMessageId && typeof data.parentMessageId === 'string'
+        ? data.parentMessageId
+        : undefined;
+      const scopeKey = getTypingScopeKey(data.channelId, parentMessageId);
+      const userName = typeof data.userName === 'string' && data.userName.trim()
+        ? data.userName.trim()
+        : 'Team Member';
+      const avatarUrl = typeof data.avatarUrl === 'string' ? data.avatarUrl : undefined;
+
+      if (data.isTyping) {
+        let socketMap = activeChatTypers.get(socket.id);
+        if (!socketMap) {
+          socketMap = new Map();
+          activeChatTypers.set(socket.id, socketMap);
+        }
+
+        const existing = socketMap.get(scopeKey);
+        if (existing) {
+          clearTimeout(existing.timer);
+        }
+
+        const timer = setTimeout(() => {
+          clearSocketTypingEntry(socket, scopeKey, true);
+        }, CHAT_TYPING_SERVER_TTL_MS);
+
+        socketMap.set(scopeKey, {
+          tenantId: data.tenantId,
+          channelId: data.channelId,
+          parentMessageId,
+          userId: authenticatedUserId,
+          userName,
+          avatarUrl,
+          timer,
+        });
+
+        socket.to(`tenant_${data.tenantId}`).emit('chat:user_typing', {
+          tenantId: data.tenantId,
+          channelId: data.channelId,
+          parentMessageId,
+          userId: authenticatedUserId,
+          userName,
+          avatarUrl,
+          isTyping: true,
+        });
+      } else {
+        const socketMap = activeChatTypers.get(socket.id);
+        if (socketMap?.has(scopeKey)) {
+          clearSocketTypingEntry(socket, scopeKey, true);
+        } else {
+          // Still forward explicit stop in case state wasn't tracked
+          socket.to(`tenant_${data.tenantId}`).emit('chat:user_typing', {
+            tenantId: data.tenantId,
+            channelId: data.channelId,
+            parentMessageId,
+            userId: authenticatedUserId,
+            userName,
+            avatarUrl,
+            isTyping: false,
+          });
+        }
       }
     });
 
@@ -500,6 +621,8 @@ export const initSocket = (httpServer: HttpServer) => {
 
     socket.on('disconnect', () => {
       console.log(`[Socket] Client disconnected: ${socket.id}`);
+      // Clean up active team chat typing indicators for this socket
+      clearAllSocketTyping(socket);
       // Clean up record presence across all active rooms
       recordPresenceMap.forEach((roomMap, recordId) => {
         if (roomMap.has(socket.id)) {

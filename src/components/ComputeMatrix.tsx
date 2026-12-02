@@ -1,12 +1,11 @@
-import { 
-  Cpu, 
-  Activity, 
-  Zap, 
-  Server, 
-  Globe, 
+import {
+  Cpu,
+  Activity,
+  Zap,
+  Server,
+  Globe,
   AlertCircle,
-  Loader2,
-  Thermometer
+  Thermometer,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,6 +14,7 @@ import { cn } from '../lib/utils';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from './UI/PageHeader';
+import { PageLoader } from './UI/PageLoader';
 
 const API_BASE = 'http://localhost:3001/api/admin';
 
@@ -53,9 +53,7 @@ export const ComputeMatrix = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Compute Matrix..." className="h-[calc(100vh-12rem)]" />
     );
   }
 

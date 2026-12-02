@@ -117,7 +117,7 @@ export const PLATFORM_CAPABILITY_CATEGORIES: CapabilityCategory[] = [
     category: 'Data & Builders',
     wildcardKey: 'data:*',
     items: [
-      { key: 'manage:modules', label: 'Application & Schema Builder', description: 'Create and modify modules, forms, workflows, and pages.' },
+      { key: 'manage:modules', label: 'Application & Schema Studio', description: 'Create and modify modules, forms, workflows, and pages.' },
       { key: 'create:records', label: 'Create Records', description: 'General permission to add new entries across active modules.' },
       { key: 'delete:records', label: 'Delete Records', description: 'Permanently remove or trash data entries.' },
       { key: 'export:records', label: 'Export Data', description: 'Export module records, searches, and reports to CSV/PDF.' }
@@ -127,12 +127,11 @@ export const PLATFORM_CAPABILITY_CATEGORIES: CapabilityCategory[] = [
 
 export const AI_GOVERNANCE_FEATURES: Array<{ key: string; label: string; category: string }> = [
   { key: 'ai:antigravity_agent', label: 'Aurora AI Assistant', category: 'Core AI' },
-  { key: 'ai:agent_builder', label: 'Autonomous Agent Builder', category: 'Builders' },
-  { key: 'ai:solution_builder', label: 'AI Solution Orchestrator', category: 'Builders' },
-  { key: 'ai:form_builder', label: 'AI Form Generation', category: 'Builders' },
-  { key: 'ai:page_builder', label: 'AI Page Generation', category: 'Builders' },
+  { key: 'ai:agent_builder', label: 'Autonomous Agent Studio', category: 'Studios' },
+  { key: 'ai:solution_builder', label: 'AI Solution Orchestrator', category: 'Studios' },
+  { key: 'ai:form_builder', label: 'AI Form Generation', category: 'Studios' },
+  { key: 'ai:page_builder', label: 'AI Page Generation', category: 'Studios' },
   { key: 'ai:report_generator', label: 'AI Report & Chart Generator', category: 'Analytics' },
-  { key: 'ai:ask_aurora_filter', label: 'Natural Language Search & Filters', category: 'Analytics' },
   { key: 'ai:record_summary', label: 'AI Record Summarization', category: 'Workspace' },
   { key: 'ai:workflow_actions', label: 'AI Workflow Actions', category: 'Automation' },
   { key: 'ai:document_template', label: 'AI Document Templates', category: 'Content' },

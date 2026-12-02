@@ -70,7 +70,7 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
               <Compass size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Menu Builder (Draft)</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Menu Studio (Draft)</h3>
               <p className="text-xs text-zinc-500">Controls the navigation menu inside Live Preview and deploys with this Solution.</p>
             </div>
           </div>
@@ -188,7 +188,7 @@ export const DraftListBuilder: React.FC<BaseDraftProps> = ({ artifact, onSaveDra
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 flex items-center justify-center"><ListTodo size={16} /></div>
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">List Builder (Draft)</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">List Studio (Draft)</h3>
               <p className="text-xs text-zinc-500">Reusable choice options staged in Solution draft.</p>
             </div>
           </div>
@@ -352,7 +352,7 @@ export const DraftContentBuilder: React.FC<BaseDraftProps> = ({ artifact, onSave
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 flex items-center justify-center"><Mail size={16} /></div>
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Content Template Builder (Draft)</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Content Template Studio (Draft)</h3>
               <p className="text-xs text-zinc-500">Email, PDF, and notice templates with dynamic merge tokens.</p>
             </div>
           </div>
@@ -469,7 +469,7 @@ export const DraftReportBuilder: React.FC<BaseDraftProps> = ({ artifact, allArti
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 flex items-center justify-center"><BarChart2 size={16} /></div>
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Report Builder (Draft)</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Report Studio (Draft)</h3>
               <p className="text-xs text-zinc-500">Visual report configuration staged in Solution draft.</p>
             </div>
           </div>

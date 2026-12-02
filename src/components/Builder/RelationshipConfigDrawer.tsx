@@ -187,7 +187,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
           <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
             {/* Cardinality Selection */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3">
+              <label className="block text-xs font-medium text-zinc-400 mb-3">
                 1. Relationship Cardinality
               </label>
               <div className="grid grid-cols-3 gap-3">
@@ -224,7 +224,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
 
             {/* Target Module Selection */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3">
+              <label className="block text-xs font-medium text-zinc-400 mb-3">
                 2. Target Module
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto custom-scrollbar p-1">
@@ -263,7 +263,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
 
             {/* Subgrid Columns */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 flex items-center justify-between">
+              <label className="block text-xs font-medium text-zinc-400 mb-3 flex items-center justify-between">
                 <span>3. Subgrid Visible Columns in Parent View</span>
                 <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">
                   {visibleColumns.length} Selected
@@ -299,7 +299,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
 
             {/* Cascade & Deletion Policy */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3">
+              <label className="block text-xs font-medium text-zinc-400 mb-3">
                 4. Foreign Key & Deletion Behavior
               </label>
               <div className="grid grid-cols-3 gap-2.5">
@@ -331,7 +331,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
 
             {/* Subgrid Interactive Controls */}
             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest">
+              <label className="block text-xs font-medium text-zinc-400">
                 5. Inline Actions & Display Mode
               </label>
               <div className="grid grid-cols-2 gap-3">

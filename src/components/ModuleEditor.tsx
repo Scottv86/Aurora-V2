@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import ReactGridLayout from 'react-grid-layout';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 
 const useMyContainerWidth = (loading: boolean) => {
   const [width, setWidth] = useState(1280);
@@ -230,7 +237,12 @@ import { SubmoduleSetupModal } from './Builder/SubmoduleSetupModal';
 import { ValidationRule } from '../lib/validationEngine';
 import { ValidationsTab } from './Builder/ValidationsTab';
 import { ConnectorsTab } from './Builder/ConnectorsTab';
+import { Target } from 'lucide-react';
 import { AutomationBuilder } from './Builders';
+import { KpiBuilder } from './Builders/KpiBuilder/KpiBuilder';
+import { GlobalMetricEmbed } from './UI/GlobalMetricEmbed';
+import { GlobalMetricConfigPanel, GlobalMetricMultiPicker } from './UI/GlobalMetricConfigPanel';
+import { GlobalMetricEmbedConfig, KpiDefinition } from '../types/kpi';
 import { ConditionalFormattingModal } from './Builder/ConditionalFormattingModal';
 import { ConditionalFormattingRule } from '../types/platform';
 import { PRESET_FORMATTING_MAP } from '../lib/utils';
@@ -834,7 +846,7 @@ const FilterBuilder = ({ field, updateField, modules, teams, positions, permissi
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between px-1">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Lookup Filters</label>
+        <label className="text-xs font-medium text-zinc-500">Lookup Filters</label>
         <button 
           onClick={addFilter}
           className="flex items-center gap-1 text-[9px] font-black text-indigo-500 uppercase tracking-widest hover:text-indigo-600 transition-colors"
@@ -1160,6 +1172,8 @@ export interface Field {
   autonumberDigits?: number;
   // Connector settings
   connectorId?: string;
+  // Global Metric embed settings
+  metricConfig?: GlobalMetricEmbedConfig;
   // View settings
   showInTable?: boolean;
   inlineEdit?: boolean;
@@ -1268,6 +1282,7 @@ export const FIELD_CATEGORIES = [
       { id: 'autonumber', label: 'Auto-Number', icon: Hash, defaultSpan: 6 },
       { id: 'ai_summary', label: 'AI Summary', icon: BrainCircuit, defaultSpan: 12 },
       { id: 'connector', label: 'API Connector', icon: Plug, defaultSpan: 12 },
+      { id: 'global_metric', label: 'Global Metric', icon: Target, defaultSpan: 4 },
     ]
   },
   {
@@ -1667,6 +1682,15 @@ const BlockThumbnail = ({ type }: { type: string }) => {
         <div className="h-full flex items-center justify-center">
           <Zap size={16} className="text-indigo-400" />
         </div>
+      ) : type === 'global_metric' ? (
+        <div className="h-full flex flex-col justify-between p-1">
+          <div className="flex items-center justify-between">
+            <div className="h-1.5 w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full" />
+            <Target size={11} className="text-indigo-500" />
+          </div>
+          <div className="h-3 w-12 bg-indigo-500/20 border border-indigo-500/30 rounded" />
+          <div className="h-1 w-full bg-emerald-500/40 rounded-full" />
+        </div>
       ) : (
         <div className="space-y-1.5">
           <div className="h-1 w-1/4 bg-zinc-200 dark:bg-zinc-800 rounded-full" />
@@ -1760,7 +1784,7 @@ const VisibilityRuleEditor = ({
   if (!rule) {
     return (
       <div className="flex items-center justify-between">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">{label}</label>
+        <label className="text-xs font-medium text-zinc-500 px-1">{label}</label>
         <button
           onClick={onEdit}
           className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 uppercase tracking-widest"
@@ -1774,7 +1798,7 @@ const VisibilityRuleEditor = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">{label}</label>
+        <label className="text-xs font-medium text-zinc-500 px-1">{label}</label>
         <div className="flex gap-3">
           <button
             onClick={onEdit}
@@ -1822,7 +1846,7 @@ const FieldFormattingRulesEditor = ({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Conditional Formatting</label>
+        <label className="text-xs font-medium text-zinc-500 px-1">Conditional Formatting</label>
         <button
           type="button"
           onClick={onAddRule}
@@ -2051,7 +2075,7 @@ const FormCanvasItem = ({ fObj, isSelected, onSelect, onDelete, layout, isRestri
       ) : (
         <div className="space-y-2 opacity-80 group-hover:opacity-100 transition-opacity">
            <div className="flex items-center justify-between">
-             <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest px-1">
+             <label className="text-xs font-medium text-zinc-400 px-1">
                {fObj.labelOverride || field?.label}
                {(fObj.required || field?.required) && <span className="text-rose-500 ml-1">*</span>}
              </label>
@@ -2278,7 +2302,6 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       toolbar: {
         enableSavedViews: true,
         enableGrouping: true,
-        enableAskAurora: true,
         enableChartToggle: true,
         enableSpreadsheetMode: false,
         enableBulkActions: true,
@@ -2324,6 +2347,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     hoveredIndex: number;
     side: 'left' | 'right';
   } | null>(null);
+  const [isMasterCanvasDragOver, setIsMasterCanvasDragOver] = useState(false);
 
   // Real Database Preview States
   const [useRealData, setUseRealData] = useState(false);
@@ -2711,6 +2735,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [activeConnectors, setActiveConnectors] = useState<any[]>([]);
   const [connectorRegistry, setConnectorRegistry] = useState<any[]>([]);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
+  const [metricStudioTarget, setMetricStudioTarget] = useState<{ fieldId: string; kpi: KpiDefinition | null } | null>(null);
   const [showSubmoduleWizard, setShowSubmoduleWizard] = useState(false);
   const [pendingAutoProvision, setPendingAutoProvision] = useState<any>(null);
   const [selectedAutoTabId, setSelectedAutoTabId] = useState<string>('default-tab');
@@ -3198,6 +3223,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           nextKeyNumber: data.nextKeyNumber || 1,
           titleFieldId: data.config?.titleFieldId || '',
           subtitleFieldIds: data.config?.subtitleFieldIds || [],
+      headerMetrics: data.config?.headerMetrics || [],
+      recordHeaderMetrics: data.config?.recordHeaderMetrics || [],
           customerRefPrefix: data.customerRefPrefix !== undefined ? data.customerRefPrefix : (data.config?.customerRefPrefix !== undefined ? data.config.customerRefPrefix : ''),
           customerRefSuffix: data.customerRefSuffix !== undefined ? data.customerRefSuffix : (data.config?.customerRefSuffix !== undefined ? data.config.customerRefSuffix : ''),
           customerRefNextNumber: data.customerRefNextNumber !== undefined ? Number(data.customerRefNextNumber) : (data.config?.customerRefNextNumber !== undefined ? Number(data.config.customerRefNextNumber) : 10001),
@@ -3240,7 +3267,6 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               toolbar: {
                 enableSavedViews: data.interfaceSettings.master?.toolbar?.enableSavedViews !== false,
                 enableGrouping: data.interfaceSettings.master?.toolbar?.enableGrouping !== false,
-                enableAskAurora: data.interfaceSettings.master?.toolbar?.enableAskAurora !== false,
                 enableChartToggle: data.interfaceSettings.master?.toolbar?.enableChartToggle !== false,
                 enableSpreadsheetMode: !!data.interfaceSettings.master?.toolbar?.enableSpreadsheetMode,
                 enableBulkActions: data.interfaceSettings.master?.toolbar?.enableBulkActions !== false,
@@ -3354,58 +3380,35 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           setForms(normalizedForms);
         }
 
-        // Load automations for the module (using actualModuleId or slug/name fallback)
+        // Module payload is hydrated — unblock the studio UI immediately
+        setIsLoading(false);
+
+        // Load automations in the background so slow/failing automation fetches never block Module Studio
         const targetModuleId = data.id || id;
-        try {
-          const autResponse = await fetch(`${API_BASE_URL}/api/automations?moduleId=${targetModuleId}`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'x-tenant-id': tenant.id || ''
-            }
-          });
-          if (autResponse.ok) {
-            const autData = await autResponse.json();
-            if (Array.isArray(autData) && autData.length > 0) {
-              setLocalAutomations(autData);
-            } else {
-              // Fallback to fetch all tenant automations and match by UUID, slug, or module name
-              const fallbackRes = await fetch(`${API_BASE_URL}/api/automations`, {
-                headers: {
-                  'Authorization': `Bearer ${token}`,
-                  'x-tenant-id': tenant.id || ''
-                }
-              });
-              if (fallbackRes.ok) {
-                const allAuts: any[] = await fallbackRes.json();
-                const matched = allAuts.filter((a: any) => 
-                  a.moduleId === targetModuleId || 
-                  a.moduleId === id || 
+        void (async () => {
+          try {
+            const allAutResponse = await fetch(`${API_BASE_URL}/api/automations`, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'x-tenant-id': tenant.id || ''
+              }
+            });
+            if (allAutResponse.ok) {
+              const allAuts: any[] = await allAutResponse.json();
+              if (Array.isArray(allAuts)) {
+                setAllTenantAutomations(allAuts);
+                const matched = allAuts.filter((a: any) =>
+                  a.moduleId === targetModuleId ||
+                  a.moduleId === id ||
                   (data.name && a.moduleId?.toLowerCase() === data.name.toLowerCase())
                 );
                 setLocalAutomations(matched);
-                setAllTenantAutomations(allAuts);
               }
             }
+          } catch (err) {
+            console.error("Error loading automations:", err);
           }
-        } catch (err) {
-          console.error("Error loading automations:", err);
-        }
-
-        // Load all tenant automations for delete mapping safeguards
-        try {
-          const allAutResponse = await fetch(`${API_BASE_URL}/api/automations`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'x-tenant-id': tenant.id || ''
-            }
-          });
-          if (allAutResponse.ok) {
-            const allAutData = await allAutResponse.json();
-            setAllTenantAutomations(allAutData);
-          }
-        } catch (err) {
-          console.error("Error loading all tenant automations:", err);
-        }
+        })();
         
       } catch (error) {
         console.error("Error loading module:", error);
@@ -3458,6 +3461,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     config: {
       titleFieldId: moduleSettings.titleFieldId,
       subtitleFieldIds: moduleSettings.subtitleFieldIds,
+      headerMetrics: (moduleSettings as any).headerMetrics || [],
+      recordHeaderMetrics: (moduleSettings as any).recordHeaderMetrics || [],
       validationRules: validationRules as any,
       fieldSecurity: fieldSecurity as any
     }
@@ -3501,28 +3506,143 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     }
   }, [layout, id, moduleSettings.recordKeyPrefix, moduleSettings.recordKeySuffix, moduleSettings.nextKeyNumber, masterDesignRecords.length]);
 
-  const masterDesignPreviewConfig = useMemo(() => ({
-    enabled: true as const,
-    designMode: true,
-    moduleOverride: draftModuleForPreview,
-    dataSource: 'mock' as const,
-    records: masterDesignRecords,
-    onRecordsChange: (updater: (prev: Record<string, any>[]) => Record<string, any>[]) => {
-      setMasterDesignRecords(prev => updater(prev));
-    },
-    onSelectDesignTarget: (targetId: string) => {
-      setSelectedId(targetId);
-    },
-    onOpenRecord: () => {
-      setSelectedId('__table_settings');
-    },
-    onLayoutTypeChange: (layoutType: string) => {
-      setInterfaceSettings(prev => ({
-        ...prev,
-        master: { ...prev.master, layoutType: layoutType as any }
-      }));
-    }
-  }), [draftModuleForPreview, masterDesignRecords]);
+  const masterDesignPreviewConfig = useMemo(() => {
+    const buildSeedColumns = (existingCols: any[] | undefined) => {
+      if (existingCols && existingCols.length > 0) return [...existingCols];
+      const fallbackCustom = displayFields.filter((f: any) => f.showInTable === true);
+      const seeded: { fieldId: string; visible: boolean; inlineEdit: boolean; width?: number; label?: string }[] = [
+        { fieldId: '_record_key', visible: true, inlineEdit: false, width: 120 },
+        ...fallbackCustom.map((f: any) => ({
+          fieldId: f.id,
+          visible: true,
+          inlineEdit: f.inlineEdit || false,
+          width: f.columnWidth || 200
+        }))
+      ];
+      if (!fallbackCustom.some((f: any) => f.id === 'status' || f.name?.toLowerCase() === 'status')) {
+        seeded.push({ fieldId: 'status', visible: true, inlineEdit: false, width: 140 });
+      }
+      if (workflow) {
+        seeded.push({ fieldId: 'nextStep', visible: true, inlineEdit: false, width: 160 });
+      }
+      seeded.push({ fieldId: 'createdAt', visible: true, inlineEdit: false, width: 140 });
+      return seeded;
+    };
+
+    return {
+      enabled: true as const,
+      designMode: true,
+      moduleOverride: draftModuleForPreview,
+      dataSource: 'mock' as const,
+      records: masterDesignRecords,
+      onRecordsChange: (updater: (prev: Record<string, any>[]) => Record<string, any>[]) => {
+        setMasterDesignRecords(prev => updater(prev));
+      },
+      onSelectDesignTarget: (targetId: string) => {
+        setSelectedId(targetId);
+      },
+      onOpenRecord: () => {
+        setSelectedId('__table_settings');
+      },
+      onLayoutTypeChange: (layoutType: string) => {
+        setInterfaceSettings(prev => ({
+          ...prev,
+          master: { ...prev.master, layoutType: layoutType as any }
+        }));
+      },
+      onAddColumnAt: (fieldId: string, isSystem: boolean, targetColId?: string | null, position: 'before' | 'after' = 'after') => {
+        if (!isSystem) {
+          updateField(fieldId, { showInTable: true });
+        }
+        setInterfaceSettings(prev => {
+          const currentCols = buildSeedColumns(prev.master.columns);
+          const existingIdx = currentCols.findIndex(c => c.fieldId === fieldId);
+          let colItem = existingIdx !== -1
+            ? { ...currentCols[existingIdx], visible: true }
+            : { fieldId, visible: true, inlineEdit: false, width: isSystem ? 140 : 200 };
+          if (existingIdx !== -1) {
+            currentCols.splice(existingIdx, 1);
+          }
+
+          let insertIdx = currentCols.length;
+          if (targetColId) {
+            const targetIdx = currentCols.findIndex(c => c.fieldId === targetColId);
+            if (targetIdx !== -1) {
+              insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+            }
+          }
+          // Keep _record_key anchored at index 0 if present
+          if (insertIdx === 0 && currentCols[0]?.fieldId === '_record_key') {
+            insertIdx = 1;
+          }
+          currentCols.splice(insertIdx, 0, colItem);
+
+          return {
+            ...prev,
+            master: { ...prev.master, columns: currentCols }
+          };
+        });
+        setSelectedId(fieldId);
+        toast.success(isSystem ? "System column added to table!" : "Column added to table view!");
+      },
+      onReorderColumn: (sourceColId: string, targetColId: string, position: 'before' | 'after') => {
+        if (sourceColId === '_record_key' || sourceColId === targetColId) return;
+        setInterfaceSettings(prev => {
+          const currentCols = buildSeedColumns(prev.master.columns);
+          const sourceIdx = currentCols.findIndex(c => c.fieldId === sourceColId);
+          if (sourceIdx === -1) return prev;
+          const [moved] = currentCols.splice(sourceIdx, 1);
+          let targetIdx = currentCols.findIndex(c => c.fieldId === targetColId);
+          if (targetIdx === -1) {
+            currentCols.push(moved);
+          } else {
+            let insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+            if (insertIdx === 0 && currentCols[0]?.fieldId === '_record_key') {
+              insertIdx = 1;
+            }
+            currentCols.splice(insertIdx, 0, moved);
+          }
+          return {
+            ...prev,
+            master: { ...prev.master, columns: currentCols }
+          };
+        });
+      },
+      onResizeColumn: (colId: string, widthPx: number) => {
+        const clamped = Math.max(72, Math.min(600, Math.round(widthPx)));
+        setInterfaceSettings(prev => {
+          const currentCols = buildSeedColumns(prev.master.columns);
+          const idx = currentCols.findIndex(c => c.fieldId === colId);
+          if (idx !== -1) {
+            currentCols[idx] = { ...currentCols[idx], width: clamped };
+          } else {
+            currentCols.push({ fieldId: colId, visible: true, inlineEdit: false, width: clamped });
+          }
+          return {
+            ...prev,
+            master: { ...prev.master, columns: currentCols }
+          };
+        });
+      },
+      onRemoveColumn: (colId: string) => {
+        if (colId === '_record_key') return;
+        const isSystem = ['createdAt', 'createdBy', 'updatedAt', 'status', 'nextStep', 'assigneeId', 'participantIds'].includes(colId);
+        if (!isSystem) {
+          updateField(colId, { showInTable: false });
+        }
+        setInterfaceSettings(prev => {
+          const currentCols = buildSeedColumns(prev.master.columns);
+          const nextCols = currentCols.map(c => c.fieldId === colId ? { ...c, visible: false } : c);
+          return {
+            ...prev,
+            master: { ...prev.master, columns: nextCols }
+          };
+        });
+        setSelectedIds(prev => prev.filter(x => x !== colId));
+        toast.success("Column removed");
+      }
+    };
+  }, [draftModuleForPreview, masterDesignRecords, displayFields, workflow]);
 
   const handleSave = useCallback(async (): Promise<ModuleVersionSnapshot | null> => {
     if (draftMode) {
@@ -3554,6 +3674,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           config: {
             titleFieldId: moduleSettings.titleFieldId,
             subtitleFieldIds: moduleSettings.subtitleFieldIds,
+      headerMetrics: (moduleSettings as any).headerMetrics || [],
+      recordHeaderMetrics: (moduleSettings as any).recordHeaderMetrics || [],
           },
           id: id !== 'new' ? id : undefined,
           enabled: moduleSettings.status === 'ACTIVE',
@@ -4297,6 +4419,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setDraggedFieldInfo(null);
     setDragOverInfo(null);
     setPreviewLayout(null);
+    setIsMasterCanvasDragOver(false);
   };
 
   const handleColumnDragStart = (e: React.DragEvent, index: number) => {
@@ -4337,6 +4460,20 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
   const handleColumnDrop = (e: React.DragEvent, targetIndex: number) => {
     e.preventDefault();
+    const jsonStr = e.dataTransfer.getData('application/json');
+    if (jsonStr) {
+      try {
+        const data = JSON.parse(jsonStr);
+        if (data?.type === 'master-column-add' && data.fieldId) {
+          e.stopPropagation();
+          const targetCol = activeColumns[targetIndex];
+          const side = tableDropIndicator?.hoveredIndex === targetIndex ? (tableDropIndicator.side === 'left' ? 'before' : 'after') : 'before';
+          masterDesignPreviewConfig.onAddColumnAt?.(data.fieldId, Boolean(data.isSystem), targetCol?.id || null, side);
+          setTableDropIndicator(null);
+          return;
+        }
+      } catch { /* ignore */ }
+    }
     const sourceIndexStr = e.dataTransfer.getData('text/plain');
     if (!sourceIndexStr) return;
     const sourceIndex = parseInt(sourceIndexStr, 10);
@@ -6536,7 +6673,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       style={{ gridColumn: `span ${Math.max(4, Math.min(12, field.colSpan || 6))}` }}
                       className="p-3 bg-white dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl space-y-1"
                     >
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block truncate">{field.label || field.name}</label>
+                      <label className="text-xs font-medium text-zinc-400 block truncate">{field.label || field.name}</label>
                       <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
                         {String(activeItem?.raw?.[field.id] || activeItem?.raw?.[field.name || ''] || field.defaultValue || 'Sample Value')}
                       </div>
@@ -6796,6 +6933,13 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 renderRelationshipM2MMock(block)
               ) : block.type === 'rollup' ? (
                 renderRollupMock(block)
+              ) : block.type === 'global_metric' ? (
+                <div className="pointer-events-none">
+                  <GlobalMetricEmbed
+                    config={block.metricConfig || { kpiId: '', variant: 'compact' }}
+                    editMode={true}
+                  />
+                </div>
               ) : block.type === 'connector' ? (
                 <div className="p-3.5 bg-indigo-500/5 border border-indigo-500/20 rounded-xl flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -6923,7 +7067,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   };
 
   const studioContent = isLoading && !draftMode ? (
-    <BuilderLoader label="Loading Module Builder..." icon={Layers} />
+    <BuilderLoader label="Loading Module Studio..." icon={Layers} />
   ) : (
     <div className="h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
       {/* Top Global Module Header (48px standalone / 44px compact in draftMode) */}
@@ -7021,7 +7165,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             {!draftMode && (
               <>
                 <span className="hidden xl:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-                  Module Builder
+                  Module Studio
                 </span>
                 <span className="hidden xl:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
               </>
@@ -7118,7 +7262,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
         {/* Center: 7 Studio Navigation Tabs (Desktop >= 1024px) */}
         <nav
-          aria-label="Module Builder Sections"
+          aria-label="Module Studio Sections"
           className="hidden lg:flex items-center gap-0.5 min-w-0 shrink-0 select-none"
         >
           {allStudioTabs.map((t) => {
@@ -7355,7 +7499,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   type="text" 
                   value={sidebarSearch}
                   onChange={(e) => setSidebarSearch(e.target.value)}
-                  placeholder="Search blocks..."
+                  placeholder={activeViewMode === 'master' ? "Search fields..." : "Search blocks..."}
                   className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-2.5 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors"
                 />
               </div>
@@ -7430,170 +7574,46 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   );
 
                   return (
-                    <div className="space-y-6 animate-in fade-in duration-300">
-                      {/* Section: Custom Fields */}
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between px-1">
-                          <h4 className="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">Available Fields</h4>
-                          <span className="text-[8px] font-bold text-zinc-300 dark:text-zinc-800">{filtered.length}</span>
-                        </div>
-                        
-                        {sortedFiltered.length === 0 ? (
-                          <p className="text-[11px] text-zinc-400 dark:text-zinc-600 italic px-1">No custom fields found</p>
-                        ) : (
-                          <div className="space-y-5">
-                            {groups.map((group) => (
-                              <div key={group.tabLabel} className="space-y-2">
-                                <div className="flex items-center gap-2 px-1 border-b border-zinc-100/50 dark:border-zinc-900/50 pb-1">
-                                  <div className="w-1.5 h-1.5 rounded-full bg-indigo-500/40" />
-                                  <span className="text-[9px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">{group.tabLabel}</span>
-                                </div>
-                                <div className="space-y-2">
-                                  {group.fields.map((field) => {
-                                    const isAlreadyActive = interfaceSettings.master.layoutType === 'cards'
-                                      ? ((interfaceSettings.master.cardFields || []).length > 0
-                                          ? interfaceSettings.master.cardFields.some(cf => cf.fieldId === field.id && cf.visible !== false)
-                                          : displayFields.slice(1, 4).some(df => df.id === field.id))
-                                      : (interfaceSettings.master.columns && interfaceSettings.master.columns.length > 0)
-                                        ? interfaceSettings.master.columns.some(c => c.fieldId === field.id && c.visible !== false)
-                                        : field.showInTable === true;
-                                    const fieldDef = FIELD_CATEGORIES.flatMap(c => c.fields).find(f => f.id === field.type);
-                                    const Icon = fieldDef?.icon || TableProperties;
-                                    
-                                    return (
-                                      <div
-                                        key={field.id}
-                                        draggable
-                                        onDragStart={(e) => {
-                                          handleDragStart(e, { type: 'master-column-add', fieldId: field.id });
-                                        }}
-                                        onDragEnd={handleDragEnd}
-                                        onClick={() => {
-                                          if (interfaceSettings.master.layoutType === 'cards') {
-                                            setInterfaceSettings((prev: any) => {
-                                              const cardFields = prev.master.cardFields || [];
-                                              const currentFields = cardFields.length > 0
-                                                ? cardFields
-                                                : displayFields.slice(1, 4).map(df => ({ fieldId: df.id, visible: true }));
-                                              
-                                              if (currentFields.some((cf: any) => cf.fieldId === field.id)) {
-                                                return {
-                                                  ...prev,
-                                                  master: {
-                                                    ...prev.master,
-                                                    cardFields: currentFields.map((cf: any) => cf.fieldId === field.id ? { ...cf, visible: !cf.visible } : cf)
-                                                  }
-                                                };
-                                              }
-                                              return {
-                                                ...prev,
-                                                master: {
-                                                  ...prev.master,
-                                                  cardFields: [...currentFields, { fieldId: field.id, visible: true }]
-                                                }
-                                              };
-                                            });
-                                            setSelectedId('__table_settings');
-                                          } else {
-                                            if (!isAlreadyActive) {
-                                              updateField(field.id, { showInTable: true });
-                                              setInterfaceSettings(prev => {
-                                                const cols = prev.master.columns || [];
-                                                if (cols.some(c => c.fieldId === field.id)) {
-                                                  return {
-                                                    ...prev,
-                                                    master: {
-                                                      ...prev.master,
-                                                      columns: cols.map(c => c.fieldId === field.id ? { ...c, visible: true } : c)
-                                                    }
-                                                  };
-                                                }
-                                                return {
-                                                  ...prev,
-                                                  master: {
-                                                    ...prev.master,
-                                                    columns: [...cols, { fieldId: field.id, visible: true, inlineEdit: false, width: 200 }]
-                                                  }
-                                                };
-                                              });
-                                            }
-                                            setSelectedId(field.id);
-                                          }
-                                        }}
-                                        className={cn(
-                                          "flex items-center justify-between p-3 rounded-xl border transition-all cursor-grab active:cursor-grabbing hover:shadow-sm group",
-                                          isAlreadyActive 
-                                            ? "bg-zinc-50/50 dark:bg-zinc-900/20 border-indigo-500/20 text-zinc-500" 
-                                            : "bg-white dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-900 dark:text-zinc-200"
-                                        )}
-                                      >
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                          <div className={cn(
-                                            "w-7 h-7 rounded-lg flex items-center justify-center border transition-colors",
-                                            isAlreadyActive 
-                                              ? "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-400" 
-                                              : "bg-indigo-500/5 border-indigo-500/10 text-indigo-500"
-                                          )}>
-                                            <Icon size={13} />
-                                          </div>
-                                          <div className="min-w-0 leading-tight">
-                                            <p className="text-[11px] font-bold truncate">{field.label || field.name}</p>
-                                            <p className="text-[8px] text-zinc-400 font-bold uppercase tracking-wider">{field.type}</p>
-                                          </div>
-                                        </div>
-                                        
-                                        {isAlreadyActive ? (
-                                          <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 text-[8px] font-black uppercase tracking-widest rounded">Active</span>
-                                        ) : (
-                                          <span className="opacity-0 group-hover:opacity-100 px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[8px] font-bold uppercase tracking-widest rounded border border-zinc-200 dark:border-zinc-700 transition-opacity">Add</span>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
+                    <>
                       {/* Section: System Metadata Fields */}
                       {systemFields.length > 0 && (
-                        <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
+                        <div className="space-y-1.5">
                           <div className="flex items-center justify-between px-1">
-                            <h4 className="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">System Metadata</h4>
-                            <span className="text-[8px] font-bold text-zinc-300 dark:text-zinc-800">{systemFields.length}</span>
+                            <h4 className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">System</h4>
+                            <span className="text-[9px] font-mono text-zinc-400 dark:text-zinc-600">{systemFields.length}</span>
                           </div>
-                          
-                          <div className="space-y-2">
+
+                          <div className="space-y-1">
                             {systemFields.map((field) => {
-                              const isAlreadyActive = field.id === '_record_key' || (
+                              const isLockedKey = field.id === '_record_key';
+                              const isAlreadyActive = isLockedKey || (
                                 interfaceSettings.master.layoutType === 'cards'
                                   ? ((interfaceSettings.master.cardFields || []).length > 0
                                       ? interfaceSettings.master.cardFields.some(cf => cf.fieldId === field.id && cf.visible !== false)
                                       : displayFields.slice(1, 4).some(df => df.id === field.id))
                                   : interfaceSettings.master.columns?.some(c => c.fieldId === field.id && c.visible !== false)
                               );
-                              const Icon = field.id === '_record_key' ? Key : field.type === 'user' ? Users : Calendar;
-                              
+                              const isSelected = selectedId === field.id;
+                              const Icon = isLockedKey ? Key : field.type === 'user' || field.type === 'multi-user' ? Users : Calendar;
+
                               return (
                                 <div
                                   key={field.id}
-                                  draggable={field.id !== '_record_key'}
+                                  draggable={!isLockedKey}
                                   onDragStart={(e) => {
-                                    if (field.id === '_record_key') return;
+                                    if (isLockedKey) return;
                                     handleDragStart(e, { type: 'master-column-add', fieldId: field.id, isSystem: true });
                                   }}
                                   onDragEnd={handleDragEnd}
                                   onClick={() => {
-                                    if (field.id === '_record_key') return;
+                                    if (isLockedKey) return;
                                     if (interfaceSettings.master.layoutType === 'cards') {
                                       setInterfaceSettings((prev: any) => {
                                         const cardFields = prev.master.cardFields || [];
                                         const currentFields = cardFields.length > 0
                                           ? cardFields
                                           : displayFields.slice(1, 4).map(df => ({ fieldId: df.id, visible: true }));
-                                        
+
                                         if (currentFields.some((cf: any) => cf.fieldId === field.id)) {
                                           return {
                                             ...prev,
@@ -7637,32 +7657,39 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                       setSelectedId(field.id);
                                     }
                                   }}
+                                  title={`${field.label} (system) — ${isLockedKey ? 'Always visible' : isAlreadyActive ? 'Active in view · Click to configure' : 'Click or drag to add'}`}
                                   className={cn(
-                                    "flex items-center justify-between p-3 rounded-xl border transition-all cursor-grab active:cursor-grabbing hover:shadow-sm group",
-                                    isAlreadyActive 
-                                      ? "bg-zinc-50/50 dark:bg-zinc-900/20 border-indigo-500/20 text-zinc-500" 
-                                      : "bg-white dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-900 dark:text-zinc-200"
+                                    "group h-8 px-2 rounded-lg border flex items-center gap-1.5 transition-all select-none",
+                                    isLockedKey ? "cursor-default" : "cursor-grab active:cursor-grabbing active:scale-[0.98]",
+                                    isSelected
+                                      ? "border-indigo-400/80 dark:border-indigo-500/70 bg-indigo-50/70 dark:bg-indigo-500/15"
+                                      : isAlreadyActive
+                                        ? "border-zinc-200/70 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/40 hover:border-indigo-400/70 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10"
+                                        : "border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:border-indigo-400/70 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10"
                                   )}
                                 >
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className={cn(
-                                      "w-7 h-7 rounded-lg flex items-center justify-center border transition-colors",
-                                      isAlreadyActive 
-                                        ? "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-400" 
-                                        : "bg-amber-500/5 border-amber-500/10 text-amber-500"
-                                    )}>
-                                      <Icon size={13} />
-                                    </div>
-                                    <div className="min-w-0 leading-tight">
-                                      <p className="text-[11px] font-bold truncate">{field.label}</p>
-                                      <p className="text-[8px] text-zinc-400 font-bold uppercase tracking-wider">system</p>
-                                    </div>
+                                  <div className={cn(
+                                    "w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors",
+                                    isSelected || isAlreadyActive
+                                      ? "bg-indigo-500/12 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400"
+                                      : "bg-zinc-100/90 dark:bg-zinc-800 group-hover:bg-indigo-500/15 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                                  )}>
+                                    <Icon size={11} />
                                   </div>
-                                  
+                                  <span className={cn(
+                                    "text-[11px] font-medium truncate flex-1 transition-colors",
+                                    isSelected
+                                      ? "text-indigo-950 dark:text-indigo-100"
+                                      : isAlreadyActive
+                                        ? "text-zinc-900 dark:text-zinc-100"
+                                        : "text-zinc-700 dark:text-zinc-300 group-hover:text-zinc-950 dark:group-hover:text-white"
+                                  )}>
+                                    {field.label}
+                                  </span>
                                   {isAlreadyActive ? (
-                                    <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 text-[8px] font-black uppercase tracking-widest rounded">Active</span>
+                                    <Check size={12} strokeWidth={2.25} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
                                   ) : (
-                                    <span className="opacity-0 group-hover:opacity-100 px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[8px] font-bold uppercase tracking-widest rounded border border-zinc-200 dark:border-zinc-700 transition-opacity">Add</span>
+                                    <Plus size={12} className="opacity-0 group-hover:opacity-100 text-indigo-500 dark:text-indigo-400 transition-opacity shrink-0" />
                                   )}
                                 </div>
                               );
@@ -7670,7 +7697,147 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
                         </div>
                       )}
-                    </div>
+
+                      {/* Section: Custom Fields grouped by tab */}
+                      {sortedFiltered.length === 0 ? (
+                        <div className={cn("space-y-1.5", systemFields.length > 0 && "pt-3 border-t border-zinc-100 dark:border-zinc-800/70")}>
+                          <div className="flex items-center justify-between px-1">
+                            <h4 className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Available Fields</h4>
+                            <span className="text-[9px] font-mono text-zinc-400 dark:text-zinc-600">0</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 px-1 py-1">No fields found</p>
+                        </div>
+                      ) : (
+                        groups.map((group, groupIndex) => (
+                          <div
+                            key={group.tabLabel}
+                            className={cn(
+                              "space-y-1.5",
+                              groupIndex === 0 && systemFields.length > 0 && "pt-3 border-t border-zinc-100 dark:border-zinc-800/70"
+                            )}
+                          >
+                            <div className="flex items-center justify-between px-1">
+                              <h4 className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider truncate">
+                                {group.tabLabel}
+                              </h4>
+                              <span className="text-[9px] font-mono text-zinc-400 dark:text-zinc-600 shrink-0">
+                                {group.fields.length}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              {group.fields.map((field) => {
+                                const isAlreadyActive = interfaceSettings.master.layoutType === 'cards'
+                                  ? ((interfaceSettings.master.cardFields || []).length > 0
+                                      ? interfaceSettings.master.cardFields.some(cf => cf.fieldId === field.id && cf.visible !== false)
+                                      : displayFields.slice(1, 4).some(df => df.id === field.id))
+                                  : (interfaceSettings.master.columns && interfaceSettings.master.columns.length > 0)
+                                    ? interfaceSettings.master.columns.some(c => c.fieldId === field.id && c.visible !== false)
+                                    : field.showInTable === true;
+                                const isSelected = selectedId === field.id;
+                                const fieldDef = FIELD_CATEGORIES.flatMap(c => c.fields).find(f => f.id === field.type);
+                                const Icon = fieldDef?.icon || TableProperties;
+
+                                return (
+                                  <div
+                                    key={field.id}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      handleDragStart(e, { type: 'master-column-add', fieldId: field.id });
+                                    }}
+                                    onDragEnd={handleDragEnd}
+                                    onClick={() => {
+                                      if (interfaceSettings.master.layoutType === 'cards') {
+                                        setInterfaceSettings((prev: any) => {
+                                          const cardFields = prev.master.cardFields || [];
+                                          const currentFields = cardFields.length > 0
+                                            ? cardFields
+                                            : displayFields.slice(1, 4).map(df => ({ fieldId: df.id, visible: true }));
+
+                                          if (currentFields.some((cf: any) => cf.fieldId === field.id)) {
+                                            return {
+                                              ...prev,
+                                              master: {
+                                                ...prev.master,
+                                                cardFields: currentFields.map((cf: any) => cf.fieldId === field.id ? { ...cf, visible: !cf.visible } : cf)
+                                              }
+                                            };
+                                          }
+                                          return {
+                                            ...prev,
+                                            master: {
+                                              ...prev.master,
+                                              cardFields: [...currentFields, { fieldId: field.id, visible: true }]
+                                            }
+                                          };
+                                        });
+                                        setSelectedId('__table_settings');
+                                      } else {
+                                        if (!isAlreadyActive) {
+                                          updateField(field.id, { showInTable: true });
+                                          setInterfaceSettings(prev => {
+                                            const cols = prev.master.columns || [];
+                                            if (cols.some(c => c.fieldId === field.id)) {
+                                              return {
+                                                ...prev,
+                                                master: {
+                                                  ...prev.master,
+                                                  columns: cols.map(c => c.fieldId === field.id ? { ...c, visible: true } : c)
+                                                }
+                                              };
+                                            }
+                                            return {
+                                              ...prev,
+                                              master: {
+                                                ...prev.master,
+                                                columns: [...cols, { fieldId: field.id, visible: true, inlineEdit: false, width: 200 }]
+                                              }
+                                            };
+                                          });
+                                        }
+                                        setSelectedId(field.id);
+                                      }
+                                    }}
+                                    title={`${field.label || field.name} (${field.type}) — ${isAlreadyActive ? 'Active in view · Click to configure' : 'Click or drag to add'}`}
+                                    className={cn(
+                                      "group h-8 px-2 rounded-lg border flex items-center gap-1.5 cursor-grab active:cursor-grabbing active:scale-[0.98] transition-all select-none",
+                                      isSelected
+                                        ? "border-indigo-400/80 dark:border-indigo-500/70 bg-indigo-50/70 dark:bg-indigo-500/15"
+                                        : isAlreadyActive
+                                          ? "border-zinc-200/70 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/40 hover:border-indigo-400/70 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10"
+                                          : "border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:border-indigo-400/70 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10"
+                                    )}
+                                  >
+                                    <div className={cn(
+                                      "w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors",
+                                      isSelected || isAlreadyActive
+                                        ? "bg-indigo-500/12 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400"
+                                        : "bg-zinc-100/90 dark:bg-zinc-800 group-hover:bg-indigo-500/15 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                                    )}>
+                                      <Icon size={11} />
+                                    </div>
+                                    <span className={cn(
+                                      "text-[11px] font-medium truncate flex-1 transition-colors",
+                                      isSelected
+                                        ? "text-indigo-950 dark:text-indigo-100"
+                                        : isAlreadyActive
+                                          ? "text-zinc-900 dark:text-zinc-100"
+                                          : "text-zinc-700 dark:text-zinc-300 group-hover:text-zinc-950 dark:group-hover:text-white"
+                                    )}>
+                                      {field.label || field.name}
+                                    </span>
+                                    {isAlreadyActive ? (
+                                      <Check size={12} strokeWidth={2.25} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                                    ) : (
+                                      <Plus size={12} className="opacity-0 group-hover:opacity-100 text-indigo-500 dark:text-indigo-400 transition-opacity shrink-0" />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </>
                   );
                 })()
               ) : (
@@ -8089,7 +8256,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <span>View & Toolbar</span>
                       </button>
 
-                      {(!interfaceSettings.master.layoutType || interfaceSettings.master.layoutType === 'table') && (
+                      {(!interfaceSettings.master.layoutType || interfaceSettings.master.layoutType === 'table' || interfaceSettings.master.layoutType === 'split') && (
                         <>
                           <div className="h-3.5 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0 mx-0.5" />
                           <button
@@ -8171,18 +8338,35 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                   {/* Real Workspace ModuleView Canvas */}
                   <div
+                    onDragOverCapture={(e) => {
+                      if (activeDragItem?.type === 'master-column-add') {
+                        e.preventDefault();
+                        if (!isMasterCanvasDragOver) setIsMasterCanvasDragOver(true);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setIsMasterCanvasDragOver(false);
+                      }
+                    }}
+                    onDropCapture={() => {
+                      setIsMasterCanvasDragOver(false);
+                    }}
                     className={cn(
                       'flex-1 rounded-2xl border bg-white dark:bg-zinc-950 shadow-sm overflow-hidden flex flex-col min-h-[600px] transition-all',
-                      selectedId === '__table_settings'
+                      isMasterCanvasDragOver || tableDropIndicator
+                        ? 'border-indigo-500 ring-2 ring-indigo-500/35'
+                        : selectedId === '__table_settings'
                         ? 'border-indigo-400 ring-2 ring-indigo-500/20'
-                        : tableDropIndicator
-                        ? 'border-indigo-500 ring-4 ring-indigo-500/25'
                         : 'border-zinc-200 dark:border-zinc-800'
                     )}
                   >
                     <ModuleView
                       key={`design-master-${id || 'new'}`}
-                      previewConfig={masterDesignPreviewConfig}
+                      previewConfig={{
+                        ...masterDesignPreviewConfig,
+                        selectedDesignTargetId: selectedId,
+                      }}
                     />
                   </div>
                 </div>
@@ -8609,7 +8793,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                   setSelectedFormId(f.id);
                                 }}
                                 className="h-7 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 text-[10px] font-semibold text-zinc-600 dark:text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-600 flex items-center gap-1 transition-colors"
-                                title={`Form button (${f.usage}) - click to edit in Form Builder`}
+                                title={`Form button (${f.usage}) - click to edit in Form Studio`}
                               >
                                 <FileText size={11} className="text-indigo-500" />
                                 <span>{f.settings?.workspaceButtonLabel || f.name}</span>
@@ -9595,7 +9779,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                 className="space-y-2.5 relative"
                               >
                                 <div className="flex items-center justify-between px-1">
-                                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+                                  <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5 relative group/label">
                                     {block.label}
                                     {block.required && <span className="text-rose-500">*</span>}
                                     {block.tooltip && (
@@ -9819,36 +10003,20 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   )}
 
                   {/* Creation Modal Overlay */}
-                  <AnimatePresence>
-                    {previewView === 'create' && (
-                      <motion.div 
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-zinc-950/40 backdrop-blur-sm"
-                      >
-                        <motion.div 
-                          initial={{ scale: 0.9, opacity: 0, y: 20 }}
-                          animate={{ scale: 1, opacity: 1, y: 0 }}
-                          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                          className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-[2.5rem] shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[85vh]"
-                        >
-                          <div className="p-8 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-                            <div className="space-y-1">
-                               <h3 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight">
-                                 {forms.find(f => f.usage === 'workspace_create')?.name || 'New Record'}
-                               </h3>
-                               <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Workspace Creation Form</p>
-                            </div>
-                            <button 
-                              onClick={() => setPreviewView('table')}
-                              className="w-10 h-10 flex items-center justify-center rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-400 hover:text-zinc-900 transition-all"
-                            >
-                              <X size={18} />
-                            </button>
-                          </div>
+                  <AuroraModal
+                    isOpen={previewView === 'create'}
+                    onClose={() => setPreviewView('table')}
+                    className="max-w-2xl max-h-[85vh]"
+                  >
+                    <AuroraModalHeader
+                      title={forms.find(f => f.usage === 'workspace_create')?.name || 'New Record'}
+                      subtitle="Workspace Creation Form"
+                      icon={<Plus size={18} />}
+                      tone="indigo"
+                      onClose={() => setPreviewView('table')}
+                    />
 
-                          <div className="flex-1 overflow-y-auto p-10 custom-scrollbar">
+                    <div className="flex-1 overflow-y-auto p-6 sm:p-8 custom-scrollbar">
                             {(() => {
                               const createForm = forms.find(f => f.usage === 'workspace_create');
                               if (!createForm) return <p className="text-center text-zinc-500 py-12">No creation form configured.</p>;
@@ -9930,7 +10098,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                                </div>
                                              ) : (
                                                <>
-                                                 <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest px-1 flex items-center gap-1.5 relative group/label">
+                                                 <label className="text-xs font-medium text-zinc-400 px-1 flex items-center gap-1.5 relative group/label">
                                                    {fObj.labelOverride || field?.label}
                                                    {field?.tooltip && (
                                                      <div className="relative cursor-help">
@@ -10018,74 +10186,73 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             })()}
                           </div>
 
-                          <div className="p-8 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/30 dark:bg-zinc-900/30 flex items-center gap-4">
-                             <button 
-                               onClick={() => setPreviewView('table')}
-                               className="px-8 py-3.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-zinc-900 transition-all"
-                             >
-                               Discard
-                             </button>
-                              <button 
-                                onClick={() => {
-                                  const createForm = forms.find(f => f.usage === 'workspace_create');
-                                  if (!createForm) return;
+                    <AuroraModalFooter>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewView('table')}
+                        className={AURORA_MODAL_CANCEL_BTN}
+                      >
+                        Discard
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const createForm = forms.find(f => f.usage === 'workspace_create');
+                          if (!createForm) return;
 
-                                  // Validation
-                                  const errors: Record<string, string> = {};
-                                  const allFormFields = createForm.isMultistep 
-                                    ? (createForm.steps || []).flatMap((s: any) => s.fields || [])
-                                    : (createForm.fields || []);
+                          // Validation
+                          const errors: Record<string, string> = {};
+                          const allFormFields = createForm.isMultistep 
+                            ? (createForm.steps || []).flatMap((s: any) => s.fields || [])
+                            : (createForm.fields || []);
 
-                                  allFormFields.forEach((fObj: any) => {
-                                    if (fObj.id.startsWith('visual-')) return;
-                                    
-                                    // Only validate if field is visible
-                                    const isVisible = evaluateVisibilityRule(fObj.visibilityRule || fObj.visibility, moduleState);
+                          allFormFields.forEach((fObj: any) => {
+                            if (fObj.id.startsWith('visual-')) return;
+                            
+                            // Only validate if field is visible
+                            const isVisible = evaluateVisibilityRule(fObj.visibilityRule || fObj.visibility, moduleState);
 
-                                    if (!isVisible) return;
+                            if (!isVisible) return;
 
-                                    const val = moduleState[fObj.id];
-                                    const fieldDef = layout.find(f => f.id === fObj.id);
-                                    
-                                    // Check required (from form field OR layout definition)
-                                    const isRequired = fObj.required || fieldDef?.required;
-                                    if (isRequired && (!val || (Array.isArray(val) && val.length === 0))) {
-                                      errors[fObj.id] = `${fieldDef?.label || fObj.id} is required.`;
-                                    }
-                                    
-                                    // Check regex
-                                    if (fObj.validation?.pattern && val) {
-                                      try {
-                                        const regex = new RegExp(fObj.validation.pattern);
-                                        if (!regex.test(String(val))) {
-                                          errors[fObj.id] = fObj.validation.errorMessage || `${fieldDef?.label || fObj.id} is invalid.`;
-                                        }
-                                      } catch (e) {
-                                        console.error('Invalid regex pattern:', fObj.validation.pattern);
-                                      }
-                                    }
-                                  });
+                            const val = moduleState[fObj.id];
+                            const fieldDef = layout.find(f => f.id === fObj.id);
+                            
+                            // Check required (from form field OR layout definition)
+                            const isRequired = fObj.required || fieldDef?.required;
+                            if (isRequired && (!val || (Array.isArray(val) && val.length === 0))) {
+                              errors[fObj.id] = `${fieldDef?.label || fObj.id} is required.`;
+                            }
+                            
+                            // Check regex
+                            if (fObj.validation?.pattern && val) {
+                              try {
+                                const regex = new RegExp(fObj.validation.pattern);
+                                if (!regex.test(String(val))) {
+                                  errors[fObj.id] = fObj.validation.errorMessage || `${fieldDef?.label || fObj.id} is invalid.`;
+                                }
+                              } catch (e) {
+                                console.error('Invalid regex pattern:', fObj.validation.pattern);
+                              }
+                            }
+                          });
 
-                                  setFormErrors(errors);
+                          setFormErrors(errors);
 
-                                  if (Object.keys(errors).length > 0) {
-                                    toast.error('Please fix the errors before submitting.');
-                                    return;
-                                  }
+                          if (Object.keys(errors).length > 0) {
+                            toast.error('Please fix the errors before submitting.');
+                            return;
+                          }
 
-                                  toast.success(createForm.settings?.successMessage || 'Record simulated creation!');
-                                  setPreviewView('table');
-                                  setFormErrors({});
-                                }}
-                               className="flex-1 py-3.5 bg-indigo-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-indigo-500/20 hover:bg-indigo-500 transition-all"
-                             >
-                               {forms.find(f => f.usage === 'workspace_create')?.settings?.submitLabel || 'Create Record'}
-                             </button>
-                          </div>
-                        </motion.div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                          toast.success(createForm.settings?.successMessage || 'Record simulated creation!');
+                          setPreviewView('table');
+                          setFormErrors({});
+                        }}
+                        className={AURORA_MODAL_PRIMARY_BTN}
+                      >
+                        {forms.find(f => f.usage === 'workspace_create')?.settings?.submitLabel || 'Create Record'}
+                      </button>
+                    </AuroraModalFooter>
+                  </AuroraModal>
                     </div>
                   )}
                 </div>
@@ -10418,10 +10585,34 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                     </button>
                                   );
                                 })}
-                              </div>
-                            )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
+                              <GlobalMetricMultiPicker
+                                label="Module List Header Ribbon"
+                                description="Pin up to 6 Global Metrics above this module's table, kanban, and card views."
+                                metrics={(moduleSettings as any).headerMetrics || []}
+                                onChange={(next) =>
+                                  setModuleSettings((prev: any) => ({ ...prev, headerMetrics: next }))
+                                }
+                                defaultVariant="strip"
+                                maxItems={6}
+                              />
+                              <GlobalMetricMultiPicker
+                                label="Record Header Summary Pills"
+                                description="Pin up to 3 record-scoped Global Metrics in the top header of every record."
+                                metrics={(moduleSettings as any).recordHeaderMetrics || []}
+                                onChange={(next) =>
+                                  setModuleSettings((prev: any) => ({ ...prev, recordHeaderMetrics: next }))
+                                }
+                                defaultVariant="pill"
+                                maxItems={3}
+                                allowRecordScope={true}
+                              />
+                            </div>
                           </div>
-                        </div>
                       </section>
                     </div>
                   </div>
@@ -10682,7 +10873,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors self-start sm:self-auto cursor-pointer"
                           >
                             <ShieldCheck size={14} />
-                            <span>Open Roles Builder</span>
+                            <span>Open Role Studio</span>
                             <ArrowRight size={13} />
                           </button>
                         </div>
@@ -10770,7 +10961,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                       onClick={() => navigate(`/workspace/settings/builder/role/${grp.id}`)}
                                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors shrink-0 cursor-pointer"
                                     >
-                                      <span>Edit in Role Builder</span>
+                                      <span>Edit in Role Studio</span>
                                       <ArrowRight size={12} />
                                     </button>
                                   </div>
@@ -11351,7 +11542,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
                   >
                     <Settings2 size={13} />
-                    <span>Open Rules Builder</span>
+                    <span>Open Rule Studio</span>
                   </button>
                 </div>
                 {validationRules.length === 0 ? (
@@ -11361,7 +11552,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     {validationRules.map((r: any, idx: number) => (
                       <div key={r.id || idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
                         <span className="font-medium text-zinc-800 dark:text-zinc-100">{r.name || r.message || `Rule ${idx + 1}`}</span>
-                        <button type="button" onClick={() => setSpecialistModal('validations')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Builder</button>
+                        <button type="button" onClick={() => setSpecialistModal('validations')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Studio</button>
                       </div>
                     ))}
                   </div>
@@ -11393,7 +11584,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Automations ({localAutomations.length})</h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Event triggers, notifications, and SLA rules open in the dedicated Automation Builder modal.
+                      Event triggers, notifications, and SLA rules open in the dedicated Automation Studio modal.
                     </p>
                   </div>
                   <button
@@ -11402,7 +11593,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
                   >
                     <Settings2 size={13} />
-                    <span>Open Automation Builder</span>
+                    <span>Open Automation Studio</span>
                   </button>
                 </div>
                 {localAutomations.length === 0 ? (
@@ -11412,7 +11603,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     {localAutomations.map((a: any, idx: number) => (
                       <div key={a.id || idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
                         <span className="font-medium text-zinc-800 dark:text-zinc-100">{a.name || `Automation ${idx + 1}`}</span>
-                        <button type="button" onClick={() => setSpecialistModal('automation')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Builder</button>
+                        <button type="button" onClick={() => setSpecialistModal('automation')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Studio</button>
                       </div>
                     ))}
                   </div>
@@ -11428,7 +11619,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {workflow?.name || `${moduleSettings.name} Lifecycle Workflow`}
                     </h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      {(workflow?.nodes || []).length} stages · {(workflow?.edges || []).length} transitions. Edit visually in the Workflow Builder modal.
+                      {(workflow?.nodes || []).length} stages · {(workflow?.edges || []).length} transitions. Edit visually in the Workflow Studio modal.
                     </p>
                   </div>
                   <button
@@ -11437,7 +11628,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
                   >
                     <Settings2 size={13} />
-                    <span>Open Workflow Builder</span>
+                    <span>Open Workflow Studio</span>
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -11456,7 +11647,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Forms ({forms.length})</h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Forms open in Aurora’s dedicated Form Builder modal while staying bound to {moduleSettings.name}’s fields.
+                      Forms open in Aurora’s dedicated Form Studio modal while staying bound to {moduleSettings.name}’s fields.
                     </p>
                   </div>
                   <button
@@ -11465,7 +11656,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
                   >
                     <Settings2 size={13} />
-                    <span>Open Form Builder</span>
+                    <span>Open Form Studio</span>
                   </button>
                 </div>
                 {forms.length === 0 ? (
@@ -11486,7 +11677,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           }}
                           className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer"
                         >
-                          Edit in Builder
+                          Edit in Studio
                         </button>
                       </div>
                     ))}
@@ -11511,12 +11702,12 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             }
             builderName={
               specialistModal === 'forms'
-                ? 'Form Builder'
+                ? 'Form Studio'
                 : specialistModal === 'workflow'
-                ? 'Workflow Builder'
+                ? 'Workflow Studio'
                 : specialistModal === 'validations'
-                ? 'Rule Builder'
-                : 'Automation Builder'
+                ? 'Rule Studio'
+                : 'Automation Studio'
             }
             backLabel="Back to Module"
             builderContext={{ mode: 'in_context', hostType: 'module', hostId: routeId }}
@@ -11664,7 +11855,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <div className="space-y-5 pt-4">
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">Shared Column Span</label>
+                              <label className="text-xs font-medium text-zinc-500">Shared Column Span</label>
                             </div>
                             <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3.5 flex items-center">
                               <input 
@@ -11755,7 +11946,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         </div>
 
                         <div className="space-y-4">
-                          <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Source Field</label>
+                          <label className="text-xs font-medium text-zinc-400 px-1">Source Field</label>
                           <select 
                             value={moduleSettings.titleFieldId || ''}
                             onChange={(e) => {
@@ -11765,11 +11956,11 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none cursor-pointer"
                           >
                             <option value="">Default (Record ID/Key)</option>
-                            {layout
-                              .filter(f => !['tab', 'section', 'button', 'spacer', 'heading'].includes(f.type))
+                            {allFields
+                              .filter(f => !isContainerField(f.type) && !['tab', 'section', 'button', 'spacer', 'heading', 'divider', 'alert', 'html'].includes(f.type))
                               .map(field => (
                                 <option key={field.id} value={field.id}>
-                                  {field.label} ({field.type})
+                                  {field.label || field.name || field.id} ({field.type})
                                 </option>
                               ))}
                           </select>
@@ -11779,7 +11970,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         </div>
 
                         <div className="space-y-4 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                          <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Subtitle Fields</label>
+                          <label className="text-xs font-medium text-zinc-400 px-1">Subtitle Fields</label>
                           <div className="space-y-2">
                              <Reorder.Group 
                                axis="y" 
@@ -11790,7 +11981,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                className="space-y-2"
                              >
                                {(moduleSettings.subtitleFieldIds || []).map((id) => {
-                                 const field = layout.find(f => f.id === id) || METADATA_FIELDS.find(f => f.id === id);
+                                 const field = allFields.find(f => f.id === id) || METADATA_FIELDS.find(f => f.id === id);
                                  return (
                                    <Reorder.Item 
                                      key={id} 
@@ -11922,7 +12113,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Density Control Panel */}
                       <div className="space-y-3">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Form Density</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Form Density</label>
                         <div className="grid grid-cols-3 gap-2">
                           {(['compact', 'standard', 'spacious'] as const).map(d => (
                             <button
@@ -11946,7 +12137,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Layout Presets */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Detail Layout</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1 block">Detail Layout</label>
                         <div className="grid grid-cols-3 gap-2">
                           {(['tabs', 'split', 'sidebar', 'process', 'accordion'] as const).map(l => (
                             <button
@@ -11982,7 +12173,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Wizard Save Mode (Only for process layout) */}
                       {interfaceSettings.detail.layoutType === 'process' && (
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Wizard Save Mode</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block">Wizard Save Mode</label>
                           <div className="grid grid-cols-2 gap-2">
                             {([
                               { value: 'step', label: 'Step by Step' },
@@ -12018,7 +12209,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between px-1">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest font-black block">Show Tab Icons</label>
+                            <label className="text-xs font-medium text-zinc-500 font-medium block">Show Tab Icons</label>
                             <span className="text-[9px] text-zinc-400 block mt-0.5">Display icons on detail section tabs.</span>
                           </div>
                           <button
@@ -12043,7 +12234,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Detail View Mode */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Detail View Interaction</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1 block">Detail View Interaction</label>
                         <div className="grid grid-cols-2 gap-2">
                           {[
                             { value: 'page', label: 'New Page' },
@@ -12076,7 +12267,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between px-1">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Record Context Rail</label>
+                            <label className="text-xs font-medium text-zinc-500 block">Record Context Rail</label>
                             <span className="text-[9px] text-zinc-400 block mt-0.5">Configure the right-hand workspace activity & workflow sidebar.</span>
                           </div>
                           <button
@@ -12122,7 +12313,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Enable Context Rail */}
                       <div className="flex items-center justify-between px-1">
                         <div>
-                          <label className="text-[10px] font-bold text-zinc-900 dark:text-white uppercase tracking-widest block">Enable Context Rail</label>
+                          <label className="text-xs font-medium text-zinc-900 dark:text-white block">Enable Context Rail</label>
                           <span className="text-[9px] text-zinc-400 block mt-0.5">Show the right-hand contextual rail on records.</span>
                         </div>
                         <button
@@ -12152,7 +12343,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Default State (Expanded / Collapsed) */}
                       <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Default Rail State</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1 block">Default Rail State</label>
                         <div className="grid grid-cols-2 gap-2">
                           {([
                             { value: false, label: 'Expanded (320px)' },
@@ -12189,7 +12380,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Default Active Tab */}
                       <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Default Active Tab</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1 block">Default Active Tab</label>
                         <select
                           value={interfaceSettings.detail.contextRail?.defaultTab || 'overview'}
                           onChange={(e) => {
@@ -12221,7 +12412,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Enabled Context Rail Tabs */}
                       <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="px-1">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Enabled Rail Tabs</label>
+                          <label className="text-xs font-medium text-zinc-500 block">Enabled Rail Tabs</label>
                           <span className="text-[9px] text-zinc-400 block mt-0.5">Choose which tabs are available in the Context Rail.</span>
                         </div>
                         <div className="space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
@@ -12279,7 +12470,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Overview Action Buttons */}
                       <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="px-1">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Overview Action Buttons</label>
+                          <label className="text-xs font-medium text-zinc-500 block">Overview Action Buttons</label>
                           <span className="text-[9px] text-zinc-400 block mt-0.5">Choose which quick action buttons appear at the top of the Overview tab.</span>
                         </div>
                         <div className="space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
@@ -12333,7 +12524,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between px-1">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Pinned Overview Properties</label>
+                            <label className="text-xs font-medium text-zinc-500 block">Pinned Overview Properties</label>
                             <span className="text-[9px] text-zinc-400 block mt-0.5">Pin up to 6 key fields to the Context Rail Overview tab.</span>
                           </div>
                           <span className="text-[9px] font-bold text-indigo-500 bg-indigo-500/10 px-2 py-0.5 rounded-full">
@@ -12425,7 +12616,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Density Control Panel */}
                       <div className="space-y-3">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Table Density</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Table Density</label>
                         <div className="grid grid-cols-3 gap-2">
                           {(['compact', 'standard', 'spacious'] as const).map(d => (
                             <button
@@ -12473,7 +12664,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Detail View Mode */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Detail View Interaction</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1 block">Detail View Interaction</label>
                         <div className="grid grid-cols-2 gap-2">
                           {([
                             { value: 'page', label: 'New Page' },
@@ -12504,7 +12695,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Pagination Control Panel */}
                       <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Pagination</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Pagination</label>
                           <button 
                             className={cn(
                               "w-8 h-5 rounded-full relative transition-all",
@@ -12526,7 +12717,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         </div>
                         
                         <div className="space-y-2">
-                          <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Default Per Page</label>
+                          <label className="text-xs font-medium text-zinc-400 px-1">Default Per Page</label>
                           <select 
                             value={interfaceSettings.master.pagination?.pageSize || 25}
                             onChange={(e) => setInterfaceSettings(prev => ({
@@ -12548,9 +12739,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Timeline View specific settings */}
                       {interfaceSettings.master.layoutType === 'timeline' && (
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Timeline Settings</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block">Timeline Settings</label>
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Date field source</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Date field source</label>
                             <select 
                               value={interfaceSettings.master.timelineDateFieldId || 'createdAt'}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12575,9 +12766,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Gantt View specific settings */}
                       {interfaceSettings.master.layoutType === 'gantt' && (
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Gantt Chart Settings</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block">Gantt Chart Settings</label>
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1 block">Start Date Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1 block">Start Date Field</label>
                             <select 
                               value={interfaceSettings.master.ganttStartDateFieldId || 'createdAt'}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12596,7 +12787,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                               ))}
                             </select>
 
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1 block">End Date Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1 block">End Date Field</label>
                             <select 
                               value={interfaceSettings.master.ganttEndDateFieldId || 'createdAt'}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12622,12 +12813,12 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {interfaceSettings.master.layoutType === 'calendar' && (
                         <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
                           <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Calendar & Bookings</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1 block">Calendar & Bookings</label>
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500">Enhanced</span>
                           </div>
                           
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Start Date Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Start Date Field</label>
                             <select 
                               value={interfaceSettings.master.calendarDateFieldId || 'createdAt'}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12648,7 +12839,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">End Date / Check-out (Multi-day Spanning)</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">End Date / Check-out (Multi-day Spanning)</label>
                             <select 
                               value={interfaceSettings.master.calendarEndDateFieldId || ''}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12668,7 +12859,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Resource Grouping Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Resource Grouping Field</label>
                             <select 
                               value={interfaceSettings.master.calendarResourceFieldId || ''}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12742,9 +12933,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Map View specific settings */}
                       {interfaceSettings.master.layoutType === 'map' && (
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block">Map Settings</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block">Map Settings</label>
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Location/Address Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Location/Address Field</label>
                             <select 
                               value={interfaceSettings.master.mapAddressFieldId || '_record_key'}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12768,9 +12959,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Sales Pipeline specific settings */}
                       {interfaceSettings.master.layoutType === 'pipeline' && (
                         <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block font-black">Pipeline Settings</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block font-medium">Pipeline Settings</label>
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Deal Value / Amount Field</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Deal Value / Amount Field</label>
                             <select 
                               value={interfaceSettings.master.pipelineValueFieldId || ''}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12790,7 +12981,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
                           
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Close Date Field (Optional)</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1">Close Date Field (Optional)</label>
                             <select 
                               value={interfaceSettings.master.pipelineDateFieldId || ''}
                               onChange={(e) => setInterfaceSettings(prev => ({
@@ -12814,11 +13005,11 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Cards View specific settings */}
                       {interfaceSettings.master.layoutType === 'cards' && (
                         <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block font-black">Card Fields Config</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1 block font-medium">Card Fields Config</label>
                           
                           {/* Add Field Section */}
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1 block font-black">Add Field to Card</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1 block font-medium">Add Field to Card</label>
                             <select 
                               value=""
                               onChange={(e) => {
@@ -12889,7 +13080,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {/* Ordered active field list */}
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1 block font-black">Card Body Fields</label>
+                            <label className="text-xs font-medium text-zinc-400 px-1 block font-medium">Card Body Fields</label>
                             <div className="space-y-1.5 max-h-[250px] overflow-y-auto pr-1">
                               {(() => {
                                 const cardFields = interfaceSettings.master.cardFields || [];
@@ -13025,7 +13216,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {interfaceSettings.master.layoutType === 'portfolio' && (
                         <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900 animate-in fade-in duration-200">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block font-black mb-2">Gallery Image Field</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1 block font-medium mb-2">Gallery Image Field</label>
                             <select 
                               value={interfaceSettings.master.portfolioSettings?.galleryFieldId || ''}
                               onChange={(e) => {
@@ -13054,7 +13245,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1 block font-black">Key Info Fields</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1 block font-medium">Key Info Fields</label>
                             <span className="text-[9px] text-zinc-400 block px-1 leading-normal mb-2">
                               Select up to 4 fields to display as key attributes on the portfolio card.
                             </span>
@@ -13102,14 +13293,13 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Workbench Toolbar Features */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="px-1">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest font-black block">Workbench Toolbar Features</label>
+                          <label className="text-xs font-medium text-zinc-500 font-medium block">Workbench Toolbar Features</label>
                           <span className="text-[9px] text-zinc-400 block mt-0.5">Control which controls appear in the module workbench toolbar.</span>
                         </div>
                         <div className="space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
                           {([
                             { key: 'enableSavedViews', label: 'Saved Views Dropdown' },
                             { key: 'enableGrouping', label: 'Group By Control' },
-                            { key: 'enableAskAurora', label: 'Ask Aurora AI Filter' },
                             { key: 'enableChartToggle', label: 'Chart Visualizer Toggle' },
                             { key: 'enableSpreadsheetMode', label: 'Spreadsheet Inline Edit Mode' },
                             { key: 'enableBulkActions', label: 'Bulk Selection & Actions' }
@@ -13148,7 +13338,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Allowed Layout Views */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="px-1">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest font-black block">Allowed Layout Views</label>
+                          <label className="text-xs font-medium text-zinc-500 font-medium block">Allowed Layout Views</label>
                           <span className="text-[9px] text-zinc-400 block mt-0.5">Choose which layout views users can switch between in the workspace.</span>
                         </div>
                         <div className="grid grid-cols-2 gap-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
@@ -13212,7 +13402,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       <div className="space-y-4 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between px-1">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest font-black block">Quick Actions</label>
+                            <label className="text-xs font-medium text-zinc-500 font-medium block">Quick Actions</label>
                             <span className="text-[9px] text-zinc-400 block mt-0.5">Custom action buttons in Master & Detail headers.</span>
                           </div>
                         </div>
@@ -13282,7 +13472,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                               <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                  <label className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest block mb-1">Icon</label>
+                                  <label className="text-xs font-medium text-zinc-400 block mb-1">Icon</label>
                                   <select
                                     value={act.icon || 'Zap'}
                                     onChange={(e) => {
@@ -13305,7 +13495,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                   </select>
                                 </div>
                                 <div>
-                                  <label className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest block mb-1">Action Type</label>
+                                  <label className="text-xs font-medium text-zinc-400 block mb-1">Action Type</label>
                                   <select
                                     value={act.actionType || 'custom'}
                                     onChange={(e) => {
@@ -13326,7 +13516,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                               {act.actionType === 'form' && (
                                 <div>
-                                  <label className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest block mb-1">Target Form</label>
+                                  <label className="text-xs font-medium text-zinc-400 block mb-1">Target Form</label>
                                   <select
                                     value={act.targetFormId || ''}
                                     onChange={(e) => {
@@ -13403,7 +13593,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Column Label */}
                       <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Column Header Label</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Column Header Label</label>
                         <input 
                           type="text" 
                           value={interfaceSettings.master.columns?.find(c => c.fieldId === selectedSystemField.id)?.label || selectedSystemField.label}
@@ -13532,7 +13722,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Column Width Slider */}
                       <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                         <div className="flex items-center justify-between px-1">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Column Width</label>
+                          <label className="text-xs font-medium text-zinc-500">Column Width</label>
                           <span className="text-[10px] font-mono text-indigo-500 font-black">
                             {interfaceSettings.master.columns?.find(c => c.fieldId === selectedSystemField.id)?.width || 120}px
                           </span>
@@ -13619,7 +13809,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         {/* Column Label Override */}
                         <div className="space-y-2">
                           <div className="flex items-center justify-between px-1">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Column Header Label</label>
+                            <label className="text-xs font-medium text-zinc-500">Column Header Label</label>
                             {interfaceSettings.master.columns?.find(c => c.fieldId === selectedField.id)?.label && (
                               <button
                                 type="button"
@@ -13760,7 +13950,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         {/* Column Width Slider */}
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
                           <div className="flex items-center justify-between px-1">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Column Width</label>
+                            <label className="text-xs font-medium text-zinc-500">Column Width</label>
                             <span className="text-[10px] font-mono text-indigo-500 font-black">{selectedField.columnWidth || 200}px</span>
                           </div>
                           <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex items-center">
@@ -14027,7 +14217,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <div className="space-y-5">
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">Column Span</label>
+                              <label className="text-xs font-medium text-zinc-500">Column Span</label>
                               <span className="text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md border border-indigo-500/20">{selectedField.colSpan || 12} Columns</span>
                             </div>
                             {/* 1-Click Width Presets */}
@@ -14069,7 +14259,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">Start Column</label>
+                              <label className="text-xs font-medium text-zinc-500">Start Column</label>
                               <span className="text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md border border-indigo-500/20">Column {selectedField.startCol || 1}</span>
                             </div>
                             <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3.5 flex items-center">
@@ -14088,7 +14278,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {/* Parent Container (Group / Canvas) */}
                           <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">Parent Container</label>
+                              <label className="text-xs font-medium text-zinc-500">Parent Container</label>
                               {selectedField.parentId && (
                                 <span className="text-[9px] font-bold text-indigo-500 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20">Nested</span>
                               )}
@@ -14147,7 +14337,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {/* Tab Location */}
                           <div className="space-y-2.5">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">Tab Location</label>
+                              <label className="text-xs font-medium text-zinc-500">Tab Location</label>
                             </div>
                             <select
                               value={selectedField.tabId || tabs[0]?.id || ''}
@@ -14177,7 +14367,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Field Key (Slug)</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Field Key (Slug)</label>
                             <input 
                               type="text" 
                               value={selectedField.name || ''}
@@ -14199,7 +14389,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'date' && (
                         <div className="space-y-6">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Date Format</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Date Format</label>
                             <select 
                               value={selectedField.dateFormat || 'PPP'}
                               onChange={(e) => updateField(selectedField.id, { dateFormat: e.target.value })}
@@ -14242,7 +14432,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div className="h-px bg-zinc-200 dark:bg-zinc-900" />
                           
                           <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Default Value Strategy</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Default Value Strategy</label>
                             <select 
                               value={selectedField.defaultType || 'static'}
                               onChange={(e) => updateField(selectedField.id, { defaultType: e.target.value as any })}
@@ -14261,7 +14451,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType === 'field_copy' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Source Field</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Source Field</label>
                                 <select 
                                   value={selectedField.defaultSourceFieldId || ''}
                                   onChange={(e) => updateField(selectedField.id, { defaultSourceFieldId: e.target.value })}
@@ -14279,7 +14469,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType && selectedField.defaultType !== 'static' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Offset (Â±)</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Â±)</label>
                                 <div className="grid grid-cols-2 gap-2">
                                   <input 
                                     type="number"
@@ -14317,7 +14507,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div className="h-px bg-zinc-200 dark:bg-zinc-900" />
 
                           <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Validation Constraints</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Validation Constraints</label>
                             
                             {/* Min Date */}
                             <div className="space-y-2">
@@ -14459,7 +14649,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'time' && (
                         <div className="space-y-6">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Time Display</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Time Display</label>
                             <div className="grid grid-cols-2 gap-2">
                               {[
                                 { id: '12h', label: '12 Hour (AM/PM)' },
@@ -14482,7 +14672,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Minute Increment</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Minute Increment</label>
                             <select 
                               value={selectedField.minuteStep || 15}
                               onChange={(e) => updateField(selectedField.id, { minuteStep: parseInt(e.target.value) })}
@@ -14501,7 +14691,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div className="h-px bg-zinc-200 dark:bg-zinc-900" />
                           
                           <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Default Time Strategy</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Default Time Strategy</label>
                             <select 
                               value={selectedField.defaultType || 'static'}
                               onChange={(e) => updateField(selectedField.id, { defaultType: e.target.value as any })}
@@ -14516,7 +14706,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType === 'field_copy' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Source Field</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Source Field</label>
                                 <select 
                                   value={selectedField.defaultSourceFieldId || ''}
                                   onChange={(e) => updateField(selectedField.id, { defaultSourceFieldId: e.target.value })}
@@ -14534,7 +14724,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType && selectedField.defaultType !== 'static' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Offset (Â±)</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Â±)</label>
                                 <div className="grid grid-cols-2 gap-2">
                                   <input 
                                     type="number"
@@ -14707,7 +14897,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       )}
                       {selectedField.type === 'currency' && (
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Currency Symbol</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Currency Symbol</label>
                           <select 
                             value={selectedField.currencySymbol || '$'}
                             onChange={(e) => updateField(selectedField.id, { currencySymbol: e.target.value })}
@@ -14725,7 +14915,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <div className="space-y-6 mb-6 pb-6 border-b border-zinc-100 dark:border-zinc-900">
                           <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Prefix</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Prefix</label>
                               <input 
                                 type="text" 
                                 value={selectedField.autonumberPrefix || ''}
@@ -14735,7 +14925,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                               />
                             </div>
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Suffix</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Suffix</label>
                               <input 
                                 type="text" 
                                 value={selectedField.autonumberSuffix || ''}
@@ -14747,7 +14937,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           </div>
                           <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Start From</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Start From</label>
                               <input 
                                 type="number" 
                                 value={selectedField.autonumberStart || 1}
@@ -14756,7 +14946,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                               />
                             </div>
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Zero Padding</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Zero Padding</label>
                               <input 
                                 type="number" 
                                 value={selectedField.autonumberDigits || 0}
@@ -14772,7 +14962,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {(['select', 'radio', 'checkboxGroup', 'buttonGroup', 'duallist', 'stepper', 'timeline', 'tag', 'datatable'].includes(selectedField.type)) && (
                         <div className="space-y-6">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Data Source</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Data Source</label>
                             <div className="grid grid-cols-2 gap-2">
                               {[
                                 { id: 'manual', label: 'Manual' },
@@ -14814,7 +15004,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {(selectedField.lookupSource === 'module_records') && (
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Module</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Target Module</label>
                               <select 
                                 value={selectedField.targetModuleId || ''}
                                 onChange={(e) => updateField(selectedField.id, { targetModuleId: e.target.value })}
@@ -14830,7 +15020,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {selectedField.lookupSource === 'global_list' && (
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Global List</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Target Global List</label>
                               <select 
                                 value={selectedField.globalListId || ''}
                                 onChange={(e) => updateField(selectedField.id, { globalListId: e.target.value })}
@@ -14846,7 +15036,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {selectedField.lookupSource === 'connector' && (
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Source Connector</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Source Connector</label>
                               <select 
                                 value={selectedField.connectorId || ''}
                                 onChange={(e) => updateField(selectedField.id, { connectorId: e.target.value })}
@@ -14863,7 +15053,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {(selectedField.lookupSource === 'platform' || selectedField.lookupSource === 'tenant_users') && (
                             <div className="space-y-4">
                               <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Platform Entity</label>
+                                <label className="text-xs font-medium text-zinc-500 px-1">Platform Entity</label>
                                 <select 
                                   value={selectedField.platformEntity || 'users'}
                                   onChange={(e) => updateField(selectedField.id, { platformEntity: e.target.value as any })}
@@ -14880,7 +15070,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                               {selectedField.platformEntity === 'modules' && (
                                 <div className="space-y-2">
-                                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Platform Module</label>
+                                  <label className="text-xs font-medium text-zinc-500 px-1">Target Platform Module</label>
                                   <select 
                                     value={selectedField.targetPlatformModuleId || ''}
                                     onChange={(e) => updateField(selectedField.id, { targetPlatformModuleId: e.target.value })}
@@ -14912,7 +15102,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {(!selectedField.lookupSource || selectedField.optionsSource === 'manual') && selectedField.type !== 'datatable' && (
                             <div className="space-y-4">
                               <div className="flex items-center justify-between px-1">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Option List</label>
+                                <label className="text-xs font-medium text-zinc-500">Option List</label>
                                 {(selectedField.type === 'radio' || selectedField.type === 'checkboxGroup') && (
                                   <div className="flex gap-1 p-0.5 bg-zinc-100 dark:bg-zinc-900 rounded-lg">
                                     <button 
@@ -14982,7 +15172,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {(selectedField.type === 'slider' || selectedField.type === 'rating' || selectedField.type === 'progress') && (
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Min Value</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Min Value</label>
                             <input 
                               type="number" 
                               value={selectedField.min || 0}
@@ -14991,7 +15181,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             />
                           </div>
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Max Value</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Max Value</label>
                             <input 
                               type="number" 
                               value={selectedField.max || 100}
@@ -15005,7 +15195,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'button' && (
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Button Variant</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Button Variant</label>
                             <select 
                               value={selectedField.variant || 'primary'}
                               onChange={(e) => updateField(selectedField.id, { variant: e.target.value })}
@@ -15019,7 +15209,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             </select>
                           </div>
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Action Trigger</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Action Trigger</label>
                             <input 
                               type="text" 
                               value={selectedField.action || ''}
@@ -15033,7 +15223,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {selectedField.type === 'alert' && (
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Alert Type</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Alert Type</label>
                           <select 
                             value={selectedField.options?.[0] || 'info'}
                             onChange={(e) => updateField(selectedField.id, { options: [e.target.value] })}
@@ -15057,7 +15247,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {selectedField.type === 'currency' && (
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Currency Symbol</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Currency Symbol</label>
                           <select 
                             value={selectedField.currencySymbol || '$'}
                             onChange={(e) => updateField(selectedField.id, { currencySymbol: e.target.value })}
@@ -15177,7 +15367,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {selectedField.type === 'accordion' ? (
                             <div className="space-y-6">
                               <div className="flex items-center justify-between px-1">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Accordion Sections</label>
+                                <label className="text-xs font-medium text-zinc-500">Accordion Sections</label>
                                 <button 
                                   onClick={() => {
                                     const newSection: Field = {
@@ -15221,7 +15411,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                     <div className="space-y-3">
                                       <div className="space-y-1.5">
-                                        <label className="text-[8px] font-bold text-zinc-500 uppercase tracking-widest px-1">Subtitle / Label</label>
+                                        <label className="text-xs font-medium text-zinc-500 px-1">Subtitle / Label</label>
                                         <input 
                                           type="text" 
                                           value={section.label}
@@ -15258,7 +15448,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           ) : (
                             <div className="space-y-4">
                               <div className="flex items-center justify-between px-1">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">
+                                <label className="text-xs font-medium text-zinc-500">
                                   {selectedField.type === 'repeatableGroup' ? 'Collection Properties' : 'Nested Elements'}
                                 </label>
                               </div>
@@ -15327,7 +15517,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                   <div className="space-y-4 pt-4 border-t border-zinc-150 dark:border-zinc-800 mt-4">
                                     {/* Layout Preset */}
                                     <div className="space-y-3">
-                                      <label className="text-[10px] font-bold text-zinc-550 uppercase tracking-widest block">Layout Preset</label>
+                                      <label className="text-xs font-medium text-zinc-550 block">Layout Preset</label>
                                       <div className="grid grid-cols-2 gap-2">
                                         {[
                                           { value: 'table', label: 'Table', icon: Table },
@@ -15354,7 +15544,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                     {/* Detail View Layout */}
                                     <div className="space-y-3 pt-3 border-t border-zinc-150 dark:border-zinc-800">
-                                      <label className="text-[10px] font-bold text-zinc-550 uppercase tracking-widest block">Detail View Layout</label>
+                                      <label className="text-xs font-medium text-zinc-550 block">Detail View Layout</label>
                                       <div className="grid grid-cols-3 gap-2">
                                         {[
                                           { value: 'tabs', label: 'Top Tabs', icon: Layout },
@@ -15392,7 +15582,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <div className="space-y-4">
                           <div className="space-y-4 border-b border-zinc-100 dark:border-zinc-900 pb-4 mb-4">
                             <div className="flex items-center justify-between px-1">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Show as Currency</label>
+                              <label className="text-xs font-medium text-zinc-500">Show as Currency</label>
                               <button
                                 onClick={() => updateField(selectedField.id, { showAsCurrency: !selectedField.showAsCurrency })}
                                 className={cn(
@@ -15409,7 +15599,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.showAsCurrency && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Currency Symbol</label>
+                                <label className="text-xs font-medium text-zinc-500 px-1">Currency Symbol</label>
                                 <select 
                                   value={selectedField.currencySymbol || '$'}
                                   onChange={(e) => updateField(selectedField.id, { currencySymbol: e.target.value })}
@@ -15424,7 +15614,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             )}
                           </div>
 
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Calculation Logic</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Calculation Logic</label>
                           <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
                             <div className="flex items-center gap-3">
                               <div className="w-8 h-8 bg-indigo-500/10 rounded-lg flex items-center justify-center text-indigo-500">
@@ -15454,7 +15644,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {selectedField.type === 'heading' && (
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Heading Level</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Heading Level</label>
                           <select 
                             value={selectedField.options?.[0] || 'h2'}
                             onChange={(e) => updateField(selectedField.id, { options: [e.target.value] })}
@@ -15470,7 +15660,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {selectedField.type === 'alert' && (
                         <div className="space-y-2">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Alert Type</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Alert Type</label>
                           <select 
                             value={selectedField.options?.[0] || 'info'}
                             onChange={(e) => updateField(selectedField.id, { options: [e.target.value] })}
@@ -15487,7 +15677,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'lookup' && (
                         <div className="space-y-6">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Lookup Source</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Lookup Source</label>
                             <div className="grid grid-cols-2 gap-2">
                               {[
                                 { id: 'module_records', label: 'Modules' },
@@ -15515,7 +15705,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {(selectedField.lookupSource === 'module_records' || !selectedField.lookupSource) && (
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Module</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Target Module</label>
                               <select 
                                 value={selectedField.targetModuleId || ''}
                                 onChange={(e) => updateField(selectedField.id, { targetModuleId: e.target.value })}
@@ -15531,7 +15721,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {selectedField.lookupSource === 'global_list' && (
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Global List</label>
+                              <label className="text-xs font-medium text-zinc-500 px-1">Target Global List</label>
                               <select 
                                 value={selectedField.globalListId || ''}
                                 onChange={(e) => updateField(selectedField.id, { globalListId: e.target.value })}
@@ -15548,7 +15738,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {selectedField.lookupSource === 'connector' && (
                             <div className="space-y-4">
                               <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Source Connector</label>
+                                <label className="text-xs font-medium text-zinc-500 px-1">Source Connector</label>
                                 <button 
                                   onClick={() => setShowConnectorModal(true)}
                                   className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white flex items-center justify-between hover:border-indigo-500 transition-all group shadow-sm text-left"
@@ -15580,7 +15770,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                     {/* 1. Search Query Input Parameter */}
                                     <div className="space-y-2">
-                                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                                      <label className="text-xs font-medium text-zinc-500 px-1">
                                         Search Parameter <span className="text-red-500">*</span>
                                       </label>
                                       <select
@@ -15600,7 +15790,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                     {/* 2. Display Label Output */}
                                     <div className="space-y-2">
-                                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                                      <label className="text-xs font-medium text-zinc-500 px-1">
                                         Display Label <span className="text-red-500">*</span>
                                       </label>
                                       <select
@@ -15620,7 +15810,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                     {/* 3. Option Value Output */}
                                     <div className="space-y-2">
-                                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                                      <label className="text-xs font-medium text-zinc-500 px-1">
                                         Option Value <span className="text-red-500">*</span>
                                       </label>
                                       <select
@@ -15708,7 +15898,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                       <div className="space-y-3">
                                         {/* Search Mode */}
                                         <div className="space-y-1">
-                                          <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Search Trigger Mode</label>
+                                          <label className="text-xs font-medium text-zinc-500 px-1">Search Trigger Mode</label>
                                           <select
                                             value={selectedField.searchMode || 'auto'}
                                             onChange={(e) => updateField(selectedField.id, { searchMode: e.target.value as any })}
@@ -15722,7 +15912,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                         <div className="grid grid-cols-2 gap-3">
                                           {/* Min Search Length */}
                                           <div className="space-y-1">
-                                            <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Min Characters</label>
+                                            <label className="text-xs font-medium text-zinc-500 px-1">Min Characters</label>
                                             <input
                                               type="number"
                                               min={1}
@@ -15738,7 +15928,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                           {/* Debounce Delay (Auto-mode only) */}
                                           <div className="space-y-1">
-                                            <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                                            <label className="text-xs font-medium text-zinc-500 px-1">
                                               Debounce (ms)
                                             </label>
                                             <input
@@ -15760,7 +15950,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                         <div className="grid grid-cols-2 gap-3">
                                           {/* Max Results */}
                                           <div className="space-y-1">
-                                            <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Max Results</label>
+                                            <label className="text-xs font-medium text-zinc-500 px-1">Max Results</label>
                                             <input
                                               type="number"
                                               min={1}
@@ -15776,7 +15966,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                           {/* No Results Message */}
                                           <div className="space-y-1">
-                                            <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest px-1">Empty Text</label>
+                                            <label className="text-xs font-medium text-zinc-500 px-1">Empty Text</label>
                                             <input
                                               type="text"
                                               value={selectedField.noResultsMessage || ''}
@@ -15797,7 +15987,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {(selectedField.lookupSource === 'platform' || selectedField.lookupSource === 'tenant_users') && (
                             <div className="space-y-4">
                               <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Platform Entity</label>
+                                <label className="text-xs font-medium text-zinc-500 px-1">Platform Entity</label>
                                 <select 
                                   value={selectedField.platformEntity || 'users'}
                                   onChange={(e) => updateField(selectedField.id, { platformEntity: e.target.value as any })}
@@ -15814,7 +16004,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                               {selectedField.platformEntity === 'modules' && (
                                 <div className="space-y-2">
-                                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Target Platform Module</label>
+                                  <label className="text-xs font-medium text-zinc-500 px-1">Target Platform Module</label>
                                   <select 
                                     value={selectedField.targetPlatformModuleId || ''}
                                     onChange={(e) => updateField(selectedField.id, { targetPlatformModuleId: e.target.value })}
@@ -15850,7 +16040,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                 <div className="p-1 bg-indigo-500/10 text-indigo-500 rounded-md">
                                   <Eye size={12} />
                                 </div>
-                                <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Display Field</label>
+                                <label className="text-xs font-medium text-zinc-500">Display Field</label>
                               </div>
                               <select 
                                 value={selectedField.lookupDisplayField || ''}
@@ -15882,7 +16072,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                   <div className="p-1 bg-indigo-500/10 text-indigo-500 rounded-md">
                                     <ArrowRightLeft size={12} />
                                   </div>
-                                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Field Mapping</label>
+                                  <label className="text-xs font-medium text-zinc-500">Field Mapping</label>
                                 </div>
                                 <button 
                                   onClick={() => {
@@ -16003,7 +16193,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {/* 1. Allowed Entity Types */}
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                            <label className="text-xs font-medium text-zinc-500 px-1">
                               Allowed Entity Types
                             </label>
                             <div className="grid grid-cols-3 gap-1.5">
@@ -16041,7 +16231,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {/* 2. Classification Filter */}
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">
+                            <label className="text-xs font-medium text-zinc-500 px-1">
                               Classification Filter (Optional)
                             </label>
                             <select
@@ -16095,7 +16285,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                               <div className="p-1 bg-indigo-500/10 text-indigo-500 rounded-md">
                                 <Eye size={12} />
                               </div>
-                              <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                              <label className="text-xs font-medium text-zinc-500">
                                 Display Label Field
                               </label>
                             </div>
@@ -16125,7 +16315,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                 <div className="p-1 bg-indigo-500/10 text-indigo-500 rounded-md">
                                   <ArrowRightLeft size={12} />
                                 </div>
-                                <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                                <label className="text-xs font-medium text-zinc-500">
                                   Auto-Populate Fields
                                 </label>
                               </div>
@@ -16305,7 +16495,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'sub_module' && (
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Sub-module</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Sub-module</label>
                             
                             {selectedField.targetModuleId ? (
                               <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-3">
@@ -16331,7 +16521,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                 <div className="space-y-4 pt-4 border-t border-zinc-100 dark:border-zinc-900">
                                   {/* Layout Preset */}
                                   <div className="space-y-3">
-                                    <label className="text-[10px] font-bold text-zinc-550 uppercase tracking-widest block">Layout Preset</label>
+                                    <label className="text-xs font-medium text-zinc-550 block">Layout Preset</label>
                                     <div className="grid grid-cols-3 gap-2">
                                       {[
                                         { value: 'table', label: 'Table', icon: Table },
@@ -16359,7 +16549,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                   {/* Detail Open Action */}
                                   <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-900">
-                                    <label className="text-[10px] font-bold text-zinc-550 uppercase tracking-widest block">Detail Open Action</label>
+                                    <label className="text-xs font-medium text-zinc-550 block">Detail Open Action</label>
                                     <div className="grid grid-cols-2 gap-2">
                                       {[
                                         { value: 'modal', label: 'Modal Stack', icon: Layers },
@@ -16385,7 +16575,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                                   {/* Detail View Layout */}
                                   <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-900">
-                                    <label className="text-[10px] font-bold text-zinc-550 uppercase tracking-widest block">Detail View Layout</label>
+                                    <label className="text-xs font-medium text-zinc-550 block">Detail View Layout</label>
                                     <div className="grid grid-cols-3 gap-2">
                                       {[
                                         { value: 'tabs', label: 'Top Tabs', icon: Layout },
@@ -16441,7 +16631,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'relationship_m2m' && (
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Many-to-Many Relationship</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Many-to-Many Relationship</label>
                             
                             <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-3">
                               <div className="flex items-center gap-3">
@@ -16477,7 +16667,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {selectedField.type === 'rollup' && (
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Rollup Aggregate Engine</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Rollup Aggregate Engine</label>
                             
                             <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-3">
                               <div className="flex items-center gap-3">
@@ -16515,10 +16705,23 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         </div>
                       )}
 
+                      {selectedField.type === 'global_metric' && (
+                        <div className="space-y-3">
+                          <GlobalMetricConfigPanel
+                            config={selectedField.metricConfig || { kpiId: '', variant: 'compact' }}
+                            allowRecordScope={true}
+                            onChange={(next) => updateField(selectedField.id, { metricConfig: next })}
+                            onOpenMetricStudio={(kpi) =>
+                              setMetricStudioTarget({ fieldId: selectedField.id, kpi: kpi || null })
+                            }
+                          />
+                        </div>
+                      )}
+
                       {selectedField.type === 'connector' && (
                         <div className="space-y-4">
                           <div className="space-y-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Connector</label>
+                            <label className="text-xs font-medium text-zinc-500 px-1">Connector</label>
                              <button 
                                onClick={() => setShowConnectorModal(true)}
                                className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white flex items-center justify-between hover:border-indigo-500 transition-all group shadow-sm"
@@ -16785,7 +16988,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {/* Table Spacing Control Panel */}
                       {(selectedField.type === 'datatable' || selectedField.type === 'sub_module' || (selectedField.type === 'repeatableGroup' && (selectedField.variant || 'table') === 'table')) && (
                         <div className="space-y-3 pt-6 border-t border-zinc-100 dark:border-zinc-900">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Table Spacing</label>
+                          <label className="text-xs font-medium text-zinc-500 px-1">Table Spacing</label>
                           <div className="grid grid-cols-3 gap-2">
                             {(['compact', 'standard', 'spacious'] as const).map(d => (
                               <button
@@ -16847,7 +17050,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                     <div className="space-y-6">
                       <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Tab Label</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Tab Label</label>
                         <input 
                           type="text" 
                           value={selectedTab.label}
@@ -16869,7 +17072,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                       {/* Parent Tab Selector */}
                       <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Parent Tab</label>
+                        <label className="text-xs font-medium text-zinc-500 px-1">Parent Tab</label>
                         <select
                           value={selectedTab.parentId || ''}
                           onChange={(e) => {
@@ -17413,6 +17616,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               config: {
                 titleFieldId: moduleSettings.titleFieldId,
                 subtitleFieldIds: moduleSettings.subtitleFieldIds,
+      headerMetrics: (moduleSettings as any).headerMetrics || [],
+      recordHeaderMetrics: (moduleSettings as any).recordHeaderMetrics || [],
               },
               id: isNew && id !== 'new' ? id : undefined,
               enabled: moduleSettings.status === 'ACTIVE',
@@ -17576,6 +17781,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               config: {
                 titleFieldId: moduleSettings.titleFieldId,
                 subtitleFieldIds: moduleSettings.subtitleFieldIds,
+      headerMetrics: (moduleSettings as any).headerMetrics || [],
+      recordHeaderMetrics: (moduleSettings as any).recordHeaderMetrics || [],
               },
               id: isNew && id !== 'new' ? id : undefined,
               enabled: moduleSettings.status === 'ACTIVE',
@@ -17685,6 +17892,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               config: {
                 titleFieldId: moduleSettings.titleFieldId,
                 subtitleFieldIds: moduleSettings.subtitleFieldIds,
+      headerMetrics: (moduleSettings as any).headerMetrics || [],
+      recordHeaderMetrics: (moduleSettings as any).recordHeaderMetrics || [],
               },
               id: isNew && id !== 'new' ? id : undefined,
               enabled: moduleSettings.status === 'ACTIVE',
@@ -17735,6 +17944,22 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
         return (
           <>
+            {metricStudioTarget && (
+              <KpiBuilder
+                initialKpi={metricStudioTarget.kpi}
+                onClose={() => setMetricStudioTarget(null)}
+                onSaveSuccess={(saved) => {
+                  const targetField = flattenFields(layout).find((f: any) => f.id === metricStudioTarget.fieldId);
+                  updateField(metricStudioTarget.fieldId, {
+                    metricConfig: {
+                      ...(targetField?.metricConfig || { variant: saved.defaultVariant || 'compact' }),
+                      kpiId: saved.id
+                    }
+                  });
+                  setMetricStudioTarget(null);
+                }}
+              />
+            )}
             <NexusSelectionModal 
               isOpen={showConnectorModal}
               onClose={() => setShowConnectorModal(false)}
@@ -17829,161 +18054,170 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             />
 
             {/* Bulk Auto-Provision Tab Selector Modal */}
-            {pendingAutoProvision && (
-              <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[150] flex items-center justify-center p-4">
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-900 rounded-[2.5rem] w-full max-w-md p-6 shadow-2xl space-y-6">
-                  <div>
-                    <h4 className="text-sm font-black text-zinc-900 dark:text-white uppercase tracking-wider">Select Placement Tab</h4>
-                    <p className="text-[10px] text-zinc-500 uppercase tracking-widest mt-1">
-                      Choose which tab in the module should contain the auto-provisioned fields.
-                    </p>
-                  </div>
+            <AuroraModal
+              isOpen={Boolean(pendingAutoProvision)}
+              onClose={() => setPendingAutoProvision(null)}
+              className="max-w-md"
+            >
+              <AuroraModalHeader
+                title="Select Placement Tab"
+                subtitle="Choose which tab in the module should contain the auto-provisioned fields."
+                icon={<Layers size={18} />}
+                tone="indigo"
+                onClose={() => setPendingAutoProvision(null)}
+              />
 
-                  <div className="space-y-2">
-                    <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-1">Destination Tab</label>
-                    <div className="space-y-1 max-h-48 overflow-y-auto custom-scrollbar border border-zinc-150 dark:border-zinc-900 rounded-xl p-1 bg-zinc-50 dark:bg-zinc-900/50">
-                      {displayAutoTabs.map((tab: any) => (
-                        <button
-                          key={tab.id}
-                          onClick={() => setSelectedAutoTabId(tab.id)}
-                          className={cn(
-                            "w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-between",
-                            selectedAutoTabId === tab.id
-                              ? "bg-indigo-600 text-white shadow-sm"
-                              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                          )}
-                          style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
-                        >
-                          <span className="flex items-center gap-1">
-                            {tab.depth === 1 && <span className="opacity-40">↳</span>}
-                            <span>{tab.label || tab.id}</span>
-                          </span>
-                          <span className="text-[9px] opacity-60 font-mono">ID: {tab.id}</span>
-                        </button>
-                      ))}
-                    </div>
+              <div className="p-6 space-y-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 px-1">Destination Tab</label>
+                  <div className="space-y-1 max-h-48 overflow-y-auto custom-scrollbar border border-zinc-150 dark:border-zinc-900 rounded-xl p-1 bg-zinc-50 dark:bg-zinc-900/50">
+                    {displayAutoTabs.map((tab: any) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setSelectedAutoTabId(tab.id)}
+                        className={cn(
+                          "w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-between cursor-pointer",
+                          selectedAutoTabId === tab.id
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                        )}
+                        style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
+                      >
+                        <span className="flex items-center gap-1">
+                          {tab.depth === 1 && <span className="opacity-40">↳</span>}
+                          <span>{tab.label || tab.id}</span>
+                        </span>
+                        <span className="text-[9px] opacity-60 font-mono">ID: {tab.id}</span>
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-900">
-                    {showAutoCreateTabForm ? (
-                      <div className="p-4 border border-dashed border-zinc-250 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-900/20 space-y-3">
-                        <h5 className="text-[10px] font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Create New Tab or Section</h5>
-                        <div className="space-y-2">
-                          <div>
-                            <label className="text-[8px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest block mb-1">Label</label>
-                            <input 
-                              type="text"
-                              placeholder="e.g. Weather Data"
-                              value={newAutoTabLabel}
-                              onChange={(e) => setNewAutoTabLabel(e.target.value)}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-500 dark:text-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[8px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest block mb-1">Parent Tab (Optional)</label>
-                            <select
-                              value={newAutoTabParentId}
-                              onChange={(e) => setNewAutoTabParentId(e.target.value)}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500 text-zinc-700 dark:text-zinc-300"
-                            >
-                              <option value="">None (Root Tab)</option>
-                              {tabs.filter((t: any) => !t.parentId).map((t: any) => (
-                                <option key={t.id} value={t.id}>{t.label || t.id}</option>
-                              ))}
-                            </select>
-                          </div>
+                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-900">
+                  {showAutoCreateTabForm ? (
+                    <div className="p-4 border border-dashed border-zinc-250 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-900/20 space-y-3">
+                      <h5 className="text-[10px] font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Create New Tab or Section</h5>
+                      <div className="space-y-2">
+                        <div>
+                          <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 block mb-1">Label</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Weather Data"
+                            value={newAutoTabLabel}
+                            onChange={(e) => setNewAutoTabLabel(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-indigo-500 dark:text-white"
+                          />
                         </div>
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          <button
-                            onClick={() => {
-                              setShowAutoCreateTabForm(false);
-                              setNewAutoTabLabel('');
-                              setNewAutoTabParentId('');
-                            }}
-                            className="px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                        <div>
+                          <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 block mb-1">Parent Tab (Optional)</label>
+                          <select
+                            value={newAutoTabParentId}
+                            onChange={(e) => setNewAutoTabParentId(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-indigo-500 text-zinc-700 dark:text-zinc-300"
                           >
-                            Cancel
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (!newAutoTabLabel.trim()) {
-                                toast.error("Please enter a tab label");
-                                return;
-                              }
-                              const newTabId = `tab-${Math.random().toString(36).substring(2, 9)}`;
-                              const newTab = {
-                                id: newTabId,
-                                label: newAutoTabLabel.trim(),
-                                parentId: newAutoTabParentId || undefined
-                              };
-                              setTabs([...tabs, newTab]);
-                              setSelectedAutoTabId(newTabId);
-                              setShowAutoCreateTabForm(false);
-                              setNewAutoTabLabel('');
-                              setNewAutoTabParentId('');
-                              toast.success(`Created tab "${newTab.label}"`);
-                            }}
-                            className="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm hover:bg-indigo-500"
-                          >
-                            Create
-                          </button>
+                            <option value="">None (Root Tab)</option>
+                            {tabs.filter((t: any) => !t.parentId).map((t: any) => (
+                              <option key={t.id} value={t.id}>{t.label || t.id}</option>
+                            ))}
+                          </select>
                         </div>
                       </div>
-                    ) : (
-                      <button
-                        onClick={() => setShowAutoCreateTabForm(true)}
-                        className="w-full py-2 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-all flex items-center justify-center gap-1.5 bg-zinc-50/20 dark:bg-zinc-900/10 cursor-pointer"
-                      >
-                        <Plus size={12} />
-                        <span>Create New Tab or Sub-tab</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3 justify-end pt-2">
-                    <button
-                      onClick={() => setPendingAutoProvision(null)}
-                      className="px-4 py-2 border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 rounded-xl text-xs font-black uppercase tracking-wider transition-all"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={async () => {
-                        if (pendingAutoProvision) {
-                          let finalTabId = selectedAutoTabId;
-                          let finalTabs = [...tabs];
-
-                          // Auto-create new tab if form is open and has a non-empty label
-                          if (showAutoCreateTabForm && newAutoTabLabel.trim()) {
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAutoCreateTabForm(false);
+                            setNewAutoTabLabel('');
+                            setNewAutoTabParentId('');
+                          }}
+                          className="px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newAutoTabLabel.trim()) {
+                              toast.error("Please enter a tab label");
+                              return;
+                            }
                             const newTabId = `tab-${Math.random().toString(36).substring(2, 9)}`;
                             const newTab = {
                               id: newTabId,
                               label: newAutoTabLabel.trim(),
                               parentId: newAutoTabParentId || undefined
                             };
-                            finalTabs = [...finalTabs, newTab];
-                            finalTabId = newTabId;
-
-                            // Update local states
-                            setTabs(finalTabs);
+                            setTabs([...tabs, newTab]);
                             setSelectedAutoTabId(newTabId);
                             setShowAutoCreateTabForm(false);
                             setNewAutoTabLabel('');
                             setNewAutoTabParentId('');
-                          }
-
-                          await executeAutoProvision(pendingAutoProvision.conn, pendingAutoProvision.selectedField, finalTabId, finalTabs, pendingAutoProvision.triggerType);
-                          setPendingAutoProvision(null);
-                        }
-                      }}
-                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-lg shadow-indigo-500/20"
+                            toast.success(`Created tab "${newTab.label}"`);
+                          }}
+                          className="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm hover:bg-indigo-500"
+                        >
+                          Create
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAutoCreateTabForm(true)}
+                      className="w-full py-2 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-all flex items-center justify-center gap-1.5 bg-zinc-50/20 dark:bg-zinc-900/10 cursor-pointer"
                     >
-                      Auto Provision
+                      <Plus size={12} />
+                      <span>Create New Tab or Sub-tab</span>
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
-            )}
+
+              <AuroraModalFooter>
+                <button
+                  type="button"
+                  onClick={() => setPendingAutoProvision(null)}
+                  className={AURORA_MODAL_CANCEL_BTN}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (pendingAutoProvision) {
+                      let finalTabId = selectedAutoTabId;
+                      let finalTabs = [...tabs];
+
+                      // Auto-create new tab if form is open and has a non-empty label
+                      if (showAutoCreateTabForm && newAutoTabLabel.trim()) {
+                        const newTabId = `tab-${Math.random().toString(36).substring(2, 9)}`;
+                        const newTab = {
+                          id: newTabId,
+                          label: newAutoTabLabel.trim(),
+                          parentId: newAutoTabParentId || undefined
+                        };
+                        finalTabs = [...finalTabs, newTab];
+                        finalTabId = newTabId;
+
+                        // Update local states
+                        setTabs(finalTabs);
+                        setSelectedAutoTabId(newTabId);
+                        setShowAutoCreateTabForm(false);
+                        setNewAutoTabLabel('');
+                        setNewAutoTabParentId('');
+                      }
+
+                      await executeAutoProvision(pendingAutoProvision.conn, pendingAutoProvision.selectedField, finalTabId, finalTabs, pendingAutoProvision.triggerType);
+                      setPendingAutoProvision(null);
+                    }
+                  }}
+                  className={AURORA_MODAL_PRIMARY_BTN}
+                >
+                  Auto Provision
+                </button>
+              </AuroraModalFooter>
+            </AuroraModal>
           </>
         );
       })()}
@@ -18078,7 +18312,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       onBackdropClick={requestExitModule}
       onEscape={showUnsavedConfirm ? undefined : requestExitModule}
       onExitComplete={handleModuleExitComplete}
-      loaderLabel="Loading Module Builder..."
+      loaderLabel="Loading Module Studio..."
       loaderIcon={Layers}
       isLoading={isLoading}
     >

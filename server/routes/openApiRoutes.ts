@@ -188,6 +188,129 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       };
     });
 
+    // Register Global Metrics Semantic Layer Endpoints & Schemas
+    const kpis = await globalPrisma.kpiDefinition.findMany({
+      where: { tenantId, status: 'ACTIVE' },
+      select: { id: true, slug: true, name: true, category: true }
+    }).catch(() => []);
+
+    const activeSlugs = kpis.map((k: any) => k.slug).filter(Boolean);
+
+    schemas['KpiEvaluationResult'] = {
+      type: 'object',
+      properties: {
+        kpiId: { type: 'string' },
+        value: { type: 'number' },
+        formattedValue: { type: 'string' },
+        previousValue: { type: 'number' },
+        changePercent: { type: 'number' },
+        trend: { type: 'string', enum: ['up', 'down', 'neutral'] },
+        targetValue: { type: 'number' },
+        targetProgressPercent: { type: 'number' },
+        statusColor: { type: 'string', enum: ['emerald', 'rose', 'amber', 'blue', 'zinc'] },
+        statusLabel: { type: 'string' },
+        evaluatedAt: { type: 'string', format: 'date-time' }
+      }
+    };
+
+    paths['/api/kpis'] = {
+      get: {
+        summary: 'List Global Metrics',
+        description: `Returns all Global Metric definitions with downstream usage counts.${activeSlugs.length ? ` Active slugs: ${activeSlugs.join(', ')}` : ''}`,
+        tags: ['Global Metrics'],
+        parameters: [
+          { name: 'category', in: 'query', schema: { type: 'string' } },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE', 'DRAFT', 'ARCHIVED'] } }
+        ],
+        responses: { '200': { description: 'Array of Global Metric definitions' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/evaluate'] = {
+      post: {
+        summary: 'Evaluate Global Metric',
+        description: 'Evaluates a governed Global Metric with optional runtime context scoping (recordId, userId, timeHorizonOverride, extraFilters).',
+        tags: ['Global Metrics'],
+        parameters: [
+          {
+            name: 'idOrSlug',
+            in: 'path',
+            required: true,
+            schema: activeSlugs.length ? { type: 'string', enum: activeSlugs } : { type: 'string' }
+          }
+        ],
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  forceRefresh: { type: 'boolean', default: false },
+                  context: {
+                    type: 'object',
+                    properties: {
+                      recordId: { type: 'string' },
+                      linkFieldId: { type: 'string' },
+                      timeHorizonOverride: { type: 'string' }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          '200': {
+            description: 'Evaluated metric payload',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/KpiEvaluationResult' } } }
+          }
+        }
+      }
+    };
+
+    paths['/api/kpis/evaluate-batch'] = {
+      post: {
+        summary: 'Batch Evaluate Global Metrics',
+        description: 'Evaluates multiple Global Metrics in a single round-trip with per-item TTL caching, RBAC enforcement, and context scoping.',
+        tags: ['Global Metrics'],
+        responses: { '200': { description: 'Batched definitions, results, and per-item errors' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/history'] = {
+      get: {
+        summary: 'Get Historical Metric Snapshots',
+        description: 'Returns persisted time-series snapshot points for trend charts and period comparisons.',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Historical snapshot series' } }
+      }
+    };
+
+    paths['/api/kpis/check-thresholds'] = {
+      post: {
+        summary: 'Check Metric Threshold Breaches',
+        description: 'Evaluates all active Global Metrics and returns threshold band transitions (warning/critical) with cooldown deduplication.',
+        tags: ['Global Metrics'],
+        responses: { '200': { description: 'Threshold breach evaluation report' } }
+      }
+    };
+
+    paths['/api/kpis/public/{slug}'] = {
+      get: {
+        summary: 'Evaluate Public / Portal-Safe Global Metric',
+        description: 'Unauthenticated endpoint for external portals, sites, and iframes. Only succeeds when allowExternalEmbed is enabled on the metric.',
+        tags: ['Global Metrics'],
+        security: [],
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'tenantId', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'accountId', in: 'query', schema: { type: 'string' } }
+        ],
+        responses: { '200': { description: 'Public metric definition and evaluation result' } }
+      }
+    };
+
     const openApiSpec = {
       openapi: '3.1.0',
       info: {

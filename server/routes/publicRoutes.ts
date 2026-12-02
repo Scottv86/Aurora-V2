@@ -794,8 +794,6 @@ router.post('/forms/:formId/submit', async (req, res) => {
         tenantId,
         moduleId: targetModuleId,
         status: String(initialStatus),
-        assigneeId: cleanData.assigneeId ? String(cleanData.assigneeId) : null,
-        dueDate: cleanData.dueDate ? new Date(cleanData.dueDate) : null,
         data: submissionData
       }
     });

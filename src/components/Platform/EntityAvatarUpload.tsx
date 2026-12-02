@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Camera, Loader2, User, Building2, Trash2, Upload } from 'lucide-react';
-import { cn } from '../UI/Primitives';
+import { Camera, User, Building2, Trash2, Upload } from 'lucide-react';
+import { cn, AuroraSpinner } from '../UI/Primitives';
 import { toast } from 'sonner';
 
 const MAX_RAW_FILE_SIZE = 10 * 1024 * 1024; // 10MB raw file limit
@@ -221,7 +221,7 @@ export const EntityAvatarUpload: React.FC<EntityAvatarUploadProps> = ({
         {/* Loading Spinner Overlay */}
         {uploading && (
           <div className="absolute inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-10">
-            <Loader2 className="animate-spin text-white" size={20} />
+            <AuroraSpinner className="text-white" size={20} />
           </div>
         )}
 

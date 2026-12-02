@@ -9,8 +9,7 @@ import {
   Sparkles,
   Database,
   Wand2,
-  Loader2,
-  Cpu
+  Cpu,
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { generateFormWithAI } from '../../services/aiService';
@@ -19,6 +18,7 @@ import { toast } from 'sonner';
 import { AuroraModal } from '../UI/AuroraModal';
 
 import { FormTemplateItem, FORM_TEMPLATES } from '../../constants/formTemplates';
+import { AuroraSpinner } from '../UI/Primitives';
 export type { FormTemplateItem };
 
 export interface NewFormModalProps {
@@ -484,7 +484,7 @@ export const NewFormModal: React.FC<NewFormModalProps> = ({
                   disabled={isGeneratingAI || !aiPrompt.trim()}
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isGeneratingAI ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {isGeneratingAI ? <AuroraSpinner size={15} /> : <Sparkles size={15} />}
                   <span>{isGeneratingAI ? 'Generating Form with AI...' : 'Generate Form with AI'}</span>
                 </button>
               </div>

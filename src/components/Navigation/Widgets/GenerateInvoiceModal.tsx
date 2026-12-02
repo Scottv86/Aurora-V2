@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  X, 
-  CheckCircle2, 
-  Calendar, 
-  DollarSign, 
-  Building2, 
-  Send, 
-  Loader2,
-  ArrowRight
+import {
+  FileText,
+  X,
+  CheckCircle2,
+  Calendar,
+  DollarSign,
+  Building2,
+  Send,
+  ArrowRight,
 } from 'lucide-react';
 import { AuroraModal } from '../../UI/AuroraModal';
 import { API_BASE_URL } from '../../../config';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 interface WipEntry {
   id: string;
@@ -201,7 +201,7 @@ export const GenerateInvoiceModal: React.FC<GenerateInvoiceModalProps> = ({
         <div className="p-4 max-h-64 overflow-y-auto space-y-2">
           {loading ? (
             <div className="py-8 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
-              <Loader2 size={14} className="animate-spin text-indigo-500" />
+              <AuroraSpinner size={14} className="text-indigo-500" />
               <span>Loading unbilled WIP entries...</span>
             </div>
           ) : wipEntries.length === 0 ? (
@@ -261,7 +261,7 @@ export const GenerateInvoiceModal: React.FC<GenerateInvoiceModalProps> = ({
         <div className="p-4 bg-zinc-50/50 dark:bg-zinc-950/60 border-t border-zinc-100 dark:border-zinc-800 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <div>
-              <label className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+              <label className="text-xs font-medium text-zinc-500">
                 Payment Due Date
               </label>
               <input
@@ -272,7 +272,7 @@ export const GenerateInvoiceModal: React.FC<GenerateInvoiceModalProps> = ({
               />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+              <label className="text-xs font-medium text-zinc-500">
                 Invoice Notes / Memo
               </label>
               <input
@@ -332,7 +332,7 @@ export const GenerateInvoiceModal: React.FC<GenerateInvoiceModalProps> = ({
           >
             {generating ? (
               <>
-                <Loader2 size={13} className="animate-spin" />
+                <AuroraSpinner size={13} />
                 <span>Generating Invoice...</span>
               </>
             ) : (

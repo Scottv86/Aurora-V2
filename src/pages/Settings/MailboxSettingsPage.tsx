@@ -20,6 +20,13 @@ import {
 } from 'lucide-react';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
 import { Button, Badge, cn } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { InboxAccountModal } from '../../components/Apps/Inbox/InboxAccountModal';
@@ -1384,95 +1391,95 @@ export const MailboxSettingsPage: React.FC = () => {
       )}
 
       {/* MODAL: EDIT SHARED INBOX DELEGATION */}
-      {editingSharedAccount && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-zinc-900 dark:text-white text-base">
-                Manage Shared Access
-              </h3>
-              <button
-                onClick={() => setEditingSharedAccount(null)}
-                className="text-zinc-400 hover:text-zinc-600 text-sm"
-              >
-                ✕
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={Boolean(editingSharedAccount)}
+        onClose={() => setEditingSharedAccount(null)}
+        className="max-w-md max-h-[88vh]"
+      >
+        <AuroraModalHeader
+          title="Manage Shared Access"
+          subtitle={editingSharedAccount?.email}
+          icon={<Users size={18} />}
+          tone="indigo"
+          onClose={() => setEditingSharedAccount(null)}
+        />
 
-            <div className="text-xs text-zinc-500">
-              Select which workspace members have permission to view, draft, and reply to emails from{' '}
-              <strong className="text-zinc-900 dark:text-white">{editingSharedAccount.email}</strong>.
-            </div>
+        {editingSharedAccount && (
+          <>
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+              <div className="text-xs text-zinc-500">
+                Select which workspace members have permission to view, draft, and reply to emails from{' '}
+                <strong className="text-zinc-900 dark:text-white">{editingSharedAccount.email}</strong>.
+              </div>
 
-            <div className="max-h-60 overflow-y-auto space-y-2 border border-zinc-100 dark:border-zinc-800 rounded-xl p-2">
-              {members.map((m) => {
-                const isSelected = selectedMemberIds.includes(m.id);
-                return (
-                  <label
-                    key={m.id}
-                    className={cn(
-                      'flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors text-xs',
-                      isSelected
-                        ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 font-medium'
-                        : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-zinc-700 dark:text-zinc-300'
-                    )}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedMemberIds((prev) => [...prev, m.id]);
-                          } else {
-                            setSelectedMemberIds((prev) => prev.filter((id) => id !== m.id));
-                          }
-                        }}
-                        className="rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4"
-                      />
-                      <span>
-                        {m.firstName} {m.familyName} ({m.email})
-                      </span>
-                    </div>
-                    <Badge variant="zinc" className="text-[10px]">
-                      {m.role}
-                    </Badge>
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSelectedMemberIds([])}
-                className="text-xs text-zinc-500"
-              >
-                Allow Everyone
-              </Button>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setEditingSharedAccount(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleSaveSharedDelegation}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                >
-                  Save Permissions
-                </Button>
+              <div className="max-h-60 overflow-y-auto space-y-2 border border-zinc-100 dark:border-zinc-800 rounded-xl p-2">
+                {members.map((m) => {
+                  const isSelected = selectedMemberIds.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className={cn(
+                        'flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors text-xs',
+                        isSelected
+                          ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 font-medium'
+                          : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-zinc-700 dark:text-zinc-300'
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedMemberIds((prev) => [...prev, m.id]);
+                            } else {
+                              setSelectedMemberIds((prev) => prev.filter((id) => id !== m.id));
+                            }
+                          }}
+                          className="rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                        />
+                        <span>
+                          {m.firstName} {m.familyName} ({m.email})
+                        </span>
+                      </div>
+                      <Badge variant="zinc" className="text-[10px]">
+                        {m.role}
+                      </Badge>
+                    </label>
+                  );
+                })}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+
+            <AuroraModalFooter
+              left={
+                <button
+                  type="button"
+                  onClick={() => setSelectedMemberIds([])}
+                  className="text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  Allow Everyone
+                </button>
+              }
+            >
+              <button
+                type="button"
+                onClick={() => setEditingSharedAccount(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveSharedDelegation}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                Save Permissions
+              </button>
+            </AuroraModalFooter>
+          </>
+        )}
+      </AuroraModal>
     </SettingsSubNavLayout>
   );
 };

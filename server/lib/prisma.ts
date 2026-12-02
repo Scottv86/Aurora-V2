@@ -64,6 +64,7 @@ export const getScopedPrisma = (
             'MemberPermissionGroup',
             'Party',
             'PartyRelationship',
+            'PartyStatusHistory',
             'Taxonomy',
             'AuditLog',
             'EmploymentContract',

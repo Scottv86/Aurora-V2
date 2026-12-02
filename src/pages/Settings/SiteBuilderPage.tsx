@@ -1,4 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { 
@@ -90,6 +97,8 @@ import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
 import { useAuth } from '../../hooks/useAuth';
 import { SearchRenderer } from '../../components/Search/SearchRenderer';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
+import { GlobalMetricConfigPanel } from '../../components/UI/GlobalMetricConfigPanel';
 import { fetchSavedSearches } from '../../services/searchService';
 import { SavedSearchEntity } from '../../types/searchBuilder';
 import { useBrandKits } from '../../hooks/useBrandKits';
@@ -676,7 +685,7 @@ export const SiteBuilderPage: React.FC = () => {
   if (loading) {
     return (
       <BuilderOverlayShell isOpen={isVisible} onBackdropClick={requestExitSite} onEscape={requestExitSite} onExitComplete={handleExitComplete}>
-        <BuilderLoader label="Loading Site Builder..." icon={Globe} />
+        <BuilderLoader label="Loading Site Studio..." icon={Globe} />
       </BuilderOverlayShell>
     );
   }
@@ -929,6 +938,7 @@ export const SiteBuilderPage: React.FC = () => {
       vertical_spacer: 'Vertical Spacer & Gap',
       cms_collection_list: 'Dynamic Repeater',
       search_embed: 'Federated Search View',
+      global_metric: 'Global Metric KPI',
       data_table: 'Dynamic Data Table',
       record_card: 'Record Profile Card',
       record_lookup: 'Reference Lookup Bar',
@@ -1350,7 +1360,7 @@ export const SiteBuilderPage: React.FC = () => {
       onBackdropClick={requestExitSite}
       onEscape={showUnsavedConfirm ? undefined : requestExitSite}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Site Builder..."
+      loaderLabel="Loading Site Studio..."
       loaderIcon={Globe}
       isLoading={loading}
     >
@@ -1368,7 +1378,7 @@ export const SiteBuilderPage: React.FC = () => {
               {headerTitle ? headerTitle.charAt(0) : 'S'}
             </div>
             <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-              Site Builder
+              Site Studio
             </span>
             <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
             <h1 className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-[180px]">{name}</h1>
@@ -1693,7 +1703,7 @@ export const SiteBuilderPage: React.FC = () => {
                       <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold">1-Click Cascade</span>
                     </div>
                     <p className={`text-[11px] leading-relaxed ${isLight ? 'text-indigo-700/80' : 'text-zinc-400'}`}>
-                      Inherit typography, enterprise color palettes, logos, and border styles from your centralized Brand Builder.
+                      Inherit typography, enterprise color palettes, logos, and border styles from your centralized Brand Studio.
                     </p>
                     <div className="flex items-center gap-2">
                       <select
@@ -1805,7 +1815,7 @@ export const SiteBuilderPage: React.FC = () => {
                   <div className="space-y-5">
                     {/* Primary Accent Color */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Primary Accent Color
                       </label>
                       <div className="flex items-center gap-3">
@@ -1834,7 +1844,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {/* Background Theme Mode */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Background Canvas Mode
                       </label>
                       <select
@@ -1854,7 +1864,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {/* Card Surface Texture */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Card Surface Texture
                       </label>
                       <div className="grid grid-cols-2 gap-2">
@@ -1883,7 +1893,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {/* Border Radius Scale */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Corner Rounding Scale
                       </label>
                       <div className="grid grid-cols-4 gap-1.5">
@@ -1911,7 +1921,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {/* Font Family Pairing */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Typography Font Pairing
                       </label>
                       <select
@@ -1934,7 +1944,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {/* Custom CSS Injector */}
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Custom CSS Override
                       </label>
                       <textarea
@@ -1972,6 +1982,7 @@ export const SiteBuilderPage: React.FC = () => {
                     { category: '📊 Data, Records & Database', items: [
                       { type: 'cms_collection_list', title: 'Dynamic Repeater', desc: 'Dynamic repeater linked to workspace modules or submodules with contextual data binding.', icon: Database, color: 'text-indigo-400 bg-indigo-500/10' },
                       { type: 'search_embed', title: 'Federated Search View', desc: 'Embed a saved cross-module search with live filters, cards/table view, and record inspection.', icon: Search, color: 'text-indigo-400 bg-indigo-500/10' },
+              { type: 'global_metric', title: 'Global Metric KPI', desc: 'Embed a portal-safe Global Metric from Metric Studio (live counter, SLA, or trust badge).', icon: TrendingUp, color: 'text-emerald-400 bg-emerald-500/10' },
                       { type: 'data_table', title: 'Dynamic Data Table', desc: 'Searchable data table with custom columns, filters, and record modal.', icon: Layers, color: 'text-cyan-400 bg-cyan-500/10' },
                       { type: 'record_card', title: 'Record Profile Card', desc: 'Inspector card for key-value record attributes & avatars.', icon: ShieldCheck, color: 'text-blue-400 bg-blue-500/10' },
                       { type: 'record_lookup', title: 'Reference Lookup Bar', desc: 'Universal search bar for tracking codes and reference IDs.', icon: Search, color: 'text-amber-400 bg-amber-500/10' },
@@ -2128,7 +2139,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Meta Title Tag
                   </label>
                   <input
@@ -2141,7 +2152,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Meta Description
                   </label>
                   <textarea
@@ -2154,7 +2165,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     OpenGraph Image URL (Social Share Card)
                   </label>
                   <input
@@ -2204,7 +2215,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                 {/* Display Mode & Launcher */}
                 <div className="space-y-3">
-                  <label className={`block text-[10px] font-bold uppercase tracking-wider ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Customer Widget Display Mode
                   </label>
                   <select
@@ -2219,7 +2230,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Launcher Label
                       </label>
                       <input
@@ -2230,7 +2241,7 @@ export const SiteBuilderPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         Bubble Position
                       </label>
                       <select
@@ -2256,12 +2267,12 @@ export const SiteBuilderPage: React.FC = () => {
                       onClick={() => navigate('/workspace/settings/agent-builder')}
                       className="text-[10px] font-bold text-indigo-500 hover:underline cursor-pointer"
                     >
-                      Open Agent Builder →
+                      Open Agent Studio →
                     </button>
                   </div>
 
                   <div>
-                    <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Allocation Strategy
                     </label>
                     <select
@@ -2277,8 +2288,8 @@ export const SiteBuilderPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
-                      Primary AI Agent (Agent Builder)
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
+                      Primary AI Agent (Agent Studio)
                     </label>
                     <select
                       value={chatConfig.primaryAgentId || ''}
@@ -2302,7 +2313,7 @@ export const SiteBuilderPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Fallback Human Team / Queue
                     </label>
                     <select
@@ -2328,7 +2339,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         AI Confidence Gate ({Math.round(chatConfig.confidenceThreshold * 100)}%)
                       </label>
                       <input
@@ -2342,7 +2353,7 @@ export const SiteBuilderPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                      <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                         SLA Target (Seconds)
                       </label>
                       <input
@@ -2394,7 +2405,7 @@ export const SiteBuilderPage: React.FC = () => {
                 {/* Pre-Chat Capture & Welcome Message */}
                 <div className="space-y-3">
                   <div>
-                    <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Pre-Chat Visitor Identity Capture
                     </label>
                     <select
@@ -2409,7 +2420,7 @@ export const SiteBuilderPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Welcome Greeting Message
                     </label>
                     <textarea
@@ -2483,7 +2494,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Header Scripts (&lt;head&gt;)
                   </label>
                   <textarea
@@ -2496,7 +2507,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Custom CSS Styles
                   </label>
                   <textarea
@@ -2519,7 +2530,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1.5 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1.5 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Select Font Family
                   </label>
                   <select
@@ -2575,7 +2586,7 @@ export const SiteBuilderPage: React.FC = () => {
                 })()}
 
                 <div className="pt-3 border-t border-zinc-500/20">
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-2 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-2 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Border Radius Scale
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -2614,7 +2625,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Primary Default Language
                   </label>
                   <select
@@ -2650,7 +2661,7 @@ export const SiteBuilderPage: React.FC = () => {
 
               <div className="space-y-4">
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Site Name
                   </label>
                   <input
@@ -2662,7 +2673,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Description
                   </label>
                   <textarea
@@ -2677,7 +2688,7 @@ export const SiteBuilderPage: React.FC = () => {
                 <div className={`p-4 border rounded-2xl space-y-3 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
                   <div className="flex items-center justify-between">
                     <div>
-                      <label className={`block text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-zinc-900' : 'text-white'}`}>
+                      <label className={`block text-xs font-medium ${isLight ?'text-zinc-900':'text-white'}`}>
                         Custom Domain & SSL Setup
                       </label>
                       <p className={`text-[10px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Map custom apex domain or sub-domain</p>
@@ -2725,7 +2736,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Status
                     </label>
                     <select
@@ -2740,7 +2751,7 @@ export const SiteBuilderPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                    <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                       Access Level
                     </label>
                     <select
@@ -3460,7 +3471,7 @@ export const SiteBuilderPage: React.FC = () => {
                               { id: 'f-3', label: 'Detailed Description', fieldType: 'textarea', required: true, placeholder: 'Provide full details...' }
                             ]).map(field => (
                               <div key={field.id}>
-                                <label className="block text-[10px] font-bold uppercase tracking-wider mb-1 opacity-70">
+                                <label className="block text-xs font-medium mb-1 opacity-70">
                                   {field.label} {field.required && <span className="text-red-400">*</span>}
                                 </label>
                                 {field.fieldType === 'textarea' ? (
@@ -3575,6 +3586,16 @@ export const SiteBuilderPage: React.FC = () => {
                               <p className="text-xs opacity-75">Database optimization routine completed cleanly across all primary cluster nodes with zero downtime.</p>
                             </div>
                           </div>
+                        </div>
+                      )}
+
+                      {/* GLOBAL METRIC WIDGET (Portal-Safe Live Preview) */}
+                      {w.type === 'global_metric' && (
+                        <div className="pointer-events-none">
+                          <GlobalMetricEmbed
+                            config={(w as any).metricConfig || { kpiId: (w as any).kpiId || '', variant: 'standard' }}
+                            editMode={true}
+                          />
                         </div>
                       )}
 
@@ -3780,7 +3801,7 @@ export const SiteBuilderPage: React.FC = () => {
                               { id: 'email', label: 'Email Address', type: 'email', required: true, colSpan: 6 },
                               { id: 'category', label: 'Category Selection', type: 'select', options: ['General Inquiry', 'Priority Request', 'Regulatory Lodgement'], required: false, colSpan: 12 }
                             ]}
-                            context={{ siteId, source: 'Site Builder Preview' }}
+                            context={{ siteId, source: 'Site Studio Preview' }}
                             submitButtonText={w.buttonLabel || 'Submit Form Entry'}
                           />
 
@@ -3988,11 +4009,11 @@ export const SiteBuilderPage: React.FC = () => {
 
                           <div className="space-y-3">
                             <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1 text-zinc-400">Email Address</label>
+                              <label className="block text-xs font-medium mb-1 text-zinc-400">Email Address</label>
                               <input type="email" placeholder="user@domain.com" className="w-full px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl text-xs text-white" />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1 text-zinc-400">Password</label>
+                              <label className="block text-xs font-medium mb-1 text-zinc-400">Password</label>
                               <input type="password" placeholder="••••••••••••" className="w-full px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl text-xs text-white" />
                             </div>
                             <button className="w-full py-2.5 bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer">
@@ -4491,7 +4512,7 @@ export const SiteBuilderPage: React.FC = () => {
             {selectedElement?.type === 'header' && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Header Title Text
                   </label>
                   <input
@@ -4504,7 +4525,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Logo Image URL (Optional)
                   </label>
                   <input
@@ -4517,7 +4538,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Main Menu Navigation & Layout
                   </label>
                   <select
@@ -4539,7 +4560,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Nav Item Active Link Style
                   </label>
                   <select
@@ -4558,7 +4579,7 @@ export const SiteBuilderPage: React.FC = () => {
                 {/* Navigation Menu Items Manager */}
                 <div className="pt-3 border-t border-zinc-500/20 space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider">
+                    <label className="block text-xs font-medium opacity-70">
                       Header Navigation Menu Links
                     </label>
                   </div>
@@ -4656,7 +4677,7 @@ export const SiteBuilderPage: React.FC = () => {
             {selectedElement?.type === 'page_header' && activePage && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Page Title
                   </label>
                   <input
@@ -4671,7 +4692,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     Page Description / Subtitle
                   </label>
                   <textarea
@@ -4687,7 +4708,7 @@ export const SiteBuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-medium opacity-70 mb-1">
                     URL Slug
                   </label>
                   <input
@@ -4717,7 +4738,7 @@ export const SiteBuilderPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                      <label className="block text-xs font-medium opacity-70 mb-1">
                         Widget Title
                       </label>
                       <input
@@ -4730,7 +4751,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {(selWidget.type === 'hero' || selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
                       <div>
-                        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                           Subtitle / Description
                         </label>
                         <textarea
@@ -4744,7 +4765,7 @@ export const SiteBuilderPage: React.FC = () => {
 
                     {(selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
                       <div>
-                        <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                           Bound Workspace Module
                         </label>
                         <select
@@ -4765,7 +4786,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {selWidget.type === 'heading_block' && (
                       <div className="space-y-3 pt-3 border-t border-zinc-500/20">
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Heading Level Size
                           </label>
                           <select
@@ -4783,7 +4804,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Text Alignment
                           </label>
                           <div className="grid grid-cols-3 gap-1.5">
@@ -4810,7 +4831,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {selWidget.type === 'text_paragraph' && (
                       <div className="space-y-3 pt-3 border-t border-zinc-500/20">
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Paragraph Text Content
                           </label>
                           <textarea
@@ -4825,7 +4846,7 @@ export const SiteBuilderPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Text Alignment
                           </label>
                           <div className="grid grid-cols-3 gap-1.5">
@@ -4852,7 +4873,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {selWidget.type === 'horizontal_rule' && (
                       <div className="space-y-3 pt-3 border-t border-zinc-500/20">
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Divider Line Style
                           </label>
                           <select
@@ -4873,7 +4894,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {selWidget.type === 'content_panel' && (
                       <div className="space-y-3 pt-3 border-t border-zinc-500/20">
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Panel Box Style
                           </label>
                           <select
@@ -4894,7 +4915,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {selWidget.type === 'vertical_spacer' && (
                       <div className="space-y-3 pt-3 border-t border-zinc-500/20">
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Spacer Height Gap
                           </label>
                           <select
@@ -4912,6 +4933,17 @@ export const SiteBuilderPage: React.FC = () => {
                       </div>
                     )}
 
+                    {/* GLOBAL METRIC INSPECTOR (Portal-Safe Only) */}
+                    {selWidget.type === 'global_metric' && (
+                      <div className="space-y-4 pt-3 border-t border-zinc-500/20">
+                        <GlobalMetricConfigPanel
+                          config={(selWidget as any).metricConfig || { kpiId: (selWidget as any).kpiId || '', variant: 'standard' }}
+                          externalOnly={true}
+                          onChange={(next) => handleUpdateWidgetProp(selWidget.id, 'metricConfig', next)}
+                        />
+                      </div>
+                    )}
+
                     {/* SEARCH EMBED INSPECTOR */}
                     {selWidget.type === 'search_embed' && (
                       <div className="space-y-4 pt-3 border-t border-zinc-500/20">
@@ -4923,7 +4955,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Target Saved Search
                           </label>
                           <select
@@ -4941,7 +4973,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Result Layout Mode
                           </label>
                           <div className="grid grid-cols-2 gap-2">
@@ -4993,7 +5025,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </p>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Primary Module Collection
                           </label>
                           <select
@@ -5015,7 +5047,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Submodule Collection Relationship
                           </label>
                           <select
@@ -5032,7 +5064,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium opacity-70 mb-1">
                             Context Binding Source
                           </label>
                           <select
@@ -5047,7 +5079,7 @@ export const SiteBuilderPage: React.FC = () => {
                         </div>
 
                         <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                          <label className="block text-[10px] font-bold text-indigo-400 uppercase tracking-wider">
+                          <label className="block text-xs font-medium text-indigo-400">
                             Dynamic Repeater Field Mapping
                           </label>
                           <div className="grid grid-cols-2 gap-2">
@@ -5139,7 +5171,7 @@ export const SiteBuilderPage: React.FC = () => {
                     {(selWidget.type === 'form_embed' || selWidget.type === 'ticket_form') && (
                       <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                         <div className="flex items-center justify-between">
-                          <label className="block text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                          <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
                             Form Fields Builder
                           </label>
                           <button
@@ -5214,7 +5246,7 @@ export const SiteBuilderPage: React.FC = () => {
                         <Zap size={12} /> Logic & Event Trigger System
                       </p>
                       <div>
-                        <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium opacity-70 mb-1">
                           Click Event Trigger Action
                         </label>
                         <select
@@ -5231,7 +5263,7 @@ export const SiteBuilderPage: React.FC = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium opacity-70 mb-1">
                           Trigger Target / Route / Payload
                         </label>
                         <input
@@ -5250,7 +5282,7 @@ export const SiteBuilderPage: React.FC = () => {
                         <LayoutGrid size={12} /> Flexbox & Grid Canvas Controls
                       </p>
                       <div>
-                        <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium opacity-70 mb-1">
                           Widget Layout Grid Columns
                         </label>
                         <select
@@ -5274,7 +5306,7 @@ export const SiteBuilderPage: React.FC = () => {
                         <Code size={12} /> Custom Code & Component Extension
                       </p>
                       <div>
-                        <label className="block text-[10px] font-bold opacity-70 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium opacity-70 mb-1">
                           Custom HTML / Tailwind / JS Snippet
                         </label>
                         <textarea
@@ -5329,7 +5361,7 @@ export const SiteBuilderPage: React.FC = () => {
             {selectedElement?.type === 'footer' && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <div>
-                  <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                  <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                     Footer Copyright Text
                   </label>
                   <input
@@ -5384,7 +5416,7 @@ export const SiteBuilderPage: React.FC = () => {
       >
         <form id="add-site-page-form" onSubmit={e => { e.preventDefault(); handleAddPage(); }} className="space-y-4">
           <div>
-            <label htmlFor="new-page-title" className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+            <label htmlFor="new-page-title"className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
               Page Title
             </label>
             <input
@@ -5399,7 +5431,7 @@ export const SiteBuilderPage: React.FC = () => {
           </div>
 
           <div>
-            <label htmlFor="new-page-slug" className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+            <label htmlFor="new-page-slug"className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
               URL Path / Slug
             </label>
             <input
@@ -5413,7 +5445,7 @@ export const SiteBuilderPage: React.FC = () => {
           </div>
 
           <div>
-            <label htmlFor="new-page-desc" className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+            <label htmlFor="new-page-desc"className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
               Page Description
             </label>
             <textarea
@@ -5427,7 +5459,7 @@ export const SiteBuilderPage: React.FC = () => {
           </div>
 
           <div>
-            <label htmlFor="new-page-parent" className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1">
+            <label htmlFor="new-page-parent"className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
               Parent Page (For Nesting)
             </label>
             <select
@@ -5669,7 +5701,7 @@ export const SiteBuilderPage: React.FC = () => {
 
           <div className="space-y-4">
             <div>
-              <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+              <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                 Mobile App Bundle Identifier (App ID)
               </label>
               <input
@@ -5683,7 +5715,7 @@ export const SiteBuilderPage: React.FC = () => {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                   App Name
                 </label>
                 <input
@@ -5695,7 +5727,7 @@ export const SiteBuilderPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                   Version
                 </label>
                 <input
@@ -5707,7 +5739,7 @@ export const SiteBuilderPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-700' : 'text-zinc-400'}`}>
+                <label className={`block text-xs font-medium mb-1 ${isLight ?'text-zinc-700':'text-zinc-400'}`}>
                   Target Platform
                 </label>
                 <select
@@ -5800,47 +5832,52 @@ export const SiteBuilderPage: React.FC = () => {
       </Modal>
 
       {/* DELETE PAGE CONFIRMATION MODAL */}
-      {deletePageTarget && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-md ${isLight ? 'bg-white text-zinc-900 border-zinc-200 shadow-2xl' : 'bg-zinc-900 text-white border-zinc-800 shadow-2xl'} border rounded-3xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150`}>
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 bg-rose-500/10 text-rose-500 rounded-2xl flex items-center justify-center border border-rose-500/20">
-                <Trash2 size={20} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold">Delete Page Confirmation</h3>
-                <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                  Are you sure you want to delete <span className="font-bold text-rose-400 font-mono">"{deletePageTarget.title}"</span>?
-                </p>
-              </div>
-            </div>
+      <AuroraModal
+        isOpen={Boolean(deletePageTarget)}
+        onClose={() => setDeletePageTarget(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete Page Confirmation"
+          subtitle={deletePageTarget ? `Page: "${deletePageTarget.title}"` : undefined}
+          icon={<Trash2 size={18} />}
+          tone="rose"
+          onClose={() => setDeletePageTarget(null)}
+        />
 
-            <div className={`p-3.5 rounded-2xl text-xs space-y-1.5 ${isLight ? 'bg-zinc-100 text-zinc-700' : 'bg-zinc-950 text-zinc-400 border border-zinc-800'}`}>
-              <p className="font-bold text-rose-400 flex items-center gap-1">
-                <span>⚠️</span> Irreversible Action
+        {deletePageTarget && (
+          <>
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Are you sure you want to delete <span className="font-bold text-rose-500 dark:text-rose-400 font-mono">"{deletePageTarget.title}"</span>?
               </p>
-              <p>Deleting this page will permanently remove it along with all configured widgets and any child pages. The preview canvas will update immediately to show your remaining pages.</p>
+              <div className="p-3.5 rounded-2xl text-xs space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">
+                <p className="font-bold text-rose-500 dark:text-rose-400 flex items-center gap-1">
+                  <span>⚠️</span> Irreversible Action
+                </p>
+                <p>Deleting this page will permanently remove it along with all configured widgets and any child pages. The preview canvas will update immediately to show your remaining pages.</p>
+              </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-500/10">
+            <AuroraModalFooter>
               <button
                 type="button"
                 onClick={() => setDeletePageTarget(null)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold ${isLight ? 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'} cursor-pointer transition-all`}
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDeletePage}
-                className="px-4 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white rounded-xl text-xs font-bold cursor-pointer shadow-lg shadow-rose-600/20 flex items-center gap-1.5 transition-all"
+                className={AURORA_MODAL_DANGER_BTN}
               >
                 <Trash2 size={13} /> Yes, Delete Page
               </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </AuroraModalFooter>
+          </>
+        )}
+      </AuroraModal>
 
       {/* Component Picker Modal for Site Forms */}
       <ComponentPickerModal
@@ -5893,7 +5930,7 @@ export const SiteBuilderPage: React.FC = () => {
         isOpen={isInContextFormBuilderOpen}
         onClose={() => setIsInContextFormBuilderOpen(false)}
         title={`${site?.name || 'Portal'} Intake Form`}
-        builderName="Form Builder"
+        builderName="Form Studio"
         backLabel="Back to Site"
         builderContext={{
           mode: 'in_context',

@@ -317,7 +317,7 @@ export const NewSolutionModal: React.FC<NewSolutionModalProps> = ({
                 </div>
               </div>
               <div className="mt-5 flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                <span>Open Solution Builder Studio</span>
+                <span>Open Solution Studio</span>
                 <ArrowRight size={14} className="ml-1" />
               </div>
             </div>

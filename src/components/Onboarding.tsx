@@ -17,6 +17,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { AuroraSpinner } from './UI/Primitives';
 
 const INDUSTRIES = [
   { id: 'gov', name: 'Government & Public Sector', icon: Building2 },
@@ -118,7 +119,7 @@ export const Onboarding = () => {
               </div>
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Workspace Name</label>
+                  <label className="text-xs font-medium text-zinc-500">Workspace Name</label>
                   <input 
                     type="text" 
                     placeholder="e.g. Acme Corp" 
@@ -128,7 +129,7 @@ export const Onboarding = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Workspace Slug</label>
+                  <label className="text-xs font-medium text-zinc-500">Workspace Slug</label>
                   <div className="flex items-center">
                     <input 
                       type="text" 
@@ -287,7 +288,7 @@ export const Onboarding = () => {
                 className="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-bold hover:from-indigo-500 hover:to-purple-500 transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isSubmitting ? (
-                  <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <AuroraSpinner className="w-5 h-5 text-white" />
                 ) : (
                   <>
                     <span>Launch Workspace</span>

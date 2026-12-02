@@ -1,18 +1,23 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  X, 
-  Calculator, 
-  Layers, 
-  Filter, 
-  Check, 
-  DollarSign, 
-  Hash, 
-  Percent, 
-  Sparkles
+import {
+  Calculator,
+  Layers,
+  Filter,
+  Check,
+  DollarSign,
+  Hash,
+  Percent,
+  Sparkles,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface RollupConfig {
   relationshipFieldId: string;
@@ -174,52 +179,22 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl transition-opacity"
-        />
+    <AuroraModal
+      isOpen={Boolean(isOpen)}
+      onClose={onClose}
+      className="max-w-3xl max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Rollup Computation Editor"
+        subtitle="Dynamically aggregate records from linked child and junction modules."
+        icon={<Calculator size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="relative w-full max-w-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-2xl overflow-hidden z-10 flex flex-col my-auto max-h-[90vh]"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-8 pt-8 pb-5 border-b border-zinc-100 dark:border-zinc-800">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-                <Calculator size={22} />
-              </div>
-              <div>
-                <h2 className="text-xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                  Rollup Computation Editor
-                </h2>
-                <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                  Dynamically aggregate records from linked child and junction modules.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
             {/* Live Formula Preview Badge */}
             <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-500/20 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -238,7 +213,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
 
             {/* Step 1: Relationship Selection */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-2">
+              <label className="block text-xs font-medium text-zinc-400 mb-2">
                 1. Select Linked Relationship / Submodule
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -281,7 +256,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
 
             {/* Step 2: Aggregation Function */}
             <div>
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-2">
+              <label className="block text-xs font-medium text-zinc-400 mb-2">
                 2. Aggregation Method
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -315,7 +290,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
             {/* Step 3: Target Field in Related Module */}
             {aggregation !== 'COUNT' && (
               <div>
-                <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-2">
+                <label className="block text-xs font-medium text-zinc-400 mb-2">
                   3. Field to Aggregate
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto custom-scrollbar p-1">
@@ -351,7 +326,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
             {/* Step 4: Conditional Filter */}
             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center justify-between mb-3">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
+                <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
                   <Filter size={12} />
                   <span>Conditional Filter (Optional)</span>
                 </label>
@@ -370,7 +345,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
               {hasFilter && (
                 <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[9px] font-bold text-zinc-400 uppercase mb-1">When Field</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">When Field</label>
                     <select
                       value={filterFieldId}
                       onChange={(e) => setFilterFieldId(e.target.value)}
@@ -383,7 +358,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-zinc-400 uppercase mb-1">Operator</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">Operator</label>
                     <select
                       value={filterOperator}
                       onChange={(e) => setFilterOperator(e.target.value as any)}
@@ -398,7 +373,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-zinc-400 uppercase mb-1">Value</label>
+                    <label className="block text-xs font-medium text-zinc-400 mb-1">Value</label>
                     <input
                       type="text"
                       value={filterValue}
@@ -413,7 +388,7 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
 
             {/* Step 5: Display & Formatting */}
             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3">
+              <label className="block text-xs font-medium text-zinc-400 mb-3">
                 5. Output Formatting
               </label>
               <div className="grid grid-cols-3 gap-3">
@@ -460,26 +435,23 @@ export const RollupExpressionEditor: React.FC<RollupExpressionEditorProps> = ({
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="px-8 py-5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-between gap-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-white dark:bg-zinc-800 transition-all"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-indigo-500/20"
-            >
-              <Calculator size={15} />
-              <span>Save Rollup Configuration</span>
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+      <AuroraModalFooter>
+        <button
+          type="button"
+          onClick={onClose}
+          className={AURORA_MODAL_CANCEL_BTN}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          className={AURORA_MODAL_PRIMARY_BTN}
+        >
+          <Calculator size={15} />
+          <span>Save Rollup Configuration</span>
+        </button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
 };

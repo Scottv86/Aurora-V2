@@ -1,7 +1,15 @@
-import { useMemo, useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { useModalStack, ModalEntry } from '../../context/ModalStackContext';
-import { X, Loader2, Layers, ChevronDown } from 'lucide-react';
+import {
+  useMemo,
+  useEffect,
+  useState } from 'react';
+import { motion,
+  AnimatePresence } from 'motion/react';
+import { useModalStack,
+  ModalEntry } from '../../context/ModalStackContext';
+import { X,
+  Layers,
+  ChevronDown,
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -15,6 +23,7 @@ import { validateRecordRules } from '../../lib/validationEngine';
 import { RecursiveCollectionBlock } from '../Platform/RecursiveCollectionBlock';
 import { RepeatableGroupBlock } from '../Platform/RepeatableGroupBlock';
 import { RecordModalSkeleton } from '../Platform/RecordModalSkeleton';
+import { AuroraSpinner } from './Primitives';
 
 
 // --- Components ---
@@ -301,7 +310,7 @@ const RecordModal = ({
                               />
                             ) : (
                               <div className="space-y-1 w-full">
-                                <label className="text-[10px] font-bold text-zinc-550 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+                                <label className="text-xs font-medium text-zinc-550 dark:text-zinc-500 flex items-center gap-1.5 relative group/label">
                                   {field.label}
                                   {field.required && <span className="text-rose-500">*</span>}
                                 </label>
@@ -346,7 +355,7 @@ const RecordModal = ({
                         >
                           <div className="w-full transition-all duration-300 rounded-2xl p-4 -m-4 border-2 border-transparent hover:bg-zinc-500/5 hover:border-zinc-500/10 relative">
                             <div className="space-y-1 w-full">
-                              <label className="text-[10px] font-bold text-zinc-550 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+                              <label className="text-xs font-medium text-zinc-550 dark:text-zinc-500 flex items-center gap-1.5 relative group/label">
                                 {field.label}
                                 {field.required && <span className="text-rose-500">*</span>}
                               </label>
@@ -540,7 +549,7 @@ const RecordModal = ({
                                   />
                                 ) : (
                                   <div className="space-y-1 w-full">
-                                    <label className="text-[10px] font-bold text-zinc-550 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+                                    <label className="text-xs font-medium text-zinc-550 dark:text-zinc-500 flex items-center gap-1.5 relative group/label">
                                       {field.label}
                                       {field.required && <span className="text-rose-500">*</span>}
                                     </label>
@@ -632,7 +641,7 @@ const RecordModal = ({
             disabled={isSaving}
             className="px-8 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-500 transition-all shadow-xl shadow-indigo-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {isSaving && <Loader2 size={16} className="animate-spin" />}
+            {isSaving && <AuroraSpinner size={16} />}
             {isSaving ? "Saving..." : "Save"}
           </button>
         </div>

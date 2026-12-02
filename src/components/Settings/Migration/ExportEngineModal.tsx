@@ -1,15 +1,18 @@
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
 import { 
   Download, 
-  X, 
   Database, 
   FileText, 
   CheckSquare,
   Square
 } from 'lucide-react';
 import { Button } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../../UI/AuroraModal';
 import { toast } from 'sonner';
 import { usePlatform } from '../../../context/PlatformContext';
 import { useAuth } from '../../../hooks/useAuth';
@@ -78,8 +81,6 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
   // Field toggling state
   const initialFields = AVAILABLE_FIELDS[selectedEntity] || STATIC_AVAILABLE_FIELDS.records;
   const [selectedFields, setSelectedFields] = useState<string[]>(initialFields);
-
-  if (!isOpen) return null;
 
   const toggleField = (field: string) => {
     if (selectedFields.includes(field)) {
@@ -221,38 +222,21 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
     }
   };
 
-  const modalNode = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-      >
-        {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Download size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">Export Engine</h3>
-              <p className="text-xs text-zinc-500">Configure and extract platform datasets to CSV, JSON, or Excel</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
+  return (
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-2xl max-h-[90vh]">
+      <AuroraModalHeader
+        title="Export Engine"
+        subtitle="Configure and extract platform datasets to CSV, JSON, or Excel"
+        icon={<Download size={18} />}
+        tone="emerald"
+        onClose={onClose}
+      />
 
-        {/* Modal Body */}
+      {/* Modal Body */}
         <div className="p-6 flex-1 overflow-y-auto custom-scrollbar space-y-6">
           {/* Target Dataset Selector */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+            <label className="block text-xs font-medium text-zinc-500 mb-2">
               1. Target Dataset
             </label>
             <div className="grid grid-cols-2 gap-2.5">
@@ -278,7 +262,7 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
 
           {/* Export File Format */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+            <label className="block text-xs font-medium text-zinc-500 mb-2">
               2. File Format
             </label>
             <div className="grid grid-cols-3 gap-3">
@@ -308,7 +292,7 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
 
           {/* Date Filter & Options */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+            <label className="block text-xs font-medium text-zinc-500 mb-2">
               3. Filter Date Scope
             </label>
             <div className="grid grid-cols-4 gap-2">
@@ -336,7 +320,7 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
           {/* Fields Selection Toggles */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+              <label className="text-xs font-medium text-zinc-500">
                 4. Select Columns / Attributes ({selectedFields.length} selected)
               </label>
               <button
@@ -368,26 +352,19 @@ export const ExportEngineModal: React.FC<ExportEngineModalProps> = ({
           </div>
         </div>
 
-        {/* Modal Footer Controls */}
-        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 flex items-center justify-between">
-          <span className="text-xs text-zinc-500 font-mono">Payload: ~2.4 MB</span>
-
-          <div className="flex items-center gap-3">
-            <Button variant="secondary" onClick={onClose} className="text-xs">
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleRunExport}
-              loading={isExporting}
-              className="gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-md shadow-emerald-500/20"
-            >
-              <Download size={14} /> Generate & Download Export
-            </Button>
-          </div>
-        </div>
-      </motion.div>
-    </div>
+      {/* Modal Footer Controls */}
+      <AuroraModalFooter left={<span className="text-xs text-zinc-500 font-mono">Payload: ~2.4 MB</span>}>
+        <button type="button" onClick={onClose} className={AURORA_MODAL_CANCEL_BTN}>
+          Cancel
+        </button>
+        <Button 
+          onClick={handleRunExport}
+          loading={isExporting}
+          className="px-5 h-9 gap-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-xs shadow-sm shadow-emerald-500/25"
+        >
+          <Download size={14} /> Generate & Download Export
+        </Button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

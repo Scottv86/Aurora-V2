@@ -198,7 +198,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
       {/* Unified Google-Style Top Bar */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Agent Builder'}
+        builderName={draftMode ? '' : 'Agent Studio'}
         builderIcon={draftMode ? undefined : Bot}
         onClose={draftMode ? undefined : handleClose}
         titleNode={
@@ -358,7 +358,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
       onBackdropClick={handleClose}
       onEscape={showUnsavedConfirm ? undefined : handleClose}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Agent Builder..."
+      loaderLabel="Loading Agent Studio..."
       loaderIcon={Bot}
     >
       {studioContent}

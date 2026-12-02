@@ -17,6 +17,7 @@ import { cn } from '../../../lib/utils';
 
 interface ChatComposerProps {
   placeholder?: string;
+  channelId?: string;
   parentMessageId?: string;
   autoFocus?: boolean;
 }
@@ -25,10 +26,12 @@ const EMOJI_LIST = ['👍', '❤️', '🔥', '🚀', '🎉', '😂', '👀', '�
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({ 
   placeholder = 'Send a message...', 
+  channelId,
   parentMessageId,
   autoFocus = false 
 }) => {
-  const { sendMessage, setTyping } = useChat();
+  const { activeChannel, sendMessage, setTyping } = useChat();
+  const resolvedChannelId = channelId || activeChannel?.id;
   const [content, setContent] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -61,9 +64,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     };
   }, [isRecordingVoice]);
 
+  // Clear typing status on channel/thread switch or unmount
+  useEffect(() => {
+    return () => {
+      if (resolvedChannelId) {
+        setTyping(false, { channelId: resolvedChannelId, parentMessageId });
+      }
+    };
+  }, [resolvedChannelId, parentMessageId, setTyping]);
+
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
-    setTyping(e.target.value.length > 0);
+    setTyping(e.target.value.trim().length > 0, { channelId: resolvedChannelId, parentMessageId });
+  };
+
+  const handleBlur = () => {
+    setTyping(false, { channelId: resolvedChannelId, parentMessageId });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -82,7 +98,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     setContent('');
     setAttachments([]);
     setShowEmojiPicker(false);
-    setTyping(false);
+    setTyping(false, { channelId: resolvedChannelId, parentMessageId });
 
     await sendMessage(textToSend, attsToSend, parentMessageId);
   };
@@ -95,6 +111,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     const replacement = `${prefix}${selected || 'text'}${suffix}`;
     const newContent = content.substring(0, start) + replacement + content.substring(end);
     setContent(newContent);
+    setTyping(newContent.trim().length > 0, { channelId: resolvedChannelId, parentMessageId });
 
     setTimeout(() => {
       if (textareaRef.current) {
@@ -106,6 +123,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   const handleAddEmoji = (emoji: string) => {
     setContent(prev => prev + emoji);
+    setTyping(true, { channelId: resolvedChannelId, parentMessageId });
     setShowEmojiPicker(false);
     textareaRef.current?.focus();
   };
@@ -234,6 +252,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               ref={textareaRef}
               value={content}
               onChange={handleTextChange}
+              onBlur={handleBlur}
               onKeyDown={handleKeyDown}
               placeholder={placeholder}
               rows={2}

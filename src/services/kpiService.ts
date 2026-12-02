@@ -1,7 +1,44 @@
 import { API_BASE_URL } from '../config';
 import { supabase } from '../lib/supabase';
-import { KpiDefinition, KpiEvaluationResult, KpiFormatType, KpiFormatOptions } from '../types/kpi';
+import {
+  KpiDefinition,
+  KpiEvaluationResult,
+  KpiFormatType,
+  KpiFormatOptions,
+  KpiEvaluationContext,
+  KpiBatchEvaluateItem,
+  KpiBatchEvaluateResponse,
+  KpiEmbedErrorCode,
+  KpiUsageReference
+} from '../types/kpi';
 import { builderCache } from '../utils/builderCache';
+
+export interface ResolvedMetricPayload {
+  definition?: KpiDefinition;
+  result?: KpiEvaluationResult;
+  error?: { code: KpiEmbedErrorCode; message: string };
+}
+
+interface PendingBatchRequest {
+  item: KpiBatchEvaluateItem;
+  resolve: (payload: ResolvedMetricPayload) => void;
+}
+
+const clientMetricCache = new Map<string, { payload: ResolvedMetricPayload; expiresAt: number }>();
+const pendingBatchByTenant = new Map<string, { timer: ReturnType<typeof setTimeout> | null; requests: PendingBatchRequest[] }>();
+
+function buildClientContextKey(context?: KpiEvaluationContext): string {
+  if (!context) return 'global';
+  return JSON.stringify({
+    r: context.recordId || '',
+    m: context.moduleId || '',
+    u: context.userId || '',
+    p: context.portalAccountId || '',
+    l: context.linkFieldId || '',
+    t: context.timeHorizonOverride || '',
+    f: context.extraFilters || []
+  });
+}
 
 export class KpiService {
   private static async getHeaders(tenantId: string): Promise<Record<string, string>> {
@@ -79,23 +116,205 @@ export class KpiService {
     // Invalidate local cache
     builderCache.invalidate(`kpis_${tenantId}_all`);
     if (kpi.workspaceId) builderCache.invalidate(`kpis_${tenantId}_${kpi.workspaceId}`);
-
-    return await res.json();
+    const saved: KpiDefinition = await res.json();
+    this.invalidateMetricCache(tenantId, saved.id);
+    return saved;
   }
 
   /**
-   * Delete a KPI definition
+   * Delete a KPI definition (guards active usages unless force=true)
    */
-  public static async deleteKpi(tenantId: string, id: string): Promise<boolean> {
+  public static async deleteKpi(tenantId: string, id: string, force: boolean = false): Promise<{ success: boolean; conflictUsages?: KpiUsageReference[]; error?: string }> {
     const headers = await this.getHeaders(tenantId);
-    const res = await fetch(`${API_BASE_URL}/api/kpis/${id}`, {
+    const url = force ? `${API_BASE_URL}/api/kpis/${id}?force=true` : `${API_BASE_URL}/api/kpis/${id}`;
+    const res = await fetch(url, {
       method: 'DELETE',
       headers
     });
 
+    if (res.status === 409) {
+      const data = await res.json().catch(() => ({}));
+      return { success: false, conflictUsages: data.usages || [], error: data.error || 'Metric is in use' };
+    }
+
     if (!res.ok) throw new Error('Failed to delete KPI');
     builderCache.invalidate(`kpis_${tenantId}_all`);
-    return true;
+    this.invalidateMetricCache(tenantId, id);
+    return { success: true };
+  }
+
+  /**
+   * Invalidate client-side metric evaluation cache for a KPI (or entire tenant)
+   */
+  public static invalidateMetricCache(tenantId: string, kpiId?: string) {
+    const prefix = kpiId ? `${tenantId}::${kpiId}::` : `${tenantId}::`;
+    for (const key of clientMetricCache.keys()) {
+      if (key.startsWith(prefix)) {
+        clientMetricCache.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Fetch all surfaces where a Global Metric is currently embedded
+   */
+  public static async getUsages(tenantId: string, kpiId: string): Promise<KpiUsageReference[]> {
+    const headers = await this.getHeaders(tenantId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/kpis/${kpiId}/usages`, { headers });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.usages) ? data.usages : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Fetch persisted historical snapshots for a Global Metric
+   */
+  public static async getHistory(tenantId: string, kpiId: string): Promise<Array<{ date: string; value: number }>> {
+    const headers = await this.getHeaders(tenantId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/kpis/${kpiId}/history`, { headers });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.history) ? data.history : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Record today's snapshot point for a Global Metric
+   */
+  public static async recordSnapshot(tenantId: string, kpiId: string): Promise<boolean> {
+    const headers = await this.getHeaders(tenantId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/kpis/${kpiId}/snapshot`, {
+        method: 'POST',
+        headers
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Batched fetch + evaluation for multiple metrics in a single round-trip
+   */
+  public static async evaluateBatch(
+    tenantId: string,
+    items: KpiBatchEvaluateItem[]
+  ): Promise<KpiBatchEvaluateResponse> {
+    if (items.length === 0) return { definitions: {}, results: {}, errors: {} };
+    const headers = await this.getHeaders(tenantId);
+    const res = await fetch(`${API_BASE_URL}/api/kpis/evaluate-batch`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ items })
+    });
+    if (!res.ok) {
+      throw new Error('Batch KPI evaluation failed');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Coalesced, TTL-cached metric request used by GlobalMetricEmbed / useGlobalMetric.
+   * All mounts within a 16ms frame are automatically combined into one POST /api/kpis/evaluate-batch call.
+   */
+  public static requestMetric(
+    tenantId: string,
+    kpiId: string,
+    context?: KpiEvaluationContext,
+    forceRefresh: boolean = false
+  ): Promise<ResolvedMetricPayload> {
+    const cacheKey = `${tenantId}::${kpiId}::${buildClientContextKey(context)}`;
+    if (!forceRefresh) {
+      const cached = clientMetricCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return Promise.resolve(cached.payload);
+      }
+    }
+
+    return new Promise<ResolvedMetricPayload>((resolve) => {
+      let bucket = pendingBatchByTenant.get(tenantId);
+      if (!bucket) {
+        bucket = { timer: null, requests: [] };
+        pendingBatchByTenant.set(tenantId, bucket);
+      }
+
+      const reqKey = `${kpiId}__${buildClientContextKey(context)}`;
+      bucket.requests.push({
+        item: { key: reqKey, kpiId, context, forceRefresh },
+        resolve
+      });
+
+      if (!bucket.timer) {
+        bucket.timer = setTimeout(async () => {
+          const current = pendingBatchByTenant.get(tenantId);
+          pendingBatchByTenant.delete(tenantId);
+          if (!current || current.requests.length === 0) return;
+
+          const uniqueItems = new Map<string, KpiBatchEvaluateItem>();
+          for (const req of current.requests) {
+            const existing = uniqueItems.get(req.item.key);
+            if (!existing || req.item.forceRefresh) {
+              uniqueItems.set(req.item.key, req.item);
+            }
+          }
+
+          try {
+            const batchRes = await this.evaluateBatch(tenantId, Array.from(uniqueItems.values()));
+            for (const req of current.requests) {
+              const k = req.item.key;
+              const definition = batchRes.definitions?.[k];
+              const result = batchRes.results?.[k];
+              const error = batchRes.errors?.[k];
+              const payload: ResolvedMetricPayload = { definition, result, error };
+
+              if (definition && result && !error) {
+                const ttlMs = Math.max(5, definition.cacheTtlSeconds || 60) * 1000;
+                const cKey = `${tenantId}::${req.item.kpiId}::${buildClientContextKey(req.item.context)}`;
+                clientMetricCache.set(cKey, { payload, expiresAt: Date.now() + ttlMs });
+              }
+
+              req.resolve(payload);
+            }
+          } catch (err: any) {
+            for (const req of current.requests) {
+              req.resolve({
+                error: { code: 'EVALUATION_ERROR', message: err?.message || 'Failed to evaluate metric' }
+              });
+            }
+          }
+        }, 16);
+      }
+    });
+  }
+
+  /**
+   * Public / External portal evaluation (no workspace auth required; requires allowExternalEmbed=true)
+   */
+  public static async evaluatePublicKpi(
+    tenantId: string,
+    slugOrId: string,
+    portalAccountId?: string
+  ): Promise<ResolvedMetricPayload> {
+    try {
+      const params = new URLSearchParams({ tenantId });
+      if (portalAccountId) params.append('accountId', portalAccountId);
+      const res = await fetch(`${API_BASE_URL}/api/kpis/public/${encodeURIComponent(slugOrId)}?${params.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { error: { code: (data.code || 'EVALUATION_ERROR') as KpiEmbedErrorCode, message: data.error || 'Unavailable' } };
+      }
+      return { definition: data.definition, result: data.result };
+    } catch (err: any) {
+      return { error: { code: 'EVALUATION_ERROR', message: err?.message || 'Network error' } };
+    }
   }
 
   /**
@@ -104,14 +323,15 @@ export class KpiService {
   public static async evaluateKpi(
     tenantId: string, 
     id: string, 
-    forceRefresh: boolean = false
+    forceRefresh: boolean = false,
+    context?: KpiEvaluationContext
   ): Promise<KpiEvaluationResult> {
     const headers = await this.getHeaders(tenantId);
     try {
       const res = await fetch(`${API_BASE_URL}/api/kpis/${id}/evaluate`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ forceRefresh })
+        body: JSON.stringify({ forceRefresh, context })
       });
 
       if (!res.ok) throw new Error('Evaluation failed');

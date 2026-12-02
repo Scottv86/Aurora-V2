@@ -28,6 +28,10 @@ import {
   PanelLeftOpen
 } from 'lucide-react';
 import { Button } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+} from '../../components/UI/AuroraModal';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -945,50 +949,37 @@ export const CalendarApp: React.FC = () => {
       />
 
       {/* Keyboard Shortcuts Cheat Sheet Modal */}
-      {showShortcutsHint && (
-        <div
-          onClick={() => setShowShortcutsHint(false)}
-          className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-3"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
-              <h4 className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                <Keyboard size={15} className="text-indigo-500" />
-                Calendar Keyboard Shortcuts
-              </h4>
-              <button
-                type="button"
-                onClick={() => setShowShortcutsHint(false)}
-                className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
-              >
-                <X size={15} />
-              </button>
+      <AuroraModal
+        isOpen={showShortcutsHint}
+        onClose={() => setShowShortcutsHint(false)}
+        className="max-w-sm"
+      >
+        <AuroraModalHeader
+          title="Calendar Keyboard Shortcuts"
+          icon={<Keyboard size={18} />}
+          tone="indigo"
+          onClose={() => setShowShortcutsHint(false)}
+        />
+        <div className="p-5 grid grid-cols-2 gap-2 text-xs">
+          {[
+            ['T', 'Jump to Today'],
+            ['D / W / 5', 'Day / Week / Work Week'],
+            ['M / Y', 'Month / Year View'],
+            ['R / A', 'Dispatch / Agenda'],
+            ['J / K or ← / →', 'Prev / Next Period'],
+            ['C or N', 'New Booking / Task'],
+            ['/', 'Focus Search Bar'],
+            ['?', 'Toggle Shortcuts']
+          ].map(([k, desc]) => (
+            <div key={k} className="flex items-center justify-between p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60">
+              <span className="text-zinc-600 dark:text-zinc-300 font-medium">{desc}</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 font-mono text-[10px] font-bold">
+                {k}
+              </kbd>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {[
-                ['T', 'Jump to Today'],
-                ['D / W / 5', 'Day / Week / Work Week'],
-                ['M / Y', 'Month / Year View'],
-                ['R / A', 'Dispatch / Agenda'],
-                ['J / K or ← / →', 'Prev / Next Period'],
-                ['C or N', 'New Booking / Task'],
-                ['/', 'Focus Search Bar'],
-                ['?', 'Toggle Shortcuts']
-              ].map(([k, desc]) => (
-                <div key={k} className="flex items-center justify-between p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60">
-                  <span className="text-zinc-600 dark:text-zinc-300 font-medium">{desc}</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 font-mono text-[10px] font-bold">
-                    {k}
-                  </kbd>
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
-      )}
+      </AuroraModal>
     </div>
   );
 };

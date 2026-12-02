@@ -1,25 +1,26 @@
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { 
-  Bell, 
-  X, 
-  Check, 
-  MessageSquare, 
-  Zap, 
-  Shield, 
+  Bell,
+  X,
+  Check,
+  MessageSquare,
+  Zap,
+  Shield,
   UserPlus,
   AlertCircle,
   Clock,
-  Loader2,
   ExternalLink,
   Trash2,
   Sun,
-  Share2
+  Share2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useDigitalTwin } from '../../context/DigitalTwinContext';
 import { NotificationItem } from '../../context/PlatformContext';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export const NotificationsDrawer = () => {
   const navigate = useNavigate();
@@ -56,7 +57,7 @@ export const NotificationsDrawer = () => {
       return <Share2 size={16} className="text-indigo-500" />;
     }
     if (type === 'scheduled_task') {
-      if (status === 'running') return <Loader2 size={16} className="text-amber-500 animate-spin" />;
+      if (status === 'running') return <AuroraSpinner size={16} className="text-amber-500" />;
       if (status === 'completed') return <Check size={16} className="text-emerald-500" />;
       if (status === 'failed') return <AlertCircle size={16} className="text-rose-500" />;
       return <Clock size={16} className="text-indigo-500" />;
@@ -164,7 +165,7 @@ export const NotificationsDrawer = () => {
                       <div className="flex items-center gap-2">
                         {n.status === 'running' && (
                           <span className="flex items-center gap-1 text-[9px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded uppercase tracking-tighter border border-amber-500/20">
-                            <Loader2 size={9} className="animate-spin" />
+                            <AuroraSpinner size={9} />
                             Running...
                           </span>
                         )}

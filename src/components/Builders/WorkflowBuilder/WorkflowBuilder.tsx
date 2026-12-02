@@ -41,8 +41,8 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
     id: initialWorkflow?.id || `wf_${Date.now()}`,
     name: initialWorkflow?.name || 'Untitled Workflow',
     nodes: initialWorkflow?.nodes || [
-      { id: 'node_start', type: 'START', name: 'Trigger Event', position: { x: 100, y: 150 } },
-      { id: 'node_end', type: 'END', name: 'End Workflow', position: { x: 500, y: 150 } }
+      { id: 'node_start', type: 'START', name: 'Trigger Event', position: { x: -140, y: 40 } },
+      { id: 'node_end', type: 'END', name: 'End Workflow', position: { x: -140, y: 206 } }
     ],
     edges: initialWorkflow?.edges || [
       { id: 'e_start_end', source: 'node_start', target: 'node_end' }

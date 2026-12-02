@@ -22,8 +22,13 @@ import {
 } from 'lucide-react';
 import { EmailAccount, InboxFolder, CustomFolder } from '../../../types/inbox';
 import { cn } from '../../../lib/utils';
-import { motion, AnimatePresence } from 'motion/react';
-import { createPortal } from 'react-dom';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../UI/AuroraModal';
 
 interface InboxSidebarProps {
   accounts: EmailAccount[];
@@ -503,74 +508,59 @@ export const InboxSidebar: React.FC<InboxSidebarProps> = ({
         </button>
       </div>
 
-      {/* Premium Aurora Custom Disconnect Account Modal Portal */}
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {accountToDisconnect && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setAccountToDisconnect(null)}
-                className="fixed inset-0 bg-zinc-950/70 backdrop-blur-sm"
-              />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: 15 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: 15 }}
-                className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden p-6 z-[10000] space-y-4"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-500/20">
-                    <Trash2 size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Disconnect Mailbox</h3>
-                    <p className="text-xs text-zinc-500">Are you sure you want to remove this account?</p>
-                  </div>
-                </div>
+      {/* Disconnect Account Modal */}
+      <AuroraModal
+        isOpen={Boolean(accountToDisconnect)}
+        onClose={() => setAccountToDisconnect(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Disconnect Mailbox"
+          subtitle="Are you sure you want to remove this account?"
+          icon={<Trash2 size={18} />}
+          tone="rose"
+          onClose={() => setAccountToDisconnect(null)}
+        />
 
-                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-2xl flex items-center gap-3">
-                  {renderAccountProviderIcon(accountToDisconnect, "w-5 h-5 shrink-0")}
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-xs text-zinc-900 dark:text-white truncate">{accountToDisconnect.name}</p>
-                    <p className="text-[11px] text-zinc-400 truncate">{accountToDisconnect.email}</p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-zinc-500 leading-relaxed">
-                  Disconnecting this account will remove its live synchronization from Aurora. You can reconnect it anytime.
-                </p>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setAccountToDisconnect(null)}
-                    className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onDeleteAccount) {
-                        onDeleteAccount(accountToDisconnect.id);
-                      }
-                      setAccountToDisconnect(null);
-                    }}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer transition-all"
-                  >
-                    <Trash2 size={13} />
-                    <span>Disconnect Mailbox</span>
-                  </button>
-                </div>
-              </motion.div>
+        {accountToDisconnect && (
+          <div className="p-6 space-y-4">
+            <div className="p-3.5 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl flex items-center gap-3">
+              {renderAccountProviderIcon(accountToDisconnect, "w-5 h-5 shrink-0")}
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-xs text-zinc-900 dark:text-white truncate">{accountToDisconnect.name}</p>
+                <p className="text-[11px] text-zinc-400 truncate">{accountToDisconnect.email}</p>
+              </div>
             </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              Disconnecting this account will remove its live synchronization from Aurora. You can reconnect it anytime.
+            </p>
+          </div>
+        )}
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setAccountToDisconnect(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (accountToDisconnect && onDeleteAccount) {
+                onDeleteAccount(accountToDisconnect.id);
+              }
+              setAccountToDisconnect(null);
+            }}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            <Trash2 size={13} />
+            <span>Disconnect Mailbox</span>
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
     </div>
   );

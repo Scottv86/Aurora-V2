@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { cn } from '../../../lib/utils';
 import {
   Tags,
@@ -9,7 +10,6 @@ import {
   Trash2,
   Edit3,
   Info,
-  Loader2,
   Users,
   ShieldCheck,
   Sparkles,
@@ -22,6 +22,7 @@ import {
   Layers,
   ArrowRight,
   Repeat,
+  Activity,
 } from 'lucide-react';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -33,6 +34,7 @@ import {
   SettingsSubNavItem,
 } from '../../../components/Settings/SettingsSubNavLayout';
 import { toast } from 'sonner';
+import { PageLoader } from '../../../components/UI/PageLoader';
 
 const CLASSIFICATION_COLOR_MAP: Record<string, string> = {
   emerald: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
@@ -91,9 +93,11 @@ export const PeopleOrgSettings = () => {
     industriesListId?: string;
     legalStructuresListId?: string;
     relationshipTypesListId?: string;
+    statusesListId?: string;
     classificationDetails?: { id: string; code: string; label: string; color: string; description?: string }[];
     industries?: { id: string; code: string; label: string; sector?: string }[];
     legalStructures?: { id: string; code: string; label: string; description?: string }[];
+    statuses?: { id: string; code: string; label: string; color?: string; description?: string; requireReason?: boolean }[];
     relationshipTypes?: {
       id: string;
       code: string;
@@ -142,6 +146,7 @@ export const PeopleOrgSettings = () => {
     industries: [],
     legalStructures: [],
     relationshipTypes: [],
+    statuses: [],
     requireDeduplicationCheck: true,
     autoCreatePrimaryOrgRelationship: true,
     dedupeSchedule: {
@@ -492,7 +497,7 @@ export const PeopleOrgSettings = () => {
                     Unified Master Data Engine: Global Lists
                   </h4>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                    Directory classifications, industries, legal structures, and relationship types are centrally backed by Aurora's database-backed Global Lists. Manage custom codes, color pills, import/export, directional flow, and effective dates in one place.
+                    Directory statuses, classifications, industries, legal structures, and relationship types are centrally backed by Aurora's database-backed Global Lists. Manage custom codes, color pills, import/export, directional flow, and effective dates in one place.
                   </p>
                 </div>
               </div>
@@ -505,6 +510,67 @@ export const PeopleOrgSettings = () => {
               >
                 Global Lists Studio <ExternalLink size={12} className="ml-1 text-indigo-500" />
               </Button>
+            </div>
+
+            {/* Directory Statuses Card */}
+            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Activity size={16} className="text-indigo-500" />
+                  <div>
+                    <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                      Directory Statuses
+                    </h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Configurable lifecycle statuses for People & Organisations. Every status change is logged in the entity's status history.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    navigate(
+                      `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
+                        dirConfig.statusesListId || 'Directory Statuses'
+                      )}`
+                    )
+                  }
+                  className="text-xs cursor-pointer"
+                >
+                  Manage in Global Lists <ExternalLink size={11} className="ml-1" />
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                {(dirConfig.statuses && dirConfig.statuses.length > 0
+                  ? dirConfig.statuses
+                  : [
+                      { code: 'VERIFIED', label: 'Verified', color: 'emerald' },
+                      { code: 'ACTIVE', label: 'Active', color: 'sky' },
+                      { code: 'PENDING_REVIEW', label: 'Pending Review', color: 'amber' },
+                      { code: 'UNVERIFIED', label: 'Unverified', color: 'zinc' },
+                      { code: 'FLAGGED', label: 'Flagged', color: 'rose', requireReason: true },
+                      { code: 'INACTIVE', label: 'Inactive', color: 'zinc' },
+                      { code: 'ARCHIVED', label: 'Archived', color: 'zinc' },
+                      { code: 'DRAFT', label: 'Draft', color: 'indigo' },
+                    ]
+                ).map((st: any) => (
+                  <span
+                    key={st.code || st.label}
+                    title={st.description || undefined}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60"
+                  >
+                    <span>{st.label || st.code}</span>
+                    {st.requireReason && (
+                      <span className="text-[9.5px] font-semibold uppercase tracking-wider px-1 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        Reason
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
             </div>
 
             {/* Directory Classifications Card */}
@@ -936,7 +1002,7 @@ export const PeopleOrgSettings = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                       <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                        <label className="text-xs font-medium text-zinc-400 block mb-1">
                           Procedure Frequency
                         </label>
                         <select
@@ -968,7 +1034,7 @@ export const PeopleOrgSettings = () => {
                       </div>
 
                       <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                        <label className="text-xs font-medium text-zinc-400 block mb-1">
                           Preferred Run Time
                         </label>
                         <input
@@ -995,7 +1061,7 @@ export const PeopleOrgSettings = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                        <label className="text-xs font-medium text-zinc-400 block mb-1">
                           Matching Sensitivity
                         </label>
                         <select
@@ -1117,7 +1183,7 @@ export const PeopleOrgSettings = () => {
             disabled={!!editingItem}
           />
           <div className="space-y-1">
-            <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">
+            <label className="text-xs font-medium text-zinc-500">
               Description
             </label>
             <textarea
@@ -1277,10 +1343,7 @@ const TaxonomyList = ({
     </div>
     <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs overflow-hidden min-h-[200px]">
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-zinc-400">
-          <Loader2 className="animate-spin mb-2" size={32} />
-          <p className="text-sm">Loading taxonomies...</p>
-        </div>
+        <PageLoader variant="compact" label="Loading taxonomies..." className="py-20" />
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-zinc-400">
           <Database size={40} className="mb-4 opacity-20" />

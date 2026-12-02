@@ -13,7 +13,6 @@ import {
   PlusCircle,
   Play,
   Code,
-  Loader2,
   CheckCircle2,
   Sparkles,
   BrainCircuit,
@@ -23,7 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
-  ArrowRight
+  ArrowRight,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, flattenFields } from '../../lib/utils';
@@ -38,6 +37,16 @@ import {
   createDefaultConditionGroup
 } from './VisualRuleBuilder';
 import { ValidationConditionNode } from '../../lib/validationEngine';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../UI/AuroraModal';
 
 interface ConnectorsTabProps {
   layout: Field[];
@@ -1748,7 +1757,7 @@ export const ConnectorsTab: React.FC<ConnectorsTabProps> = ({
                         disabled={savingSecrets}
                         className="w-full h-8 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
                       >
-                        {savingSecrets ? <Loader2 className="w-3.5 h-3.5 animate-spin mx-auto" /> : 'Save Credentials'}
+                        {savingSecrets ? <AuroraSpinner className="w-3.5 h-3.5 mx-auto" /> : 'Save Credentials'}
                       </button>
                     </div>
                   )}
@@ -1763,7 +1772,7 @@ export const ConnectorsTab: React.FC<ConnectorsTabProps> = ({
                       className="p-1 text-zinc-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
                       title="Refresh logs"
                     >
-                      {loadingLogs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                      {loadingLogs ? <AuroraSpinner className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
                     </button>
                   </div>
 
@@ -1786,9 +1795,7 @@ export const ConnectorsTab: React.FC<ConnectorsTabProps> = ({
                   </div>
 
                   {loadingLogs && logs.length === 0 ? (
-                    <div className="py-10 flex justify-center">
-                      <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
-                    </div>
+                    <PageLoader variant="compact" label="Loading logs..." className="py-10" />
                   ) : filteredLogs.length === 0 ? (
                     <p className="text-xs text-zinc-400 text-center py-8">No logs matching filter</p>
                   ) : (
@@ -1876,7 +1883,7 @@ export const ConnectorsTab: React.FC<ConnectorsTabProps> = ({
                     disabled={testing}
                     className="w-full h-8 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    {testing ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />}
+                    {testing ? <AuroraSpinner size={12} /> : <Play size={11} />}
                     <span>Run Test</span>
                   </button>
 
@@ -1934,264 +1941,271 @@ export const ConnectorsTab: React.FC<ConnectorsTabProps> = ({
       </AnimatePresence>
 
       {/* Placement Tab Prompt Modal */}
-      <AnimatePresence>
-        {pendingFieldCreation && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md p-5 shadow-xl space-y-4"
-            >
-              <div>
-                <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Select Placement Tab</h4>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  Choose where to place the new field: <strong className="text-indigo-600 dark:text-indigo-400">{pendingFieldCreation.outputLabel || pendingFieldCreation.outputName}</strong>
-                </p>
-              </div>
+      <AuroraModal
+        isOpen={Boolean(pendingFieldCreation)}
+        onClose={() => setPendingFieldCreation(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Select Placement Tab"
+          subtitle={
+            pendingFieldCreation
+              ? <>Choose where to place the new field: <strong className="text-indigo-600 dark:text-indigo-400">{pendingFieldCreation.outputLabel || pendingFieldCreation.outputName}</strong></>
+              : undefined
+          }
+          icon={<PlusCircle size={18} />}
+          tone="indigo"
+          onClose={() => setPendingFieldCreation(null)}
+        />
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Destination Tab</label>
-                <div className="space-y-1 max-h-44 overflow-y-auto custom-scrollbar border border-zinc-200 dark:border-zinc-800 rounded-lg p-1 bg-zinc-50 dark:bg-zinc-950">
-                  {displayTabs.map((tab: any) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setSelectedDestinationTabId(tab.id)}
-                      className={cn(
-                        "w-full text-left px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-between cursor-pointer",
-                        selectedDestinationTabId === tab.id
-                          ? "bg-indigo-600 text-white"
-                          : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                      )}
-                      style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
-                    >
-                      <span className="flex items-center gap-1">
-                        {tab.depth === 1 && <span className="opacity-40">↳</span>}
-                        <span>{tab.label || tab.id}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {setTabs && (
-                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  {showCreateTabForm ? (
-                    <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 space-y-2.5">
-                      <input
-                        type="text"
-                        placeholder="New tab label..."
-                        value={newTabLabel}
-                        onChange={(e) => setNewTabLabel(e.target.value)}
-                        className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md px-2.5 text-xs focus:outline-none focus:border-indigo-500 dark:text-zinc-100"
-                      />
-                      <select
-                        value={newTabParentId}
-                        onChange={(e) => setNewTabParentId(e.target.value)}
-                        className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-xs text-zinc-700 dark:text-zinc-300"
-                      >
-                        <option value="">Root Tab</option>
-                        {tabs.filter((t: any) => !t.parentId).map((t: any) => (
-                          <option key={t.id} value={t.id}>{t.label || t.id}</option>
-                        ))}
-                      </select>
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => { setShowCreateTabForm(false); setNewTabLabel(''); setNewTabParentId(''); }}
-                          className="px-2.5 py-1 text-xs text-zinc-500 hover:text-zinc-800 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (!newTabLabel.trim()) return toast.error("Please enter a tab label");
-                            const newTabId = `tab-${Math.random().toString(36).substring(2, 9)}`;
-                            const newTab = { id: newTabId, label: newTabLabel.trim(), parentId: newTabParentId || undefined };
-                            setTabs([...tabs, newTab]);
-                            setSelectedDestinationTabId(newTabId);
-                            setShowCreateTabForm(false);
-                            setNewTabLabel('');
-                            setNewTabParentId('');
-                          }}
-                          className="px-2.5 py-1 bg-indigo-600 text-white rounded-md text-xs font-medium cursor-pointer"
-                        >
-                          Create
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setShowCreateTabForm(true)}
-                      className="w-full py-1.5 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Plus size={12} />
-                      <span>Create New Tab</span>
-                    </button>
+        <div className="p-6 space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Destination Tab</label>
+            <div className="space-y-1 max-h-44 overflow-y-auto custom-scrollbar border border-zinc-200 dark:border-zinc-800 rounded-lg p-1 bg-zinc-50 dark:bg-zinc-950">
+              {displayTabs.map((tab: any) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSelectedDestinationTabId(tab.id)}
+                  className={cn(
+                    "w-full text-left px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-between cursor-pointer",
+                    selectedDestinationTabId === tab.id
+                      ? "bg-indigo-600 text-white"
+                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   )}
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 justify-end pt-1">
-                <button
-                  onClick={() => setPendingFieldCreation(null)}
-                  className="h-8 px-3 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg text-xs font-medium cursor-pointer"
+                  style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
                 >
-                  Cancel
+                  <span className="flex items-center gap-1">
+                    {tab.depth === 1 && <span className="opacity-40">↳</span>}
+                    <span>{tab.label || tab.id}</span>
+                  </span>
                 </button>
-                <button
-                  onClick={() => {
-                    if (pendingFieldCreation) {
-                      handleCreateAndMapField(
-                        pendingFieldCreation.outputName,
-                        pendingFieldCreation.outputLabel,
-                        pendingFieldCreation.outputType,
-                        selectedDestinationTabId
-                      );
-                      setPendingFieldCreation(null);
-                    }
-                  }}
-                  className="h-8 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium cursor-pointer"
-                >
-                  Create Field
-                </button>
-              </div>
-            </motion.div>
+              ))}
+            </div>
           </div>
-        )}
-      </AnimatePresence>
 
-      {/* Inline Lookup Field Modal */}
-      <AnimatePresence>
-        {showInlineLookupModal && selectedConnector && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md p-5 shadow-xl space-y-4"
-            >
-              <div>
-                <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Create Lookup Field</h4>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  Add a Lookup field powered by <strong className="text-indigo-600 dark:text-indigo-400">{selectedConnector.name}</strong>.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Field Label</label>
+          {setTabs && (
+            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+              {showCreateTabForm ? (
+                <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 space-y-2.5">
                   <input
                     type="text"
-                    placeholder="e.g. Zipcode Lookup"
-                    value={inlineLookupLabel}
-                    onChange={(e) => setInlineLookupLabel(e.target.value)}
-                    className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                    placeholder="New tab label..."
+                    value={newTabLabel}
+                    onChange={(e) => setNewTabLabel(e.target.value)}
+                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md px-2.5 text-xs focus:outline-none focus:border-indigo-500 dark:text-zinc-100"
                   />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Destination Tab</label>
-                  <div className="space-y-1 max-h-44 overflow-y-auto custom-scrollbar border border-zinc-200 dark:border-zinc-800 rounded-lg p-1 bg-zinc-50 dark:bg-zinc-950">
-                    {displayTabs.map((tab: any) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setInlineLookupTabId(tab.id)}
-                        className={cn(
-                          "w-full text-left px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-between cursor-pointer",
-                          inlineLookupTabId === tab.id
-                            ? "bg-indigo-600 text-white"
-                            : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        )}
-                        style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
-                      >
-                        <span>{tab.label || tab.id}</span>
-                      </button>
+                  <select
+                    value={newTabParentId}
+                    onChange={(e) => setNewTabParentId(e.target.value)}
+                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-xs text-zinc-700 dark:text-zinc-300"
+                  >
+                    <option value="">Root Tab</option>
+                    {tabs.filter((t: any) => !t.parentId).map((t: any) => (
+                      <option key={t.id} value={t.id}>{t.label || t.id}</option>
                     ))}
+                  </select>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setShowCreateTabForm(false); setNewTabLabel(''); setNewTabParentId(''); }}
+                      className="px-2.5 py-1 text-xs text-zinc-500 hover:text-zinc-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newTabLabel.trim()) return toast.error("Please enter a tab label");
+                        const newTabId = `tab-${Math.random().toString(36).substring(2, 9)}`;
+                        const newTab = { id: newTabId, label: newTabLabel.trim(), parentId: newTabParentId || undefined };
+                        setTabs([...tabs, newTab]);
+                        setSelectedDestinationTabId(newTabId);
+                        setShowCreateTabForm(false);
+                        setNewTabLabel('');
+                        setNewTabParentId('');
+                      }}
+                      className="px-2.5 py-1 bg-indigo-600 text-white rounded-md text-xs font-medium cursor-pointer"
+                    >
+                      Create
+                    </button>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateTabForm(true)}
+                  className="w-full py-1.5 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>Create New Tab</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
-              <div className="flex items-center gap-2 justify-end pt-1">
-                <button
-                  onClick={() => { setShowInlineLookupModal(false); setInlineLookupLabel(''); }}
-                  className="h-8 px-3 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg text-xs font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => {
-                    if (!inlineLookupLabel.trim()) return toast.error("Please enter a field label");
-                    handleCreateLookupField(inlineLookupLabel.trim(), inlineLookupTabId);
-                    setShowInlineLookupModal(false);
-                    setInlineLookupLabel('');
-                  }}
-                  className="h-8 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium cursor-pointer"
-                >
-                  Create Field
-                </button>
-              </div>
-            </motion.div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setPendingFieldCreation(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (pendingFieldCreation) {
+                handleCreateAndMapField(
+                  pendingFieldCreation.outputName,
+                  pendingFieldCreation.outputLabel,
+                  pendingFieldCreation.outputType,
+                  selectedDestinationTabId
+                );
+                setPendingFieldCreation(null);
+              }
+            }}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Create Field
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
+
+      {/* Inline Lookup Field Modal */}
+      <AuroraModal
+        isOpen={Boolean(showInlineLookupModal && selectedConnector)}
+        onClose={() => { setShowInlineLookupModal(false); setInlineLookupLabel(''); }}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Create Lookup Field"
+          subtitle={
+            selectedConnector
+              ? <>Add a Lookup field powered by <strong className="text-indigo-600 dark:text-indigo-400">{selectedConnector.name}</strong>.</>
+              : undefined
+          }
+          icon={<Search size={18} />}
+          tone="indigo"
+          onClose={() => { setShowInlineLookupModal(false); setInlineLookupLabel(''); }}
+        />
+
+        <div className="p-6 space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Field Label</label>
+            <input
+              type="text"
+              placeholder="e.g. Zipcode Lookup"
+              value={inlineLookupLabel}
+              onChange={(e) => setInlineLookupLabel(e.target.value)}
+              className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+            />
           </div>
-        )}
-      </AnimatePresence>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Destination Tab</label>
+            <div className="space-y-1 max-h-44 overflow-y-auto custom-scrollbar border border-zinc-200 dark:border-zinc-800 rounded-lg p-1 bg-zinc-50 dark:bg-zinc-950">
+              {displayTabs.map((tab: any) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setInlineLookupTabId(tab.id)}
+                  className={cn(
+                    "w-full text-left px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-between cursor-pointer",
+                    inlineLookupTabId === tab.id
+                      ? "bg-indigo-600 text-white"
+                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  )}
+                  style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
+                >
+                  <span>{tab.label || tab.id}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => { setShowInlineLookupModal(false); setInlineLookupLabel(''); }}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!inlineLookupLabel.trim()) return toast.error("Please enter a field label");
+              handleCreateLookupField(inlineLookupLabel.trim(), inlineLookupTabId);
+              setShowInlineLookupModal(false);
+              setInlineLookupLabel('');
+            }}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Create Field
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Delete Placement Confirmation Modal */}
-      <AnimatePresence>
+      <AuroraModal
+        isOpen={Boolean(deletePlacementConfirmation)}
+        onClose={() => setDeletePlacementConfirmation(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Remove Placement Trigger"
+          subtitle={
+            deletePlacementConfirmation
+              ? <>Removing <strong>{deletePlacementConfirmation.label}</strong> affects these mapped fields:</>
+              : undefined
+          }
+          icon={<AlertTriangle size={18} />}
+          tone="amber"
+          onClose={() => setDeletePlacementConfirmation(null)}
+        />
+
         {deletePlacementConfirmation && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md p-5 shadow-xl space-y-4 text-left"
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 rounded-lg flex items-center justify-center shrink-0">
-                  <AlertTriangle size={18} />
+          <div className="p-6 space-y-4 text-left">
+            <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 max-h-32 overflow-y-auto custom-scrollbar space-y-1">
+              {deletePlacementConfirmation.associatedFieldLabels.map((label, idx) => (
+                <div key={idx} className="text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                  <span>{label}</span>
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Remove Placement Trigger</h4>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    Removing <strong>{deletePlacementConfirmation.label}</strong> affects these mapped fields:
-                  </p>
-                </div>
-              </div>
+              ))}
+            </div>
 
-              <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 max-h-32 overflow-y-auto custom-scrollbar space-y-1">
-                {deletePlacementConfirmation.associatedFieldLabels.map((label, idx) => (
-                  <div key={idx} className="text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                    <span>{label}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => confirmDeletePlacement(false)}
-                  className="w-full h-8 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 size={12} />
-                  <span>Delete Associated Fields</span>
-                </button>
-                <button
-                  onClick={() => confirmDeletePlacement(true)}
-                  className="w-full h-8 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Check size={12} />
-                  <span>Keep Fields (Unmap Only)</span>
-                </button>
-                <button
-                  onClick={() => setDeletePlacementConfirmation(null)}
-                  className="w-full h-8 border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-lg text-xs font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => confirmDeletePlacement(false)}
+                className={cn(AURORA_MODAL_DANGER_BTN, "w-full")}
+              >
+                <Trash2 size={12} />
+                <span>Delete Associated Fields</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmDeletePlacement(true)}
+                className={cn(AURORA_MODAL_CANCEL_BTN, "w-full")}
+              >
+                <Check size={12} />
+                <span>Keep Fields (Unmap Only)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeletePlacementConfirmation(null)}
+                className="w-full h-9 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 rounded-xl text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         )}
-      </AnimatePresence>
+      </AuroraModal>
     </div>
   );
 };

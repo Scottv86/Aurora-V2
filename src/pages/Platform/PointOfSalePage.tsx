@@ -28,7 +28,14 @@ import {
   RotateCcw,
   SlidersHorizontal
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
@@ -38,6 +45,7 @@ import { Button } from '../../components/UI/Primitives';
 import { PosRefundModal } from '../../components/Platform/POS/PosRefundModal';
 import { PosReturnSlipModal, PosReturnSlipData } from '../../components/Platform/POS/PosReturnSlipModal';
 import { TransactionClientService } from '../../services/transactionService';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 interface CatalogItem {
   id: string;
@@ -946,10 +954,7 @@ export const PointOfSalePage = () => {
 
   if (sessionLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full flex-1 min-h-0 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
-        <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Initializing Point of Sale Terminal...</p>
-      </div>
+      <PageLoader variant="panel" label="Initializing Point of Sale Terminal..." className="flex-1 min-h-0" />
     );
   }
 
@@ -1540,143 +1545,119 @@ export const PointOfSalePage = () => {
       </div>
 
       {/* MODAL 1: Open Register Shift */}
-      <AnimatePresence>
-        {showOpenModal && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2 text-zinc-900 dark:text-white font-bold text-sm">
-                  <Store size={18} className="text-indigo-400" />
-                  <span>Open Register Shift</span>
-                </div>
-                {activeSession && (
-                  <button onClick={() => setShowOpenModal(false)} className="text-zinc-500 hover:text-white">
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
+      <AuroraModal
+        isOpen={showOpenModal}
+        onClose={() => activeSession && setShowOpenModal(false)}
+        closeOnBackdropClick={Boolean(activeSession)}
+        className="max-w-md text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Open Register Shift"
+          icon={<Store size={18} />}
+          tone="indigo"
+          onClose={activeSession ? () => setShowOpenModal(false) : undefined}
+        />
 
-              <div className="space-y-3">
-                <label className="text-xs font-medium text-zinc-400">
-                  Opening Till Cash Float ($)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={openingFloat}
-                  onChange={e => setOpeningFloat(Number(e.target.value))}
-                  className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-lg font-bold text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[11px] text-zinc-500">
-                  Input the physical cash bills and coins in the till drawer prior to opening the register.
-                </p>
-              </div>
+        <div className="p-6 space-y-3">
+          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Opening Till Cash Float ($)
+          </label>
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={openingFloat}
+            onChange={e => setOpeningFloat(Number(e.target.value))}
+            className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-lg font-bold text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+          />
+          <p className="text-[11px] text-zinc-500">
+            Input the physical cash bills and coins in the till drawer prior to opening the register.
+          </p>
+        </div>
 
-              <div className="pt-2 flex justify-end gap-2">
-                <Button
-                  onClick={handleOpenShift}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-4 py-2.5 rounded-xl font-bold cursor-pointer"
-                >
-                  Confirm & Open Register
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        <AuroraModalFooter showEscHint={Boolean(activeSession)}>
+          <button
+            type="button"
+            onClick={handleOpenShift}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Confirm & Open Register
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* MODAL 2: Close Register Shift (Blind Cash Count & Z-Report) */}
-      <AnimatePresence>
-        {showCloseModal && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2 text-zinc-900 dark:text-white font-bold text-sm">
-                  <Clock size={18} className="text-amber-400" />
-                  <span>Close Register Shift (Z-Report)</span>
-                </div>
-                <button onClick={() => setShowCloseModal(false)} className="text-zinc-500 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={showCloseModal}
+        onClose={() => setShowCloseModal(false)}
+        className="max-w-md text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Close Register Shift (Z-Report)"
+          icon={<Clock size={18} />}
+          tone="amber"
+          onClose={() => setShowCloseModal(false)}
+        />
 
-              <div className="space-y-3">
-                <label className="text-xs font-medium text-zinc-400">
-                  Actual Physical Cash Counted ($)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={actualCashCount}
-                  onChange={e => setActualCashCount(Number(e.target.value))}
-                  className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-lg font-bold text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
-                />
-                <p className="text-[11px] text-zinc-500">
-                  Count the cash drawer blindly. The system will compute drawer variance and post discrepancies to the General Ledger.
-                </p>
+        <div className="p-6 space-y-3">
+          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Actual Physical Cash Counted ($)
+          </label>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={actualCashCount}
+            onChange={e => setActualCashCount(Number(e.target.value))}
+            className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-lg font-bold text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+          />
+          <p className="text-[11px] text-zinc-500">
+            Count the cash drawer blindly. The system will compute drawer variance and post discrepancies to the General Ledger.
+          </p>
 
-                <label className="text-xs font-medium text-zinc-400 block pt-1">
-                  Shift Notes / Handover
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Optional shift notes..."
-                  value={closeNotes}
-                  onChange={e => setCloseNotes(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
+          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block pt-1">
+            Shift Notes / Handover
+          </label>
+          <textarea
+            rows={2}
+            placeholder="Optional shift notes..."
+            value={closeNotes}
+            onChange={e => setCloseNotes(e.target.value)}
+            className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+          />
+        </div>
 
-              <div className="pt-2 flex justify-end gap-2">
-                <Button
-                  onClick={() => setShowCloseModal(false)}
-                  className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 text-xs px-3 py-2 rounded-xl cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleCloseShift}
-                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs px-4 py-2 rounded-xl font-bold cursor-pointer"
-                >
-                  Complete Shift Close
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowCloseModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleCloseShift}
+            className="px-5 h-9 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-amber-500/25 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            Complete Shift Close
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* MODAL 3: Payment Checkout Drawer */}
-      <AnimatePresence>
-        {showPaymentModal && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2 text-zinc-900 dark:text-white font-bold text-sm">
-                  <CreditCard size={18} className="text-emerald-400" />
-                  <span>Complete Checkout: ${cartTotals.total.toFixed(2)}</span>
-                </div>
-                <button onClick={() => setShowPaymentModal(false)} className="text-zinc-500 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={showPaymentModal}
+        onClose={() => setShowPaymentModal(false)}
+        className="max-w-xl max-h-[90vh] text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title={`Complete Checkout: $${cartTotals.total.toFixed(2)}`}
+          icon={<CreditCard size={18} />}
+          tone="emerald"
+          onClose={() => setShowPaymentModal(false)}
+        />
+        <div className="p-6 space-y-4 overflow-y-auto flex-1">
 
               {/* Tender Type Tabs */}
               <div className="grid grid-cols-4 gap-2">
@@ -1980,244 +1961,212 @@ export const PointOfSalePage = () => {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  onClick={() => setShowPaymentModal(false)}
-                  className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 text-xs px-3 py-2 rounded-xl cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  disabled={
-                    isProcessingOrder || 
-                    (tenderType === 'ON_ACCOUNT' && !selectedCustomer) ||
-                    (tenderType === 'CASH' && tenderAmount < cartTotals.total)
-                  }
-                  onClick={handleCompleteOrder}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-5 py-2.5 rounded-xl font-bold cursor-pointer disabled:opacity-40"
-                >
-                  {isProcessingOrder ? 'Processing...' : 'Complete Payment & Emit Journal'}
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowPaymentModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={
+              isProcessingOrder || 
+              (tenderType === 'ON_ACCOUNT' && !selectedCustomer) ||
+              (tenderType === 'CASH' && tenderAmount < cartTotals.total)
+            }
+            onClick={handleCompleteOrder}
+            className="px-5 h-9 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-emerald-500/25 disabled:opacity-40 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            {isProcessingOrder ? 'Processing...' : 'Complete Payment & Emit Journal'}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* MODAL 4: Customer Picker */}
-      <AnimatePresence>
-        {showCustomerPicker && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                <span className="text-zinc-900 dark:text-white font-bold text-sm">Select Customer Profile</span>
-                <button onClick={() => setShowCustomerPicker(false)} className="text-zinc-500 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={showCustomerPicker}
+        onClose={() => setShowCustomerPicker(false)}
+        className="max-w-md text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Select Customer Profile"
+          icon={<User size={18} />}
+          tone="indigo"
+          onClose={() => setShowCustomerPicker(false)}
+        />
 
-              <input
-                type="text"
-                placeholder="Search customers..."
-                value={customerSearch}
-                onChange={e => setCustomerSearch(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-              />
+        <div className="p-6 space-y-4">
+          <input
+            type="text"
+            placeholder="Search customers..."
+            value={customerSearch}
+            onChange={e => setCustomerSearch(e.target.value)}
+            className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+          />
 
-              <div className="max-h-60 overflow-y-auto space-y-1.5">
-                {(Array.isArray(customerList) ? customerList : [])
-                  .filter((c: any) => {
-                    const name = c.organization?.legalName || `${c.person?.firstName || ''} ${c.person?.lastName || ''}`;
-                    return name.toLowerCase().includes(customerSearch.toLowerCase());
-                  })
-                  .map((c: any) => {
-                    const name = c.organization?.legalName || `${c.person?.firstName || ''} ${c.person?.lastName || ''}`.trim() || 'Unnamed';
-                    return (
-                      <div
-                        key={c.id}
-                        onClick={() => {
-                          setSelectedCustomer(c);
-                          setShowCustomerPicker(false);
-                        }}
-                        className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/40 cursor-pointer flex items-center justify-between"
-                      >
-                        <div>
-                          <p className="text-xs font-bold text-zinc-900 dark:text-white">{name}</p>
-                          <p className="text-[10px] text-zinc-400">{c.partyType}</p>
-                        </div>
-                        <ChevronRight size={14} className="text-zinc-500" />
-                      </div>
-                    );
-                  })}
-              </div>
-            </motion.div>
+          <div className="max-h-60 overflow-y-auto space-y-1.5">
+            {(Array.isArray(customerList) ? customerList : [])
+              .filter((c: any) => {
+                const name = c.organization?.legalName || `${c.person?.firstName || ''} ${c.person?.lastName || ''}`;
+                return name.toLowerCase().includes(customerSearch.toLowerCase());
+              })
+              .map((c: any) => {
+                const name = c.organization?.legalName || `${c.person?.firstName || ''} ${c.person?.lastName || ''}`.trim() || 'Unnamed';
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => {
+                      setSelectedCustomer(c);
+                      setShowCustomerPicker(false);
+                    }}
+                    className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/40 cursor-pointer flex items-center justify-between"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-zinc-900 dark:text-white">{name}</p>
+                      <p className="text-[10px] text-zinc-400">{c.partyType}</p>
+                    </div>
+                    <ChevronRight size={14} className="text-zinc-500" />
+                  </div>
+                );
+              })}
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </AuroraModal>
 
       {/* MODAL 5: Receipt Display / Printing */}
-      <AnimatePresence>
-        {completedOrder && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 text-center text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto">
-                <CheckCircle2 size={24} />
-              </div>
+      <AuroraModal
+        isOpen={Boolean(completedOrder)}
+        onClose={() => setCompletedOrder(null)}
+        className="max-w-sm text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Sale Successful!"
+          subtitle={completedOrder?.orderNumber}
+          icon={<CheckCircle2 size={18} />}
+          tone="emerald"
+          onClose={() => setCompletedOrder(null)}
+        />
 
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">Sale Successful!</h3>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">{completedOrder.orderNumber}</p>
-              </div>
-
-              <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 text-left text-xs font-mono space-y-1 text-zinc-900 dark:text-zinc-100">
-                {Number(completedOrder.discountTotal) > 0 && (() => {
-                  const sub = Number(completedOrder.subtotal) || (Number(completedOrder.total) + Number(completedOrder.discountTotal));
-                  const disc = Number(completedOrder.discountTotal) || 0;
-                  const pct = sub > 0 ? Math.round((disc / sub) * 100) : 0;
-                  return (
-                    <>
-                      <div className="flex justify-between text-zinc-400">
-                        <span>Subtotal</span>
-                        <span>${sub.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between text-emerald-400 font-medium">
-                        <span>Discount {pct > 0 && `(${pct}%)`}</span>
-                        <span>-${disc.toFixed(2)}</span>
-                      </div>
-                    </>
-                  );
-                })()}
-                <div className="flex justify-between text-zinc-300 font-bold">
-                  <span>Total Paid</span>
-                  <span className="text-emerald-400 font-bold">${Number(completedOrder.total).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-zinc-500 text-[10px]">
-                  <span>GST Collected</span>
-                  <span>${Number(completedOrder.taxTotal).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-zinc-500 text-[10px]">
-                  <span>GL Journal</span>
-                  <span>Posted</span>
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <Button
-                  onClick={() => window.print()}
-                  className="flex-1 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Printer size={14} />
-                  <span>Print Receipt</span>
-                </Button>
-                <Button
-                  onClick={() => setCompletedOrder(null)}
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs py-2 rounded-xl font-bold cursor-pointer"
-                >
-                  Next Sale
-                </Button>
-              </div>
-            </motion.div>
+        <div className="p-6">
+          <div className="p-3.5 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 text-left text-xs font-mono space-y-1 text-zinc-900 dark:text-zinc-100">
+            {Number(completedOrder?.discountTotal) > 0 && (() => {
+              const sub = Number(completedOrder?.subtotal) || (Number(completedOrder?.total) + Number(completedOrder?.discountTotal));
+              const disc = Number(completedOrder?.discountTotal) || 0;
+              const pct = sub > 0 ? Math.round((disc / sub) * 100) : 0;
+              return (
+                <>
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Subtotal</span>
+                    <span>${sub.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-400 font-medium">
+                    <span>Discount {pct > 0 && `(${pct}%)`}</span>
+                    <span>-${disc.toFixed(2)}</span>
+                  </div>
+                </>
+              );
+            })()}
+            <div className="flex justify-between text-zinc-700 dark:text-zinc-300 font-bold">
+              <span>Total Paid</span>
+              <span className="text-emerald-500 dark:text-emerald-400 font-bold">${Number(completedOrder?.total || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-zinc-500 text-[10px]">
+              <span>GST Collected</span>
+              <span>${Number(completedOrder?.taxTotal || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-zinc-500 text-[10px]">
+              <span>GL Journal</span>
+              <span>Posted</span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+
+        <AuroraModalFooter showEscHint={false}>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            <Printer size={14} />
+            <span>Print Receipt</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompletedOrder(null)}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Next Sale
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* MODAL: Shift Z-Report Summary */}
-      <AnimatePresence>
-        {zReportData && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl text-center space-y-4 text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="w-12 h-12 bg-indigo-500/10 text-indigo-400 rounded-2xl flex items-center justify-center mx-auto">
-                <Receipt size={24} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">Shift Z-Report Summary</h3>
-                <p className="text-xs text-zinc-400 font-mono">Register Shift Closed</p>
-              </div>
+      <AuroraModal
+        isOpen={Boolean(zReportData)}
+        onClose={() => setZReportData(null)}
+        className="max-w-sm text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Shift Z-Report Summary"
+          subtitle="Register Shift Closed"
+          icon={<Receipt size={18} />}
+          tone="indigo"
+          onClose={() => setZReportData(null)}
+        />
 
-              <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 text-left text-xs font-mono space-y-1.5 text-zinc-900 dark:text-zinc-100">
-                <div className="flex justify-between text-zinc-400">
-                  <span>Gross Sales:</span>
-                  <span className="text-white font-bold">${Number(zReportData.grossSales || 0).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-zinc-400">
-                  <span>Cash Counted:</span>
-                  <span className="text-white">${Number(zReportData.actualCashCount || 0).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-zinc-400">
-                  <span>Cash Variance:</span>
-                  <span className={Number(zReportData.cashVariance || 0) < 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                    ${Number(zReportData.cashVariance || 0).toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <Button
-                  onClick={() => setZReportData(null)}
-                  className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs py-2 rounded-xl font-bold cursor-pointer"
-                >
-                  Done
-                </Button>
-              </div>
-            </motion.div>
+        <div className="p-6">
+          <div className="p-3.5 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 text-left text-xs font-mono space-y-1.5 text-zinc-900 dark:text-zinc-100">
+            <div className="flex justify-between text-zinc-400">
+              <span>Gross Sales:</span>
+              <span className="text-zinc-900 dark:text-white font-bold">${Number(zReportData?.grossSales || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-zinc-400">
+              <span>Cash Counted:</span>
+              <span className="text-zinc-900 dark:text-white">${Number(zReportData?.actualCashCount || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-zinc-400">
+              <span>Cash Variance:</span>
+              <span className={Number(zReportData?.cashVariance || 0) < 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                ${Number(zReportData?.cashVariance || 0).toFixed(2)}
+              </span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+
+        <AuroraModalFooter showEscHint={false}>
+          <button
+            type="button"
+            onClick={() => setZReportData(null)}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Done
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* MODAL 6: Sales History & Orders Directory */}
-      <AnimatePresence>
-        {showSalesHistory && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-5xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden text-zinc-900 dark:text-zinc-100"
-            >
-              {/* Header */}
-              <div className="p-4 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-zinc-50 dark:bg-zinc-900/90">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
-                    <Receipt size={20} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">Sales History & Processed Orders</h2>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700">
-                        {filteredSalesOrders.length} {filteredSalesOrders.length === 1 ? 'sale' : 'sales'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      View past counter transactions, inspect itemized totals, and reprint receipts.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    setShowSalesHistory(false);
-                    setSelectedHistoryOrder(null);
-                  }}
-                  className="text-zinc-500 hover:text-white p-1 rounded-lg hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={showSalesHistory}
+        onClose={() => {
+          setShowSalesHistory(false);
+          setSelectedHistoryOrder(null);
+        }}
+        className="max-w-5xl max-h-[90vh] text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title="Sales History & Processed Orders"
+          subtitle="View past counter transactions, inspect itemized totals, and reprint receipts."
+          badge={`${filteredSalesOrders.length} ${filteredSalesOrders.length === 1 ? 'sale' : 'sales'}`}
+          icon={<Receipt size={18} />}
+          tone="emerald"
+          onClose={() => {
+            setShowSalesHistory(false);
+            setSelectedHistoryOrder(null);
+          }}
+        />
 
               {/* Controls Bar */}
               <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -2291,10 +2240,7 @@ export const PointOfSalePage = () => {
                 {/* Left Column: Orders List */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-2">
                   {loadingOrders ? (
-                    <div className="py-16 text-center space-y-2">
-                      <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                      <p className="text-xs text-zinc-400 font-mono">Loading processed orders...</p>
-                    </div>
+                    <PageLoader variant="compact" label="Loading processed orders..." className="py-16" />
                   ) : filteredSalesOrders.length === 0 ? (
                     <div className="py-16 text-center space-y-3">
                       <div className="w-12 h-12 rounded-2xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center mx-auto text-zinc-500">
@@ -2550,57 +2496,41 @@ export const PointOfSalePage = () => {
                   )}
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      </AuroraModal>
 
       {/* MODAL 7: Touch Keypad & Item Adjuster */}
-      <AnimatePresence>
-        {showNumpadModal && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 select-none">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col text-zinc-900 dark:text-zinc-100"
-            >
-              {/* Header */}
-              <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/90 shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <div className={cn(
-                    "w-9 h-9 rounded-xl flex items-center justify-center border shrink-0",
-                    numpadMode === 'DISC' ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" :
-                    numpadMode === 'QTY' ? "bg-blue-500/10 text-blue-400 border-blue-500/20" :
-                    numpadMode === 'PRICE' ? "bg-amber-500/10 text-amber-400 border-amber-500/20" :
-                    "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
-                  )}>
-                    {numpadMode === 'DISC' ? <Percent size={18} /> :
-                     numpadMode === 'QTY' ? <Calculator size={18} /> :
-                     numpadMode === 'PRICE' ? <DollarSign size={18} /> :
-                     <Plus size={18} />}
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">
-                      {numpadMode === 'DISC' ? 'Apply Discount' :
-                       numpadMode === 'QTY' ? 'Set Quantity' :
-                       numpadMode === 'PRICE' ? 'Override Unit Price' :
-                       'Add Custom Charge'}
-                    </h2>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {numpadMode === 'CUSTOM_ITEM'
-                        ? 'Enter price and item description'
-                        : 'Touchpad or physical keyboard (Enter to apply)'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowNumpadModal(false)}
-                  className="text-zinc-500 hover:text-white p-1 rounded-lg hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+      <AuroraModal
+        isOpen={showNumpadModal}
+        onClose={() => setShowNumpadModal(false)}
+        containerClassName="select-none"
+        className="max-w-sm text-zinc-900 dark:text-zinc-100"
+      >
+        <AuroraModalHeader
+          title={
+            numpadMode === 'DISC' ? 'Apply Discount' :
+            numpadMode === 'QTY' ? 'Set Quantity' :
+            numpadMode === 'PRICE' ? 'Override Unit Price' :
+            'Add Custom Charge'
+          }
+          subtitle={
+            numpadMode === 'CUSTOM_ITEM'
+              ? 'Enter price and item description'
+              : 'Touchpad or physical keyboard (Enter to apply)'
+          }
+          icon={
+            numpadMode === 'DISC' ? <Percent size={18} /> :
+            numpadMode === 'QTY' ? <Calculator size={18} /> :
+            numpadMode === 'PRICE' ? <DollarSign size={18} /> :
+            <Plus size={18} />
+          }
+          tone={
+            numpadMode === 'DISC' ? 'emerald' :
+            numpadMode === 'QTY' ? 'blue' :
+            numpadMode === 'PRICE' ? 'amber' :
+            'indigo'
+          }
+          onClose={() => setShowNumpadModal(false)}
+        />
 
               {/* Mode Selector Tabs */}
               <div className="p-2 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-950/40 shrink-0">
@@ -2635,7 +2565,7 @@ export const PointOfSalePage = () => {
               <div className="p-3 bg-zinc-50 dark:bg-zinc-950/80 border-b border-zinc-200 dark:border-zinc-800/60 shrink-0">
                 {numpadMode === 'CUSTOM_ITEM' ? (
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">Item Label</label>
+                    <label className="text-xs font-medium text-zinc-400">Item Label</label>
                     <input
                       type="text"
                       placeholder="e.g. Corkage, Special Catering, Custom Work..."
@@ -2647,7 +2577,7 @@ export const PointOfSalePage = () => {
                 ) : (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">Target Cart Item</label>
+                      <label className="text-xs font-medium text-zinc-400">Target Cart Item</label>
                       {cart.length > 1 && (
                         <span className="text-[10px] text-zinc-500">{cart.length} items in cart</span>
                       )}
@@ -2803,10 +2733,7 @@ export const PointOfSalePage = () => {
                   </Button>
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      </AuroraModal>
 
       {/* MODAL 8: Itemized Return & Refund Studio */}
       {showRefundModal && selectedHistoryOrder && (

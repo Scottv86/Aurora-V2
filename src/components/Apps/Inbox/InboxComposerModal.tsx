@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  X, 
-  Minus, 
-  Maximize2, 
-  Minimize2, 
-  Send, 
-  Paperclip, 
-  Sparkles, 
-  FileText, 
-  FolderPlus, 
-  ChevronDown, 
-  Trash2, 
-  Loader2, 
+  X,
+  Minus,
+  Maximize2,
+  Minimize2,
+  Send,
+  Paperclip,
+  Sparkles,
+  FileText,
+  FolderPlus,
+  ChevronDown,
+  Trash2,
   Bold,
   Italic,
   Underline,
@@ -28,7 +29,7 @@ import {
   Palette,
   Type,
   Undo,
-  Redo
+  Redo,
 } from 'lucide-react';
 import { EmailAccount, EmailAttachment, EmailSnippet } from '../../../types/inbox';
 import { InboxService } from '../../../services/inboxService';
@@ -41,6 +42,7 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 interface InboxComposerModalProps {
   isOpen: boolean;
@@ -212,8 +214,6 @@ export const InboxComposerModal: React.FC<InboxComposerModalProps> = ({
       } catch (_) {}
     }
   }, [isOpen, tenant?.id]);
-
-  if (!isOpen) return null;
 
   const handleSend = async () => {
     const toRecipients = toInput.split(',').map(s => s.trim()).filter(Boolean);
@@ -578,7 +578,7 @@ export const InboxComposerModal: React.FC<InboxComposerModalProps> = ({
                   disabled={isGeneratingAi || !aiPrompt.trim()}
                   className="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs rounded-xl flex items-center gap-1 border border-zinc-200 dark:border-zinc-700/80 transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {isGeneratingAi ? <Loader2 size={13} className="animate-spin text-zinc-500" /> : <Sparkles size={13} className="text-zinc-500" />}
+                  {isGeneratingAi ? <AuroraSpinner size={13} className="text-zinc-500" /> : <Sparkles size={13} className="text-zinc-500" />}
                   <span>Generate</span>
                 </button>
               </div>
@@ -870,7 +870,7 @@ export const InboxComposerModal: React.FC<InboxComposerModalProps> = ({
                   disabled={isSending}
                   className="flex items-center gap-2 px-4 py-2 hover:bg-indigo-700/60 font-semibold text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {isSending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                  {isSending ? <AuroraSpinner size={14} /> : <Send size={14} />}
                   <span>{scheduledTime ? 'Schedule Send' : 'Send'}</span>
                 </button>
 

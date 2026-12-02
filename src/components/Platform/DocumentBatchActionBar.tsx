@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { 
-  Layers, 
-  Lock, 
-  Trash2, 
-  Calendar, 
-  X, 
-  Loader2
+import {
+  Layers,
+  Lock,
+  Trash2,
+  Calendar,
+  X,
 } from 'lucide-react';
 import { UniversalDocument, UniversalDisposalSchedule } from '../../types/document';
 import { DocumentClientService } from '../../services/documentClientService';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface DocumentBatchActionBarProps {
   selectedDocIds: string[];
@@ -123,7 +123,7 @@ export const DocumentBatchActionBar: React.FC<DocumentBatchActionBarProps> = ({
           disabled={!!loadingAction}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors disabled:opacity-50"
         >
-          {loadingAction === 'MERGE' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}
+          {loadingAction === 'MERGE' ? <AuroraSpinner className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
           Merge into Binder
         </button>
 
@@ -133,7 +133,7 @@ export const DocumentBatchActionBar: React.FC<DocumentBatchActionBarProps> = ({
           disabled={!!loadingAction}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors disabled:opacity-50 border border-zinc-700"
         >
-          {loadingAction === 'HOLD' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
+          {loadingAction === 'HOLD' ? <AuroraSpinner className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
           Legal Hold
         </button>
 
@@ -144,7 +144,7 @@ export const DocumentBatchActionBar: React.FC<DocumentBatchActionBarProps> = ({
             disabled={!!loadingAction}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors disabled:opacity-50 border border-zinc-700"
           >
-            {loadingAction === 'RDS' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Calendar className="w-3.5 h-3.5 text-blue-400" />}
+            {loadingAction === 'RDS' ? <AuroraSpinner className="w-3.5 h-3.5" /> : <Calendar className="w-3.5 h-3.5 text-blue-400" />}
             Assign RDS
           </button>
 
@@ -174,7 +174,7 @@ export const DocumentBatchActionBar: React.FC<DocumentBatchActionBarProps> = ({
           className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-950/40 text-zinc-400 hover:text-rose-400 text-xs font-medium transition-colors border border-zinc-700"
           title="Move to Recycling Bin"
         >
-          {loadingAction === 'TRASH' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+          {loadingAction === 'TRASH' ? <AuroraSpinner className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
         </button>
 
         {/* Dismiss */}

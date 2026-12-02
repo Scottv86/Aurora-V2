@@ -16,19 +16,19 @@ import {
 
 const STANDALONE_TOOLBELT = [
   {
-    label: 'Module Builder',
+    label: 'Module Studio',
     description: 'Create a standalone data module, fields, and views.',
     icon: Layers,
     to: '/workspace/settings/platform-modules?newModule=true',
   },
   {
-    label: 'Form Builder',
+    label: 'Form Studio',
     description: 'Design an intake, workspace, or public portal form.',
     icon: FileText,
     to: '/workspace/settings/platform-modules/forms-library',
   },
   {
-    label: 'Workflow Builder',
+    label: 'Workflow Studio',
     description: 'Map approval stages, decisions, and lifecycle graphs.',
     icon: GitBranch,
     to: '/workspace/settings/platform-modules/workflows-library',
@@ -46,13 +46,13 @@ const STANDALONE_TOOLBELT = [
     to: '/workspace/settings/platform-modules/automation-management',
   },
   {
-    label: 'Page Builder',
+    label: 'Page Studio',
     description: 'Compose custom dashboards and workspace pages.',
     icon: Layout,
     to: '/workspace/settings/pages',
   },
   {
-    label: 'Agent Builder',
+    label: 'Agent Studio',
     description: 'Build an autonomous AI digital coworker.',
     icon: Bot,
     to: '/workspace/settings/platform-modules/agents',

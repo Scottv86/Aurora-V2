@@ -3,12 +3,19 @@ import { useParams, useNavigate, useSearchParams, useLocation } from 'react-rout
 import { RecordDetailView } from '../Record/RecordDetailView';
 import { createPortal } from 'react-dom';
 import { Table } from '../../components/UI/Table';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
+import { PageLoader } from '../../components/UI/PageLoader';
 import { Breadcrumbs } from '../../components/Navigation/Breadcrumbs';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
   motion, 
-  AnimatePresence,
-  LayoutGroup
+  AnimatePresence
 } from 'motion/react';
 import { 
   Plus, 
@@ -49,6 +56,8 @@ import { ModulePreviewConfig } from '../../types/preview';
 import { calculateDefaultValue } from '../../services/fieldService';
 import { CollapsibleFieldGroup } from '../../components/UI/CollapsibleFieldGroup';
 import { RepeatableGroupBlock } from '../../components/Platform/RepeatableGroupBlock';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
+import { KpiRibbon } from '../../components/UI/KpiRibbon';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
 import { UserAvatarWithPresence } from '../../components/Common/UserPresenceBadge';
 import { PartyEntityBadge } from '../../components/Common/PartyProfileHoverCard';
@@ -66,6 +75,7 @@ import { useCapabilities } from '../../hooks/useCapabilities';
 import { useRecordListPresence } from '../../hooks/useRecordListPresence';
 import { RecordListPresence } from '../../components/Record/RecordListPresence';
 import { getSharedSocket } from '../../lib/socketClient';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 
 const InlineAssigneeCell = ({
   record,
@@ -159,8 +169,9 @@ const InlineAssigneeCell = ({
             name={resolvedUser.name}
             status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
             size="xs"
+            showPresence={false}
           />
-          <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+          <span className="font-normal text-zinc-700 dark:text-zinc-200 truncate">
             {resolvedUser.name}
           </span>
         </div>
@@ -198,8 +209,9 @@ const InlineAssigneeCell = ({
               name={resolvedUser.name}
               status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
               size="xs"
+              showPresence={false}
             />
-            <span className="text-[11px] font-bold truncate max-w-[140px]">
+            <span className="text-xs font-medium truncate max-w-[140px]">
               {resolvedUser.name}
             </span>
           </>
@@ -638,103 +650,102 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
 
   const isAssignedToCurrent = currentUserId && (record.assigneeId === currentUserId);
 
+  const isActionPillActive = showMoreMenu || copiedKey;
+
   return (
-    <div className="flex items-center justify-center gap-0.5 select-none" onClick={(e) => e.stopPropagation()}>
-      {/* 1. Quick View / Edit details (if provided) */}
-      {onView && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onView();
-          }}
-          className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
-          title="View details"
-        >
-          <LucideIcons.Eye size={14} />
-        </button>
-      )}
-
-      {/* 2. Quick Copy Key */}
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
-        title={copiedKey ? "Copied!" : `Copy Key (${record._record_key || record.id})`}
-      >
-        {copiedKey ? (
-          <LucideIcons.Check size={14} className="text-emerald-500 animate-in zoom-in-50 duration-150" />
-        ) : (
-          <LucideIcons.Copy size={14} />
+    <div className="relative flex items-center justify-end h-6 select-none" onClick={(e) => e.stopPropagation()}>
+      {/* Resting state: clean minimal indicator (star if starred + subtle overflow trigger) */}
+      <div
+        className={cn(
+          "flex items-center justify-end gap-1 transition-opacity duration-100",
+          isActionPillActive ? "opacity-0 pointer-events-none" : "opacity-100 group-hover:opacity-0 group-focus-within:opacity-0"
         )}
-      </button>
-
-      {/* 3. Quick Share */}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onShare();
-        }}
-        className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
-        title="Share Record"
       >
-        <LucideIcons.Share2 size={14} />
-      </button>
+        {onToggleStar && isStarred && (
+          <LucideIcons.Star size={13} className="fill-amber-400 text-amber-400 shrink-0" />
+        )}
+        <span className="p-1 text-zinc-400/70 dark:text-zinc-500 flex items-center justify-center">
+          <LucideIcons.MoreHorizontal size={14} />
+        </span>
+      </div>
 
-      {/* 3b. Quick Activity Feed & Audit Trail */}
-      {onViewActivity && (
+      {/* Hover / Active state: floating Google Drive / Linear-style action pill */}
+      <div
+        className={cn(
+          "absolute right-0 top-1/2 -translate-y-1/2 z-20 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/80 shadow-sm transition-all duration-100",
+          isActionPillActive
+            ? "opacity-100 pointer-events-auto scale-100"
+            : "opacity-0 pointer-events-none scale-95 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:scale-100 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:scale-100"
+        )}
+      >
+        {/* 1. Quick View / Edit details */}
+        {onView && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onView();
+            }}
+            className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-md transition-colors cursor-pointer"
+            title="View details"
+          >
+            <LucideIcons.Eye size={13} />
+          </button>
+        )}
+
+        {/* 2. Quick Copy Key */}
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onViewActivity();
-          }}
-          className="p-1.5 text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-md transition-all cursor-pointer"
-          title="View Activity Feed & Audit Trail"
+          onClick={handleCopy}
+          className="p-1 text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-md transition-colors cursor-pointer"
+          title={copiedKey ? "Copied!" : `Copy Key (${record._record_key || record.id})`}
         >
-          <LucideIcons.History size={14} />
+          {copiedKey ? (
+            <LucideIcons.Check size={13} className="text-emerald-500 animate-in zoom-in-50 duration-150" />
+          ) : (
+            <LucideIcons.Copy size={13} />
+          )}
         </button>
-      )}
 
-      {/* 4. Quick Star */}
-      {onToggleStar && (
+        {/* 3. Quick Star */}
+        {onToggleStar && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleStar();
+            }}
+            className={cn(
+              "p-1 rounded-md transition-colors cursor-pointer",
+              isStarred
+                ? "text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+            )}
+            title={isStarred ? "Unstar Record" : "Star Record"}
+          >
+            <LucideIcons.Star size={13} className={cn(isStarred && "fill-amber-400 text-amber-400")} />
+          </button>
+        )}
+
+        {/* 4. More Actions Menu Button */}
         <button
+          ref={buttonRef}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onToggleStar();
+            setShowMoreMenu(!showMoreMenu);
           }}
           className={cn(
-            "p-1.5 rounded-md transition-all cursor-pointer",
-            isStarred 
-              ? "text-amber-500 hover:text-amber-600 bg-amber-50 dark:bg-amber-950/30 opacity-100" 
-              : "text-zinc-400 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+            "p-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-colors cursor-pointer",
+            showMoreMenu && "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white"
           )}
-          title={isStarred ? "Unstar Record" : "Star Record"}
+          title="More Actions"
         >
-          <LucideIcons.Star size={14} className={cn(isStarred && "fill-amber-400 text-amber-400")} />
+          <LucideIcons.MoreHorizontal size={14} />
         </button>
-      )}
+      </div>
 
-      {/* 5. More Actions Menu Button */}
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setShowMoreMenu(!showMoreMenu);
-        }}
-        className={cn(
-          "p-1.5 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-all cursor-pointer",
-          showMoreMenu && "bg-zinc-200/70 dark:bg-zinc-700 text-zinc-900 dark:text-white"
-        )}
-        title="More Actions"
-      >
-        <LucideIcons.MoreHorizontal size={14} />
-      </button>
-
-      {/* 6. More Actions Portal Menu */}
+      {/* 5. More Actions Portal Menu */}
       {showMoreMenu && coords && createPortal(
         <div 
           ref={dropdownRef}
@@ -752,6 +763,19 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
           <div className="px-2.5 py-1.5 mb-1 border-b border-zinc-100 dark:border-zinc-800 text-[10px] uppercase font-bold tracking-wider text-zinc-400">
             {record._record_key || 'Record Actions'}
           </div>
+
+          {/* Share Record in Menu */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowMoreMenu(false);
+              onShare();
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
+          >
+            <LucideIcons.Share2 size={13} className="text-zinc-400" />
+            <span>Share Record</span>
+          </button>
 
           {/* Activity Feed in Menu */}
           {onViewActivity && (
@@ -893,7 +917,38 @@ const RecordActionsCell: React.FC<RecordActionsCellProps> = ({
   );
 };
 
-export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewConfig } = {}) => {
+const doesModuleMatchId = (mod: any, targetId?: string | null): boolean => {
+  if (!mod || !targetId) return false;
+  return (
+    mod.id === targetId ||
+    slugify(mod.name || '') === targetId ||
+    mod.name?.toLowerCase() === targetId.toLowerCase()
+  );
+};
+
+const getValidatedCachedRecords = (cacheKey: string, expectedModuleId?: string | null): Record<string, any>[] => {
+  const cached = builderCache.get<Record<string, any>[]>(cacheKey);
+  if (!Array.isArray(cached) || cached.length === 0) return [];
+  if (expectedModuleId) {
+    const hasMismatchedRecord = cached.some((r) => r?.moduleId && r.moduleId !== expectedModuleId);
+    if (hasMismatchedRecord) {
+      builderCache.invalidate(cacheKey);
+      return [];
+    }
+  }
+  return cached;
+};
+
+export const ModuleView = (props: { previewConfig?: ModulePreviewConfig } = {}) => {
+  const { moduleId: moduleIdRaw } = useParams();
+  const instanceKey = props.previewConfig?.enabled
+    ? `preview:${props.previewConfig.moduleOverride?.id || 'default'}`
+    : `route:${moduleIdRaw || 'default'}`;
+
+  return <ModuleViewContent key={instanceKey} {...props} />;
+};
+
+const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewConfig } = {}) => {
   const isPreview = Boolean(previewConfig?.enabled);
   const { moduleId: moduleIdRaw } = useParams();
   const navigate = useNavigate();
@@ -1019,7 +1074,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   const recordsCacheKey = `records_${tenant?.id || 'default'}_${moduleId || 'none'}`;
   const [moduleData, setModuleData] = useState<Module | null>(() => matchedModuleInitial);
   const [records, setRecords] = useState<Record<string, any>[]>(() =>
-    isPreview ? (previewConfig?.records || []) : (builderCache.get(recordsCacheKey) || [])
+    isPreview ? (previewConfig?.records || []) : getValidatedCachedRecords(recordsCacheKey, moduleId)
   );
   const [showNewEntryModal, setShowNewEntryModal] = useState(false);
   const [showBulkPasteModal, setShowBulkPasteModal] = useState(false);
@@ -1212,7 +1267,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     enabled: !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN)
   });
 
-  const { data: recordsResult, isLoading: recordsQueryLoading, isFetching: recordsQueryFetching } = useQuery({
+  const {
+    data: recordsResult,
+    isLoading: recordsQueryLoading,
+    isFetching: recordsQueryFetching,
+    isPlaceholderData: recordsIsPlaceholderData
+  } = useQuery({
     queryKey: ['records', tenant?.id, moduleId, queueId ? 'all' : page, queueId ? 2000 : pageSize],
     queryFn: async () => {
       if (!tenant?.id || !moduleId) return null;
@@ -1220,7 +1280,14 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       return fetchRecords(moduleId, tenant.id, token, queueId ? 1 : page, queueId ? 2000 : pageSize);
     },
     enabled: !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN),
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData, previousQuery) => {
+      // Only keep previous page data when paginating within the SAME module.
+      // Never carry previous module's records into a newly navigated module.
+      if (previousQuery?.queryKey?.[2] === moduleId) {
+        return previousData;
+      }
+      return undefined;
+    }
   });
 
   useEffect(() => {
@@ -1253,55 +1320,59 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   useEffect(() => {
     if (isPreview) return;
     const nextMod = (modules || []).find(
-      (m: any) => m.type !== 'PAGE' && (m.id === moduleId || slugify(m.name) === moduleId || m.name?.toLowerCase() === moduleId.toLowerCase())
+      (m: any) => m.type !== 'PAGE' && doesModuleMatchId(m, moduleId)
     );
-    if (nextMod) setModuleData(nextMod);
-    const cached = builderCache.get<Record<string, any>[]>(recordsCacheKey);
-    setRecords(cached || []);
+    setModuleData(nextMod || null);
+    const cached = getValidatedCachedRecords(recordsCacheKey, moduleId);
+    setRecords(cached);
+    setTotalRecords(cached.length);
     setPage(1);
   }, [isPreview, moduleId, modules, recordsCacheKey]);
 
   useEffect(() => {
-    if (moduleResult) setModuleData(moduleResult);
-  }, [moduleResult]);
+    if (isPreview || !moduleResult) return;
+    if (doesModuleMatchId(moduleResult, moduleId)) {
+      setModuleData(moduleResult);
+    }
+  }, [isPreview, moduleResult, moduleId]);
 
   useEffect(() => {
-    if (recordsResult) {
-      const recs = recordsResult.records || [];
-      setRecords(prev => {
-        if (!prev || prev.length === 0) return recs;
-        return recs.map((incoming: any) => {
-          const local = prev.find(p => p.id === incoming.id);
-          if (!local) return incoming;
-          const localTime = new Date(local.updatedAt || 0).getTime();
-          const incomingTime = new Date(incoming.updatedAt || 0).getTime();
-          // If local has newer or equal timestamp, preserve the updated status and workflow state
-          if (localTime >= incomingTime && local.status) {
-            return {
-              ...incoming,
-              status: local.status,
-              workflowState: local.workflowState || incoming.workflowState,
-              data: {
-                ...(incoming.data || {}),
-                ...(local.data || {}),
-                status: local.status
-              }
-            };
-          }
-          return incoming;
-        });
+    if (isPreview || !recordsResult || recordsIsPlaceholderData) return;
+    const recs = recordsResult.records || [];
+    setRecords(prev => {
+      if (!prev || prev.length === 0) return recs;
+      return recs.map((incoming: any) => {
+        const local = prev.find(p => p.id === incoming.id);
+        if (!local) return incoming;
+        const localTime = new Date(local.updatedAt || 0).getTime();
+        const incomingTime = new Date(incoming.updatedAt || 0).getTime();
+        // If local has newer or equal timestamp, preserve the updated status and workflow state
+        if (localTime >= incomingTime && local.status) {
+          return {
+            ...incoming,
+            status: local.status,
+            workflowState: local.workflowState || incoming.workflowState,
+            data: {
+              ...(incoming.data || {}),
+              ...(local.data || {}),
+              status: local.status
+            }
+          };
+        }
+        return incoming;
       });
-      builderCache.set(recordsCacheKey, recs);
-      if (!queueId) {
-        setTotalRecords(recordsResult.total ?? recs.length);
-      }
+    });
+    builderCache.set(recordsCacheKey, recs);
+    if (!queueId) {
+      setTotalRecords(recordsResult.total ?? recs.length);
     }
-  }, [recordsResult, queueId, recordsCacheKey, pageSize]);
+  }, [isPreview, recordsResult, recordsIsPlaceholderData, queueId, recordsCacheKey, pageSize]);
 
   // Combined loading state for progressive rendering
   const isSessionReady = !!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN;
-  const loading = moduleQueryLoading || !isSessionReady;
-  const recordsLoading = recordsQueryLoading;
+  const isModuleMismatched = !isPreview && !!moduleData && !!moduleId && !doesModuleMatchId(moduleData, moduleId);
+  const loading = moduleQueryLoading || !isSessionReady || isModuleMismatched;
+  const recordsLoading = recordsQueryLoading || recordsIsPlaceholderData || (recordsQueryFetching && records.length === 0);
 
   // Real-time optimistic synchronization for embedded and global record updates
   const handleEmbeddedRecordUpdate = useCallback((updated: any) => {
@@ -2127,6 +2198,15 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       return null;
     }
   });
+  const [activeDensityOverride, setActiveDensityOverride] = useState<'compact' | 'standard' | 'spacious' | null>(() => {
+    if (!moduleId) return null;
+    try {
+      const saved = localStorage.getItem(`aurora_view_density_${moduleId}`);
+      return saved === 'compact' || saved === 'standard' || saved === 'spacious' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   const [showMoreViewsDropdown, setShowMoreViewsDropdown] = useState(false);
   const moreViewsDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -2134,8 +2214,11 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     if (!moduleId) return;
     try {
       setActiveLayoutOverride(localStorage.getItem(`aurora_view_layout_${moduleId}`) || null);
+      const savedDensity = localStorage.getItem(`aurora_view_density_${moduleId}`);
+      setActiveDensityOverride(savedDensity === 'compact' || savedDensity === 'standard' || savedDensity === 'spacious' ? savedDensity : null);
     } catch {
       setActiveLayoutOverride(null);
+      setActiveDensityOverride(null);
     }
   }, [moduleId]);
 
@@ -2189,6 +2272,18 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     } catch {}
   }, [moduleId, isPreview, previewConfig]);
 
+  const handleSelectViewDensity = useCallback((density: 'compact' | 'standard' | 'spacious' | null) => {
+    setActiveDensityOverride(density);
+    if (isPreview || !moduleId) return;
+    try {
+      if (density) {
+        localStorage.setItem(`aurora_view_density_${moduleId}`, density);
+      } else {
+        localStorage.removeItem(`aurora_view_density_${moduleId}`);
+      }
+    } catch {}
+  }, [moduleId, isPreview]);
+
   const interfaceSettings = useMemo(() => {
     const raw = (moduleData as any)?.interfaceSettings || {
       master: {
@@ -2206,11 +2301,12 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       ...raw,
       master: {
         ...(raw.master || {}),
-        layoutType: activeLayoutOverride || raw.master?.layoutType || 'table'
+        layoutType: activeLayoutOverride || raw.master?.layoutType || 'table',
+        density: activeDensityOverride || raw.master?.density || 'standard'
       },
       actions: (raw.actions || []).filter((act: any) => act.label?.trim().toLowerCase() !== 'archive')
     };
-  }, [moduleData, activeLayoutOverride]);
+  }, [moduleData, activeLayoutOverride, activeDensityOverride]);
 
   const getRecordTitle = useCallback((r: any) => {
     if (!r) return 'Untitled';
@@ -2574,6 +2670,26 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     });
   };
 
+  const memberSearchMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members || []) {
+      if (m?.id) {
+        map.set(String(m.id), `${m.name || ''} ${m.email || ''}`.toLowerCase());
+      }
+    }
+    return map;
+  }, [members]);
+
+  const workflowNodeNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of activeWorkflow?.nodes || []) {
+      if (n?.id && n?.name) {
+        map.set(String(n.id), String(n.name).toLowerCase());
+      }
+    }
+    return map;
+  }, [activeWorkflow]);
+
   const filteredRecords = useMemo(() => {
     let result = records;
 
@@ -2585,18 +2701,72 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     }
 
     if (!searchQuery.trim()) return result;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+
+    const SKIP_KEYS = new Set([
+      'moduleId',
+      'moduleIcon',
+      'path',
+      'workflowState',
+      'createdByMember',
+    ]);
+
+    const matchesValue = (val: unknown, depth = 0): boolean => {
+      if (val === null || val === undefined || depth > 4) return false;
+      if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+        const str = String(val);
+        if (str.toLowerCase().includes(query)) return true;
+        const memberText = memberSearchMap.get(str);
+        if (memberText && memberText.includes(query)) return true;
+        return false;
+      }
+      if (Array.isArray(val)) {
+        return val.some(item => matchesValue(item, depth + 1));
+      }
+      if (typeof val === 'object') {
+        return Object.entries(val as Record<string, unknown>).some(([k, v]) => {
+          if (k.startsWith('_') && k !== '_record_key') return false;
+          if (SKIP_KEYS.has(k)) return false;
+          return matchesValue(v, depth + 1);
+        });
+      }
+      return false;
+    };
+
     return result.filter(record => {
+      if (record._record_key && String(record._record_key).toLowerCase().includes(query)) {
+        return true;
+      }
+      const wfNodeId = record.workflowState?.currentNodeId;
+      if (wfNodeId) {
+        const wfNodeName = workflowNodeNameMap.get(String(wfNodeId));
+        if (wfNodeName && wfNodeName.includes(query)) return true;
+      }
       return Object.entries(record).some(([key, val]) => {
-        if (key.startsWith('_') || val === null || val === undefined) return false;
-        if (typeof val === 'object') return false;
-        return String(val).toLowerCase().includes(query);
+        if (key.startsWith('_') && key !== '_record_key') return false;
+        if (SKIP_KEYS.has(key)) return false;
+        return matchesValue(val, 0);
       });
     });
-  }, [records, searchQuery, activeQueue, visibilityContext]);
+  }, [records, searchQuery, activeQueue, visibilityContext, memberSearchMap, workflowNodeNameMap]);
 
   // Record Multi-selection for bulk operations across all views
   const selection = useRecordSelection(filteredRecords);
+  const lastSelectionAnchorRef = useRef<string | number | null>(null);
+
+  // Clear multi-selection on Escape key
+  useEffect(() => {
+    if (selection.selectedCount === 0) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      selection.clearSelection();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selection.selectedCount, selection.clearSelection]);
 
   // Keep pagination totals in sync dynamically when queue matches change
   useEffect(() => {
@@ -3213,8 +3383,6 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   };
 
   const renderSplitView = () => {
-    const hasWorkflow = !!(moduleData?.workflow || (moduleData?.workflows && moduleData.workflows.length > 0));
-
     return (
       <div className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden bg-zinc-100/50 dark:bg-zinc-950">
         {/* Left Sidebar: Record Navigator */}
@@ -3224,118 +3392,84 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
             isSidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-80 lg:w-96"
           )}
         >
-          {/* Rail Header - Exactly synchronized with RecordDetailView (54px Title Header + 46px Workflow Bar = 100px) */}
-          {hasWorkflow ? (
-            <>
-              {/* Row 1: Records Title & Collapse Button - Exactly h-[54px] with border-b to align with Record Title Header bottom border */}
-              <div className="h-[54px] px-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 box-border w-full min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-bold text-zinc-900 dark:text-white uppercase tracking-wider">
-                    Records
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
-                    {splitRecords.length}
-                  </span>
-                  {splitRecords.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={selection.isAllSelected ? selection.clearSelection : selection.selectAll}
-                      className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-                      title={selection.isAllSelected ? "Deselect all" : "Select all"}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selection.isAllSelected}
-                        ref={(el) => {
-                          if (el) el.indeterminate = selection.isSomeSelected;
-                        }}
-                        onChange={() => {}}
-                        className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600 pointer-events-none"
-                      />
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => setIsSidebarCollapsed(true)}
-                    className="p-1.5 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-                    title="Collapse sidebar"
-                  >
-                    <PanelLeftClose size={15} />
-                  </button>
-                </div>
-              </div>
+          {/* Unified Rail Header - Exactly h-[54px] to align 1:1 with RecordHeaderSurface on the right */}
+          <div className="h-[54px] px-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center gap-2 shrink-0 box-border w-full min-w-0">
+            {/* Prominent Google-style Tonal Search Pill */}
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none" size={14} />
+              <input
+                type="text"
+                placeholder={splitRecords.length > 0 ? `Search ${splitRecords.length} records...` : 'Search records...'}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-8 bg-zinc-100/85 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-white dark:focus:bg-zinc-900 border border-transparent focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 rounded-full pl-8.5 pr-7 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition-colors cursor-pointer"
+                  title="Clear search"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
 
-              {/* Row 2: Search Input - Exactly h-[46px] with border-b to align with WorkflowStatusBar bottom border */}
-              <div className="h-[46px] px-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center shrink-0 box-border w-full min-w-0">
-                <div className="relative w-full min-w-0">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={13} />
-                  <input
-                    type="text"
-                    placeholder="Search in records..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-7 py-1.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500 transition-colors shadow-2xs"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-                    >
-                      <X size={12} />
-                    </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              {splitRecords.length > 0 && (
+                <button
+                  type="button"
+                  onClick={selection.isAllSelected || selection.isSomeSelected ? selection.clearSelection : selection.selectAll}
+                  className={cn(
+                    "w-7.5 h-7.5 flex items-center justify-center rounded-lg transition-colors cursor-pointer",
+                    selection.isAllSelected || selection.isSomeSelected
+                      ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+                      : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   )}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="h-[54px] px-3.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0 box-border w-full min-w-0">
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[11px] font-bold text-zinc-900 dark:text-white uppercase tracking-wider">
-                  Records
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
-                  {splitRecords.length}
-                </span>
-              </div>
-              <div className="relative flex-1 min-w-0">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={13} />
-                <input
-                  type="text"
-                  placeholder="Search in records..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-6 py-1 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500 transition-colors shadow-2xs"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </div>
+                  title={
+                    selection.isAllSelected
+                      ? `Deselect all (${selection.selectedCount})`
+                      : selection.isSomeSelected
+                        ? `Clear selection (${selection.selectedCount}) • Esc`
+                        : `Select all (${splitRecords.length}) • Ctrl/Shift+Click cards`
+                  }
+                >
+                  {selection.isAllSelected ? (
+                    <LucideIcons.CheckSquare size={15} />
+                  ) : selection.isSomeSelected ? (
+                    <LucideIcons.MinusSquare size={15} />
+                  ) : (
+                    <LucideIcons.Square size={15} />
+                  )}
+                </button>
+              )}
               <button
+                type="button"
                 onClick={() => setIsSidebarCollapsed(true)}
-                className="p-1 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
+                className="w-7.5 h-7.5 flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
                 title="Collapse sidebar"
               >
                 <PanelLeftClose size={15} />
               </button>
             </div>
-          )}
+          </div>
 
-          {/* Filter Bar Row - Exactly h-10 to match Tab and Details row */}
-          <div className="h-10 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center shrink-0 box-border w-full min-w-0">
-            <div className="grid grid-cols-3 gap-1.5 w-full min-w-0">
+          {/* Filter Bar Row - Exactly h-10 to align with Tab bar on the right */}
+          <div className="h-10 px-3 border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center shrink-0 box-border w-full min-w-0">
+            <div className="grid grid-cols-3 gap-1 w-full min-w-0">
               {/* Status Filter Dropdown */}
               <select
                 value={splitStatusFilter}
                 onChange={(e) => setSplitStatusFilter(e.target.value)}
-                className="w-full min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 focus:outline-none focus:border-indigo-500 uppercase tracking-wider cursor-pointer truncate"
+                className={cn(
+                  "w-full min-w-0 rounded-lg px-2 py-1 text-[11px] font-medium focus:outline-none cursor-pointer truncate transition-colors border",
+                  splitStatusFilter !== 'all'
+                    ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+                    : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200"
+                )}
               >
-                <option value="all">All Status</option>
+                <option value="all">Status: All</option>
                 {splitStatusOptions.map((opt: any) => {
                   const optVal = typeof opt === 'string' ? opt : opt.value || opt.label || opt.name;
                   const optLabel = typeof opt === 'string' ? opt : opt.label || opt.name || opt.value;
@@ -3349,9 +3483,14 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
               <select
                 value={splitAssigneeFilter}
                 onChange={(e) => setSplitAssigneeFilter(e.target.value)}
-                className="w-full min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 focus:outline-none focus:border-indigo-500 uppercase tracking-wider cursor-pointer truncate"
+                className={cn(
+                  "w-full min-w-0 rounded-lg px-2 py-1 text-[11px] font-medium focus:outline-none cursor-pointer truncate transition-colors border",
+                  splitAssigneeFilter !== 'all'
+                    ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+                    : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200"
+                )}
               >
-                <option value="all">All Users</option>
+                <option value="all">Assignee: All</option>
                 <option value="unassigned">Unassigned</option>
                 {(members || []).map((m: any) => (
                   <option key={m.id} value={m.id}>{m.name || m.email}</option>
@@ -3362,13 +3501,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
               <select
                 value={splitSortBy}
                 onChange={(e) => setSplitSortBy(e.target.value as any)}
-                className="w-full min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 focus:outline-none focus:border-indigo-500 uppercase tracking-wider cursor-pointer truncate"
+                className="w-full min-w-0 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 focus:outline-none cursor-pointer truncate transition-colors"
                 title="Sort records"
               >
-                <option value="created">Created</option>
-                <option value="updated">Updated</option>
-                <option value="title">Title</option>
-                <option value="key">Key</option>
+                <option value="created">Sort: Created</option>
+                <option value="updated">Sort: Updated</option>
+                <option value="title">Sort: Title</option>
+                <option value="key">Sort: Key</option>
               </select>
             </div>
           </div>
@@ -3398,7 +3537,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 )}
               </div>
             ) : (
-              <LayoutGroup id="module-split-records">
+              <>
                 {splitRecords.map((rec: any) => {
                   const isSelected = rec.id === effectiveSelectedSplitRecordId;
                   const isMultiSelected = selection.isSelected(rec.id);
@@ -3423,71 +3562,56 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                     <div
                       key={rec.id}
                       onClick={(e) => {
+                        if (e.shiftKey) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const anchorId = lastSelectionAnchorRef.current ?? effectiveSelectedSplitRecordId;
+                          if (anchorId != null) {
+                            selection.selectRange(
+                              anchorId,
+                              rec.id,
+                              splitRecords.map((r: any) => r.id),
+                              e.metaKey || e.ctrlKey
+                            );
+                          } else {
+                            selection.toggleRecord(rec.id);
+                            lastSelectionAnchorRef.current = rec.id;
+                          }
+                          return;
+                        }
                         if (e.metaKey || e.ctrlKey) {
                           e.stopPropagation();
                           selection.toggleRecord(rec.id);
+                          lastSelectionAnchorRef.current = rec.id;
                           return;
                         }
+                        lastSelectionAnchorRef.current = rec.id;
                         handleRecordClick(rec.id);
                       }}
                       className={cn(
-                        "group p-3 rounded-none border transition-colors cursor-pointer select-none relative active:scale-[0.995] transition-transform duration-75",
-                        isMultiSelected
-                          ? "bg-indigo-50/40 dark:bg-indigo-500/10 border-indigo-300 dark:border-indigo-600 border-l-4 border-l-indigo-400"
-                          : rowFmt.hasMatch
-                            ? cn("border-l-4", rowFmt.rowClassName)
-                            : "bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800/80 border-l-4 border-l-transparent",
+                        "group p-3 rounded-none border transition-colors duration-150 ease-out cursor-pointer select-none relative",
+                        isSelected && isMultiSelected
+                          ? "bg-indigo-100/85 dark:bg-indigo-500/25 border-indigo-400 dark:border-indigo-400 ring-1 ring-inset ring-indigo-500/40 border-l-4 border-l-indigo-600 dark:border-l-indigo-400 shadow-xs dark:shadow-[0_0_20px_rgba(99,102,241,0.08)]"
+                          : isSelected
+                            ? "bg-indigo-50/85 dark:bg-indigo-500/[0.14] border-indigo-300/90 dark:border-indigo-500/50 border-l-4 border-l-indigo-600 dark:border-l-indigo-500 shadow-xs dark:shadow-[0_0_20px_rgba(99,102,241,0.08)]"
+                            : isMultiSelected
+                              ? "bg-indigo-100/75 dark:bg-indigo-500/20 border-indigo-400 dark:border-indigo-400/80 ring-1 ring-inset ring-indigo-500/35 border-l-4 border-l-indigo-600 dark:border-l-indigo-400"
+                              : rowFmt.hasMatch
+                                ? cn("border-l-4", rowFmt.rowClassName)
+                                : "pl-[15px] bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800/80",
                         !isSelected && !isMultiSelected && "hover:bg-zinc-50 dark:hover:bg-zinc-800/70 hover:border-zinc-300 dark:hover:border-zinc-700"
                       )}
                       style={!isSelected && rowFmt.hasMatch && Object.keys(rowFmt.customStyle).length > 0 ? rowFmt.customStyle : undefined}
                     >
-                      {/* Sliding active record highlight */}
-                      {isSelected && (
-                        <motion.div
-                          layoutId="splitRecordActiveHighlight"
-                          className="absolute -inset-px z-0 pointer-events-none rounded-none bg-indigo-50/85 dark:bg-indigo-500/[0.14] border border-indigo-300/90 dark:border-indigo-500/50 border-l-4 border-l-indigo-600 dark:border-l-indigo-500 shadow-xs dark:shadow-[0_0_20px_rgba(99,102,241,0.08)]"
-                          transition={{
-                            type: "spring",
-                            stiffness: 450,
-                            damping: 35,
-                            mass: 0.8,
-                          }}
-                          initial={false}
-                        />
-                      )}
-
-                      {/* Content with z-10 so it sits cleanly above the sliding highlight */}
-                      <div className="relative z-10 space-y-1.5">
+                      <div className="relative space-y-1.5">
                         {/* Top Row: Key + Status + Time */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <div
-                              className={cn(
-                                "transition-opacity cursor-pointer p-0.5 shrink-0 -ml-1",
-                                isMultiSelected
-                                  ? "opacity-100"
-                                  : selection.selectedCount > 0
-                                    ? "opacity-60 hover:opacity-100"
-                                    : "opacity-0 group-hover:opacity-100"
-                              )}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                selection.toggleRecord(rec.id);
-                              }}
-                              title={isMultiSelected ? "Deselect" : "Select"}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isMultiSelected}
-                                onChange={() => {}}
-                                className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600 pointer-events-none"
-                              />
-                            </div>
                             {RowIcon && <RowIcon size={13} className={cn("shrink-0", rowFmt.iconColor || "text-rose-500")} />}
                             <span className={cn(
-                              "text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md transition-all duration-200",
+                              "text-[10px] font-semibold px-1.5 py-0.5 rounded-md transition-all duration-200",
                               isSelected
-                                ? "bg-indigo-100 dark:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-extrabold shadow-2xs"
+                                ? "bg-indigo-100 dark:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold shadow-2xs"
                                 : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
                             )}>
                               {recKey}
@@ -3577,7 +3701,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                     </div>
                   );
                 })}
-              </LayoutGroup>
+              </>
             )}
           </div>
         </div>
@@ -3765,7 +3889,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                               className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600 pointer-events-none"
                             />
                           </div>
-                          <span className="text-[10px] font-mono font-semibold text-zinc-400 dark:text-zinc-500">
+                          <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">
                             {record._record_key || `#${String(record.id || '').slice(-6)}`}
                           </span>
                           <RecordListPresence
@@ -4956,7 +5080,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 >
                   {loadingGeocode && !coordsCache[record.id] && (
                     <div className="flex justify-end mb-1">
-                      <div className="w-3 h-3 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin"></div>
+                      <AuroraSpinner className="w-3 h-3 text-indigo-500" />
                     </div>
                   )}
                   <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mt-1 truncate">
@@ -5573,7 +5697,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                     <h4 className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">
                       {getRecordTitle(record)}
                     </h4>
-                    <p className="text-[10px] text-zinc-400 font-mono">
+                    <p className="text-[10px] text-zinc-400">
                       ID: {record._record_key || record.id}
                     </p>
                   </div>
@@ -5931,25 +6055,25 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       const label = rawStatus ? String(rawStatus).trim() : '';
       if (!label) return renderEmptyValue();
       const s = label.toLowerCase();
-      let pillClasses = 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/25';
+      let pillClasses = 'bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/25';
       let dotClass = 'bg-indigo-500 dark:bg-indigo-400';
 
       if (s.includes('done') || s.includes('approved') || s.includes('completed') || s.includes('success') || s.includes('active') || s.includes('published') || s.includes('closed')) {
-        pillClasses = 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25';
+        pillClasses = 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25';
         dotClass = 'bg-emerald-500 dark:bg-emerald-400';
-      } else if (s.includes('progress') || s.includes('review') || s.includes('pending') || s.includes('running') || s.includes('waiting')) {
-        pillClasses = 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25';
+      } else if (s.includes('progress') || s.includes('review') || s.includes('pending') || s.includes('running') || s.includes('waiting') || s.includes('medium')) {
+        pillClasses = 'bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25';
         dotClass = 'bg-amber-500 dark:bg-amber-400';
-      } else if (s.includes('reject') || s.includes('error') || s.includes('failed') || s.includes('cancelled') || s.includes('blocked') || s.includes('overdue')) {
-        pillClasses = 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25';
+      } else if (s.includes('reject') || s.includes('error') || s.includes('failed') || s.includes('cancelled') || s.includes('blocked') || s.includes('overdue') || s.includes('high') || s.includes('urgent') || s.includes('critical')) {
+        pillClasses = 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25';
         dotClass = 'bg-rose-500 dark:bg-rose-400';
-      } else if (s.includes('draft') || s.includes('todo') || s.includes('backlog') || s.includes('archived')) {
-        pillClasses = 'bg-zinc-100 text-zinc-700 border-zinc-200/90 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
+      } else if (s.includes('draft') || s.includes('todo') || s.includes('backlog') || s.includes('archived') || s.includes('low') || s.includes('minor')) {
+        pillClasses = 'bg-zinc-100 text-zinc-600 border-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
         dotClass = 'bg-zinc-400 dark:bg-zinc-500';
       }
 
       return (
-        <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap leading-5", pillClasses)}>
+        <span className={cn("inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11.5px] font-medium border whitespace-nowrap leading-4", pillClasses)}>
           <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotClass)} />
           <span>{label}</span>
         </span>
@@ -5959,11 +6083,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     // Define the custom column accessor mapper
     const mapCustomFieldToColumn = (field: any, colConfig?: any) => {
       const colWidth = colConfig?.width || field.columnWidth;
+      const isNumericField = field.type === 'number' || field.type === 'currency';
       return {
         header: colConfig?.label || field.label || field.name,
         sortable: true,
         sortKey: field.id || field.name,
         filterKey: field.id || field.name,
+        align: isNumericField ? ('right' as const) : undefined,
         style: colWidth ? { width: `${colWidth}px`, minWidth: `${colWidth}px` } : undefined,
         accessor: (record: any) => {
         const rawVal = record[field.id] || record[field.name];
@@ -6006,8 +6132,9 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   name={resolvedUser.name}
                   status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
                   size="xs"
+                  showPresence={false}
                 />
-                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                <span className="font-normal text-zinc-700 dark:text-zinc-200 truncate">
                   {resolvedUser.name}
                 </span>
               </div>
@@ -6063,9 +6190,14 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         let baseContent: React.ReactNode =
           val !== undefined && val !== null && val !== '' ? (
             field.type === 'number' || field.type === 'currency' ? (
-              <span className="tabular-nums font-medium text-zinc-800 dark:text-zinc-200">{val}</span>
+              <span className="tabular-nums font-normal text-zinc-700 dark:text-zinc-200">
+                {(() => {
+                  const num = typeof val === 'number' ? val : Number(val);
+                  return Number.isFinite(num) ? num.toLocaleString() : String(val);
+                })()}
+              </span>
             ) : (
-              <span className="text-zinc-800 dark:text-zinc-200">{val}</span>
+              <span className="text-zinc-700 dark:text-zinc-200">{val}</span>
             )
           ) : (
             renderEmptyValue()
@@ -6154,8 +6286,9 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   name={resolvedUser.name}
                   status={(resolvedUser as any).status || (resolvedUser as any).presenceStatus}
                   size="xs"
+                  showPresence={false}
                 />
-                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                <span className="font-normal text-zinc-700 dark:text-zinc-200 truncate">
                   {resolvedUser.name}
                 </span>
               </div>
@@ -6195,7 +6328,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         filterKey: 'status',
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === 'status')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'status').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === 'status').width}px` } 
-          : { minWidth: '120px' },
+          : { minWidth: '104px' },
         accessor: (record: any) => renderStatusPill(record.status)
       },
       nextStep: {
@@ -6270,7 +6403,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   title="Click to start workflow"
                 >
                   {isRowAdvancing ? (
-                    <LucideIcons.Loader2 size={12} className="animate-spin text-amber-600 group-hover/wf:text-white" />
+                    <AuroraSpinner size={12} className="text-amber-600 group-hover/wf:text-white" />
                   ) : (
                     <LucideIcons.Zap size={12} className="text-amber-600 dark:text-amber-400 group-hover/wf:text-white transition-colors" />
                   )}
@@ -6302,7 +6435,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   title={`Click to advance: ${res.primaryAction.label}`}
                 >
                   {isRowAdvancing ? (
-                    <LucideIcons.Loader2 size={12} className="animate-spin text-indigo-600 group-hover/wf:text-white shrink-0" />
+                    <AuroraSpinner size={12} className="text-indigo-600 group-hover/wf:text-white shrink-0" />
                   ) : (
                     <LucideIcons.ArrowRight size={12} className="shrink-0 transition-transform group-hover/wf:translate-x-0.5" />
                   )}
@@ -6395,41 +6528,43 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     const builtColumns: any[] = [];
     if (configured.length > 0) {
       configured.forEach((c: any) => {
-        if (c.visible === false) return;
+        if (c.visible === false || c.fieldId === '_record_key') return;
         
         // Is it a custom field?
         const customField = displayFields.find((f: any) => f.id === c.fieldId);
         if (customField) {
-          builtColumns.push(mapCustomFieldToColumn(customField, c));
+          builtColumns.push({ ...mapCustomFieldToColumn(customField, c), id: customField.id });
         } else if (systemColumnsMap[c.fieldId]) {
           // Is it a configured system field?
-          builtColumns.push(systemColumnsMap[c.fieldId]);
+          builtColumns.push({ ...systemColumnsMap[c.fieldId], id: c.fieldId });
         }
       });
     } else {
       // Fallback: Default ordering (Custom fields with showInTable === true first, then default status & createdAt)
       const fallbackCustom = displayFields.filter((field: any) => field.showInTable === true);
       fallbackCustom.forEach((field: any) => {
-        builtColumns.push(mapCustomFieldToColumn(field));
+        builtColumns.push({ ...mapCustomFieldToColumn(field), id: field.id });
       });
       if (!fallbackCustom.some((f: any) => f.id === 'status' || f.name?.toLowerCase() === 'status')) {
-        builtColumns.push(systemColumnsMap.status);
+        builtColumns.push({ ...systemColumnsMap.status, id: 'status' });
       }
       if (moduleData?.workflow || (moduleData?.workflows && moduleData.workflows.length > 0)) {
-        builtColumns.push(systemColumnsMap.nextStep);
+        builtColumns.push({ ...systemColumnsMap.nextStep, id: 'nextStep' });
       }
-      builtColumns.push(systemColumnsMap.createdAt);
+      builtColumns.push({ ...systemColumnsMap.createdAt, id: 'createdAt' });
     }
 
     const tableColumns = [
       {
+        id: '_record_key',
+        removable: false,
         header: interfaceSettings.master.columns?.find((c: any) => c.fieldId === '_record_key')?.label || 'Key',
         sortable: true,
         sortKey: '_record_key',
         filterKey: '_record_key',
         style: interfaceSettings.master.columns?.find((c: any) => c.fieldId === '_record_key')?.width 
           ? { width: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === '_record_key').width}px`, minWidth: `${interfaceSettings.master.columns.find((c: any) => c.fieldId === '_record_key').width}px` } 
-          : { minWidth: '120px' },
+          : { minWidth: '96px' },
         accessor: (record: any) => {
           const rules = interfaceSettings?.master?.formattingRules || moduleData?.interfaceSettings?.master?.formattingRules || moduleData?.formattingRules || (moduleData?.config as any)?.formattingRules;
           const rowFmt = evaluateFormattingRules(rules, record, visibilityContext, { targetType: 'row' });
@@ -6437,7 +6572,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           const collabs = getRecordCollaborators(record.id, record._record_key);
 
           return (
-            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100 tabular-nums tracking-tight whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 font-normal text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">
               {RowIcon && <RowIcon size={13} className={cn("shrink-0", rowFmt.iconColor || "text-rose-500")} />}
               <span>{record._record_key || '—'}</span>
               <RecordListPresence collaborators={collabs} compact />
@@ -6452,13 +6587,13 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       },
       ...builtColumns,
       {
-        header: 'Actions',
-        align: 'center',
-        width: 165,
-        minWidth: 165,
-        maxWidth: 190,
+        header: '',
+        align: 'right' as const,
+        width: 56,
+        minWidth: 56,
+        maxWidth: 64,
         sticky: 'right',
-        className: 'text-center',
+        className: 'text-right',
         filterable: false,
         accessor: (record: any) => {
           const isStarred = (record._starredUserIds || []).includes(resolvedCurrentUserId) || record.is_starred || record._is_starred || false;
@@ -6535,15 +6670,14 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           className="h-full flex-1 w-full"
           columns={tableColumns}
           density={tableDensity}
-          loading={recordsQueryLoading || recordsQueryFetching}
+          loading={recordsQueryLoading || recordsQueryFetching || recordsIsPlaceholderData}
           noContainer={true}
           searchable={true}
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
-          searchPlaceholder="Search records..."
+          searchPlaceholder={`Search ${(moduleData?.name || 'records').toLowerCase()}...`}
           enableGrouping={tbConfig.enableGrouping !== false}
-          enableAskAurora={tbConfig.enableAskAurora !== false}
-          enableChartToggle={tbConfig.enableChartToggle !== false}
+          enableChartToggle={false}
           enableSpreadsheetMode={tbConfig.enableSpreadsheetMode === true}
           enableFilters={true}
           filterFields={moduleFilterFields}
@@ -6569,12 +6703,24 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
             setRecordsToMove(selectedItems);
           }}
           onBulkDelete={canModule(moduleData?.id || moduleId || '', 'delete') ? handleBulkDelete : undefined}
+          designMode={previewConfig?.designMode ? {
+            selectedColumnId: previewConfig.selectedDesignTargetId,
+            onSelectColumn: (colId) => previewConfig.onSelectDesignTarget?.(colId),
+            onReorderColumn: previewConfig.onReorderColumn,
+            onResizeColumn: previewConfig.onResizeColumn,
+            onRemoveColumn: previewConfig.onRemoveColumn,
+            onDropField: (fieldId, isSystem, targetColId, position) => {
+              previewConfig.onAddColumnAt?.(fieldId, isSystem, targetColId, position);
+            }
+          } : undefined}
         />
       </div>
     );
   };
 
-  if ((loading || platformLoading) && !moduleData) return null;
+  if ((loading || platformLoading || isModuleMismatched) && (!moduleData || isModuleMismatched)) {
+    return <PageLoader variant="panel" label="Loading module..." className="h-full flex-1" />;
+  }
 
   if (!moduleData && !loading) {
     if (moduleError) {
@@ -6611,19 +6757,37 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     <div className="flex flex-col w-full flex-1 min-h-0 h-full bg-transparent overflow-hidden">
       
       {/* Tier 1: Consistent Breadcrumbs & Context Action Bar */}
+      {(() => {
+        const isSplitLayout = (interfaceSettings.master?.layoutType || 'table') === 'split';
+        const activeSplitRec = isSplitLayout && effectiveSelectedSplitRecordId
+          ? records.find((r: any) => r.id === effectiveSelectedSplitRecordId)
+          : null;
+        const activeSplitKey = activeSplitRec?._record_key || null;
+
+        return (
       <div
         onClick={previewConfig?.designMode ? () => previewConfig.onSelectDesignTarget?.('__table_settings') : undefined}
         className={cn(
-          "sticky top-0 z-30 h-9 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between px-5 shrink-0 gap-3",
+          "sticky top-0 z-30 h-10 border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between px-5 shrink-0 gap-3",
           previewConfig?.designMode && "cursor-pointer hover:bg-indigo-50/30 dark:hover:bg-indigo-500/5 transition-colors"
         )}
       >
         <div className="flex items-center gap-3 min-w-0">
           {isPreview ? (
-            <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="text-zinc-400">Workspace</span>
-              <span className="text-zinc-300 dark:text-zinc-700">/</span>
-              <span className="font-semibold text-zinc-900 dark:text-white truncate">{moduleData?.name || 'Module'}</span>
+            <div className="flex items-center gap-1.5 text-xs min-w-0">
+              <span className="text-zinc-500 dark:text-zinc-400 font-medium">Workspace</span>
+              <ChevronRight size={12} className="text-zinc-300 dark:text-zinc-700 shrink-0" />
+              <span className={cn("truncate", activeSplitKey ? "text-zinc-600 dark:text-zinc-300 font-medium" : "font-semibold text-zinc-900 dark:text-white")}>
+                {moduleData?.name || 'Module'}
+              </span>
+              {activeSplitKey && (
+                <>
+                  <ChevronRight size={12} className="text-zinc-300 dark:text-zinc-700 shrink-0" />
+                  <span className="font-semibold text-zinc-900 dark:text-white shrink-0">
+                    {activeSplitKey}
+                  </span>
+                </>
+              )}
               {previewConfig?.designMode && (
                 <span className="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-medium">
                   Live Workspace UI
@@ -6631,13 +6795,19 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
               )}
             </div>
           ) : (
-            <Breadcrumbs />
+            <Breadcrumbs
+              trailingCrumb={
+                activeSplitKey
+                  ? { label: activeSplitKey, copyValue: activeSplitKey }
+                  : null
+              }
+            />
           )}
         </div>
 
         {/* Center/Right: Interactive Multi-View Switcher + Context Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Single Icon View Switcher Dropdown */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Clean Tonal View Switcher Dropdown */}
           <div className="relative" ref={moreViewsDropdownRef}>
             {(() => {
               const ALL_MODULE_LAYOUTS = [
@@ -6668,13 +6838,14 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                     type="button"
                     onClick={() => setShowMoreViewsDropdown((prev) => !prev)}
                     className={cn(
-                      'flex items-center justify-center gap-1.5 h-7 px-2 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none',
-                      showMoreViewsDropdown && 'border-indigo-500/50 ring-2 ring-indigo-500/10 dark:bg-zinc-700/80'
+                      'flex items-center justify-center gap-1.5 h-7.5 px-2.5 bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-transparent text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-medium transition-colors group shrink-0 cursor-pointer select-none',
+                      showMoreViewsDropdown && 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30'
                     )}
                     title={`View: ${activeLayout.label} (click to switch)`}
                     aria-label={`Current view layout is ${activeLayout.label}. Click to switch view.`}
                   >
-                    <ActiveIcon size={13} className="text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform shrink-0" />
+                    <ActiveIcon size={13} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="hidden sm:inline">{activeLayout.label}</span>
                     <ChevronDown size={11} className={cn('text-zinc-400 transition-transform duration-150 shrink-0', showMoreViewsDropdown && 'rotate-180')} />
                   </button>
 
@@ -6732,11 +6903,42 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                           })}
                         </div>
 
-                        {activeLayoutOverride && (
+                        {/* Row Density Switcher */}
+                        <div className="pt-2 pb-1 px-1.5">
+                          <div className="flex items-center justify-between px-1 mb-1.5">
+                            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Row density</span>
+                            <span className="text-[10px] font-medium text-zinc-400 capitalize">{interfaceSettings.master?.density || 'standard'}</span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/90">
+                            {(['compact', 'standard', 'spacious'] as const).map((d) => {
+                              const isCurrentDensity = (interfaceSettings.master?.density || 'standard') === d;
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  onClick={() => handleSelectViewDensity(d)}
+                                  className={cn(
+                                    'py-1 rounded-md text-[11px] font-medium capitalize transition-all cursor-pointer',
+                                    isCurrentDensity
+                                      ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                  )}
+                                >
+                                  {d}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {(activeLayoutOverride || activeDensityOverride) && (
                           <div className="pt-1.5 mt-1 px-1">
                             <button
                               type="button"
-                              onClick={() => handleSelectViewLayout(null)}
+                              onClick={() => {
+                                handleSelectViewLayout(null);
+                                handleSelectViewDensity(null);
+                              }}
                               className="w-full text-center px-2 py-1.5 rounded-lg text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
                             >
                               Reset to module default
@@ -6754,15 +6956,16 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           {/* Configure Module (Admin only) */}
           {isTenantAdmin && (
             <button
+              type="button"
               onClick={() => {
                 const currentPath = location.pathname + location.search;
                 const targetUrl = `/workspace/settings/builder/${moduleData?.id || moduleId}`;
                 navigate(`${targetUrl}?returnUrl=${encodeURIComponent(currentPath)}`, { state: { returnUrl: currentPath } });
               }}
-              className="flex items-center justify-center w-7 h-7 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none"
-              title="Configure Module in Builder"
+              className="flex items-center justify-center w-7.5 h-7.5 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg transition-colors group shrink-0 cursor-pointer select-none"
+              title="Configure Module in Studio"
             >
-              <SlidersHorizontal size={13} className="text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+              <SlidersHorizontal size={14} className="shrink-0" />
             </button>
           )}
 
@@ -6902,7 +7105,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 setShowNewEntryModal(true);
                 setShowCreateDropdown(false);
               }}
-              className="flex items-center gap-1.5 h-7 pl-2.5 pr-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-l-lg font-semibold text-xs transition-all cursor-pointer select-none border-r border-indigo-700/60 active:scale-[0.98]"
+              className="flex items-center gap-1.5 h-7.5 pl-2.5 pr-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-l-lg font-semibold text-xs transition-all cursor-pointer select-none border-r border-indigo-700/50 active:scale-[0.98]"
             >
               <Plus size={13} />
               <span>{createForm?.settings?.workspaceButtonLabel && createForm.settings.workspaceButtonLabel !== 'New Entry' ? createForm.settings.workspaceButtonLabel : 'Create'}</span>
@@ -6912,7 +7115,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
             <button
               type="button"
               onClick={() => setShowCreateDropdown(!showCreateDropdown)}
-              className="flex items-center justify-center w-5.5 h-7 bg-indigo-600 hover:bg-indigo-500 text-white rounded-r-lg text-xs transition-all cursor-pointer select-none active:scale-[0.98]"
+              className="flex items-center justify-center w-5.5 h-7.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-r-lg text-xs transition-all cursor-pointer select-none active:scale-[0.98]"
               title="More creation options"
             >
               <ChevronDown size={11} className={cn("transition-transform duration-150", showCreateDropdown && "rotate-180")} />
@@ -7009,9 +7212,21 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           </div>
         </div>
       </div>
+        );
+      })()}
 
       {/* Main Content Area */}
       <div className="flex-1 w-full min-h-0 flex flex-col relative z-10 overflow-hidden">
+        {Array.isArray((moduleData as any)?.config?.headerMetrics) &&
+          (moduleData as any).config.headerMetrics.length > 0 && (
+            <div className="px-6 pt-3 pb-1 border-b border-zinc-200/70 dark:border-zinc-800/70 bg-zinc-50/50 dark:bg-zinc-950/30 shrink-0">
+              <KpiRibbon
+                metrics={(moduleData as any).config.headerMetrics}
+                runtimeContext={{ moduleId: moduleData?.id || moduleId }}
+                variant="strip"
+              />
+            </div>
+          )}
         {recordsLoading || records.length > 0 ? (
           interfaceSettings.master.layoutType === 'split' ? (
             renderSplitView()
@@ -7092,28 +7307,15 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       </div>
 
       {/* Modals */}
-      {createPortal(
-        <AnimatePresence>
-          {showNewEntryModal && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setShowNewEntryModal(false);
-                setEditingRecord(null);
-                setNewEntryData({});
-              }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-2xl bg-white dark:bg-[#151518] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden ring-1 ring-black/5 dark:ring-white/5"
-            >
+      <AuroraModal
+        isOpen={showNewEntryModal}
+        onClose={() => {
+          setShowNewEntryModal(false);
+          setEditingRecord(null);
+          setNewEntryData({});
+        }}
+        className="max-w-2xl"
+      >
               {/* Modal Header */}
               <div className="px-6 py-4.5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-900/40 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
@@ -7316,7 +7518,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                             return null;
                                           return (
                                             <div key={nestedField.id} className="flex flex-col">
-                                              <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5">
+                                              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5">
                                                 <span>
                                                   {nestedField.label}
                                                   {nestedField.required && (
@@ -7343,7 +7545,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                 })()
                               ) : (
                                 <>
-                                  <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
+                                  <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
                                     <span className="flex items-center gap-1.5">
                                       <span>{labelOverride}</span>
                                       {isRequired && <span className="text-rose-500 font-bold">*</span>}
@@ -7463,7 +7665,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                         if (!isFieldVisible(nestedField, newEntryData[field.id] || {}, visibilityContext)) return null;
                                         return (
                                         <div key={nestedField.id} className="flex flex-col">
-                                          <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
+                                          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
                                             <span>{nestedField.label}</span>
                                             {nestedField.tooltip && (
                                               <div className="relative cursor-help">
@@ -7490,6 +7692,11 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                       )})}
                                     </div>
                                   </CollapsibleFieldGroup>
+                                ) : field.type === 'global_metric' ? (
+                                  <GlobalMetricEmbed
+                                    config={(field as any).metricConfig || { kpiId: '', variant: 'compact' }}
+                                    runtimeContext={{ moduleId: moduleData?.id || moduleId }}
+                                  />
                                 ) : field.type === 'repeatableGroup' ? (
                                   <CollapsibleFieldGroup field={field} count={(newEntryData[field.id] || []).length}>
                                     <RepeatableGroupBlock 
@@ -7501,7 +7708,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                   </CollapsibleFieldGroup>
                                 ) : (
                                   <>
-                                    <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
+                                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
                                       <span className="flex items-center gap-1.5">
                                         <span>{field.label}</span>
                                         {field.required && <span className="text-rose-500 font-bold">*</span>}
@@ -7615,7 +7822,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   >
                     {isSubmitting ? (
                       <>
-                        <LucideIcons.Loader2 size={14} className="animate-spin" />
+                        <AuroraSpinner size={14} />
                         <span>Saving...</span>
                       </>
                     ) : (
@@ -7628,36 +7835,18 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+      </AuroraModal>
 
-      {createPortal(
-        <AnimatePresence>
-          {showQuickActionModal && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setShowQuickActionModal(false);
-                setActiveQuickAction(null);
-                setActionForm(null);
-                setActionFormData({});
-              }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-2xl bg-white dark:bg-[#151518] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden ring-1 ring-black/5 dark:ring-white/5"
-            >
+      <AuroraModal
+        isOpen={showQuickActionModal}
+        onClose={() => {
+          setShowQuickActionModal(false);
+          setActiveQuickAction(null);
+          setActionForm(null);
+          setActionFormData({});
+        }}
+        className="max-w-2xl"
+      >
               {/* Modal Header */}
               <div className="px-6 py-4.5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-900/40 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
@@ -7854,7 +8043,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                             return null;
                                           return (
                                             <div key={nestedField.id} className="flex flex-col">
-                                              <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5">
+                                              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5">
                                                 <span>
                                                   {nestedField.label}
                                                   {nestedField.required && (
@@ -7884,7 +8073,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                                 })()
                               ) : (
                                 <>
-                                  <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
+                                  <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-1.5 mb-1.5 relative group/label">
                                     <span className="flex items-center gap-1.5">
                                       <span>{labelOverride}</span>
                                       {isRequired && <span className="text-rose-500 font-bold">*</span>}
@@ -8011,7 +8200,7 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   >
                     {isSubmitting ? (
                       <>
-                        <LucideIcons.Loader2 size={14} className="animate-spin" />
+                        <AuroraSpinner size={14} />
                         <span>Submitting...</span>
                       </>
                     ) : (
@@ -8024,102 +8213,70 @@ export const ModuleView = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+      </AuroraModal>
 
-      {createPortal(
-        <AnimatePresence>
-          {recordToDelete && (
-            <div className="fixed inset-0 z-[1001] flex items-center justify-center p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setRecordToDelete(null)}
-              className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl p-10 space-y-8"
-            >
-              <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                <LucideIcons.AlertCircle size={32} />
-              </div>
-              <div className="text-center space-y-2">
-                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">Delete Entry?</h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                  Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
-                </p>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button 
-                  onClick={() => setRecordToDelete(null)}
-                  className="flex-1 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={() => handleDeleteEntry(recordToDelete)}
-                  className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-bold text-sm hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20"
-                >
-                  Move to Recycling Bin
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+      <AuroraModal
+        isOpen={Boolean(recordToDelete)}
+        onClose={() => setRecordToDelete(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete Entry?"
+          icon={<LucideIcons.AlertCircle size={18} />}
+          tone="rose"
+          onClose={() => setRecordToDelete(null)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm leading-relaxed">
+            Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setRecordToDelete(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => recordToDelete && handleDeleteEntry(recordToDelete)}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Move to Recycling Bin
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
-      {createPortal(
-        <AnimatePresence>
+      <AuroraModal
+        isOpen={Boolean(activeDetailRecordId)}
+        onClose={() => {
+          setActiveDetailRecordId(null);
+          queryClient.invalidateQueries({ queryKey: ['records', tenant?.id, moduleId] });
+        }}
+        containerClassName="p-2 sm:p-3 overflow-hidden"
+        className="w-full h-full max-w-none"
+      >
+        <div className="flex-1 w-full h-full min-h-0 overflow-hidden flex flex-col">
           {activeDetailRecordId && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6 lg:p-7 animate-in fade-in duration-200">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
+            <RecordDetailView 
+              moduleIdProp={moduleId} 
+              recordIdProp={activeDetailRecordId} 
+              initialRecordProp={records.find(r => r.id === activeDetailRecordId)}
+              isModal={true} 
+              previewConfig={previewConfig}
+              onRecordUpdate={handleEmbeddedRecordUpdate}
+              onClose={() => {
                 setActiveDetailRecordId(null);
-                queryClient.invalidateQueries({ queryKey: ['records', tenant?.id, moduleId] });
-              }}
-              className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm"
+                if (!isPreview) {
+                  queryClient.invalidateQueries({ queryKey: ['records', tenant?.id, moduleId] });
+                }
+              }} 
             />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full max-w-[96vw] 2xl:max-w-[1720px] h-[92vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden z-10"
-            >
-              <div className="flex-1 w-full h-full min-h-0 overflow-hidden flex flex-col">
-                <RecordDetailView 
-                  moduleIdProp={moduleId} 
-                  recordIdProp={activeDetailRecordId} 
-                  initialRecordProp={records.find(r => r.id === activeDetailRecordId)}
-                  isModal={true} 
-                  previewConfig={previewConfig}
-                  onRecordUpdate={handleEmbeddedRecordUpdate}
-                  onClose={() => {
-                    setActiveDetailRecordId(null);
-                    if (!isPreview) {
-                      queryClient.invalidateQueries({ queryKey: ['records', tenant?.id, moduleId] });
-                    }
-                  }} 
-                />
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+          )}
+        </div>
+      </AuroraModal>
 
       {/* Share Record Modal */}
       <ShareRecordModal

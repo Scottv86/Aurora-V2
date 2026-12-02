@@ -1,17 +1,16 @@
-import { 
-  Sparkles, 
-  Cpu, 
-  CloudUpload, 
-  ArrowRight, 
+import {
+  Sparkles,
+  Cpu,
+  CloudUpload,
+  ArrowRight,
   ArrowLeft,
-  CheckCircle2, 
-  Loader2,
+  CheckCircle2,
   Workflow,
   Layers,
   Zap,
   ChevronRight,
   Palette,
-  Search
+  Search,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -21,6 +20,7 @@ import { generateSolution, AISolution } from '../services/aiService';
 import { usePlatform } from '../hooks/usePlatform';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from 'sonner';
+import { AuroraSpinner } from './UI/Primitives';
 
 export const AIBuilder = () => {
   const navigate = useNavigate();
@@ -221,7 +221,7 @@ export const AIBuilder = () => {
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/10 border border-indigo-500/20 rounded-full text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase tracking-widest">
           <Sparkles size={14} />
-          <span>AI-Native Solution Builder</span>
+          <span>AI-Native Solution Studio</span>
         </div>
         <h1 className="font-bold tracking-tight text-zinc-900 dark:text-white text-2xl lg:text-3xl">
           What are you building today?
@@ -269,7 +269,7 @@ export const AIBuilder = () => {
                 >
                   {isGenerating ? (
                     <>
-                      <Loader2 size={18} className="animate-spin" />
+                      <AuroraSpinner size={18} />
                       <span>Architecting...</span>
                     </>
                   ) : retryCountdown > 0 ? (
@@ -480,7 +480,7 @@ export const AIBuilder = () => {
                     >
                       {isDeploying ? (
                         <>
-                          <Loader2 size={16} className="animate-spin" />
+                          <AuroraSpinner size={16} />
                           <span>Deploying...</span>
                         </>
                       ) : (

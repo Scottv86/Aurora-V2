@@ -6,7 +6,6 @@ import {
   Play,
   CheckCircle2,
   AlertTriangle,
-  Loader2,
   Code,
   Hash,
   Search,
@@ -22,7 +21,7 @@ import {
   AlertCircle,
   Info,
   PanelLeft,
-  PanelRight
+  PanelRight,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -41,6 +40,7 @@ import {
   summarizeConditionTree
 } from './VisualRuleBuilder';
 import { generateExpression } from '../../services/aiService';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface ValidationsTabProps {
   validationRules: ValidationRule[];
@@ -1989,7 +1989,7 @@ export const ValidationsTab: React.FC<ValidationsTabProps> = ({
                   disabled={isGenerating || !aiPrompt.trim()}
                   className="w-full h-8 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                  {isGenerating ? <AuroraSpinner size={13} /> : <Sparkles size={13} />}
                   <span>{isGenerating ? 'Generating...' : 'Generate Expression'}</span>
                 </button>
               </div>

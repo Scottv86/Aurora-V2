@@ -132,7 +132,7 @@ export const ConnectorBuilder: React.FC<ConnectorBuilderProps> = ({
     <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden">
       {builderContext.mode !== 'in_context' && (
         <BuilderTopBar
-          builderName="Connector Builder"
+          builderName="Connector Studio"
           builderIcon={Radio}
           title="Global Connector Registry"
         />

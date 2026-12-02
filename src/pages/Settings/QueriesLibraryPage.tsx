@@ -123,7 +123,7 @@ export const QueriesLibraryPage: React.FC = () => {
         updatedAt: new Date().toISOString()
       });
       setIsBuilderOpen(true);
-      toast.info('Opened in Query Builder with SQL from Explorer');
+      toast.info('Opened in Query Studio with SQL from Explorer');
     }
   }, [location.state]);
 
@@ -455,7 +455,7 @@ export const QueriesLibraryPage: React.FC = () => {
                 }}
                 className="bg-indigo-600 hover:bg-indigo-500 text-white"
               >
-                Edit in Full Builder
+                Edit in Full Studio
               </Button>
             </div>
           </div>

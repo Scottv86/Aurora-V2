@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
+
 import {
   CompactNotesView,
   CompactRemindersView,
@@ -9,6 +9,7 @@ import {
 } from './CompactDockedViews';
 import { CompactAIAssistantView } from './CompactAIAssistantView';
 import { CompactDirectoryRolodexView } from './CompactDirectoryRolodexView';
+import { PageLoader } from '../UI/PageLoader';
 
 const FeedApp = lazy(() => import('../../pages/Apps/FeedApp').then((m) => ({ default: m.FeedApp })));
 const DocsApp = lazy(() => import('../../pages/Apps/DocsApp').then((m) => ({ default: m.DocsApp })));
@@ -31,9 +32,7 @@ const SearchesDirectoryPage = lazy(() =>
 );
 
 const DockedFallback = () => (
-  <div className="h-full flex items-center justify-center text-zinc-400 p-6">
-    <Loader2 className="w-5 h-5 animate-spin" />
-  </div>
+  <PageLoader variant="compact" label="Loading app..." className="h-full" />
 );
 
 interface DockedAppContentProps {

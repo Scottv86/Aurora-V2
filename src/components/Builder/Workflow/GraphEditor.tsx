@@ -1,89 +1,63 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import {
   ReactFlow,
   MiniMap,
-  Controls,
-  Background,
   useNodesState,
   useEdgesState,
   addEdge,
   Connection,
-  BackgroundVariant,
   ReactFlowProvider,
   useReactFlow,
+  useViewport,
+  PanOnScrollMode,
+  type Edge as FlowEdge,
+  type Node as FlowNode,
 } from '@xyflow/react';
 import { motion, AnimatePresence } from 'motion/react';
 import '@xyflow/react/dist/style.css';
-import { 
-  GitFork, Zap, Activity, Clock, Play, Settings2, Trash2, Bug, Info, ChevronLeft, ChevronRight, 
-  Search, Layout as LayoutIcon, Wand2, Mail, MessageSquare, RefreshCw, FileText, Globe, Sparkles as SparklesIcon, X as CloseIcon,
-  Bot, Target, CheckSquare, Plus, ChevronUp, ChevronDown, Workflow as WorkflowIcon,
-  FilePlus2, Bell, CreditCard, Table, Pin, CheckCircle2, Undo2, Redo2
+import {
+  Zap, Clock, Play, Settings2, Trash2, ChevronLeft, ChevronRight,
+  Search, Sparkles as SparklesIcon, X as CloseIcon,
+  CheckSquare, Plus, ChevronUp, ChevronDown, Workflow as WorkflowIcon,
+  CheckCircle2, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2, Map as MapIcon, Crosshair,
 } from 'lucide-react';
 import { Workflow, WorkflowNodeType, WorkflowSubstep } from '../../../types/platform';
 import { WorkflowDebugger } from './WorkflowDebugger';
 import { CustomWorkflowNode } from './CustomNode';
 import { CustomWorkflowEdge } from './CustomEdge';
 import { CustomWorkflowZone } from './CustomZone';
+import { StepPickerPopover, StepPickerSelection } from './StepPickerPopover';
+import {
+  ACTION_CATEGORIES,
+  ACTION_COLOR_CLASSES,
+  ACTION_LIBRARY,
+  PALETTE_NODE_ITEMS,
+} from './workflowConstants';
+import {
+  DropTarget,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  appendNodeAfter,
+  createWorkflowNode,
+  deleteNodeAndHeal,
+  findNearestDropTarget,
+  insertNodeOnEdge,
+  layoutWorkflowGraph,
+  moveNodeAfter,
+  moveNodeToEdge,
+} from './workflowLayout';
 import { cn } from '../../../lib/utils';
-import dagre from 'dagre';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { builderCache } from '../../../utils/builderCache';
 import { API_BASE_URL } from '@/src/config';
 import { getDocumentTemplates } from '../../../services/documentService';
-
-const ACTION_CATEGORIES = [
-  'All',
-  'Records & Data',
-  'Communication & Notes',
-  'Reminders',
-  'Documents & Billing',
-  'AI & Intelligence',
-  'Integrations & Automation',
-] as const;
-
-const ACTION_COLOR_CLASSES: Record<string, string> = {
-  indigo: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
-  blue: 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  emerald: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  amber: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400',
-  violet: 'bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400',
-  rose: 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400',
-  zinc: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300',
-};
-
-const ACTION_LIBRARY = [
-  // Records & Data
-  { id: 'CREATE_RECORD', label: 'Create Record', category: 'Records & Data', desc: 'Create a new record in this or another module with mapped fields.', icon: FilePlus2, color: 'indigo' },
-  { id: 'UPDATE', label: 'Update Record', category: 'Records & Data', desc: 'Automatically modify fields on the current record.', icon: RefreshCw, color: 'blue' },
-  { id: 'ROUTE_TO_MODULE', label: 'Route to Module', category: 'Records & Data', desc: 'Triage and create a linked workflow record in another module.', icon: GitFork, color: 'indigo' },
-
-  // Communication & Notes
-  { id: 'EMAIL', label: 'Send Email', category: 'Communication & Notes', desc: 'Dispatch templated emails via configured SMTP or workspace mailer.', icon: Mail, color: 'indigo' },
-  { id: 'NOTIFY', label: 'In-App Notification', category: 'Communication & Notes', desc: 'Broadcast real-time notifications and channel alerts to users.', icon: Bell, color: 'amber' },
-  { id: 'SLACK', label: 'Slack / Channel Alert', category: 'Communication & Notes', desc: 'Post updates to a Slack webhook or internal workspace channel.', icon: MessageSquare, color: 'emerald' },
-  { id: 'CREATE_NOTE', label: 'Create Record Note', category: 'Communication & Notes', desc: 'Append an automated operational note onto the current record.', icon: FileText, color: 'blue' },
-  { id: 'PIN_RECORD_NOTE', label: 'Pin Record Note', category: 'Communication & Notes', desc: 'Create and pin a high-visibility note on the record.', icon: Pin, color: 'amber' },
-
-  // Reminders
-  { id: 'CREATE_REMINDER', label: 'Create Reminder', category: 'Reminders', desc: 'Schedule a follow-up reminder with due date and priority.', icon: Clock, color: 'indigo' },
-  { id: 'COMPLETE_REMINDER', label: 'Complete Reminder', category: 'Reminders', desc: 'Automatically mark matching record reminders as completed.', icon: CheckCircle2, color: 'emerald' },
-
-  // Documents & Billing
-  { id: 'PDF', label: 'Generate PDF', category: 'Documents & Billing', desc: 'Create professional PDF documents from record templates.', icon: FileText, color: 'rose' },
-  { id: 'STRIPE_PAYMENT_LINK', label: 'Stripe Payment Link', category: 'Documents & Billing', desc: 'Generate a Stripe checkout payment link and record transaction.', icon: CreditCard, color: 'emerald' },
-
-  // AI & Intelligence
-  { id: 'AI_SUMMARIZE', label: 'AI Summarize', category: 'AI & Intelligence', desc: 'Generate intelligent summaries of record fields using Gemini.', icon: SparklesIcon, color: 'amber' },
-  { id: 'GEMINI_PROMPT', label: 'Gemini AI Prompt', category: 'AI & Intelligence', desc: 'Run a custom Gemini prompt and write the output to a field.', icon: Wand2, color: 'violet' },
-  { id: 'AI_AGENT', label: 'Trigger AI Agent', category: 'AI & Intelligence', desc: 'Hand off the record to an autonomous agent for reasoning.', icon: Bot, color: 'violet' },
-
-  // Integrations & Automation
-  { id: 'WEBHOOK', label: 'Outbound Webhook', category: 'Integrations & Automation', desc: 'Push JSON payloads to external systems and REST APIs.', icon: Globe, color: 'zinc' },
-  { id: 'GOOGLE_SHEETS_SYNC', label: 'Google Sheets Sync', category: 'Integrations & Automation', desc: 'Append or sync record data into a Google Spreadsheet.', icon: Table, color: 'emerald' },
-  { id: 'RUN_AUTOMATION', label: 'Run Automation', category: 'Integrations & Automation', desc: 'Execute a reusable saved automation pipeline.', icon: Play, color: 'indigo' },
-];
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 interface GraphEditorProps {
   workflow?: Workflow;
@@ -189,7 +163,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Select Automation</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Select Automation</label>
             <select
               value={config.automationId || ''}
               onChange={(e) => updateNodeConfig(nodeId, { automationId: e.target.value, inputs: {} })}
@@ -209,7 +183,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
 
           {config.automationId && (
             <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Input Parameters</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Input Parameters</label>
 
               {Object.keys(mappedParams).length > 0 ? (
                 <div className="space-y-2">
@@ -254,7 +228,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
 
                 {flatFields.length > 0 && (
                   <div className="space-y-1">
-                    <label className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest block">Insert record variable</label>
+                    <label className="text-xs font-medium text-zinc-400 block">Insert record variable</label>
                     <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto p-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
                       {flatFields.map(f => (
                         <button
@@ -288,7 +262,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Recipient (To)</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Recipient (To)</label>
             <input
               type="text"
               placeholder="e.g. customer@example.com or {{email}}"
@@ -299,7 +273,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Subject</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Subject</label>
             <input
               type="text"
               placeholder="e.g. Action Required: {{title}}"
@@ -310,7 +284,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Body</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Body</label>
             <textarea
               rows={4}
               placeholder="Write email contents..."
@@ -322,7 +296,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
 
           {flatFields.length > 0 && (
             <div className="space-y-2">
-              <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Insert variable into Body</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Insert variable into Body</label>
               <div className="flex flex-wrap gap-1.5 p-2 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/80 rounded-xl">
                 {flatFields.map(f => (
                   <button
@@ -344,7 +318,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Slack Channel</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Slack Channel</label>
             <input
               type="text"
               placeholder="#general"
@@ -355,7 +329,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Message Template</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Message Template</label>
             <textarea
               rows={3}
               placeholder="e.g. New record: {{name}}"
@@ -367,7 +341,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
 
           {flatFields.length > 0 && (
             <div className="space-y-2">
-              <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">Insert variable</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Insert variable</label>
               <div className="flex flex-wrap gap-1.5 p-2 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/80 rounded-xl">
                 {flatFields.map(f => (
                   <button
@@ -388,7 +362,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
     case 'UPDATE':
       return (
         <div className="space-y-4">
-          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Field Updates</label>
+          <label className="text-xs font-medium text-zinc-400 px-1">Field Updates</label>
 
           {Object.keys(config.fields || {}).length > 0 ? (
             <div className="space-y-2">
@@ -456,7 +430,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Document Template</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Document Template</label>
             <select
               value={config.templateId || ''}
               onChange={(e) => updateNodeConfig(nodeId, { templateId: e.target.value })}
@@ -469,7 +443,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             </select>
           </div>
           <div className="space-y-1">
-            <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider px-1">Or Direct Template ID</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Or Direct Template ID</label>
             <input
               type="text"
               placeholder="e.g. tmpl_nda_standard"
@@ -486,7 +460,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Webhook URL</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Webhook URL</label>
             <input
               type="text"
               placeholder="https://api.example.com/webhook"
@@ -497,7 +471,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Method</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Method</label>
             <select
               value={config.method || 'POST'}
               onChange={(e) => updateNodeConfig(nodeId, { method: e.target.value })}
@@ -516,7 +490,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Source Field</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Source Field</label>
             <select
               value={config.sourceField || ''}
               onChange={(e) => updateNodeConfig(nodeId, { sourceField: e.target.value })}
@@ -536,7 +510,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Assigned Autonomous Agent</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Assigned Autonomous Agent</label>
             <select
               value={config.agentId || ''}
               onChange={(e) => {
@@ -557,7 +531,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Task / Step Directives</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Task / Step Directives</label>
             <textarea
               rows={4}
               placeholder="e.g. Evaluate this record for payment discrepancies, check Stripe status, and flag for supervisor review..."
@@ -574,7 +548,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Target Module (ID, slug, or name)</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Target Module (ID, slug, or name)</label>
             <input
               type="text"
               placeholder="Leave blank for current module, or enter module slug/ID"
@@ -584,7 +558,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             />
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Initial Field Values (JSON)</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Initial Field Values (JSON)</label>
             <textarea
               rows={4}
               placeholder={'{\n  "title": "{{title}}",\n  "status": "New"\n}'}
@@ -600,7 +574,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Channel</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Channel</label>
             <input
               type="text"
               placeholder="general"
@@ -610,7 +584,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             />
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Notification Message</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Notification Message</label>
             <textarea
               rows={3}
               placeholder="e.g. {{title}} requires attention."
@@ -627,7 +601,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Note Content</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Note Content</label>
             <textarea
               rows={3}
               placeholder="e.g. Escalated automatically for {{title}}"
@@ -643,7 +617,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Reminder Title</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Reminder Title</label>
             <input
               type="text"
               placeholder="e.g. Follow up on {{title}}"
@@ -654,7 +628,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Due Expression</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Due Expression</label>
               <input
                 type="text"
                 placeholder="e.g. in 2 days"
@@ -664,7 +638,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Priority</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Priority</label>
               <select
                 value={config.priority || 'MEDIUM'}
                 onChange={(e) => updateNodeConfig(nodeId, { priority: e.target.value })}
@@ -684,7 +658,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Prompt Template</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Prompt Template</label>
             <textarea
               rows={4}
               placeholder="e.g. Categorize this request: {{description}}"
@@ -694,7 +668,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             />
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Target Field</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Target Field</label>
             <select
               value={config.targetField || ''}
               onChange={(e) => updateNodeConfig(nodeId, { targetField: e.target.value })}
@@ -714,7 +688,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Amount</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Amount</label>
               <input
                 type="number"
                 min={0}
@@ -725,7 +699,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Currency</label>
+              <label className="text-xs font-medium text-zinc-400 px-1">Currency</label>
               <input
                 type="text"
                 placeholder="USD"
@@ -736,7 +710,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             </div>
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Description</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Description</label>
             <input
               type="text"
               placeholder="Payment for {{title}}"
@@ -752,7 +726,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Spreadsheet ID</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Spreadsheet ID</label>
             <input
               type="text"
               placeholder="Google Sheet ID"
@@ -762,7 +736,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             />
           </div>
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Range</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Range</label>
             <input
               type="text"
               placeholder="Sheet1!A1"
@@ -778,7 +752,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Target Module ID</label>
+            <label className="text-xs font-medium text-zinc-400 px-1">Target Module ID</label>
             <input
               type="text"
               placeholder="Target module UUID"
@@ -817,12 +791,29 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
   canUndo = false,
   canRedo = false
 }) => {
-  const { screenToFlowPosition, getNodes, getEdges } = useReactFlow();
+  const {
+    screenToFlowPosition,
+    getNodes,
+    getEdges,
+    setViewport,
+    zoomIn,
+    zoomOut,
+    fitView,
+  } = useReactFlow();
+  const { zoom } = useViewport();
+  const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [leftPanelWidth, setLeftPanelWidth] = React.useState(256);
-  const [leftPanelCollapsed, setLeftPanelCollapsed] = React.useState(false);
+  const [leftPanelWidth, setLeftPanelWidth] = React.useState(248);
+  const [leftPanelCollapsed, setLeftPanelCollapsed] = React.useState(true);
   const [rightPanelWidth, setRightPanelWidth] = React.useState(320);
   const [resizingPanel, setResizingPanel] = React.useState<'left' | 'right' | null>(null);
+  const [showMiniMap, setShowMiniMap] = React.useState(false);
+  const [activeDropTarget, setActiveDropTarget] = React.useState<DropTarget | null>(null);
+  const [pickerState, setPickerState] = React.useState<{
+    mode: 'edge' | 'append' | 'branch';
+    targetId: string;
+    position: { x: number; y: number };
+  } | null>(null);
 
   const startPanelResize = React.useCallback((panel: 'left' | 'right', e: React.MouseEvent) => {
     e.preventDefault();
@@ -975,45 +966,81 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     return flatten(fields || []);
   }, [fields]);
 
-  const initialNodes = useMemo(() => 
-    workflow?.nodes.map(n => ({
-      id: n.id,
-      type: n.type === 'ZONE' ? 'workflowZone' : 'workflowNode',
-      data: { 
-        label: n.name, 
-        type: n.type,
-        actionType: (n as any).actionType || n.config?.actionType,
-        color: (n as any).color || n.config?.color,
-        config: n.config || {},
-        isStage: n.isStage,
-        stageDescription: n.stageDescription,
-        stageOrder: n.stageOrder,
-        substeps: n.substeps || [],
-        onDelete: (id: string) => setNodes((nds) => nds.filter(node => node.id !== id))
-      },
-      position: n.position || { x: 0, y: 0 },
-      ...(n.type === 'ZONE' ? { width: 600, height: 400 } : {})
-    })) || [], [workflow]);
+  const buildGraphFromWorkflow = useCallback((wf?: Workflow) => {
+    const rawNodes =
+      wf?.nodes.map((n) => ({
+        id: n.id,
+        type: n.type === 'ZONE' ? 'workflowZone' : 'workflowNode',
+        draggable: n.type !== 'START',
+        data: {
+          label: n.name,
+          type: n.type,
+          actionType: (n as any).actionType || n.config?.actionType,
+          color: (n as any).color || n.config?.color,
+          config: n.config || {},
+          isStage: n.isStage,
+          stageDescription: n.stageDescription,
+          stageOrder: n.stageOrder,
+          substeps: n.substeps || [],
+        },
+        position: n.position || { x: 0, y: 0 },
+        ...(n.type === 'ZONE' ? { width: 600, height: 400 } : {}),
+      })) || [];
 
-  const initialEdges = useMemo(() => 
-    workflow?.edges.map(e => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      label: e.label || e.condition,
-      type: 'workflowEdge',
-      animated: true,
-      className: "stroke-zinc-400 dark:stroke-zinc-600",
-      data: {
-        isPrimary: e.isPrimary,
-        actionButtonLabel: e.actionButtonLabel,
-        buttonVariant: e.buttonVariant,
-        requiredFieldIds: e.requiredFieldIds
-      }
-    })) || [], [workflow]);
+    const rawEdges =
+      wf?.edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        label: e.label || e.condition,
+        type: 'workflowEdge',
+        animated: true,
+        className: 'stroke-zinc-400 dark:stroke-zinc-600',
+        data: {
+          isPrimary: e.isPrimary,
+          actionButtonLabel: e.actionButtonLabel,
+          buttonVariant: e.buttonVariant,
+          requiredFieldIds: e.requiredFieldIds,
+        },
+      })) || [];
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+    return layoutWorkflowGraph(rawNodes, rawEdges);
+  }, []);
+
+  const initialGraph = useMemo(() => buildGraphFromWorkflow(workflow), [workflow?.id]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode<Record<string, any>>>(initialGraph.nodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge<Record<string, any>>>(initialGraph.edges);
+
+  const centerAtTop = useCallback(
+    (targetNodes?: any[]) => {
+      const list = targetNodes || getNodes();
+      const rect = canvasWrapperRef.current?.getBoundingClientRect();
+      const width = rect?.width || 800;
+      const startNode =
+        list.find((n: any) => n.data?.type === 'START') ||
+        list.find((n: any) => n.type !== 'workflowZone');
+      const anchorX = startNode ? startNode.position.x + NODE_WIDTH / 2 : 0;
+      const anchorY = startNode ? startNode.position.y : 40;
+      setViewport(
+        {
+          x: Math.round(width / 2 - anchorX),
+          y: Math.round(48 - anchorY),
+          zoom: 1,
+        },
+        { duration: 240 }
+      );
+    },
+    [getNodes, setViewport]
+  );
+
+  // Center at readable 100% scale on initial mount and workflow switch
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      centerAtTop(initialGraph.nodes);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [workflow?.id]);
 
   const updateNodeConfig = useCallback((nodeId: string, updatedConfig: Record<string, any>) => {
     setNodes(nds => nds.map(node => {
@@ -1033,175 +1060,305 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     }));
   }, [setNodes]);
 
-  const onLayout = useCallback((direction: 'TB' | 'LR' = 'TB') => {
-    const currentNodes = getNodes();
-    const currentEdges = getEdges();
-
-    const dagreGraph = new dagre.graphlib.Graph();
-    dagreGraph.setDefaultEdgeLabel(() => ({}));
-    dagreGraph.setGraph({ rankdir: direction, ranker: 'network-simplex', nodesep: 100, ranksep: 100 });
-
-    currentNodes.forEach((node) => {
-      dagreGraph.setNode(node.id, { width: 220, height: 100 });
-    });
-
-    currentEdges.forEach((edge) => {
-      dagreGraph.setEdge(edge.source, edge.target);
-    });
-
-    dagre.layout(dagreGraph);
-
-    const layoutedNodes = currentNodes.map((node) => {
-      const nodeWithPosition = dagreGraph.node(node.id);
-      return {
-        ...node,
-        position: {
-          x: nodeWithPosition.x - 110,
-          y: nodeWithPosition.y - 50,
-        },
-      };
-    });
-
-    setNodes(layoutedNodes as any);
-  }, [getNodes, getEdges, setNodes]);
-
-  const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge({ ...params, type: 'workflowEdge', animated: true }, eds)),
-    [setEdges]
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      const currentNodes = getNodes();
+      const target = currentNodes.find((n) => n.id === nodeId);
+      if ((target?.data as any)?.type === 'START') return;
+      const currentEdges = getEdges();
+      const { nodes: nextNodes, edges: nextEdges } = deleteNodeAndHeal(currentNodes, currentEdges, nodeId);
+      setNodes(nextNodes as any);
+      setEdges(nextEdges as any);
+      if (selectedNodeId === nodeId) {
+        onNodeSelect(null);
+      }
+    },
+    [getNodes, getEdges, setNodes, setEdges, selectedNodeId, onNodeSelect]
   );
 
-  const addNode = useCallback((type: WorkflowNodeType, position = { x: 100, y: 100 }, parentId?: string) => {
-    const id = `node-${Date.now()}`;
-    const newNode: any = {
-      id,
-      type: type === 'ZONE' ? 'workflowZone' : 'workflowNode',
-      position,
-      parentId,
-      extent: parentId ? 'parent' : undefined,
-      data: { 
-        label: `New ${type}`, 
-        type,
-        actionType: undefined as string | undefined,
-        color: undefined as string | undefined,
-        config: {} as Record<string, any>,
-        onDelete: (id: string) => setNodes((nds) => nds.filter(node => node.id !== id))
-      },
-      ...(type === 'ZONE' ? { width: 600, height: 400 } : {})
+  const handleDeleteEdge = useCallback(
+    (edgeId: string) => {
+      const currentNodes = getNodes();
+      const currentEdges = getEdges().filter((e) => e.id !== edgeId);
+      const { nodes: nextNodes, edges: nextEdges } = layoutWorkflowGraph(currentNodes, currentEdges);
+      setNodes(nextNodes as any);
+      setEdges(nextEdges as any);
+      if (selectedEdgeId === edgeId) {
+        onEdgeSelect(null);
+      }
+    },
+    [getNodes, getEdges, setNodes, setEdges, selectedEdgeId, onEdgeSelect]
+  );
+
+  // Keyboard Backspace/Delete support (smart delete with auto-heal, ignoring active inputs)
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target as HTMLElement)?.isContentEditable) {
+        return;
+      }
+      if (selectedNodeId) {
+        e.preventDefault();
+        handleDeleteNode(selectedNodeId);
+      } else if (selectedEdgeId) {
+        e.preventDefault();
+        handleDeleteEdge(selectedEdgeId);
+      }
     };
-    setNodes((nds) => nds.concat(newNode));
-  }, [setNodes]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNodeId, selectedEdgeId, handleDeleteNode, handleDeleteEdge]);
+
+  const onConnect = useCallback(
+    (params: Connection) => {
+      if (!params.source || !params.target || params.source === params.target) return;
+      const currentNodes = getNodes();
+      const currentEdges = getEdges();
+      const alreadyExists = currentEdges.some(
+        (e) => e.source === params.source && e.target === params.target
+      );
+      if (alreadyExists) return;
+      const nextEdges = addEdge(
+        {
+          ...params,
+          type: 'workflowEdge',
+          animated: true,
+          className: 'stroke-zinc-400 dark:stroke-zinc-600',
+        },
+        currentEdges
+      );
+      const laidOut = layoutWorkflowGraph(currentNodes, nextEdges);
+      setNodes(laidOut.nodes as any);
+      setEdges(laidOut.edges as any);
+    },
+    [getNodes, getEdges, setNodes, setEdges]
+  );
+
+  const selectNewNode = useCallback(
+    (nodeId: string) => {
+      onNodeSelect(nodeId);
+      onEdgeSelect(null);
+      setRightSidebarTab('inspector');
+      setShowDebugger(true);
+    },
+    [onNodeSelect, onEdgeSelect, setRightSidebarTab, setShowDebugger]
+  );
+
+  const handleStepPickerSelect = useCallback(
+    (selection: StepPickerSelection) => {
+      if (!pickerState) return;
+      const currentNodes = getNodes();
+      const currentEdges = getEdges();
+      const newNode = createWorkflowNode(selection.type, {
+        actionType: selection.actionType,
+        label: selection.label,
+      });
+
+      let result: { nodes: any[]; edges: any[] };
+      if (pickerState.mode === 'edge') {
+        result = insertNodeOnEdge(currentNodes, currentEdges, pickerState.targetId, newNode);
+      } else if (pickerState.mode === 'branch') {
+        result = appendNodeAfter(currentNodes, currentEdges, pickerState.targetId, newNode, {
+          asBranch: true,
+        });
+      } else {
+        result = appendNodeAfter(currentNodes, currentEdges, pickerState.targetId, newNode, {
+          asBranch: false,
+        });
+      }
+
+      setNodes(result.nodes);
+      setEdges(result.edges);
+      setPickerState(null);
+      selectNewNode(newNode.id);
+    },
+    [pickerState, getNodes, getEdges, setNodes, setEdges, selectNewNode]
+  );
+
+  // Clicking a node in the left library inserts it cleanly into the flow (no stacking at 100,100)
+  const addNodeFromLibrary = useCallback(
+    (type: WorkflowNodeType) => {
+      const currentNodes = getNodes();
+      const currentEdges = getEdges();
+      const newNode = createWorkflowNode(type);
+
+      // Pick anchor: selected non-END node -> or last non-END node -> or START
+      const selectedNode = currentNodes.find((n) => n.id === selectedNodeId);
+      const anchorNode =
+        (selectedNode && (selectedNode.data as any)?.type !== 'END' && selectedNode.type !== 'workflowZone'
+          ? selectedNode
+          : null) ||
+        [...currentNodes]
+          .reverse()
+          .find((n) => n.type !== 'workflowZone' && (n.data as any)?.type !== 'END') ||
+        currentNodes.find((n) => (n.data as any)?.type === 'START');
+
+      const result = anchorNode
+        ? appendNodeAfter(currentNodes, currentEdges, anchorNode.id, newNode)
+        : layoutWorkflowGraph([...currentNodes, newNode], currentEdges);
+
+      setNodes(result.nodes as any);
+      setEdges(result.edges as any);
+      selectNewNode(newNode.id);
+    },
+    [getNodes, getEdges, selectedNodeId, setNodes, setEdges, selectNewNode]
+  );
 
   const onDragStart = (event: React.DragEvent, nodeType: string) => {
     event.dataTransfer.setData('application/reactflow', nodeType);
     event.dataTransfer.effectAllowed = 'move';
   };
 
-  const onDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
+  const onDragOver = useCallback(
+    (event: React.DragEvent) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const flowPos = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      const nearest = findNearestDropTarget(flowPos, getNodes(), getEdges(), undefined, 110);
+      setActiveDropTarget((prev) =>
+        prev?.id === nearest?.id && prev?.type === nearest?.type ? prev : nearest
+      );
+    },
+    [screenToFlowPosition, getNodes, getEdges]
+  );
+
+  const onDragLeave = useCallback((event: React.DragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setActiveDropTarget(null);
+    }
   }, []);
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault();
-
       const type = event.dataTransfer.getData('application/reactflow') as WorkflowNodeType;
+      const dropTarget = activeDropTarget;
+      setActiveDropTarget(null);
 
-      if (typeof type === 'undefined' || !type) {
-        return;
-      }
+      if (!type) return;
 
-      const position = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
+      const currentNodes = getNodes();
+      const currentEdges = getEdges();
+      const newNode = createWorkflowNode(type);
 
-      // Check if dropped inside a Zone
-      const zones = getNodes().filter(n => n.type === 'workflowZone');
-      const parentZone = zones.find(zone => {
-        const { x, y } = zone.position;
-        const width = zone.width || 600;
-        const height = zone.height || 400;
-        return (
-          position.x >= x && 
-          position.x <= x + width && 
-          position.y >= y && 
-          position.y <= y + height
-        );
-      });
-
-      if (parentZone) {
-        const relativePosition = {
-          x: position.x - parentZone.position.x,
-          y: position.y - parentZone.position.y,
-        };
-        addNode(type, relativePosition, parentZone.id);
+      let result: { nodes: any[]; edges: any[] };
+      if (dropTarget?.type === 'edge') {
+        result = insertNodeOnEdge(currentNodes, currentEdges, dropTarget.id, newNode);
+      } else if (dropTarget?.type === 'node') {
+        result = appendNodeAfter(currentNodes, currentEdges, dropTarget.id, newNode);
       } else {
-        addNode(type, position);
+        // Fallback: snap cleanly into the flow at the end (never leave an orphan floating node)
+        const fallbackAnchor =
+          [...currentNodes]
+            .reverse()
+            .find((n) => n.type !== 'workflowZone' && (n.data as any)?.type !== 'END') ||
+          currentNodes.find((n) => (n.data as any)?.type === 'START');
+        result = fallbackAnchor
+          ? appendNodeAfter(currentNodes, currentEdges, fallbackAnchor.id, newNode)
+          : layoutWorkflowGraph([...currentNodes, newNode], currentEdges);
       }
+
+      setNodes(result.nodes);
+      setEdges(result.edges);
+      selectNewNode(newNode.id);
     },
-    [screenToFlowPosition, addNode, getNodes]
+    [activeDropTarget, getNodes, getEdges, setNodes, setEdges, selectNewNode]
   );
 
-  const onNodeDragStop = useCallback((_: any, node: any) => {
-    if (node.type === 'workflowZone') return;
-
-    const zones = getNodes().filter(n => n.type === 'workflowZone' && n.id !== node.id);
-    const parentZone = zones.find(zone => {
-      const { x, y } = zone.position;
-      const width = zone.width || 600;
-      const height = zone.height || 400;
-      
-      // Use absolute position for check
-      const absPos = node.parentId 
-        ? { x: node.position.x + x, y: node.position.y + y }
-        : node.position;
-
-      return (
-        absPos.x >= x && 
-        absPos.x <= x + width && 
-        absPos.y >= y && 
-        absPos.y <= y + height
+  const onNodeDrag = useCallback(
+    (_: any, node: any) => {
+      if (node.type === 'workflowZone' || node.data?.type === 'START') return;
+      const center = {
+        x: node.position.x + NODE_WIDTH / 2,
+        y: node.position.y + NODE_HEIGHT / 2,
+      };
+      const nearest = findNearestDropTarget(center, getNodes(), getEdges(), node.id, 100);
+      setActiveDropTarget((prev) =>
+        prev?.id === nearest?.id && prev?.type === nearest?.type ? prev : nearest
       );
-    });
+    },
+    [getNodes, getEdges]
+  );
 
-    if (parentZone && node.parentId !== parentZone.id) {
-      // Move into Zone
-      setNodes(nds => nds.map(n => {
-        if (n.id === node.id) {
-          return {
-            ...n,
-            parentId: parentZone.id,
-            position: {
-              x: node.position.x - parentZone.position.x,
-              y: node.position.y - parentZone.position.y,
-            },
-            extent: 'parent'
-          };
-        }
-        return n;
-      }));
-    } else if (!parentZone && node.parentId) {
-      // Move out of Zone
-      const parent = getNodes().find(n => n.id === node.parentId);
-      if (parent) {
-        setNodes(nds => nds.map(n => {
-          if (n.id === node.id) {
-            return {
-              ...n,
-              parentId: undefined,
-              position: {
-                x: node.position.x + parent.position.x,
-                y: node.position.y + parent.position.y,
-              },
-              extent: undefined
-            } as any;
-          }
-          return n;
-        }));
+  const onNodeDragStop = useCallback(
+    (_: any, node: any) => {
+      const dropTarget = activeDropTarget;
+      setActiveDropTarget(null);
+      if (node.type === 'workflowZone') return;
+
+      const currentNodes = getNodes();
+      const currentEdges = getEdges();
+
+      let result: { nodes: any[]; edges: any[] };
+      if (dropTarget?.type === 'edge') {
+        result = moveNodeToEdge(currentNodes, currentEdges, node.id, dropTarget.id);
+      } else if (dropTarget?.type === 'node') {
+        result = moveNodeAfter(currentNodes, currentEdges, node.id, dropTarget.id);
+      } else {
+        // Snap right back to its structured slot
+        result = layoutWorkflowGraph(currentNodes, currentEdges);
       }
-    }
-  }, [getNodes, setNodes]);
+
+      setNodes(result.nodes);
+      setEdges(result.edges);
+    },
+    [activeDropTarget, getNodes, getEdges, setNodes, setEdges]
+  );
+
+  const handleOpenInsertPicker = useCallback((edgeId: string, x: number, y: number) => {
+    setPickerState({ mode: 'edge', targetId: edgeId, position: { x, y } });
+  }, []);
+
+  const handleOpenAppendPicker = useCallback((nodeId: string, x: number, y: number) => {
+    setPickerState({ mode: 'append', targetId: nodeId, position: { x, y } });
+  }, []);
+
+  const handleOpenBranchPicker = useCallback((nodeId: string, x: number, y: number) => {
+    setPickerState({ mode: 'branch', targetId: nodeId, position: { x, y } });
+  }, []);
+
+  const handleSelectEdge = useCallback(
+    (edgeId: string) => {
+      onEdgeSelect(edgeId);
+      onNodeSelect(null);
+      setRightSidebarTab('inspector');
+      setShowDebugger(true);
+    },
+    [onEdgeSelect, onNodeSelect, setRightSidebarTab, setShowDebugger]
+  );
+
+  // Decorate nodes/edges for rendering without polluting persisted state
+  const displayNodes = useMemo(
+    () =>
+      nodes.map((n) => ({
+        ...n,
+        draggable: (n.data as any)?.type !== 'START' && n.type !== 'workflowZone',
+        data: {
+          ...n.data,
+          isDropTarget: activeDropTarget?.type === 'node' && activeDropTarget.id === n.id,
+          onDelete: handleDeleteNode,
+          onOpenAppendPicker: handleOpenAppendPicker,
+          onOpenBranchPicker: handleOpenBranchPicker,
+        },
+      })),
+    [nodes, activeDropTarget, handleDeleteNode, handleOpenAppendPicker, handleOpenBranchPicker]
+  );
+
+  const displayEdges = useMemo(
+    () =>
+      edges.map((e) => ({
+        ...e,
+        selected: e.id === selectedEdgeId,
+        data: {
+          ...((e.data as Record<string, any>) || {}),
+          isDropTarget: activeDropTarget?.type === 'edge' && activeDropTarget.id === e.id,
+          onOpenInsertPicker: handleOpenInsertPicker,
+          onSelectEdge: handleSelectEdge,
+        },
+      })),
+    [edges, selectedEdgeId, activeDropTarget, handleOpenInsertPicker, handleSelectEdge]
+  );
 
   // Sync changes back to parent
   React.useEffect(() => {
@@ -1249,47 +1406,12 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     }
   }, [nodes, edges, onChange, workflow]);
 
-  // Re-initialize when switching workflows
+  // Re-initialize and auto-layout when switching workflows
   React.useEffect(() => {
     if (workflow) {
-      const newNodes = workflow.nodes.map(n => ({
-        id: n.id,
-        type: n.type === 'ZONE' ? 'workflowZone' : 'workflowNode',
-        data: { 
-          label: n.name, 
-          type: n.type,
-          actionType: (n as any).actionType || n.config?.actionType,
-          color: (n as any).color || n.config?.color,
-          config: n.config || {},
-          isStage: n.isStage,
-          stageDescription: n.stageDescription,
-          stageOrder: n.stageOrder,
-          substeps: n.substeps || [],
-          onDelete: (id: string) => setNodes((nds) => nds.filter(node => node.id !== id))
-        },
-        position: n.position || { x: 0, y: 0 },
-        ...(n.type === 'ZONE' ? { width: 600, height: 400 } : {})
-      }));
-      
-      const newEdges = workflow.edges.map(e => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        label: e.label || e.condition,
-        type: 'workflowEdge',
-        animated: true,
-        className: "stroke-zinc-400 dark:stroke-zinc-600",
-        data: {
-          isPrimary: e.isPrimary,
-          actionButtonLabel: e.actionButtonLabel,
-          buttonVariant: e.buttonVariant,
-          requiredFieldIds: e.requiredFieldIds
-        }
-      }));
-
-      // Only update if the workflow ID has changed, signifying a new module load
-      setNodes(newNodes);
-      setEdges(newEdges);
+      const laidOut = buildGraphFromWorkflow(workflow);
+      setNodes(laidOut.nodes as any);
+      setEdges(laidOut.edges as any);
     }
   }, [workflow?.id]);
 
@@ -1346,15 +1468,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
             </div>
             
             <div className="space-y-1">
-            {[
-              { type: 'START', icon: Play, label: 'Entry Point', color: 'indigo', desc: 'Start of journey' },
-              { type: 'STATUS', icon: Activity, label: 'State Node', color: 'indigo', desc: 'Workflow stage' },
-              { type: 'DECISION', icon: GitFork, label: 'Decision Gate', color: 'amber', desc: 'Conditional branch' },
-              { type: 'ACTION', icon: Zap, label: 'Action Module', color: 'emerald', desc: 'Automated action' },
-              { type: 'DELAY', icon: Clock, label: 'Wait / SLA', color: 'zinc', desc: 'Timed pause' },
-              { type: 'ZONE', icon: LayoutIcon, label: 'Logical Zone', color: 'indigo', desc: 'Group steps' },
-              { type: 'END', icon: Trash2, label: 'Exit Point', color: 'rose', desc: 'End of journey' },
-            ].filter(item => 
+            {PALETTE_NODE_ITEMS.filter(item => 
               item.label.toLowerCase().includes(searchQuery.toLowerCase()) || 
               item.desc.toLowerCase().includes(searchQuery.toLowerCase())
             ).map((item) => (
@@ -1362,7 +1476,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                 key={item.type}
                 draggable
                 onDragStart={(event) => onDragStart(event, item.type)}
-                onClick={() => addNode(item.type as WorkflowNodeType)}
+                onClick={() => addNodeFromLibrary(item.type)}
                 className="w-full group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 cursor-pointer"
               >
                 <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors", `bg-${item.color}-500/10 text-${item.color}-500 group-hover:bg-${item.color}-500 group-hover:text-white`)}>
@@ -1379,93 +1493,67 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
       </motion.div>
 
       {/* Action Selection Modal */}
-      <AnimatePresence>
-        {showActionModal && (
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-zinc-950/60 backdrop-blur-xs"
-            onClick={() => setShowActionModal(false)}
-          >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.97, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 10 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-4xl max-h-[84vh] overflow-hidden shadow-2xl flex flex-col"
-            >
-              {/* Google-Style Header */}
-              <div className="px-6 py-4 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <Zap size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                      Automation Library
-                    </h2>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      Choose an action to execute when this workflow step is reached.
-                    </p>
-                  </div>
-                </div>
-                <button 
+      <AuroraModal
+        isOpen={Boolean(showActionModal)}
+        onClose={() => setShowActionModal(false)}
+        className="max-w-4xl max-h-[84vh]"
+      >
+        <AuroraModalHeader
+          title="Automation Library"
+          subtitle="Choose an action to execute when this workflow step is reached."
+          icon={<Zap size={18} />}
+          tone="indigo"
+          onClose={() => setShowActionModal(false)}
+        />
+
+        {/* Search & Category Filter Bar */}
+        <div className="px-6 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-3 shrink-0">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input 
+              type="text"
+              autoFocus
+              placeholder="Search actions (e.g. Create record, Email, Slack, Approval, AI...)"
+              value={actionSearchQuery}
+              onChange={(e) => setActionSearchQuery(e.target.value)}
+              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            />
+            {actionSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setActionSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                title="Clear search"
+              >
+                <CloseIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {ACTION_CATEGORIES.map((cat) => {
+              const active = actionCategory === cat;
+              return (
+                <button
+                  key={cat}
                   type="button"
-                  onClick={() => setShowActionModal(false)}
-                  className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                  title="Close (Esc)"
-                >
-                  <CloseIcon size={18} />
-                </button>
-              </div>
-
-              {/* Search & Category Filter Bar */}
-              <div className="px-6 py-3.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 space-y-3 shrink-0">
-                <div className="relative">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input 
-                    type="text"
-                    autoFocus
-                    placeholder="Search actions (e.g. Create record, Email, Slack, Approval, AI...)"
-                    value={actionSearchQuery}
-                    onChange={(e) => setActionSearchQuery(e.target.value)}
-                    className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
-                  />
-                  {actionSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setActionSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-                      title="Clear search"
-                    >
-                      <CloseIcon size={14} />
-                    </button>
+                  onClick={() => setActionCategory(cat)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border',
+                    active
+                      ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
                   )}
-                </div>
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {ACTION_CATEGORIES.map((cat) => {
-                    const active = actionCategory === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setActionCategory(cat)}
-                        className={cn(
-                          'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border',
-                          active
-                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
-                            : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
-                        )}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Action Grid */}
-              <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+        {/* Action Grid */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
                 {(() => {
                   const q = actionSearchQuery.trim().toLowerCase();
                   const filteredActions = ACTION_LIBRARY.filter((action) => {
@@ -1543,23 +1631,22 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                 })()}
               </div>
 
-              {/* Footer */}
-              <div className="px-6 py-3 border-t border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 flex items-center justify-between shrink-0">
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {ACTION_LIBRARY.length} actions available
-                </p>
-                <button 
-                  type="button"
-                  onClick={() => setShowActionModal(false)}
-                  className="px-4 py-1.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-lg text-xs font-medium hover:bg-zinc-800 dark:hover:bg-zinc-100 transition-colors cursor-pointer"
-                >
-                  Done
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        <AuroraModalFooter
+          left={
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {ACTION_LIBRARY.length} actions available
+            </p>
+          }
+        >
+          <button
+            type="button"
+            onClick={() => setShowActionModal(false)}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Done
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
 
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -1614,12 +1701,12 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
 
               <button
                 type="button"
-                onClick={() => onLayout('TB')}
+                onClick={() => centerAtTop()}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
-                title="Auto-arrange workflow nodes"
+                title="Re-center workflow at 100% scale"
               >
-                <Wand2 size={13} className="text-indigo-500" />
-                <span>Auto-layout</span>
+                <Crosshair size={13} className="text-indigo-500" />
+                <span>Re-center</span>
               </button>
 
               {!showDebugger && (
@@ -1637,31 +1724,47 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
           </div>
 
           <div
+            ref={canvasWrapperRef}
             className={cn(
-              "flex-1 relative bg-zinc-100/70 dark:bg-zinc-950",
+              "flex-1 relative bg-zinc-100/70 dark:bg-zinc-950 aurora-snap-flow",
               showGridlines !== false &&
                 "bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]"
             )}
             onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
             onDrop={onDrop}
           >
+            <style>{`
+              .aurora-snap-flow .react-flow__node:not(.dragging) {
+                transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+              }
+            `}</style>
             <ReactFlow
-              nodes={nodes}
-              edges={edges}
+              nodes={displayNodes}
+              edges={displayEdges}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onNodeDrag={onNodeDrag}
               onNodeDragStop={onNodeDragStop}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
-              onSelectionChange={({ nodes, edges }) => {
-                if (nodes.length > 0) {
-                  onNodeSelect(nodes[0].id);
+              panOnScroll
+              panOnScrollMode={PanOnScrollMode.Free}
+              zoomOnScroll={false}
+              zoomOnPinch
+              zoomOnDoubleClick={false}
+              minZoom={0.35}
+              maxZoom={1.5}
+              deleteKeyCode={null}
+              onSelectionChange={({ nodes: selNodes, edges: selEdges }) => {
+                if (selNodes.length > 0) {
+                  onNodeSelect(selNodes[0].id);
                   onEdgeSelect(null);
                   setRightSidebarTab('inspector');
                   setShowDebugger(true);
-                } else if (edges.length > 0) {
-                  onEdgeSelect(edges[0].id);
+                } else if (selEdges.length > 0) {
+                  onEdgeSelect(selEdges[0].id);
                   onNodeSelect(null);
                   setRightSidebarTab('inspector');
                   setShowDebugger(true);
@@ -1670,23 +1773,91 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
               onPaneClick={() => {
                 onNodeSelect(null);
                 onEdgeSelect(null);
+                setPickerState(null);
               }}
-              fitView
-              fitViewOptions={{ padding: 0.5, maxZoom: 0.6 }}
             >
-              <Controls className="!bg-white dark:!bg-zinc-900 !border-zinc-200 dark:!border-zinc-800 !rounded-xl !shadow-sm" />
-              <MiniMap 
-                className="!bg-white/95 dark:!bg-zinc-900 !border !border-zinc-200 dark:!border-zinc-800 !rounded-xl !shadow-sm overflow-hidden" 
-                nodeStrokeColor={() => 'transparent'}
-                nodeColor={(n: any) => {
-                  if (n.data?.type === 'STATUS') return '#4f46e5';
-                  if (n.data?.type === 'DECISION') return '#f59e0b';
-                  if (n.data?.type === 'ACTION') return '#10b981';
-                  return '#a1a1aa';
-                }}
-                maskColor="rgba(113, 113, 122, 0.12)"
-              />
+              {showMiniMap && (
+                <MiniMap
+                  className="!bg-white/95 dark:!bg-zinc-900 !border !border-zinc-200 dark:!border-zinc-800 !rounded-xl !shadow-sm overflow-hidden"
+                  nodeStrokeColor={() => 'transparent'}
+                  nodeColor={(n: any) => {
+                    if (n.data?.type === 'STATUS') return '#4f46e5';
+                    if (n.data?.type === 'DECISION') return '#f59e0b';
+                    if (n.data?.type === 'ACTION') return '#10b981';
+                    if (n.data?.type === 'END') return '#f43f5e';
+                    return '#a1a1aa';
+                  }}
+                  maskColor="rgba(113, 113, 122, 0.12)"
+                />
+              )}
             </ReactFlow>
+
+            {/* Compact Floating Bottom-Center Zoom & View Pill */}
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 px-1.5 py-1 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 rounded-full shadow-md">
+              <button
+                type="button"
+                onClick={() => zoomOut({ duration: 180 })}
+                className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="Zoom out"
+              >
+                <ZoomOut size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => centerAtTop()}
+                className="px-2 py-1 rounded-full text-[11px] font-semibold tabular-nums text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer min-w-[44px]"
+                title="Reset to 100% scale"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomIn({ duration: 180 })}
+                className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="Zoom in"
+              >
+                <ZoomIn size={13} />
+              </button>
+              <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-1" />
+              <button
+                type="button"
+                onClick={() => fitView({ padding: 0.25, maxZoom: 1, duration: 240 })}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="Fit entire workflow in view"
+              >
+                <Maximize2 size={12} />
+                <span>Fit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMiniMap((v) => !v)}
+                className={cn(
+                  'p-1.5 rounded-full transition-colors cursor-pointer',
+                  showMiniMap
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                )}
+                title="Toggle overview minimap"
+              >
+                <MapIcon size={13} />
+              </button>
+            </div>
+
+            {/* Inline Step Picker Popover */}
+            {pickerState && (
+              <StepPickerPopover
+                title={
+                  pickerState.mode === 'branch'
+                    ? 'Add parallel branch'
+                    : pickerState.mode === 'append'
+                      ? 'Add next step'
+                      : 'Insert step'
+                }
+                position={pickerState.position}
+                onSelect={handleStepPickerSelect}
+                onClose={() => setPickerState(null)}
+              />
+            )}
           </div>
         </div>
 
@@ -1758,7 +1929,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                             <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Zone Configuration</h4>
                             <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-4">
                               <div className="space-y-2">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest ml-1">Zone Name</label>
+                                <label className="text-xs font-medium text-zinc-400 ml-1">Zone Name</label>
                                 <input 
                                   type="text"
                                   value={nodes.find(n => n.id === selectedNodeId)?.data.label || ''}
@@ -1777,7 +1948,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                               </div>
 
                               <div className="space-y-3">
-                                <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest ml-1">Theme Color</label>
+                                <label className="text-xs font-medium text-zinc-400 ml-1">Theme Color</label>
                                 <div className="grid grid-cols-6 gap-2">
                                   {['indigo', 'emerald', 'amber', 'rose', 'violet', 'zinc'].map((color) => (
                                     <button
@@ -2217,7 +2388,18 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                       /* Edge Inspector */
                       <div className="space-y-6">
                         <div className="space-y-6">
-                          <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Connection Path</h4>
+                          <div className="flex items-center justify-between px-1">
+                            <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Connection Path</h4>
+                            <button
+                              type="button"
+                              onClick={() => selectedEdgeId && handleDeleteEdge(selectedEdgeId)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                              title="Remove this connection"
+                            >
+                              <Trash2 size={11} />
+                              <span>Remove</span>
+                            </button>
+                          </div>
                           
                           {/* From/To Nodes Display */}
                           <div className="flex items-center gap-3 px-1">
@@ -2241,7 +2423,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
 
                             {/* Button Label */}
                             <div className="space-y-1.5">
-                              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Action Button Label</label>
+                              <label className="text-xs font-medium text-zinc-400 px-1">Action Button Label</label>
                               <input 
                                 type="text"
                                 value={((edges.find(e => e.id === selectedEdgeId) as any)?.data?.actionButtonLabel) || ''}
@@ -2284,7 +2466,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
 
                             {/* Button Style / Variant */}
                             <div className="space-y-1.5">
-                              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Button Color</label>
+                              <label className="text-xs font-medium text-zinc-400 px-1">Button Color</label>
                               <div className="grid grid-cols-4 gap-1.5">
                                 {[
                                   { id: 'primary', label: 'Indigo', bg: 'bg-indigo-600' },
@@ -2323,7 +2505,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                             {/* Required Transition Fields Guardrail */}
                             <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                               <div className="flex items-center justify-between">
-                                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Required Transition Fields</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Required Transition Fields</label>
                                 <span className="text-[10px] text-zinc-400">
                                   {(((edges.find(e => e.id === selectedEdgeId) as any)?.data?.requiredFieldIds) || []).length} required
                                 </span>
@@ -2408,7 +2590,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                             <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Branching Logic</h4>
                             
                             <div className="space-y-2">
-                              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest px-1">Condition Expression</label>
+                              <label className="text-xs font-medium text-zinc-400 px-1">Condition Expression</label>
                               <textarea 
                                 value={edges.find(e => e.id === selectedEdgeId)?.label as string || ''}
                                 onChange={(e) => {

@@ -1,19 +1,27 @@
-import { useState, useEffect, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
-import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+  useLayoutEffect } from 'react';
+import { useParams,
+  useNavigate,
+  Link,
+  Navigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { 
-  motion, 
+  motion,
   AnimatePresence 
 } from 'motion/react';
 import { 
-  Edit2, 
-  Loader2,
-  ArrowLeft, 
+  Edit2,
+  ArrowLeft,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
-  History, 
-  AlertCircle, 
+  History,
+  AlertCircle,
   AlertTriangle,
   GitFork,
   X,
@@ -32,6 +40,14 @@ import { toast } from 'sonner';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { ShareRecordModal } from '../../components/Platform/ShareRecordModal';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 import { MoveRecordModal } from '../../components/Platform/MoveRecordModal';
 import { RecordContextRail, ContextRailTab } from '../../components/Record/RecordContextRail';
 import { RecordHeaderSurface } from '../../components/Record/Surfaces/RecordHeaderSurface';
@@ -67,6 +83,7 @@ import { WorkflowPreview } from '../../components/Builder/Workflow/WorkflowPrevi
 import { ScheduleActivityModal } from '../../components/Platform/ScheduleActivityModal';
 import { ScheduledActivity, buildPipelineSteps } from '../../lib/workflowProcessUtils';
 import { RepeatableGroupBlock } from '../../components/Platform/RepeatableGroupBlock';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
 import { RecursiveCollectionBlock } from '../../components/Platform/RecursiveCollectionBlock';
 import { AccordionContainer } from '../../components/UI/AccordionContainer';
 import { builderCache } from '../../utils/builderCache';
@@ -84,6 +101,8 @@ import { useRecordPresence, getDeterministicColor } from '../../hooks/useRecordP
 import { RecordPresenceStack } from '../../components/Record/RecordPresenceStack';
 import { ModulePreviewConfig } from '../../types/preview';
 import { useCapabilities } from '../../hooks/useCapabilities';
+import { PageLoader } from '../../components/UI/PageLoader';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 
 
 interface WorkflowState {
@@ -389,10 +408,19 @@ export const RecordDetailView = ({
     recordRef.current = record;
   }, [record]);
   const [prevRecordId, setPrevRecordId] = useState<string | undefined>(recordId);
+  const [prevModuleId, setPrevModuleId] = useState<string | undefined>(moduleId);
 
-  // Synchronously adjust record and editData during render when recordId changes
-  if (recordId !== prevRecordId) {
-    setPrevRecordId(recordId);
+  // Synchronously adjust record, moduleData, and editData during render when recordId or moduleId changes
+  if (recordId !== prevRecordId || moduleId !== prevModuleId) {
+    if (recordId !== prevRecordId) {
+      setPrevRecordId(recordId);
+      setActiveFieldId(null);
+    }
+    if (moduleId !== prevModuleId) {
+      setPrevModuleId(moduleId);
+      const nextMod = modules?.find((m: any) => m.id === moduleId || slugify(m.name) === moduleId) || null;
+      setModuleData(nextMod);
+    }
     const immediate = getImmediateRecord(recordId);
     if (immediate) {
       setRecord(immediate);
@@ -400,6 +428,12 @@ export const RecordDetailView = ({
       setEditData(immediate);
       editDataRef.current = immediate;
       setLoading(false);
+    } else {
+      setRecord(null);
+      recordRef.current = null;
+      setEditData({});
+      editDataRef.current = {};
+      setLoading(true);
     }
   }
   const [isRailCollapsed, setIsRailCollapsed] = useState<boolean>(() => {
@@ -416,6 +450,22 @@ export const RecordDetailView = ({
     return (modDefaultTab as ContextRailTab) || 'overview';
   });
   const effectiveRecordId = recordId || record?.id || 'current';
+  const recordBodyRef = useRef<HTMLDivElement | null>(null);
+  const prevAnimatedRecordIdRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (prevAnimatedRecordIdRef.current && prevAnimatedRecordIdRef.current !== effectiveRecordId) {
+      const grids = recordBodyRef.current?.querySelectorAll<HTMLElement>('[data-record-grid]');
+      grids?.forEach((el) => {
+        el.getAnimations().forEach((a) => a.cancel());
+        el.animate(
+          [{ opacity: 0.45 }, { opacity: 1 }],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      });
+    }
+    prevAnimatedRecordIdRef.current = effectiveRecordId;
+  }, [effectiveRecordId]);
 
   // Real-Time Collaboration & Presence (MS 365 / Figma style)
   const currentPresenceUser = useMemo(() => {
@@ -1950,6 +2000,9 @@ export const RecordDetailView = ({
       return;
     }
 
+    let isCancelled = false;
+    const abortController = new AbortController();
+
     const fetchModAndRecord = async () => {
       const hasImmediate = Boolean(getImmediateRecord(recordId));
       if (!hasImmediate) {
@@ -1957,22 +2010,27 @@ export const RecordDetailView = ({
       }
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token');
       if (!token || token === 'undefined') {
-        setLoading(false);
+        if (!isCancelled) setLoading(false);
         return;
       }
 
       try {
-        let recData = record;
+        let recData = record?.id === recordId ? record : null;
         const recRes = await fetch(`${DATA_API_URL}/records/${recordId}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'x-tenant-id': tenant.id
-          }
+          },
+          signal: abortController.signal
         });
+        if (isCancelled) return;
+
         if (recRes.ok) {
           recData = await recRes.json();
+          if (isCancelled) return;
           setRecord(recData);
-          setEditData(prev => ({ ...recData, ...prev }));
+          recordRef.current = recData;
+          setEditData(prev => (prev?.id === recData?.id ? { ...recData, ...prev } : { ...recData }));
           builderCache.set(recordCacheKey, recData);
           primeRecordCache(recData);
         } else if (recRes.status === 404) {
@@ -1986,28 +2044,31 @@ export const RecordDetailView = ({
         }
 
         const effectiveModuleId = moduleId || recData?.moduleId;
-        let currentModule = moduleData;
+        let currentModule = moduleData && moduleData.id === effectiveModuleId ? moduleData : null;
 
         if (effectiveModuleId && (!currentModule || currentModule.id !== effectiveModuleId)) {
           const prebuilt = MODULES.find(m => m.id === effectiveModuleId);
           if (prebuilt) {
             currentModule = prebuilt as any;
-            setModuleData(currentModule);
+            if (!isCancelled) setModuleData(currentModule);
           } else {
             const modRes = await fetch(`${DATA_API_URL}/modules/${effectiveModuleId}`, {
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'x-tenant-id': tenant.id
-              }
+              },
+              signal: abortController.signal
             });
+            if (isCancelled) return;
             if (modRes.ok) {
               currentModule = await modRes.json();
+              if (isCancelled) return;
               setModuleData(currentModule);
             }
           }
         }
         
-        if (recData) {
+        if (recData && !isCancelled) {
           // CRITICAL: Compute flat fields and merge defaults into editData
           // so that calculations (including VLOOKUP) can see fields that rely on default values.
           const currentFlatFields = flattenFields(currentModule?.layout || []) as ModuleField[];
@@ -2038,11 +2099,13 @@ export const RecordDetailView = ({
               headers: {
                 'Authorization': `Bearer ${token}`,
                 'x-tenant-id': tenant.id
-              }
+              },
+              signal: abortController.signal
             });
+            if (isCancelled) return;
             if (parentRecRes.ok) {
               const parentData = await parentRecRes.json();
-              if (parentData._record_key) {
+              if (!isCancelled && parentData._record_key) {
                 setBreadcrumbOverride(parentRecordId, parentData._record_key);
               }
             }
@@ -2057,6 +2120,7 @@ export const RecordDetailView = ({
             (async () => {
               try {
                 const summary = await generateAISummary(withCalculations, currentFlatFields);
+                if (isCancelled) return;
                 const aiRes = await fetch(`${DATA_API_URL}/records/${recordId}`, {
                   method: 'PUT',
                   headers: {
@@ -2064,28 +2128,40 @@ export const RecordDetailView = ({
                     'Authorization': `Bearer ${token}`,
                     'x-tenant-id': tenant.id!
                   },
-                  body: JSON.stringify({ moduleId: effectiveModuleId, ...recData, [aiField.id]: summary })
+                  body: JSON.stringify({ moduleId: effectiveModuleId, ...recData, [aiField.id]: summary }),
+                  signal: abortController.signal
                 });
-                if (aiRes.ok) {
+                if (!isCancelled && aiRes.ok) {
                   const updated = await aiRes.json();
-                  setRecord(updated);
-                  setEditData(updated);
+                  if (!isCancelled) {
+                    setRecord(updated);
+                    setEditData(updated);
+                  }
                 }
-              } catch (e) {
-                console.error("Load-time AI Summary failed:", e);
+              } catch (e: any) {
+                if (e?.name !== 'AbortError') {
+                  console.error("Load-time AI Summary failed:", e);
+                }
               }
             })();
           }
         }
-      } catch (error) {
+      } catch (error: any) {
+        if (error?.name === 'AbortError' || isCancelled) return;
         console.error("Error fetching data:", error);
         toast.error("Failed to load data");
       } finally {
-        setLoading(false);
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchModAndRecord();
+    return () => {
+      isCancelled = true;
+      abortController.abort();
+    };
   }, [tenant?.id, moduleId, recordId, platformLoading, session?.access_token]);
 
   // Fetch initial counts for Notes/Reminders and Documents badges
@@ -3625,7 +3701,7 @@ export const RecordDetailView = ({
         <div className="w-full relative">
           {savingFieldId === nestedField.id && (
             <div className="absolute -top-3 left-6 px-3 py-1 bg-indigo-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-lg z-20 animate-in zoom-in-50 duration-300 flex items-center gap-1.5">
-              <Loader2 size={10} className="animate-spin" />
+              <AuroraSpinner size={10} />
               Saving
             </div>
           )}
@@ -3762,8 +3838,11 @@ export const RecordDetailView = ({
       const formFields = currentStep ? currentStep.fields : editForm.fields;
       
       return (
-        <div className="grid grid-cols-12 w-full gap-y-6 gap-x-6">
-          <AnimatePresence mode="popLayout">
+        <div
+          data-record-grid
+          className="grid grid-cols-12 w-full gap-y-6 gap-x-6"
+        >
+          <AnimatePresence initial={false}>
             {(formFields || []).map((fObj: any) => {
               const isVisual = fObj.id.startsWith('visual-');
               if (!isVisual && isFieldHiddenBySecurity(fObj.id, moduleData, currentUserObj)) return null;
@@ -3786,17 +3865,11 @@ export const RecordDetailView = ({
 
               return (
                 <motion.div
-                  key={`${effectiveRecordId}_${fObj.id}`}
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ 
-                    type: "spring",
-                    stiffness: 300,
-                    damping: 30,
-                    layout: { duration: 0.3 }
-                  }}
+                  key={fObj.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
                   className={cn(
                     "group/field transition-all relative min-w-0 focus-within:z-30 hover:z-20",
                     activeFieldId === fObj.id && "z-30",
@@ -3812,7 +3885,7 @@ export const RecordDetailView = ({
                   <div className="w-full relative">
                     {savingFieldId === field?.id && (
                       <div className="absolute -top-3 left-6 px-3 py-1 bg-indigo-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-lg z-20 animate-in zoom-in-50 duration-300 flex items-center gap-1.5">
-                        <Loader2 size={10} className="animate-spin" />
+                        <AuroraSpinner size={10} />
                         Saving
                       </div>
                     )}
@@ -3956,21 +4029,12 @@ export const RecordDetailView = ({
 
     if (visibleFields.length === 0) {
       return (
-        <motion.div 
-          key={`${effectiveRecordId}_empty_${tabId}`}
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
-          transition={{ 
-            type: "spring",
-            stiffness: 300,
-            damping: 30,
-            layout: { duration: 0.3 }
-          }}
+        <div
+          data-record-grid
           className="col-span-12 text-center py-12 text-xs font-bold uppercase tracking-widest text-zinc-400"
         >
           No fields configured for this section
-        </motion.div>
+        </div>
       );
     }
 
@@ -4049,11 +4113,12 @@ export const RecordDetailView = ({
             })}
           </div>
         )}
-        <div 
+        <div
+          data-record-grid
           className="grid grid-cols-12 w-full"
           style={{ gap: `${ds.gapY} ${ds.gapX}` }}
         >
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence initial={false}>
           {visibleFields.map((field: ModuleField) => {
             const isErrorField = validationErrorField?.fieldId === field.id;
             const isSecReadOnly = isFieldReadOnlyBySecurity(field.id, moduleData, currentUserObj);
@@ -4066,17 +4131,11 @@ export const RecordDetailView = ({
 
             return (
               <motion.div 
-                key={`${effectiveRecordId}_${field.id}`} 
-                layout
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ 
-                  type: "spring",
-                  stiffness: 300,
-                  damping: 30,
-                  layout: { duration: 0.3 }
-                }}
+                key={field.id} 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 data-field-id={field.id}
                 data-active-field={activeFieldId === field.id ? field.id : undefined}
                 className={cn(
@@ -4097,7 +4156,7 @@ export const RecordDetailView = ({
               <div className="w-full relative">
               {savingFieldId === field.id && (
                 <div className="absolute -top-3 left-6 px-3 py-1 bg-indigo-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-lg z-20 animate-in zoom-in-50 duration-300 flex items-center gap-1.5">
-                  <Loader2 size={10} className="animate-spin" />
+                  <AuroraSpinner size={10} />
                   Saving
                 </div>
               )}
@@ -4167,6 +4226,14 @@ export const RecordDetailView = ({
                  onChange={(newVal) => handleFieldChange(field.id, newVal)}
                  onBlur={() => handleUpdateEntry(undefined, field.id)}
                  hideHeader={true}
+              />
+            ) : field.type === 'global_metric' ? (
+              <GlobalMetricEmbed
+                config={field.metricConfig || { kpiId: '', variant: 'compact' }}
+                runtimeContext={{
+                  recordId: recordId || record?.id,
+                  moduleId: moduleData?.id || moduleId
+                }}
               />
             ) : field.type === 'connector' ? (
               <div className="p-4.5 bg-indigo-500/5 border border-indigo-500/20 rounded-2xl space-y-3 relative overflow-hidden group/connector">
@@ -4550,17 +4617,14 @@ export const RecordDetailView = ({
   if (!moduleData || !record) {
     if (isModal || isEmbedded) {
       return (
-        <div className="flex flex-col items-center justify-center p-12 space-y-4 w-full h-[60vh]">
-          <Loader2 className="animate-spin text-indigo-500" size={24} />
-          <span className="text-sm text-zinc-500 font-black uppercase tracking-wider">Loading record details...</span>
-        </div>
+        <PageLoader variant="panel" label="Loading record details..." className="h-[60vh]" />
       );
     }
     return <Navigate to="/workspace" replace />;
   }
 
   const mainContent = (
-    <div className="relative flex flex-col w-full h-full min-h-0 overflow-hidden bg-zinc-50 dark:bg-[#101010]">
+    <div ref={recordBodyRef} className="relative flex flex-col w-full h-full min-h-0 overflow-hidden bg-zinc-50 dark:bg-[#101010]">
       <style>{`
         @keyframes shake-field {
           0%, 100% { transform: translateX(0); }
@@ -4577,27 +4641,29 @@ export const RecordDetailView = ({
         motionKey={effectiveRecordId}
         sticky={!isModal && !isEmbedded}
         isEmbedded={isEmbedded}
+        headerMetrics={(moduleData as any)?.config?.recordHeaderMetrics}
+        runtimeContext={{ recordId: effectiveRecordId, moduleId: moduleData?.id || moduleId }}
         leadingSlot={
-          isModal || (isEmbedded && onClose) ? (
+          isModal ? (
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 bg-zinc-100/80 hover:bg-zinc-200/80 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-all flex items-center justify-center shadow-xs shrink-0 cursor-pointer"
+              className="w-8 h-8 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-colors flex items-center justify-center shrink-0 cursor-pointer"
               title="Back"
             >
-              <ArrowLeft size={14} />
+              <ArrowLeft size={15} />
             </button>
           ) : !isEmbedded ? (
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
                 to={getBackUrl()}
-                className="w-8 h-8 bg-zinc-100/80 hover:bg-zinc-200/80 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-all flex items-center justify-center shadow-xs shrink-0"
+                className="w-8 h-8 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-colors flex items-center justify-center shrink-0"
                 title="Back"
               >
-                <ArrowLeft size={14} />
+                <ArrowLeft size={15} />
               </Link>
               {currentSiblingIndex !== -1 && siblingRecordIds.length > 1 && (
-                <div className="hidden sm:flex items-center h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg overflow-hidden shadow-2xs">
+                <div className="hidden sm:flex items-center h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg overflow-hidden">
                   <button
                     type="button"
                     disabled={currentSiblingIndex <= 0}
@@ -4624,15 +4690,15 @@ export const RecordDetailView = ({
             </div>
           ) : null
         }
-        iconSlot={Icon ? <Icon size={16} /> : undefined}
+        iconSlot={!isEmbedded && Icon ? <Icon size={16} /> : undefined}
         recordKey={recKey}
         title={
           recordTitle && recordTitle !== recKey ? (
-            <h1 className="text-sm font-bold text-zinc-950 dark:text-white leading-none truncate">
+            <h1 className="text-base font-semibold text-zinc-900 dark:text-white leading-tight truncate">
               {recordTitle}
             </h1>
           ) : !recKey ? (
-            <h1 className="text-sm font-bold text-zinc-950 dark:text-white leading-none truncate">
+            <h1 className="text-base font-semibold text-zinc-900 dark:text-white leading-tight truncate">
               {recordTitle || 'Record Details'}
             </h1>
           ) : null
@@ -4680,7 +4746,7 @@ export const RecordDetailView = ({
             })()}
 
             <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-              Created {record.createdAt ? new Date(record.createdAt).toLocaleDateString() : 'Just now'}
+              Created {record.createdAt ? new Date(record.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Just now'}
             </span>
           </>
         }
@@ -4702,7 +4768,7 @@ export const RecordDetailView = ({
                 className="h-8 px-2.5 bg-zinc-100/80 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-200 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-xs disabled:opacity-50"
               >
                 {triggeringAutomationId === auto.id ? (
-                  <Loader2 size={12} className="animate-spin text-indigo-500" />
+                  <AuroraSpinner size={12} className="text-indigo-500" />
                 ) : (
                   <LucideIcons.Zap size={12} className="text-amber-500" />
                 )}
@@ -5324,52 +5390,39 @@ export const RecordDetailView = ({
 
 
 
-      {createPortal(
-        <AnimatePresence>
-          {showDeleteModal && (
-            <div className="fixed inset-0 z-[1001] flex items-center justify-center p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteModal(false)}
-              className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-[440px] max-w-[95vw] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] shadow-2xl p-10 space-y-8"
-            >
-              <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center justify-center text-rose-500 mx-auto">
-                <AlertCircle size={32} />
-              </div>
-              <div className="text-center space-y-2">
-                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">Delete Entry?</h3>
-                <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                  Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
-                </p>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button 
-                  onClick={() => setShowDeleteModal(false)} 
-                  className="flex-1 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={handleDeleteEntry} 
-                  className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-bold text-sm hover:bg-rose-700 transition-all shadow-xl shadow-rose-500/20"
-                >
-                  Move to Recycling Bin
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+      <AuroraModal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete Entry?"
+          icon={<AlertCircle size={18} />}
+          tone="rose"
+          onClose={() => setShowDeleteModal(false)}
+        />
+        <div className="p-6">
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm leading-relaxed">
+            Are you sure you want to delete this record? This record will be moved to the Recycling Bin and can be restored at any time.
+          </p>
+        </div>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowDeleteModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteEntry}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Move to Recycling Bin
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Export Record PDF / Overview Modal */}
       <RecordPdfExportModal
@@ -5477,178 +5530,115 @@ export const RecordDetailView = ({
 
 
       {/* Workflow Visualizer Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {showVisualizer && activeWorkflow && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 md:p-12">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowVisualizer(false)}
-              className="absolute inset-0 bg-zinc-950/80 backdrop-blur-sm"
+      <AuroraModal
+        isOpen={Boolean(showVisualizer && activeWorkflow)}
+        onClose={() => setShowVisualizer(false)}
+        containerClassName="p-4 md:p-10"
+        className="w-full h-full max-w-6xl bg-zinc-950 dark:bg-zinc-950 border-white/10 dark:border-white/10"
+      >
+        <AuroraModalHeader
+          title="Workflow Visualizer"
+          subtitle={`Visualizing the path for ${record?._record_key || 'this record'}`}
+          icon={<GitFork size={18} />}
+          tone="indigo"
+          onClose={() => setShowVisualizer(false)}
+          className="bg-zinc-950 dark:bg-zinc-950 border-white/10 dark:border-white/10"
+        />
+        
+        <div className="flex-1 p-6 min-h-0">
+          {activeWorkflow && (
+            <WorkflowPreview 
+              workflow={activeWorkflow} 
+              activeNodeId={(record?.workflowState as any)?.currentNodeId} 
+              activeNodeIds={(record?.workflowState as any)?.activeNodeIds} 
             />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full h-full max-w-6xl bg-zinc-950 border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col"
-            >
-              <div className="flex items-center justify-between px-8 py-6 border-b border-white/5">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-indigo-500/10 rounded-2xl flex items-center justify-center text-indigo-500 border border-indigo-500/20">
-                    <GitFork size={24} />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-black text-white tracking-tight">Workflow Visualizer</h2>
-                    <p className="text-xs text-zinc-500 font-medium">Visualizing the path for {record?._record_key || 'this record'}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowVisualizer(false)}
-                  className="p-3 bg-white/5 hover:bg-white/10 rounded-2xl text-zinc-400 hover:text-white transition-all active:scale-95"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              
-              <div className="flex-1 p-8">
-                <WorkflowPreview 
-                  workflow={activeWorkflow} 
-                  activeNodeId={(record?.workflowState as any)?.currentNodeId} 
-                  activeNodeIds={(record?.workflowState as any)?.activeNodeIds} 
-                />
-              </div>
+          )}
+        </div>
 
-              <div className="px-8 py-6 bg-white/5 border-t border-white/5 flex items-center justify-between">
-                <div className="flex gap-6">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Active State</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full bg-indigo-500/20 border border-indigo-500/50" />
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Planned Path</span>
-                  </div>
-                </div>
-                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em]">
-                  {activeWorkflow?.nodes?.length || 0} Nodes • {activeWorkflow?.edges?.length || 0} Transitions
-                </p>
-              </div>
-            </motion.div>
+        <div className="px-6 py-4 bg-white/5 border-t border-white/10 flex items-center justify-between shrink-0">
+          <div className="flex gap-6">
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
+              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Active State</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-indigo-500/20 border border-indigo-500/50" />
+              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Planned Path</span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em]">
+            {activeWorkflow?.nodes?.length || 0} Nodes • {activeWorkflow?.edges?.length || 0} Transitions
+          </p>
+        </div>
+      </AuroraModal>
 
       {/* Workflow History Timeline Modal */}
-      {createPortal(
-        <AnimatePresence>
-          {showHistoryMenu && activeWorkflow && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 md:p-8">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowHistoryMenu(false)}
-                className="absolute inset-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-sm"
-              />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] z-10"
-              >
-                <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-200/60 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-900/50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-500 border border-indigo-500/20">
-                      <History size={18} />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-bold text-zinc-900 dark:text-white">Workflow History</h2>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Activity timeline for {record?._record_key || 'this record'}</p>
-                    </div>
+      <AuroraModal
+        isOpen={Boolean(showHistoryMenu && activeWorkflow)}
+        onClose={() => setShowHistoryMenu(false)}
+        className="max-w-lg max-h-[85vh]"
+      >
+        <AuroraModalHeader
+          title="Workflow History"
+          subtitle={`Activity timeline for ${record?._record_key || 'this record'}`}
+          icon={<History size={18} />}
+          tone="indigo"
+          onClose={() => setShowHistoryMenu(false)}
+        />
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-4 relative before:absolute before:inset-y-6 before:left-8 before:w-px before:bg-zinc-200 dark:before:bg-zinc-800 custom-scrollbar">
+          {(() => {
+            const wState = record?.workflowState as WorkflowState | undefined;
+            const history = wState?.history || [];
+
+            if (history.length === 0) {
+              return (
+                <p className="text-xs text-zinc-400 italic text-center py-6">No history events recorded yet</p>
+              );
+            }
+
+            return history.map((h, i) => {
+              const node = activeWorkflow?.nodes?.find((n: any) => n.id === h.nodeId);
+              return (
+                <div key={i} className="relative pl-7 flex flex-col gap-0.5">
+                  <div className={cn(
+                    "absolute left-1.5 top-1 w-2.5 h-2.5 rounded-full bg-white dark:bg-zinc-950 border-2 z-10 transition-colors",
+                    i === history.length - 1 ? "border-indigo-500 scale-110 shadow-lg shadow-indigo-500/20" : "border-zinc-300 dark:border-zinc-700"
+                  )} />
+                  <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight">
+                    {node?.name || 'Unknown Node'}
+                  </p>
+                  <div className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium space-x-1 flex items-center flex-wrap">
+                    <span>{new Date(h.timestamp).toLocaleDateString()} {new Date(h.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    {h.triggeredBy && (
+                      <>
+                        <span>•</span>
+                        <span className="text-indigo-500/80">{h.triggeredBy}</span>
+                      </>
+                    )}
                   </div>
-                  <button
-                    onClick={() => setShowHistoryMenu(false)}
-                    className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    <X size={18} />
-                  </button>
+                  {h.triggerCondition && (
+                    <div className="mt-1 text-[9px] bg-amber-500/10 dark:bg-amber-500/5 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-md font-mono border border-amber-500/20 w-fit flex items-center gap-1">
+                      <Zap size={9} /> Condition: {h.triggerCondition}
+                    </div>
+                  )}
                 </div>
+              );
+            });
+          })()}
+        </div>
+      </AuroraModal>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-4 relative before:absolute before:inset-y-6 before:left-8 before:w-px before:bg-zinc-200 dark:before:bg-zinc-800 custom-scrollbar">
-                  {(() => {
-                    const wState = record.workflowState as WorkflowState | undefined;
-                    const history = wState?.history || [];
-
-                    if (history.length === 0) {
-                      return (
-                        <p className="text-xs text-zinc-400 italic text-center py-6">No history events recorded yet</p>
-                      );
-                    }
-
-                    return history.map((h, i) => {
-                      const node = activeWorkflow?.nodes?.find((n: any) => n.id === h.nodeId);
-                      return (
-                        <div key={i} className="relative pl-7 flex flex-col gap-0.5">
-                          <div className={cn(
-                            "absolute left-1.5 top-1 w-2.5 h-2.5 rounded-full bg-white dark:bg-zinc-950 border-2 z-10 transition-colors",
-                            i === history.length - 1 ? "border-indigo-500 scale-110 shadow-lg shadow-indigo-500/20" : "border-zinc-300 dark:border-zinc-700"
-                          )} />
-                          <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight">
-                            {node?.name || 'Unknown Node'}
-                          </p>
-                          <div className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium space-x-1 flex items-center flex-wrap">
-                            <span>{new Date(h.timestamp).toLocaleDateString()} {new Date(h.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                            {h.triggeredBy && (
-                              <>
-                                <span>•</span>
-                                <span className="text-indigo-500/80">{h.triggeredBy}</span>
-                              </>
-                            )}
-                          </div>
-                          {h.triggerCondition && (
-                            <div className="mt-1 text-[9px] bg-amber-500/10 dark:bg-amber-500/5 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-md font-mono border border-amber-500/20 w-fit flex items-center gap-1">
-                              <Zap size={9} /> Condition: {h.triggerCondition}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-
-      {createPortal(
-        <AnimatePresence>
-          {showQuickActionModal && (
-            <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setShowQuickActionModal(false);
-                setActiveQuickAction(null);
-                setActionForm(null);
-                setActionFormData({});
-              }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-2xl bg-white dark:bg-[#151518] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden ring-1 ring-black/5 dark:ring-white/5"
-            >
+      <AuroraModal
+        isOpen={showQuickActionModal}
+        onClose={() => {
+          setShowQuickActionModal(false);
+          setActiveQuickAction(null);
+          setActionForm(null);
+          setActionFormData({});
+        }}
+        className="max-w-2xl"
+      >
               {/* Modal Header */}
               <div className="px-6 py-4.5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-900/40 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
@@ -6002,7 +5992,7 @@ export const RecordDetailView = ({
                   >
                     {isActionSubmitting ? (
                       <>
-                        <LucideIcons.Loader2 size={14} className="animate-spin" />
+                        <AuroraSpinner size={14} />
                         <span>Submitting...</span>
                       </>
                     ) : (
@@ -6015,79 +6005,81 @@ export const RecordDetailView = ({
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+      </AuroraModal>
 
-      {createPortal(
-        <AnimatePresence>
-          {pendingBypassSave && (
-            <div className="fixed inset-0 z-[1050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[32px] max-w-md w-full p-8 shadow-2xl space-y-6 animate-in zoom-in-95 duration-300">
-            <div className="flex items-center gap-3 text-amber-500">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center">
-                <AlertTriangle size={24} />
+      <AuroraModal
+        isOpen={Boolean(pendingBypassSave)}
+        onClose={() => {
+          if (record) {
+            editDataRef.current = record;
+            setEditData(record);
+          }
+          setPendingBypassSave(null);
+        }}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Validation Warnings"
+          subtitle="Confirmation Required"
+          icon={<AlertTriangle size={18} />}
+          tone="amber"
+          onClose={() => {
+            if (record) {
+              editDataRef.current = record;
+              setEditData(record);
+            }
+            setPendingBypassSave(null);
+          }}
+        />
+        <div className="p-6 space-y-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+            The following warnings were triggered. Would you like to proceed and save anyway?
+          </p>
+          <div className="space-y-2.5">
+            {(pendingBypassSave?.warnings || []).map((w, idx) => (
+              <div key={idx} className="p-3 bg-amber-500/5 border border-amber-500/10 rounded-2xl text-xs font-bold text-amber-600 dark:text-amber-400 flex items-start gap-2">
+                <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                <span>{w.message}</span>
               </div>
-              <div>
-                <h4 className="text-sm font-black uppercase tracking-tight text-zinc-900 dark:text-white">Validation Warnings</h4>
-                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Confirmation Required</p>
-              </div>
-            </div>
-            
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
-              The following warnings were triggered. Would you like to proceed and save anyway?
-            </p>
-            
-            <div className="space-y-2.5">
-              {pendingBypassSave.warnings.map((w, idx) => (
-                <div key={idx} className="p-3 bg-amber-500/5 border border-amber-500/10 rounded-2xl text-xs font-bold text-amber-600 dark:text-amber-400 flex items-start gap-2">
-                  <AlertTriangle size={12} className="shrink-0 mt-0.5" />
-                  <span>{w.message}</span>
-                </div>
-              ))}
-            </div>
-            
-            <div className="flex gap-3 pt-2">
-              <button 
-                onClick={() => {
-                  if (record) {
-                    editDataRef.current = record;
-                    setEditData(record);
-                  }
-                  setPendingBypassSave(null);
-                }}
-                className="flex-1 px-5 py-3 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-750 dark:text-zinc-300 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
-              >
-                Go Back
-              </button>
-              <button 
-                onClick={() => {
-                  const warnings = pendingBypassSave.warnings;
-                  warnings.forEach(w => { if (w.ruleId) bypassedRuleIdsRef.current.add(w.ruleId); });
-                  setBypassedRuleIds(new Set(bypassedRuleIdsRef.current));
-                  
-                  const targetData = pendingBypassSave.data;
-                  const targetFieldId = pendingBypassSave.fieldId;
-                  setPendingBypassSave(null);
-                  
-                  setTimeout(() => {
-                    handleUpdateEntry(targetData, targetFieldId, true);
-                  }, 0);
-                }}
-                className="flex-1 px-5 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-amber-500/20"
-              >
-                Save Anyway
-              </button>
-            </div>
+            ))}
           </div>
         </div>
-      )}
-    </AnimatePresence>,
-    document.body
-  )}
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => {
+              if (record) {
+                editDataRef.current = record;
+                setEditData(record);
+              }
+              setPendingBypassSave(null);
+            }}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Go Back
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!pendingBypassSave) return;
+              const warnings = pendingBypassSave.warnings;
+              warnings.forEach(w => { if (w.ruleId) bypassedRuleIdsRef.current.add(w.ruleId); });
+              setBypassedRuleIds(new Set(bypassedRuleIdsRef.current));
+              
+              const targetData = pendingBypassSave.data;
+              const targetFieldId = pendingBypassSave.fieldId;
+              setPendingBypassSave(null);
+              
+              setTimeout(() => {
+                handleUpdateEntry(targetData, targetFieldId, true);
+              }, 0);
+            }}
+            className="px-5 h-9 bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-amber-500/25 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            Save Anyway
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </>
   );
 };

@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Folder, Cpu, Sparkles, ChevronDown, Calendar, RotateCw, Clock } from 'lucide-react';
+import { Folder, Cpu, Sparkles, ChevronDown, Calendar, RotateCw, Clock } from 'lucide-react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface ScheduledTaskData {
   id?: string;
@@ -132,45 +137,22 @@ export const NewScheduledTaskModal: React.FC<NewScheduledTaskModalProps> = ({
     m => m.id.toLowerCase() === model.toLowerCase() || m.value.toLowerCase() === model.toLowerCase()
   ) || AVAILABLE_SCHEDULE_MODELS[0];
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto">
-          {/* Fullscreen Backdrop with Blur covering header */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/75 backdrop-blur-md"
-          />
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-xl max-h-[90vh] bg-zinc-950/95 dark:bg-zinc-950/95 text-zinc-100 border-zinc-800/80 dark:border-zinc-800/80"
+    >
+      <AuroraModalHeader
+        title={initialTask ? 'Edit Scheduled Task' : 'New Scheduled Task'}
+        icon={<Sparkles className="h-4 w-4" />}
+        tone="indigo"
+        onClose={onClose}
+        className="bg-zinc-900/60 dark:bg-zinc-900/60 border-zinc-800/60 dark:border-zinc-800/60"
+      />
 
-          {/* Modal Container (Glassmorphic) */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="relative w-full max-w-xl bg-zinc-950/85 text-zinc-100 border border-zinc-800/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10 backdrop-blur-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800/60 bg-zinc-900/40 backdrop-blur-md">
-              <h2 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-indigo-400" />
-                {initialTask ? 'Edit Scheduled Task' : 'New Scheduled Task'}
-              </h2>
-              <button 
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+      {/* Modal Form */}
+      <form id="new-scheduled-task-form" onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
               {/* Name Field */}
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-zinc-300">
@@ -432,35 +414,38 @@ export const NewScheduledTaskModal: React.FC<NewScheduledTaskModalProps> = ({
                   className="w-full bg-zinc-900/50 border border-zinc-800/80 rounded-xl p-3.5 text-sm text-zinc-100 placeholder-zinc-500 backdrop-blur-md focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none"
                 />
               </div>
+            </form>
 
-              {/* Footer Notice & Submit Button */}
-              <div className="pt-2 flex items-center justify-between border-t border-zinc-800/50 mt-4">
-                <span className="text-xs text-zinc-500 font-medium flex items-center gap-1.5">
+            {/* Footer Notice & Submit Button */}
+            <AuroraModalFooter
+              className="bg-zinc-900/60 dark:bg-zinc-900/60 border-zinc-800/60 dark:border-zinc-800/60"
+              left={
+                <span className="text-xs text-zinc-400 font-medium flex items-center gap-1.5">
                   <span>Task will run using</span>
                   <span className="text-purple-400 font-semibold">{currentModelObj.id}</span>
                 </span>
-
-                <button
-                  type="submit"
-                  disabled={!isFormValid || isSubmitting}
-                  className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-md ${
-                    isFormValid && !isSubmitting
-                      ? 'bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-500 hover:from-indigo-600 hover:via-purple-700 text-white cursor-pointer shadow-indigo-500/20 hover:shadow-indigo-500/35'
-                      : 'bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800/50'
-                  }`}
-                >
-                  {isSubmitting
-                    ? 'Saving...'
-                    : initialTask
-                    ? 'Save Changes'
-                    : 'Add Scheduled Task'}
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
-  );
-};
+              }
+            >
+              <button
+                type="button"
+                onClick={onClose}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="new-scheduled-task-form"
+                disabled={!isFormValid || isSubmitting}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {isSubmitting
+                  ? 'Saving...'
+                  : initialTask
+                  ? 'Save Changes'
+                  : 'Add Scheduled Task'}
+              </button>
+            </AuroraModalFooter>
+          </AuroraModal>
+        );
+      };

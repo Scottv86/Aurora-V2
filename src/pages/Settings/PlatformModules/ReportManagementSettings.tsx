@@ -40,11 +40,14 @@ import { NewReportModal } from '../../../components/Modals/NewReportModal';
 import { EmbedReportInPageModal } from '../../../components/Modals/EmbedReportInPageModal';
 import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
 import { BuilderLibraryGrid, BuilderLibraryCard } from '../../../components/Builders/Common/BuilderLibraryCard';
+import { GlobalMetricEmbed } from '../../../components/UI/GlobalMetricEmbed';
+import { GlobalMetricConfigPanel } from '../../../components/UI/GlobalMetricConfigPanel';
+import { GlobalMetricEmbedConfig } from '../../../types/kpi';
 
 // Types
 export interface ReportWidget {
   id: string;
-  type: 'bar' | 'line' | 'area' | 'pie' | 'kpi' | 'table';
+  type: 'bar' | 'line' | 'area' | 'pie' | 'kpi' | 'table' | 'global_metric';
   title: string;
   w: number; // 4 (1/3), 6 (1/2), 8 (2/3), 12 (full)
   h?: number;
@@ -58,6 +61,7 @@ export interface ReportWidget {
     showGridlines?: boolean;
     showLegend?: boolean;
     showTooltip?: boolean;
+    metricConfig?: GlobalMetricEmbedConfig;
   };
 }
 
@@ -388,7 +392,14 @@ const ReportBuilderCanvas = ({
 
                 {/* Widget Chart Content */}
                 <div className="flex-1 w-full flex items-center justify-center min-h-0 pt-4">
-                  {sourcesLoading ? (
+                  {widget.type === 'global_metric' ? (
+                    <div className="w-full h-full">
+                      <GlobalMetricEmbed
+                        config={widget.properties?.metricConfig || { kpiId: '', variant: 'compact' }}
+                        editMode={!isPreview}
+                      />
+                    </div>
+                  ) : sourcesLoading ? (
                     <VisualSkeleton type={widget.type} />
                   ) : aggData.length === 0 ? (
                     <div className="text-[10px] text-zinc-400 italic flex items-center gap-1.5">
@@ -1458,9 +1469,9 @@ export const ReportManagementSettings: React.FC = () => {
     const newWidget: ReportWidget = {
       id: `widget-${Date.now()}`,
       type,
-      title: `New ${type.toUpperCase()} Visual`,
-      w: type === 'table' || type === 'area' ? 12 : 6,
-      h: type === 'kpi' ? 3 : type === 'table' ? 6 : 5,
+      title: type === 'global_metric' ? 'Global Metric KPI' : `New ${type.toUpperCase()} Visual`,
+      w: type === 'table' || type === 'area' ? 12 : type === 'global_metric' ? 4 : 6,
+      h: type === 'kpi' || type === 'global_metric' ? 3 : type === 'table' ? 6 : 5,
       x: 0,
       y: Infinity,
       properties: {
@@ -1470,7 +1481,8 @@ export const ReportManagementSettings: React.FC = () => {
         color: COLORS[currentReport.config.widgets.length % COLORS.length],
         showGridlines: true,
         showLegend: false,
-        showTooltip: true
+        showTooltip: true,
+        ...(type === 'global_metric' ? { metricConfig: { kpiId: '', variant: 'compact' as const } } : {})
       }
     };
 
@@ -1938,7 +1950,7 @@ export const ReportManagementSettings: React.FC = () => {
         currentReport && (
           <BuilderOverlayShell
             isOpen={Boolean(currentReport)}
-            loaderLabel="Loading Report Builder..."
+            loaderLabel="Loading Report Studio..."
             loaderIcon={BarChart2}
             onBackdropClick={() => {
               if (isReportDirty) setShowUnsavedConfirm(true);
@@ -1997,7 +2009,7 @@ export const ReportManagementSettings: React.FC = () => {
                   <BarChart2 size={15} />
                 </div>
                 <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-                  Report Builder
+                  Report Studio
                 </span>
                 <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
                 <div className="flex items-center gap-2 min-w-0">
@@ -2129,7 +2141,7 @@ export const ReportManagementSettings: React.FC = () => {
                     className="border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0"
                   >
                     <div className="space-y-2">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Dataset Origin</label>
+                      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Dataset Origin</label>
                       <select
                         value={currentReport.config.dataSource.type}
                         onChange={(e) => {
@@ -2163,7 +2175,7 @@ export const ReportManagementSettings: React.FC = () => {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+                      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
                         {currentReport.config.dataSource.type === 'saved_query' ? 'Select Published Query' : 'Source Database Table'}
                       </label>
                       {currentReport.config.dataSource.type === 'local' ? (
@@ -2329,7 +2341,7 @@ export const ReportManagementSettings: React.FC = () => {
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Join</span>
                             
                             <div className="space-y-1">
-                              <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Target Table</label>
+                              <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Target Table</label>
                               <select
                                 value={newRelJoinTable}
                                 onChange={(e) => {
@@ -2347,7 +2359,7 @@ export const ReportManagementSettings: React.FC = () => {
 
                             <div className="grid grid-cols-2 gap-2">
                               <div className="space-y-1">
-                                <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Primary Key</label>
+                                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Primary Key</label>
                                 <select
                                   value={newRelPrimaryKey}
                                   onChange={(e) => setNewRelPrimaryKey(e.target.value)}
@@ -2359,7 +2371,7 @@ export const ReportManagementSettings: React.FC = () => {
                                 </select>
                               </div>
                               <div className="space-y-1">
-                                <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Foreign Key</label>
+                                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Foreign Key</label>
                                 <select
                                   value={newRelForeignKey}
                                   onChange={(e) => setNewRelForeignKey(e.target.value)}
@@ -2373,7 +2385,7 @@ export const ReportManagementSettings: React.FC = () => {
                             </div>
 
                             <div className="space-y-1">
-                              <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Join Type</label>
+                              <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Join Type</label>
                               <select
                                 value={newRelType}
                                 onChange={(e) => setNewRelType(e.target.value as 'left' | 'inner')}
@@ -2455,7 +2467,7 @@ export const ReportManagementSettings: React.FC = () => {
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Slicer</span>
                           
                           <div className="space-y-1">
-                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Filter Field</label>
+                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Filter Field</label>
                             <select
                               value={newSlicerField}
                               onChange={(e) => setNewSlicerField(e.target.value)}
@@ -2534,7 +2546,7 @@ export const ReportManagementSettings: React.FC = () => {
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Create Formula</span>
                           
                           <div className="space-y-1">
-                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Field Name</label>
+                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Field Name</label>
                             <input
                               type="text"
                               value={newFormulaName}
@@ -2545,7 +2557,7 @@ export const ReportManagementSettings: React.FC = () => {
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">Formula Expression</label>
+                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Formula Expression</label>
                             <textarea
                               value={newFormulaBody}
                               onChange={(e) => setNewFormulaBody(e.target.value)}
@@ -2618,6 +2630,12 @@ export const ReportManagementSettings: React.FC = () => {
                 {!isPreview && (
                   <div className="print-hide mb-6 p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex flex-wrap gap-2 items-center">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-2">Visual toolbox:</span>
+                    <button 
+                      onClick={() => handleAddWidget('global_metric')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/30 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer transition-colors"
+                    >
+                      <TrendingUp size={12} /> Global Metric
+                    </button>
                     <button 
                       onClick={() => handleAddWidget('kpi')}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
@@ -2726,7 +2744,7 @@ export const ReportManagementSettings: React.FC = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Visual Title</label>
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Visual Title</label>
                         <input
                           type="text"
                           value={selectedWidget.title}
@@ -2736,7 +2754,7 @@ export const ReportManagementSettings: React.FC = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Layout Width</label>
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Layout Width</label>
                         <select
                           value={selectedWidget.w}
                           onChange={(e) => handleUpdateWidget(selectedWidget.id, { w: parseInt(e.target.value) })}
@@ -2749,7 +2767,18 @@ export const ReportManagementSettings: React.FC = () => {
                         </select>
                       </div>
 
-                      {(() => {
+                      {selectedWidget.type === 'global_metric' ? (
+                        <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4">
+                          <GlobalMetricConfigPanel
+                            config={selectedWidget.properties?.metricConfig || { kpiId: '', variant: 'compact' }}
+                            onChange={(next) =>
+                              handleUpdateWidget(selectedWidget.id, {
+                                properties: { ...selectedWidget.properties, metricConfig: next }
+                              })
+                            }
+                          />
+                        </div>
+                      ) : (() => {
                         const xLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Dimension (X-Axis)' :
                                        selectedWidget.type === 'pie' ? 'Slice Dimension (Category)' :
                                        selectedWidget.type === 'table' ? 'Row Grouping (Dimension)' :
@@ -2765,7 +2794,7 @@ export const ReportManagementSettings: React.FC = () => {
                           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-4">
                             {xLabel && (
                               <div className="space-y-2">
-                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">{xLabel}</label>
+                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">{xLabel}</label>
                                 <select
                                   value={selectedWidget.properties.xAxisKey}
                                   onChange={(e) => handleUpdateWidget(selectedWidget.id, {
@@ -2781,7 +2810,7 @@ export const ReportManagementSettings: React.FC = () => {
                             )}
 
                             <div className="space-y-2">
-                              <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Aggregation Metric</label>
+                              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Aggregation Metric</label>
                               <select
                                 value={selectedWidget.properties.aggregate}
                                 onChange={(e) => handleUpdateWidget(selectedWidget.id, {
@@ -2799,7 +2828,7 @@ export const ReportManagementSettings: React.FC = () => {
 
                             {yLabel && (
                               <div className="space-y-2">
-                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">{yLabel}</label>
+                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">{yLabel}</label>
                                 {selectedWidget.properties.aggregate === 'count' ? (
                                   <div className="w-full bg-zinc-100/50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/80 rounded-xl px-3 py-2 text-xs text-zinc-400 dark:text-zinc-500 cursor-not-allowed select-none">
                                     Record Count (Calculated)
@@ -2824,7 +2853,7 @@ export const ReportManagementSettings: React.FC = () => {
                             )}
 
                             <div className="space-y-2">
-                              <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Chart Color</label>
+                              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Chart Color</label>
                               <div className="flex gap-2">
                                 {COLORS.map(color => (
                                   <button
@@ -2845,7 +2874,7 @@ export const ReportManagementSettings: React.FC = () => {
                             {/* Display toggles for chart types */}
                             {['bar', 'line', 'area', 'pie'].includes(selectedWidget.type) && (
                               <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-                                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Display Options</label>
+                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Display Options</label>
                                 <div className="space-y-2">
                                   {['bar', 'line', 'area'].includes(selectedWidget.type) && (
                                     <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">

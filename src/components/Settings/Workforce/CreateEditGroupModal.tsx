@@ -41,7 +41,7 @@ const CAPABILITIES = [
   { 
     category: 'Data & Modules', 
     items: [
-      { key: 'manage:modules', label: 'Application Builder', description: 'Full access to the Module Builder to create and modify apps.' },
+      { key: 'manage:modules', label: 'Application Studio', description: 'Full access to the Module Studio to create and modify apps.' },
       { key: 'create:records', label: 'Create New Records', description: 'General permission to add new entries to active modules.' },
       { key: 'delete:records', label: 'Delete Records', description: 'Permission to permanently remove data entries.' }
     ] 
@@ -128,7 +128,7 @@ export const CreateEditGroupModal = ({ isOpen, onClose, group }: CreateEditGroup
             required
           />
           <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Description</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Description</label>
             <textarea
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-zinc-800 dark:bg-zinc-900 min-h-[80px]"
               placeholder="What access does this group provide?"
@@ -137,7 +137,7 @@ export const CreateEditGroupModal = ({ isOpen, onClose, group }: CreateEditGroup
             />
           </div>
           <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Parent Group (Inherit From)</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Parent Group (Inherit From)</label>
             <select
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-zinc-800 dark:bg-zinc-900"
               value={parentGroupId}
@@ -153,7 +153,7 @@ export const CreateEditGroupModal = ({ isOpen, onClose, group }: CreateEditGroup
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-bold uppercase tracking-widest text-zinc-400">Permissions</label>
+            <label className="text-xs font-medium text-zinc-400">Permissions</label>
             <div className="flex items-center gap-2">
               <span className="text-[10px] uppercase font-bold text-zinc-400">{selectedCaps.length} ACTIVE</span>
               <div className="h-1 w-12 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">

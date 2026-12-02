@@ -1,15 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  X, 
-  Layout, 
-  Plus, 
-  ArrowRight, 
-  Check, 
-  Loader2, 
+import {
+  X,
+  Layout,
+  Plus,
+  ArrowRight,
+  Check,
   Sparkles,
   ExternalLink,
   SlidersHorizontal,
-  BarChart3
+  BarChart3,
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -19,6 +18,7 @@ import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { Report } from '../../pages/Settings/PlatformModules/ReportManagementSettings';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface EmbedReportInPageModalProps {
   isOpen: boolean;
@@ -282,7 +282,7 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-xl text-xs font-medium transition-colors cursor-pointer"
                   >
                     <SlidersHorizontal size={14} />
-                    <span>Customize in Builder</span>
+                    <span>Customize in Studio</span>
                   </button>
                 </div>
               </div>
@@ -427,7 +427,7 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
                   >
                     {isSubmitting ? (
                       <>
-                        <Loader2 size={14} className="animate-spin" />
+                        <AuroraSpinner size={14} />
                         <span>Embedding...</span>
                       </>
                     ) : (

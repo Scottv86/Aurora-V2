@@ -58,7 +58,7 @@ export const SuperAdminSettingsPage = () => {
           </div>
 
           <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">SuperAdmin Session Inactivity Timeout (Minutes)</label>
+            <label className="text-xs font-medium text-zinc-500 block">SuperAdmin Session Inactivity Timeout (Minutes)</label>
             <input 
               type="number" 
               value={sessionTimeout}

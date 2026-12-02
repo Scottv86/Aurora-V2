@@ -6,6 +6,7 @@ import { ZoomIn, ZoomOut, Maximize2, RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from '../../config';
 import { useAuth } from '../../hooks/useAuth';
 import { usePartyProfileCard } from '../../context/PartyProfileCardContext';
+import { PageLoader } from '../UI/PageLoader';
 
 export const RelationshipGraph = ({
   rootId,
@@ -374,12 +375,7 @@ export const RelationshipGraph = ({
       </div>
 
       {loading ? (
-        <div className="h-[520px] flex flex-col items-center justify-center gap-3">
-          <div className="w-9 h-9 border-3 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
-          <p className="text-xs font-medium text-zinc-500">
-            Synthesizing entity relationship graph...
-          </p>
-        </div>
+        <PageLoader variant="panel" label="Synthesizing entity relationship graph..." className="h-[520px]" />
       ) : (
         <svg ref={svgRef} className="w-full h-[520px] cursor-grab active:cursor-grabbing" />
       )}

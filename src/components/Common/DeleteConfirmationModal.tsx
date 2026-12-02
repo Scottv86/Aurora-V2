@@ -1,6 +1,7 @@
-import { X, AlertTriangle, Trash2, Loader2 } from 'lucide-react';
+import { X, AlertTriangle, Trash2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AuroraModal } from '../UI/AuroraModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface DeleteConfirmationModalProps {
   isOpen: boolean;
@@ -118,7 +119,7 @@ export const DeleteConfirmationModal = ({
               >
                 {isDeleting ? (
                   <>
-                    <Loader2 size={13} className="animate-spin" />
+                    <AuroraSpinner size={13} />
                     <span>Deleting...</span>
                   </>
                 ) : (

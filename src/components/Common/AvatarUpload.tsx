@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Camera, Loader2 } from 'lucide-react';
-import { cn } from '../UI/Primitives';
+import { Camera } from 'lucide-react';
+import { cn, AuroraSpinner } from '../UI/Primitives';
 import { toast } from 'sonner';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -49,7 +49,7 @@ export const AvatarUpload = ({ currentUrl, onUpload, name, className }: AvatarUp
         
         {uploading && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-            <Loader2 className="animate-spin text-white" size={24} />
+            <AuroraSpinner className="text-white" size={24} />
           </div>
         )}
 

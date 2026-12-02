@@ -49,9 +49,11 @@ import { CustomerSiteChatWidget } from '../../components/ServiceDesk/CustomerSit
 import { Site, SiteService, SitePage, ENTERPRISE_FONTS } from '../../services/siteService';
 import { toast } from 'sonner';
 import { SearchRenderer } from '../../components/Search/SearchRenderer';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
 import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer';
 import { API_BASE_URL } from '../../config';
 import { useBrandKits } from '../../hooks/useBrandKits';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const PortalViewPage = () => {
   const { siteId } = useParams<{ siteId: string }>();
@@ -428,10 +430,7 @@ export const PortalViewPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center p-6">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-indigo-500 border-t-transparent mb-3" />
-        <p className="text-xs font-semibold text-zinc-400">Loading Portal Site...</p>
-      </div>
+      <PageLoader variant="fullscreen" label="Loading Portal Site..." />
     );
   }
 
@@ -884,7 +883,7 @@ export const PortalViewPage = () => {
                     <form onSubmit={handleBondSubmit} className="space-y-4 max-w-xl">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium text-zinc-400 mb-1">
                             Tenant / Resident Name *
                           </label>
                           <input
@@ -896,7 +895,7 @@ export const PortalViewPage = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium text-zinc-400 mb-1">
                             Tenant Contact Email *
                           </label>
                           <input
@@ -911,7 +910,7 @@ export const PortalViewPage = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium text-zinc-400 mb-1">
                             Property Address *
                           </label>
                           <input
@@ -923,7 +922,7 @@ export const PortalViewPage = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-medium text-zinc-400 mb-1">
                             Bond Amount ($ AUD) *
                           </label>
                           <input
@@ -937,7 +936,7 @@ export const PortalViewPage = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
+                        <label className="block text-xs font-medium text-zinc-400 mb-1">
                           Landlord / Property Manager Entity
                         </label>
                         <input
@@ -1061,7 +1060,7 @@ export const PortalViewPage = () => {
 
                   <form onSubmit={handleAuthSubmit} className="space-y-3">
                     <div>
-                      <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">Email Address</label>
+                      <label className="block text-xs font-medium text-zinc-400 mb-1">Email Address</label>
                       <input
                         type="email"
                         required
@@ -1072,7 +1071,7 @@ export const PortalViewPage = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">Password</label>
+                      <label className="block text-xs font-medium text-zinc-400 mb-1">Password</label>
                       <input
                         type="password"
                         required
@@ -1762,6 +1761,17 @@ export const PortalViewPage = () => {
                 }`} />
               )}
 
+              {/* GLOBAL METRIC WIDGET (Portal-Safe) */}
+              {w.type === 'global_metric' && (
+                <div className="w-full">
+                  <GlobalMetricEmbed
+                    config={(w as any).metricConfig || { kpiId: (w as any).kpiId || '', variant: 'standard' }}
+                    tenantIdOverride={site?.tenantId}
+                    publicMode={true}
+                  />
+                </div>
+              )}
+
               {/* FEDERATED SEARCH VIEW */}
               {w.type === 'search_embed' && (
                 <div className="w-full">
@@ -1777,7 +1787,7 @@ export const PortalViewPage = () => {
                     <div className="p-8 text-center border border-dashed border-zinc-800 rounded-2xl bg-zinc-900/40 text-zinc-400">
                       <Search className="w-8 h-8 mx-auto mb-2 text-indigo-400 opacity-60" />
                       <p className="text-sm font-semibold text-zinc-200">No Saved Search Configured</p>
-                      <p className="text-xs text-zinc-500 mt-1">Configure a search in Site Builder to display real-time query results.</p>
+                      <p className="text-xs text-zinc-500 mt-1">Configure a search in Site Studio to display real-time query results.</p>
                     </div>
                   )}
                 </div>
@@ -1903,7 +1913,7 @@ export const PortalViewPage = () => {
 
                         {/* Voucher / Promo code */}
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase">Gift Card / Promo Code</label>
+                          <label className="text-xs font-medium text-zinc-400">Gift Card / Promo Code</label>
                           <div className="flex gap-2">
                             <input
                               type="text"
@@ -1930,7 +1940,7 @@ export const PortalViewPage = () => {
                         {/* Customer Info */}
                         <form onSubmit={handlePortalCheckout} className="space-y-3 pt-2">
                           <div>
-                            <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Your Full Name *</label>
+                            <label className="block text-xs font-medium text-zinc-400 mb-1">Your Full Name *</label>
                             <input
                               type="text"
                               required
@@ -1941,7 +1951,7 @@ export const PortalViewPage = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Your Email Address *</label>
+                            <label className="block text-xs font-medium text-zinc-400 mb-1">Your Email Address *</label>
                             <input
                               type="email"
                               required
@@ -1952,7 +1962,7 @@ export const PortalViewPage = () => {
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Phone Number (Optional)</label>
+                            <label className="block text-xs font-medium text-zinc-400 mb-1">Phone Number (Optional)</label>
                             <input
                               type="tel"
                               placeholder="+61 400 000 000"

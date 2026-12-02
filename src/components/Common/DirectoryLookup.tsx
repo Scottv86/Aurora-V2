@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  createPortal } from 'react-dom';
 import { 
-  Building2, 
-  User as UserIcon, 
-  Search, 
-  X, 
-  ChevronDown, 
-  Check, 
-  Plus, 
-  Loader2,
+  Building2,
+  User as UserIcon,
+  Search,
+  X,
+  ChevronDown,
+  Check,
+  Plus,
   Briefcase,
-  Building
+  Building,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
@@ -18,6 +18,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { CreatePartyModal } from '../Platform/CreatePartyModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface DirectoryParty {
   id: string;
@@ -467,7 +468,7 @@ export const DirectoryLookup: React.FC<DirectoryLookupProps> = ({
                     className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none placeholder:text-zinc-400 text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
                   />
                   {loading ? (
-                    <Loader2 size={12} className="absolute right-2.5 text-indigo-500 animate-spin" />
+                    <AuroraSpinner size={12} className="absolute right-2.5 text-indigo-500" />
                   ) : search ? (
                     <button
                       type="button"

@@ -50,7 +50,7 @@ export const GeneralSettings = ({ tenant, onUpdate }: GeneralSettingsProps) => {
             />
             
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Workspace URL</label>
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Workspace URL</label>
               <div className="flex items-stretch">
                 <div className="flex items-center px-4 rounded-l-xl border border-r-0 border-zinc-200 bg-zinc-50 text-sm text-zinc-500 font-medium dark:border-zinc-800 dark:bg-white/5 dark:backdrop-blur-md">
                   https://

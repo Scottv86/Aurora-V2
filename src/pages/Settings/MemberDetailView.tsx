@@ -1,16 +1,19 @@
 import React, { useState, useMemo } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  useParams,
+  useNavigate,
+  useSearchParams } from 'react-router-dom';
 import { useRegisterActiveEntity } from '../../context/ActiveEntityContext';
 import { motion } from 'motion/react';
 import { 
-  User, 
+  User,
   Users,
-  Shield, 
-  Settings, 
-  Activity, 
-  Trash2, 
-  Save, 
-  Cpu, 
+  Shield,
+  Settings,
+  Activity,
+  Trash2,
+  Save,
+  Cpu,
   Network,
   Zap,
   Mail,
@@ -32,10 +35,9 @@ import {
   UserX,
   UserCheck,
   BookOpen,
-  Loader2,
   Check,
   RefreshCw,
-  Sliders
+  Sliders,
 } from 'lucide-react';
 import { AIFeatureOverridesPanel } from '../../components/Settings/AIFeatureOverridesPanel';
 import { AIPolicyState } from '../../types/aiGovernance';
@@ -46,7 +48,7 @@ import { useUsers } from '../../hooks/useUsers';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { generateTrainingQuestions, compileAgentDirectives, generateAgentAvatar } from '../../services/aiService';
-import { Button, Input, Select, Badge, cn } from '../../components/UI/Primitives';
+import { Button, Input, Select, Badge, cn, AuroraSpinner } from '../../components/UI/Primitives';
 import { Tabs, Modal } from '../../components/UI/TabsAndModal';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { PermissionsTab } from '../../components/Settings/Workforce/PermissionsTab';
@@ -60,6 +62,7 @@ import { InboxAccountModal } from '../../components/Apps/Inbox/InboxAccountModal
 import { InboxService } from '../../services/inboxService';
 import { EmailAccount } from '../../types/inbox';
 import { toast } from 'sonner';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 const GmailLogo = ({ className = "w-4 h-4" }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24">
@@ -556,12 +559,7 @@ export const MemberDetailView = () => {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <div className="p-8 rounded-[2rem] bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-zinc-200/20 border-t-indigo-600" />
-          <p className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] animate-pulse">Retrieving Profile</p>
-        </div>
-      </div>
+      <PageLoader variant="panel" label="Loading Member Profile..." className="min-h-[60vh] bg-transparent dark:bg-transparent" />
     );
   }
 
@@ -620,7 +618,7 @@ export const MemberDetailView = () => {
             className="gap-2 px-5"
           >
             {isCloning ? (
-              <div className="h-4 w-4 border-2 border-zinc-500/20 border-t-zinc-500 rounded-full animate-spin" />
+              <AuroraSpinner className="h-4 w-4 text-zinc-500" />
             ) : (
               <Copy size={16} />
             )}
@@ -633,7 +631,7 @@ export const MemberDetailView = () => {
             className="gap-2 px-5 font-bold"
           >
             {isTogglingStatus ? (
-              <div className="h-4 w-4 border-2 border-zinc-500/20 border-t-zinc-500 rounded-full animate-spin" />
+              <AuroraSpinner className="h-4 w-4 text-zinc-500" />
             ) : status === 'Active' ? (
               <UserX size={16} />
             ) : (
@@ -646,7 +644,7 @@ export const MemberDetailView = () => {
             Delete
           </Button>
           <Button onClick={handleSave} disabled={isSaving} className="gap-2 px-6 font-bold">
-            {isSaving ? <div className="h-4 w-4 border-2 border-white/20 border-t-white rounded-full animate-spin" /> : <Save size={16} />}
+            {isSaving ? <AuroraSpinner className="h-4 w-4 text-white" /> : <Save size={16} />}
             Save
           </Button>
         </div>
@@ -698,11 +696,11 @@ export const MemberDetailView = () => {
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8">
                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400">Security Role</label>
+                        <label className="text-xs font-medium text-zinc-400">Security Role</label>
                         <p className="text-sm text-zinc-900 dark:text-zinc-100 font-bold">{member.role}</p>
                      </div>
                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400">Position</label>
+                        <label className="text-xs font-medium text-zinc-400">Position</label>
                         {member.positionNumber ? (
                           <div className="flex items-center gap-2">
                             <Badge variant="blue" className="font-mono text-[10px]">{member.positionNumber}</Badge>
@@ -713,11 +711,11 @@ export const MemberDetailView = () => {
                         )}
                      </div>
                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400">Work Arrangement</label>
+                        <label className="text-xs font-medium text-zinc-400">Work Arrangement</label>
                         <p className="text-sm text-zinc-900 dark:text-zinc-100 font-bold">{workArrangements || 'Not Specified'}</p>
                      </div>
                      <div className="space-y-1">
-                         <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400">License Seat</label>
+                         <label className="text-xs font-medium text-zinc-400">License Seat</label>
                          <Badge variant="zinc" className={cn(
                            "font-black border-none text-[10px]",
                            licenceType === 'Developer' ? "text-indigo-500 bg-indigo-500/10" : 
@@ -726,7 +724,7 @@ export const MemberDetailView = () => {
                          )}>{licenceType}</Badge>
                      </div>
                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400">Status</label>
+                        <label className="text-xs font-medium text-zinc-400">Status</label>
                         <Badge variant={status === 'Active' ? 'green' : 'zinc'} className="font-black text-[10px]">
                            {status}
                         </Badge>
@@ -770,7 +768,7 @@ export const MemberDetailView = () => {
                        </h3>
                        <div className="grid grid-cols-1 gap-6">
                           <div>
-                             <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400 block mb-1.5">Email</label>
+                             <label className="text-xs font-medium text-zinc-400 block mb-1.5">Email</label>
                              <div className="flex items-center gap-3 text-lg font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
                                 <Mail size={18} className="text-zinc-400" />
                                 {member.email}
@@ -778,7 +776,7 @@ export const MemberDetailView = () => {
                           </div>
                           {phoneNumbers[1] && (
                             <div>
-                               <label className="text-[10px] uppercase font-black tracking-widest text-zinc-400 block mb-1.5">Primary Contact</label>
+                               <label className="text-xs font-medium text-zinc-400 block mb-1.5">Primary Contact</label>
                                <div className="flex items-center gap-3 text-lg font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
                                   <Phone size={18} className="text-zinc-400" />
                                   {phoneNumbers[0].number}
@@ -842,7 +840,7 @@ export const MemberDetailView = () => {
                       <div className="space-y-6">
                          <Input label="Personal Email" value={personalEmail} onChange={e => setPersonalEmail(e.target.value)} placeholder="john.doe@example.com" />
                          <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Home Address</label>
+                            <label className="text-xs font-medium text-zinc-400">Home Address</label>
                             <textarea 
                               className="w-full h-32 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-shadow hover:shadow-md"
                               value={homeAddress}
@@ -853,7 +851,7 @@ export const MemberDetailView = () => {
                       </div>
                       <div className="space-y-6">
                          <div className="flex items-center justify-between mb-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-2">
+                            <label className="text-xs font-medium text-zinc-400 flex items-center gap-2">
                                <Phone size={14} className="text-zinc-600" /> Phone Numbers
                             </label>
                             <Button variant="ghost" size="sm" className="h-8 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-500 border border-zinc-200 dark:border-zinc-800" onClick={() => setPhoneNumbers([...phoneNumbers, { label: 'Mobile', number: '' }])}>
@@ -977,7 +975,7 @@ export const MemberDetailView = () => {
                     
                     <div className="pt-10 border-t border-zinc-100 dark:border-zinc-800">
                       <div className="flex items-center justify-between mb-6">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Digital Signature</label>
+                        <label className="text-xs font-medium text-zinc-400">Digital Signature</label>
                         <Badge variant="zinc" className="text-[10px] font-bold">DIGITALLY SECURED</Badge>
                       </div>
                       <SignaturePad 
@@ -1201,7 +1199,7 @@ export const MemberDetailView = () => {
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-16">
                         <div className="space-y-4">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block border-l-4 border-emerald-500 pl-4">Base Salary</label>
+                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-emerald-500 pl-4">Base Salary</label>
                           <div className="flex items-baseline gap-4 mt-4">
                             <span className="text-5xl font-black text-zinc-900 dark:text-white tracking-tighter">
                               {primaryRem ? `$${Number(primaryRem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '$0.00'}
@@ -1212,13 +1210,13 @@ export const MemberDetailView = () => {
                           </div>
                         </div>
                         <div className="space-y-4">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block border-l-4 border-indigo-500 pl-4">Contract Type</label>
+                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-indigo-500 pl-4">Contract Type</label>
                           <p className="text-sm font-black text-zinc-700 dark:text-zinc-300 mt-6 uppercase tracking-widest">
                             {activeContract?.type || 'Not set'}
                           </p>
                         </div>
                         <div className="space-y-4">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block border-l-4 border-purple-500 pl-4">Effective Date</label>
+                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-purple-500 pl-4">Effective Date</label>
                           <p className="text-sm font-black text-zinc-800 dark:text-zinc-200 mt-6 tracking-tight">
                             {activeContract?.startDate ? new Date(activeContract.startDate).toLocaleDateString() : 'Initial pay details not set.'}
                           </p>
@@ -1517,7 +1515,7 @@ export const MemberDetailView = () => {
                                        <div className="space-y-6 pt-4">
                                           <div className="space-y-4">
                                              <div className="flex items-center justify-between">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Creativity</label>
+                                                <label className="text-xs font-medium text-zinc-400">Creativity</label>
                                                 <span className="text-xs font-mono font-black text-purple-600">{(temperature * 100).toFixed(0)}%</span>
                                              </div>
                                              <input 
@@ -1534,7 +1532,7 @@ export const MemberDetailView = () => {
 
                                           <div className="space-y-4">
                                              <div className="flex items-center justify-between">
-                                                <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-2">
+                                                <label className="text-xs font-medium text-zinc-400 flex items-center gap-2">
                                                    <Smile size={14} /> Humor
                                                 </label>
                                                 <span className="text-xs font-mono font-black text-indigo-600">{Math.round(aiHumour * 100)}%</span>
@@ -1554,7 +1552,7 @@ export const MemberDetailView = () => {
                                      </div>
 
                                      <div className="lg:col-span-2 space-y-4 text-left">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center justify-between">
+                                        <label className="text-xs font-medium text-zinc-400 flex items-center justify-between">
                                            <span>System Instructions</span>
                                            <Sparkles size={14} className="text-purple-400 opacity-50" />
                                         </label>
@@ -1612,10 +1610,7 @@ export const MemberDetailView = () => {
                 </div>
 
                 {loadingAccounts ? (
-                  <div className="py-12 text-center text-xs text-zinc-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-500" />
-                    Loading connected mailboxes...
-                  </div>
+                  <PageLoader variant="compact" label="Loading connected mailboxes..." className="py-12" />
                 ) : memberAccounts.length === 0 ? (
                   <div className="py-10 text-center space-y-3 bg-zinc-50 dark:bg-zinc-800/30 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-700">
                     <div className="w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-600 flex items-center justify-center mx-auto">
@@ -1908,10 +1903,7 @@ export const MemberDetailView = () => {
                   Answer the AI-generated questions to program your agent's behavior.
                 </p>
                 {loadingRetrainQuestions ? (
-                  <div className="flex flex-col items-center justify-center py-16 space-y-4">
-                    <Loader2 className="animate-spin text-indigo-600" size={32} />
-                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">AI is generating questions...</p>
-                  </div>
+                  <PageLoader variant="compact" label="AI is generating questions..." className="py-16" />
                 ) : (
                   <div className="space-y-4 max-h-[280px] overflow-y-auto pr-2">
                     {retrainQuestions.map((q, idx) => (
@@ -1939,13 +1931,10 @@ export const MemberDetailView = () => {
                   Review the system instructions compiled by Gemini.
                 </p>
                 {loadingRetrainCompile ? (
-                  <div className="flex flex-col items-center justify-center py-16 space-y-4">
-                    <Loader2 className="animate-spin text-indigo-600" size={32} />
-                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Compiling directives...</p>
-                  </div>
+                  <PageLoader variant="compact" label="Compiling directives..." className="py-16" />
                 ) : (
                   <div className="space-y-2 text-left">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Directives</label>
+                    <label className="text-xs font-medium text-zinc-400">Directives</label>
                     <textarea
                       className="w-full h-48 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none font-medium leading-relaxed shadow-inner"
                       value={compiledRetrainPrompt}

@@ -36,20 +36,44 @@ export interface BuilderOverlayShellProps {
 export function useBuilderExit(onAfterExit: () => void) {
   const [isVisible, setIsVisible] = useState(true);
   const pendingActionRef = useRef<(() => void) | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
+
+  const runPendingAction = useCallback(() => {
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    if (action) action();
+  }, []);
 
   const triggerExit = useCallback(
     (overrideAction?: () => void) => {
       pendingActionRef.current = overrideAction || onAfterExit;
       setIsVisible(false);
+      // Safety fallback in case AnimatePresence's onExitComplete doesn't fire
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
+      fallbackTimerRef.current = window.setTimeout(() => {
+        runPendingAction();
+      }, 260);
     },
-    [onAfterExit]
+    [onAfterExit, runPendingAction]
   );
 
-  const handleExitComplete = useCallback(() => {
-    const action = pendingActionRef.current;
-    pendingActionRef.current = null;
-    if (action) action();
+  useEffect(() => {
+    return () => {
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
+    };
   }, []);
+
+  const handleExitComplete = useCallback(() => {
+    runPendingAction();
+  }, [runPendingAction]);
 
   return { isVisible, triggerExit, handleExitComplete };
 }
@@ -144,7 +168,7 @@ export const BuilderOverlayShell: React.FC<BuilderOverlayShellProps> = ({
                   className="absolute inset-0 z-50"
                 >
                   <BuilderLoader
-                    label={loaderLabel || 'Loading Builder...'}
+                    label={loaderLabel || 'Loading Studio...'}
                     icon={loaderIcon}
                   />
                 </motion.div>

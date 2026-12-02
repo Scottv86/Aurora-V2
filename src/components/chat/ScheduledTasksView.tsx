@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
-import { Search, Plus, Clock, Play, Edit2, Trash2, Folder, Sparkles, Loader2, CheckCircle2, AlertCircle, Calendar, History, ExternalLink, X } from 'lucide-react';
+import { Search, Plus, Clock, Play, Edit2, Trash2, Folder, Sparkles, CheckCircle2, AlertCircle, Calendar, History, ExternalLink, X } from 'lucide-react';
 import { ScheduledTaskData, AVAILABLE_SCHEDULE_MODELS } from './NewScheduledTaskModal';
 import { cn } from '../../lib/utils';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 
 interface ScheduledTasksViewProps {
   tasks: ScheduledTaskData[];
@@ -101,7 +109,7 @@ export const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
           </span>
           {activeRunningCount > 0 && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[11px] font-semibold animate-pulse shadow-sm shadow-purple-500/20">
-              <Loader2 className="h-3 w-3 animate-spin text-purple-400" />
+              <AuroraSpinner className="h-3 w-3 text-purple-400" />
               {activeRunningCount} {activeRunningCount === 1 ? 'Task Executing' : 'Tasks Executing'}
             </span>
           )}
@@ -186,7 +194,7 @@ export const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
                         {/* Live Running Badge */}
                         {isRunning && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 text-[11px] font-semibold animate-pulse shadow-sm shadow-indigo-500/20">
-                            <Loader2 className="h-3 w-3 animate-spin" /> Executing Task...
+                            <AuroraSpinner className="h-3 w-3" /> Executing Task...
                           </span>
                         )}
 
@@ -277,7 +285,7 @@ export const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
                         title="Run Task Now"
                       >
                         {isRunning ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                          <AuroraSpinner className="h-3.5 w-3.5 text-indigo-400" />
                         ) : (
                           <Play className="h-3.5 w-3.5" />
                         )}
@@ -310,97 +318,86 @@ export const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
       </div>
 
       {/* Run History Modal */}
-      {historyModalTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fadeIn">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/50">
-              <div className="flex items-center gap-2.5">
-                <History className="h-5 w-5 text-indigo-400" />
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-100">Task Run History</h3>
-                  <p className="text-xs text-zinc-400 truncate max-w-xs">{historyModalTask.name}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setHistoryModalTask(null)}
-                className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <AuroraModal
+        isOpen={Boolean(historyModalTask)}
+        onClose={() => setHistoryModalTask(null)}
+        className="max-w-xl max-h-[85vh]"
+      >
+        <AuroraModalHeader
+          title="Task Run History"
+          subtitle={historyModalTask?.name}
+          icon={<History className="h-4 w-4" />}
+          tone="indigo"
+          onClose={() => setHistoryModalTask(null)}
+        />
+
+        {/* Modal Content / Sessions List */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
+          {isHistoryLoading ? (
+            <PageLoader variant="compact" label="Fetching execution history..." className="py-12" />
+          ) : historySessions.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-500 gap-2">
+              <Clock className="h-8 w-8 text-zinc-600 stroke-[1.5]" />
+              <p className="text-xs">No execution history recorded yet for this task.</p>
             </div>
-
-            {/* Modal Content / Sessions List */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-3 scrollbar-thin">
-              {isHistoryLoading ? (
-                <div className="flex flex-col items-center justify-center py-12 text-zinc-500 gap-2">
-                  <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
-                  <span className="text-xs">Fetching execution history...</span>
-                </div>
-              ) : historySessions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-500 gap-2">
-                  <Clock className="h-8 w-8 text-zinc-600 stroke-[1.5]" />
-                  <p className="text-xs">No execution history recorded yet for this task.</p>
-                </div>
-              ) : (
-                historySessions.map((session, idx) => {
-                  const runNum = session.metadata?.runNumber || (historySessions.length - idx);
-                  const isRunSuccess = session.title && !session.title.includes('failed');
-                  return (
-                    <div
-                      key={session.id}
-                      className="flex items-center justify-between p-3.5 bg-zinc-800/50 hover:bg-zinc-800/80 border border-zinc-700/50 rounded-xl transition-all group"
-                    >
-                      <div className="space-y-1 min-w-0 flex-1 mr-3">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold text-zinc-200 truncate">
-                            {session.title || `Execution #${runNum}`}
-                          </span>
-                          <span className={cn(
-                            "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border",
-                            isRunSuccess 
-                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" 
-                              : "bg-rose-500/20 text-rose-300 border-rose-500/30"
-                          )}>
-                            {isRunSuccess ? 'Success' : 'Failed'} • Run #{runNum}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-zinc-400 flex items-center gap-2">
-                          <Clock className="h-3 w-3 text-zinc-500" />
-                          <span>{new Date(session.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
-                        </p>
-                      </div>
-
-                      {onSelectSession && (
-                        <button
-                          onClick={() => {
-                            onSelectSession(session.id);
-                            setHistoryModalTask(null);
-                          }}
-                          className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 transition-all cursor-pointer shadow-sm shrink-0"
-                        >
-                          <span>Open Chat</span>
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+          ) : (
+            historySessions.map((session, idx) => {
+              const runNum = session.metadata?.runNumber || (historySessions.length - idx);
+              const isRunSuccess = session.title && !session.title.includes('failed');
+              return (
+                <div
+                  key={session.id}
+                  className="flex items-center justify-between p-3.5 bg-zinc-50 dark:bg-zinc-800/50 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/50 rounded-xl transition-all group"
+                >
+                  <div className="space-y-1 min-w-0 flex-1 mr-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-200 truncate">
+                        {session.title || `Execution #${runNum}`}
+                      </span>
+                      <span className={cn(
+                        "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border",
+                        isRunSuccess
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                      )}>
+                        {isRunSuccess ? 'Success' : 'Failed'} • Run #{runNum}
+                      </span>
                     </div>
-                  );
-                })
-              )}
-            </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
+                      <Clock className="h-3 w-3 text-zinc-400 dark:text-zinc-500" />
+                      <span>{new Date(session.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
+                    </p>
+                  </div>
 
-            {/* Modal Footer */}
-            <div className="px-6 py-3 border-t border-zinc-800 bg-zinc-950/50 flex justify-end">
-              <button
-                onClick={() => setHistoryModalTask(null)}
-                className="px-4 py-1.5 text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded-xl transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+                  {onSelectSession && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectSession(session.id);
+                        setHistoryModalTask(null);
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-indigo-600/10 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-500/30 transition-all cursor-pointer shadow-2xs shrink-0"
+                    >
+                      <span>Open Chat</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
-      )}
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setHistoryModalTask(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Close
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

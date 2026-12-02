@@ -1,7 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
   Search, 
   Type, 
   Hash, 
@@ -38,6 +36,12 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { FIELD_CATEGORIES } from '../ModuleEditor';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 
 interface SubfieldTypeModalProps {
   isOpen: boolean;
@@ -74,50 +78,23 @@ export const SubfieldTypeModal: React.FC<SubfieldTypeModalProps> = ({
     return categories.reduce((sum, cat) => sum + cat.fields.length, 0);
   }, [categories]);
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[1050] flex items-center justify-center p-4">
-        {/* Backdrop */}
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
-        />
-        
-        {/* Modal Dialog */}
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.96, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 15 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
-        >
-          {/* Header */}
-          <div className="px-6 py-4.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-950/40">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-xs">
-                <Plus size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-zinc-900 dark:text-white uppercase tracking-tight">
-                  Add Sub-Field
-                </h3>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
-                  Select a field type to insert inside <span className="font-bold text-indigo-600 dark:text-indigo-400">"{containerLabel}"</span>
-                </p>
-              </div>
-            </div>
-            <button 
-              onClick={onClose}
-              className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-          </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-2xl max-h-[82vh]"
+    >
+      <AuroraModalHeader
+        title="Add Sub-Field"
+        subtitle={
+          <>
+            Select a field type to insert inside <span className="font-semibold text-indigo-600 dark:text-indigo-400">&quot;{containerLabel}&quot;</span>
+          </>
+        }
+        icon={<Plus size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
           {/* Search Bar & Category Filters */}
           <div className="px-6 py-3.5 border-b border-zinc-100 dark:border-zinc-800 space-y-3 bg-white dark:bg-zinc-900">
@@ -225,18 +202,21 @@ export const SubfieldTypeModal: React.FC<SubfieldTypeModalProps> = ({
           </div>
 
           {/* Footer note */}
-          <div className="px-6 py-3 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 flex items-center justify-between text-[11px] text-zinc-400">
-            <span>Tip: You can also click any field in the Left Palette to drop it into this container.</span>
+          <AuroraModalFooter
+            left={
+              <span className="text-[11px] text-zinc-400">
+                Tip: You can also click any field in the Left Palette to drop it into this container.
+              </span>
+            }
+          >
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-xs cursor-pointer"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          </AuroraModalFooter>
+    </AuroraModal>
   );
 };

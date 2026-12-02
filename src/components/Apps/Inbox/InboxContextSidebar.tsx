@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { 
-  Users, 
-  Building2, 
-  User, 
-  ExternalLink, 
-  Layers, 
-  Plus, 
-  Sparkles, 
-  CheckCircle2, 
-  MessageSquare, 
-  Send, 
-  Zap, 
-  Phone, 
-  Mail, 
+  Users,
+  Building2,
+  User,
+  ExternalLink,
+  Layers,
+  Plus,
+  Sparkles,
+  CheckCircle2,
+  MessageSquare,
+  Send,
+  Zap,
+  Phone,
+  Mail,
   ChevronRight,
-  Loader2
 } from 'lucide-react';
 import { EmailThread } from '../../../types/inbox';
 import { InboxService } from '../../../services/inboxService';
@@ -24,6 +24,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
 import { toast } from 'sonner';
 import { PartyProfileTrigger } from '../../../context/PartyProfileCardContext';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 interface InboxContextSidebarProps {
   thread: EmailThread;
@@ -165,7 +166,7 @@ export const InboxContextSidebar: React.FC<InboxContextSidebarProps> = ({
               <div className="p-3.5 bg-gradient-to-br from-indigo-500/5 via-purple-500/5 to-pink-500/5 dark:bg-white/[0.02] rounded-2xl border border-indigo-500/20 shadow-sm space-y-3">
                 {loadingAi ? (
                   <div className="flex items-center gap-2 text-zinc-400 py-4 justify-center">
-                    <Loader2 size={14} className="animate-spin text-indigo-500" />
+                    <AuroraSpinner size={14} className="text-indigo-500" />
                     <span>Generating AI thread analysis...</span>
                   </div>
                 ) : aiSummary ? (
@@ -270,7 +271,7 @@ export const InboxContextSidebar: React.FC<InboxContextSidebarProps> = ({
 
               {loadingContact ? (
                 <div className="p-4 bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center gap-2 text-zinc-400">
-                  <Loader2 size={14} className="animate-spin" />
+                  <AuroraSpinner size={14} />
                   <span>Resolving party identity...</span>
                 </div>
               ) : contactParty ? (
@@ -433,7 +434,7 @@ export const InboxContextSidebar: React.FC<InboxContextSidebarProps> = ({
                     disabled={addingNote || !newNoteContent.trim()}
                     className="w-full py-2 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700/80 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    {addingNote ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                    {addingNote ? <AuroraSpinner size={13} /> : <Send size={13} />}
                     <span>Add Private Note</span>
                   </button>
                 </form>

@@ -10,9 +10,9 @@ import {
   Info,
   Layers,
   BarChart3,
-  Loader2
 } from 'lucide-react';
 import { AuroraModal } from '../UI/AuroraModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface ReportTemplateOption {
   id: string;
@@ -176,7 +176,7 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                 </div>
               </div>
               <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                <span>Launch AI Builder</span>
+                <span>Launch AI Studio</span>
                 <ArrowRight size={14} className="ml-1.5" />
               </div>
             </div>
@@ -291,7 +291,7 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                 >
                   {generatingAI ? (
                     <>
-                      <Loader2 size={15} className="animate-spin" />
+                      <AuroraSpinner size={15} />
                       <span>Assembling Dashboard...</span>
                     </>
                   ) : (

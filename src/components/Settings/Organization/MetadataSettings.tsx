@@ -45,7 +45,7 @@ export const MetadataSettings = ({ tenant, onUpdate }: MetadataSettingsProps) =>
             />
             
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Meta Description</label>
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Meta Description</label>
               <textarea 
                 className="flex min-h-[100px] w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 transition-all placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-800 dark:bg-white/5 dark:backdrop-blur-md dark:text-zinc-100 dark:placeholder:text-zinc-600 outline-none"
                 placeholder="A brief description of your organization..."
@@ -56,7 +56,7 @@ export const MetadataSettings = ({ tenant, onUpdate }: MetadataSettingsProps) =>
           </div>
 
           <div className="space-y-4">
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Social Share Card Preview</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Social Share Card Preview</label>
             <div className="p-1 rounded-3xl bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-white/5">
               <div className="aspect-video rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col">
                 <div className="flex-1 bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center">

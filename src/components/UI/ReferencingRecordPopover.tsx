@@ -1,19 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  createPortal } from 'react-dom';
 import { 
-  Link2, 
-  Key, 
-  ExternalLink, 
-  X, 
-  Loader2, 
+  Link2,
+  Key,
+  ExternalLink,
+  X,
   AlertCircle,
   Copy,
-  Check
+  Check,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { API_BASE_URL } from '../../config';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
+import { AuroraSpinner } from './Primitives';
 
 export interface ReferencingRecordPopoverProps {
   isOpen: boolean;
@@ -195,7 +196,7 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
       <div className="p-3">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-8 gap-2.5 text-zinc-400">
-            <Loader2 size={18} className="animate-spin text-emerald-400" />
+            <AuroraSpinner size={18} className="text-emerald-400" />
             <span className="text-xs text-zinc-400">Fetching referencing record...</span>
           </div>
         ) : error ? (

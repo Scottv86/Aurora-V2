@@ -122,7 +122,7 @@ export const RecordsManagementSettings = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Default Retention Period</label>
+              <label className="text-xs font-medium text-zinc-500">Default Retention Period</label>
               <select 
                 value={retentionYears}
                 onChange={(e) => setRetentionYears(e.target.value)}
@@ -137,7 +137,7 @@ export const RecordsManagementSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Cryptographic Hash Standard</label>
+              <label className="text-xs font-medium text-zinc-500">Cryptographic Hash Standard</label>
               <select 
                 value={hashAlgo}
                 onChange={(e) => setHashAlgo(e.target.value)}
@@ -221,7 +221,7 @@ export const RecordsManagementSettings = () => {
           </div>
 
           <div className="space-y-3">
-            <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider block">Audit Trail Logging Depth</label>
+            <label className="text-xs font-medium text-zinc-500 block">Audit Trail Logging Depth</label>
             <div className="flex gap-4">
               <label className={cn(
                 "flex-1 p-4 border rounded-2xl cursor-pointer transition-all flex items-start gap-3",

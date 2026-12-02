@@ -521,7 +521,7 @@ export const NotificationSettingsPage = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Duration Selector */}
                   <div className="space-y-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">
+                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">
                       Auto-Dismiss Duration
                     </label>
                     <div className="grid grid-cols-4 gap-2">
@@ -652,7 +652,7 @@ export const NotificationSettingsPage = () => {
                       ) : (
                         <VolumeX size={16} className="text-zinc-400" />
                       )}
-                      <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">
+                      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">
                         Chime Master Volume ({Math.round((soundConfig.volume ?? 0.22) * 100)}%)
                       </label>
                     </div>

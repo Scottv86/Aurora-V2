@@ -1,7 +1,13 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export interface UnsavedChangesModalProps {
   isOpen?: boolean;
@@ -24,72 +30,65 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   onDiscardAndExit,
   onCancel
 }) => {
-  if (!isOpen) return null;
-
   const defaultDescription = `You have unsaved changes in this ${entityName}. What would you like to do before leaving?`;
 
-  const modalNode = (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 backdrop-blur-sm">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onCancel}
-        className="absolute inset-0 bg-zinc-950/70 backdrop-blur-sm"
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={isSaving ? () => {} : onCancel}
+      closeOnBackdropClick={!isSaving}
+      className="max-w-md"
+    >
+      <AuroraModalHeader
+        title={title}
+        icon={<AlertTriangle size={18} />}
+        tone="amber"
+        onClose={onCancel}
+        closeDisabled={isSaving}
       />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 16 }}
-        className="relative w-full max-w-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 text-center space-y-5 z-10"
-      >
-        <div className="w-12 h-12 bg-amber-500/10 text-amber-500 rounded-2xl flex items-center justify-center mx-auto border border-amber-500/20">
-          <AlertTriangle size={24} />
-        </div>
-        <div className="space-y-1.5">
-          <h3 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight">
-            {title}
-          </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            {description || defaultDescription}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onSaveAndExit}
-            disabled={isSaving}
-            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-500/20 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 size={14} className="animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <span>Save & Exit</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onDiscardAndExit}
-            disabled={isSaving}
-            className="w-full py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all cursor-pointer disabled:opacity-50"
-          >
-            Discard Changes & Exit
-          </button>
+
+      <div className="p-6">
+        <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+          {description || defaultDescription}
+        </p>
+      </div>
+
+      <AuroraModalFooter
+        left={
           <button
             type="button"
             onClick={onCancel}
             disabled={isSaving}
-            className="w-full py-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-xs font-medium transition-all cursor-pointer disabled:opacity-50"
+            className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
           >
             Keep Editing
           </button>
-        </div>
-      </motion.div>
-    </div>
+        }
+      >
+        <button
+          type="button"
+          onClick={onDiscardAndExit}
+          disabled={isSaving}
+          className={AURORA_MODAL_CANCEL_BTN}
+        >
+          Discard Changes
+        </button>
+        <button
+          type="button"
+          onClick={onSaveAndExit}
+          disabled={isSaving}
+          className={AURORA_MODAL_PRIMARY_BTN}
+        >
+          {isSaving ? (
+            <>
+              <AuroraSpinner size={14} />
+              <span>Saving...</span>
+            </>
+          ) : (
+            <span>Save & Exit</span>
+          )}
+        </button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

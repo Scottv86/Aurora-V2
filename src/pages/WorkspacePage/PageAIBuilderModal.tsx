@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Cpu, X, ArrowRight } from 'lucide-react';
-import { Button } from '../../components/UI/Primitives';
+import { Sparkles, Cpu, ArrowRight } from 'lucide-react';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 import { executeServerCompletion } from '../../services/aiService';
 import { PLATFORM_MODULES } from '../../config/platformModules';
 import { toast } from 'sonner';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 
 interface PageAIBuilderModalProps {
   isOpen: boolean;
@@ -84,60 +90,55 @@ Provide your response strictly in structured JSON format with a root "widgets" a
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-6"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="text-indigo-500" />
-                AI Page Layout Architect
-              </h3>
-              <button
-                onClick={onClose}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-              >
-                <X size={20} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={isGenerating ? () => {} : onClose}
+      closeOnBackdropClick={!isGenerating}
+      className="max-w-lg"
+    >
+      <AuroraModalHeader
+        title="AI Page Layout Architect"
+        subtitle="Describe your desired workspace page and Aurora AI will arrange the grid layout"
+        icon={<Sparkles size={18} />}
+        tone="indigo"
+        onClose={onClose}
+        closeDisabled={isGenerating}
+      />
 
-            <div className="space-y-4">
-              <p className="text-xs text-zinc-500 leading-relaxed">
-                Describe how you want this workspace page structured. Tell us what lists, charts, noticeboards, or stats you want to display, and Aurora AI will arrange the grid layout.
-              </p>
+      <div className="p-6 space-y-4">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          Describe how you want this workspace page structured. Tell us what lists, charts, noticeboards, or stats you want to display, and Aurora AI will arrange the grid layout.
+        </p>
 
-              <textarea
-                placeholder="e.g. I need a citizen dashboard showing summary metrics, a side-by-side split layout with a support ticket submission form on the left, and a list of active support tickets on the right, followed by a volume chart showing ticket filings."
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="w-full h-32 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl p-3 text-xs focus:ring-1 focus:ring-indigo-500 outline-none resize-none leading-relaxed"
-                disabled={isGenerating}
-              />
+        <textarea
+          placeholder="e.g. I need a citizen dashboard showing summary metrics, a side-by-side split layout with a support ticket submission form on the left, and a list of active support tickets on the right, followed by a volume chart showing ticket filings."
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          className="w-full h-32 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none resize-none leading-relaxed"
+          disabled={isGenerating}
+        />
+      </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                <Button type="button" variant="secondary" onClick={onClose} disabled={isGenerating}>
-                  Cancel
-                </Button>
-                <Button 
-                  onClick={handleGenerate} 
-                  loading={isGenerating}
-                  disabled={!prompt.trim() || isGenerating}
-                  className="gap-2 shadow-lg shadow-indigo-500/10 font-bold"
-                >
-                  <Cpu size={14} />
-                  <span>Generate Layout</span>
-                  <ArrowRight size={14} />
-                </Button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      <AuroraModalFooter>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isGenerating}
+          className={AURORA_MODAL_CANCEL_BTN}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleGenerate}
+          disabled={!prompt.trim() || isGenerating}
+          className={AURORA_MODAL_PRIMARY_BTN}
+        >
+          {isGenerating ? <AuroraSpinner size={14} /> : <Cpu size={14} />}
+          <span>{isGenerating ? 'Generating...' : 'Generate Layout'}</span>
+          {!isGenerating && <ArrowRight size={14} />}
+        </button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
 };

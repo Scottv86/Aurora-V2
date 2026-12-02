@@ -1,5 +1,8 @@
 import React, { useMemo } from 'react';
 import { FormRenderer, QueueRenderer } from '../Builders';
+import { GlobalMetricEmbed } from '../UI/GlobalMetricEmbed';
+import { KpiRibbon } from '../UI/KpiRibbon';
+import { GlobalMetricEmbedConfig } from '../../types/kpi';
 import { SearchRenderer } from '../Search/SearchRenderer';
 import { WorkQueue } from '../WorkQueue';
 import { 
@@ -92,6 +95,53 @@ export const UniversalWidgetRenderer: React.FC<UniversalWidgetProps> = ({
         </div>
       );
 
+
+    case 'global-metric': {
+      const metricConfig: GlobalMetricEmbedConfig = widget.properties?.metricConfig || {
+        kpiId: widget.properties?.kpiId || '',
+        variant: widget.properties?.variant || 'standard',
+        titleOverride: widget.title
+      };
+      return (
+        <div className="h-full w-full">
+          <GlobalMetricEmbed
+            config={metricConfig}
+            publicMode={_mode === 'site'}
+          />
+        </div>
+      );
+    }
+
+    case 'global-metric-strip': {
+      const metrics: GlobalMetricEmbedConfig[] = Array.isArray(widget.properties?.metrics)
+        ? widget.properties.metrics
+        : [];
+      const layoutMode = widget.properties?.layoutMode || 'grid';
+      if (layoutMode === 'ribbon') {
+        return <KpiRibbon metrics={metrics} variant="strip" />;
+      }
+      const cols = Math.min(4, Math.max(1, metrics.length || 3));
+      return (
+        <div
+          className={cn(
+            'grid gap-4 h-full w-full',
+            cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-1 sm:grid-cols-2' : cols === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+          )}
+        >
+          {metrics.length > 0 ? (
+            metrics.map((cfg, idx) => (
+              <GlobalMetricEmbed
+                key={`${cfg.kpiId || 'm'}_${idx}`}
+                config={{ ...cfg, variant: cfg.variant || 'compact' }}
+                publicMode={_mode === 'site'}
+              />
+            ))
+          ) : (
+            <GlobalMetricEmbed config={{ kpiId: '', variant: 'compact' }} publicMode={_mode === 'site'} />
+          )}
+        </div>
+      );
+    }
 
     case 'stats-grid':
       return (
@@ -191,7 +241,7 @@ export const UniversalWidgetRenderer: React.FC<UniversalWidgetProps> = ({
           </h3>
           {[
             { q: 'How do I embed a form?', a: 'Use the Form Library to pick or build a form, then drop the Standalone Form widget onto your page.' },
-            { q: 'Can I export custom mobile apps?', a: 'Yes, open Site Builder settings to export branded PWA, Android, and iOS app manifests.' }
+            { q: 'Can I export custom mobile apps?', a: 'Yes, open Site Studio settings to export branded PWA, Android, and iOS app manifests.' }
           ].map((item, i) => (
             <div key={i} className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl text-xs">
               <p className="font-semibold text-zinc-900 dark:text-white mb-1">Q: {item.q}</p>

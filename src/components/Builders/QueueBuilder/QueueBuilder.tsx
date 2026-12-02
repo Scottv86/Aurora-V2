@@ -10,6 +10,8 @@ import { QueueEntity, ConditionalFormattingRule } from '../../../types/platform'
 import { Button } from '../../UI/Primitives';
 import { DynamicIcon } from '../../UI/DynamicIcon';
 import { QueueRenderer } from './QueueRenderer';
+import { GlobalMetricMultiPicker } from '../../UI/GlobalMetricConfigPanel';
+import { GlobalMetricEmbedConfig } from '../../../types/kpi';
 import { ConditionalFormattingModal } from '../../Builder/ConditionalFormattingModal';
 import { flattenFields, slugify, cn, PRESET_FORMATTING_MAP } from '../../../lib/utils';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
@@ -94,6 +96,11 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   );
   const [showKpis, setShowKpis] = useState<boolean>(
     Boolean((initialQueue?.queueConfig as any)?.showKpis)
+  );
+  const [headerMetrics, setHeaderMetrics] = useState<GlobalMetricEmbedConfig[]>(
+    Array.isArray((initialQueue?.queueConfig as any)?.headerMetrics)
+      ? (initialQueue?.queueConfig as any).headerMetrics
+      : []
   );
 
   // Auto-sync initial moduleId when custom modules finish loading
@@ -270,7 +277,8 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
         },
         detailViewMode,
         detailLayoutType,
-        showKpis
+        showKpis,
+        headerMetrics
       },
       version: (initialQueue?.version || 0) + 1,
       status: 'PUBLISHED',
@@ -309,10 +317,11 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
       },
       detailViewMode,
       detailLayoutType,
-      showKpis
+      showKpis,
+      headerMetrics
     },
     status: 'PUBLISHED'
-  }), [initialQueue, tenant?.id, name, description, iconName, isUnifiedQueue, moduleId, currentTargetModuleIds, rules, selectedColumns, defaultSortKey, defaultSortDir, formattingRules, listLayout, kanbanGroupBy, cardFields, tableDensity, detailViewMode, detailLayoutType, showKpis]);
+  }), [initialQueue, tenant?.id, name, description, iconName, isUnifiedQueue, moduleId, currentTargetModuleIds, rules, selectedColumns, defaultSortKey, defaultSortDir, formattingRules, listLayout, kanbanGroupBy, cardFields, tableDensity, detailViewMode, detailLayoutType, showKpis, headerMetrics]);
 
   return (
     <div className="flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white select-none overflow-hidden">
@@ -1014,6 +1023,18 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
                   <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-zinc-600 peer-checked:bg-indigo-600"></div>
                 </label>
               </div>
+              {showKpis && (
+                <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                  <GlobalMetricMultiPicker
+                    label="Global Metrics Ribbon"
+                    description="Pin live Global Metrics from Metric Studio into this queue's KPI header strip."
+                    metrics={headerMetrics}
+                    onChange={setHeaderMetrics}
+                    defaultVariant="strip"
+                    maxItems={6}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between">

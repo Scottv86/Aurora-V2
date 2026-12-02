@@ -58,7 +58,7 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
 
         {/* Logo Upload */}
         <div className="space-y-4">
-          <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">Organization Logo</label>
+          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Organization Logo</label>
           <div className="flex items-start gap-6">
             <div className="relative group">
               <div className="h-24 w-24 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden transition-all group-hover:border-indigo-500/50">
@@ -104,7 +104,7 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
         {/* Brand Colors */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80">
           <div className="space-y-4">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">Primary Brand Color</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Primary Brand Color</label>
             <div className="flex items-center gap-4">
               <input 
                 type="color" 
@@ -121,7 +121,7 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
           </div>
 
           <div className="space-y-4">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">Accent Color</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Accent Color</label>
             <div className="flex items-center gap-4">
               <input 
                 type="color" 

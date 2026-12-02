@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
-  Calendar, 
-  Phone, 
-  Mail, 
-  CheckSquare, 
-  FileText, 
-  Clock, 
-  User, 
-  Loader2,
+  X,
+  Calendar,
+  Phone,
+  Mail,
+  CheckSquare,
+  FileText,
+  Clock,
+  User,
   Plus,
   CheckCircle2,
   Circle,
@@ -20,13 +17,15 @@ import {
   Sparkles,
   ExternalLink,
   ShieldCheck,
-  Check
+  Check,
 } from 'lucide-react';
 import { ScheduledActivity, ScheduledActivityType } from '../../lib/workflowProcessUtils';
 import { cn } from '../../lib/utils';
 import { Booking, BookingArchetype } from '../../types/scheduling';
 import { usePlatform } from '../../context/PlatformContext';
 import { schedulingService } from '../../services/schedulingService';
+import { AuroraSpinner } from '../UI/Primitives';
+import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
 
 export interface ScheduleActivityModalProps {
   isOpen: boolean;
@@ -71,7 +70,6 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
   currentUserId,
   isSubmitting = false
 }) => {
-  const drawerRef = useRef<HTMLDivElement>(null);
   const summaryInputRef = useRef<HTMLInputElement>(null);
 
   // Cached record metadata so exit animation displays cleanly
@@ -200,29 +198,6 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
     }
   }, [activities.length]);
 
-  // Escape key listener
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Lock body scroll while open
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
-
   const handlePresetChange = (preset: 'tomorrow' | '3days' | '1week' | 'custom') => {
     setDuePreset(preset);
     const target = new Date();
@@ -316,76 +291,31 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
     return { text, isOverdue, isToday };
   };
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          key="schedule-drawer-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25, ease: 'easeInOut' }}
-          onClick={onClose}
-          className="fixed inset-0 z-[99998] bg-zinc-950/60 backdrop-blur-xs cursor-pointer"
-        />
-      )}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      drawer
+      className="max-w-xl"
+    >
+      <AuroraModalHeader
+        title="Scheduled Activities & Tasks"
+        badge={pendingCount > 0 ? `${pendingCount} pending` : 'All clear'}
+        subtitle={
+          <>
+            {activeModuleName ? `${activeModuleName} • ` : ''}
+            <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+              {activeRecordKey || activeRecordTitle || 'Record'}
+            </span>
+          </>
+        }
+        icon={<Calendar size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
-      {isOpen && (
-        <motion.div
-          key="schedule-drawer-panel"
-          ref={drawerRef}
-          initial={{ x: '100%' }}
-          animate={{ x: 0 }}
-          exit={{ x: '100%', transition: { type: 'spring', damping: 30, stiffness: 300 } }}
-          transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-          className="fixed inset-y-0 right-0 z-[99999] w-full max-w-xl bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden"
-        >
-          {/* TOP HEADER */}
-          <div className="p-5 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/60 flex flex-col gap-3 shrink-0">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center shrink-0">
-                  <Calendar size={18} />
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-zinc-900 dark:text-white truncate">
-                      Scheduled Activities & Tasks
-                    </h2>
-                    {pendingCount > 0 ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
-                        {pendingCount} pending
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 shrink-0">
-                        All clear
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                    {activeModuleName ? `${activeModuleName} • ` : ''}
-                    <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                      {activeRecordKey || activeRecordTitle || 'Record'}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Close Button */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
-                  title="Close Drawer (Esc)"
-                >
-                  <X size={14} />
-                  <span className="hidden sm:inline">Close</span>
-                  <kbd className="hidden sm:inline text-[9px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-700 text-zinc-400 font-mono">Esc</kbd>
-                </button>
-              </div>
-            </div>
+      {/* MODE & TAB CONTROLS */}
+      <div className="px-5 py-3 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/60 flex flex-col gap-2.5 shrink-0">
 
             {/* TOP-LEVEL MODE SWITCHER: CRM vs BOOKING */}
             <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-zinc-200/80 dark:bg-zinc-800/80">
@@ -549,7 +479,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
 
                       {/* Archetype Selector */}
                       <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Booking Archetype</label>
+                        <label className="text-xs font-medium text-zinc-400">Booking Archetype</label>
                         <div className="grid grid-cols-3 gap-2">
                           {[
                             { id: 'APPOINTMENT', label: '1:1 Meeting', icon: User },
@@ -577,7 +507,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                       {/* Date & Resource Inputs */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Target Date</label>
+                          <label className="text-xs font-medium text-zinc-400">Target Date</label>
                           <input
                             type="date"
                             value={bookingDate}
@@ -587,7 +517,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Assigned Resource</label>
+                          <label className="text-xs font-medium text-zinc-400">Assigned Resource</label>
                           <select
                             value={selectedResource}
                             onChange={(e) => setSelectedResource(e.target.value)}
@@ -610,7 +540,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                       {/* Slot Selection */}
                       <div className="space-y-1.5 pt-1">
                         <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Select Available Slot</label>
+                          <label className="text-xs font-medium text-zinc-400">Select Available Slot</label>
                           <span className="text-[9px] text-zinc-400">Timezone: Tenant Local</span>
                         </div>
                         <div className="grid grid-cols-5 gap-1.5">
@@ -659,7 +589,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                       {/* Customer & Notes */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Client / Attendee</label>
+                          <label className="text-xs font-medium text-zinc-400">Client / Attendee</label>
                           <input
                             type="text"
                             value={customerName}
@@ -670,7 +600,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Booking Notes</label>
+                          <label className="text-xs font-medium text-zinc-400">Booking Notes</label>
                           <input
                             type="text"
                             value={bookingNotes}
@@ -690,7 +620,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                           className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                         >
                           {localSubmitting ? (
-                            <Loader2 size={14} className="animate-spin" />
+                            <AuroraSpinner size={14} />
                           ) : (
                             <Check size={14} />
                           )}
@@ -892,7 +822,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
                       className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                     >
                       {localSubmitting || isSubmitting ? (
-                        <Loader2 size={12} className="animate-spin" />
+                        <AuroraSpinner size={12} />
                       ) : (
                         <Calendar size={13} />
                       )}
@@ -1035,10 +965,7 @@ export const ScheduleActivityModal: React.FC<ScheduleActivityModalProps> = ({
             </>
           )}
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body
+    </AuroraModal>
   );
 };
 

@@ -1,23 +1,28 @@
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
 import { 
   Upload, 
   FileSpreadsheet, 
   CheckCircle2, 
   ArrowRight, 
   ArrowLeft, 
-  X, 
   Database, 
   RefreshCw,
   Check,
   FileType
 } from 'lucide-react';
 import { Button } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 import { toast } from 'sonner';
 import { usePlatform } from '../../../context/PlatformContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface ImportWizardModalProps {
   isOpen: boolean;
@@ -137,8 +142,6 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [importResult, setImportResult] = useState<{ total: number; success: number; failed: number } | null>(null);
-
-  if (!isOpen) return null;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -335,34 +338,17 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
 
   const targetFields = TARGET_ENTITIES[targetEntity]?.fields || [];
 
-  const modalNode = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-      >
-        {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <Upload size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">Import Data Wizard</h3>
-              <p className="text-xs text-zinc-500">Ingest CSV or JSON datasets into platform entities</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
+  return (
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-3xl max-h-[90vh]">
+      <AuroraModalHeader
+        title="Import Data Wizard"
+        subtitle="Ingest CSV or JSON datasets into platform entities"
+        icon={<Upload size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
-        {/* Stepper Progress Bar */}
+      {/* Stepper Progress Bar */}
         <div className="px-8 py-3 bg-zinc-100/60 dark:bg-zinc-800/40 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs font-semibold">
           {[
             { num: 1, title: 'Upload File' },
@@ -400,7 +386,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
             <div className="space-y-6">
               {/* Target Entity Selection */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+                <label className="block text-xs font-medium text-zinc-500 mb-2">
                   Select Destination Entity
                 </label>
                 <div className="grid grid-cols-2 gap-3">
@@ -423,7 +409,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
 
               {/* Upload Dropzone */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+                <label className="block text-xs font-medium text-zinc-500 mb-2">
                   Upload File (.csv, .json)
                 </label>
                 <div className="relative border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-3xl p-8 text-center bg-zinc-50/50 dark:bg-zinc-950/30 transition-all">
@@ -606,9 +592,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
             <div className="space-y-6 py-4 text-center">
               {isProcessing ? (
                 <div className="space-y-6">
-                  <div className="inline-flex p-4 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 animate-spin">
-                    <RefreshCw size={36} />
-                  </div>
+                  <PageLoader variant="compact" label="" className="py-2" />
                   <div>
                     <h4 className="text-base font-bold text-zinc-900 dark:text-white">Importing Batch Records...</h4>
                     <p className="text-xs text-zinc-500 mt-1">Processing row payload into system database</p>
@@ -653,56 +637,57 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
           )}
         </div>
 
-        {/* Modal Footer Controls */}
-        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 flex items-center justify-between">
-          {step > 1 && step < 4 && !isProcessing ? (
-            <Button variant="secondary" onClick={() => setStep((step - 1) as any)} className="gap-2 text-xs">
+      {/* Modal Footer Controls */}
+      <AuroraModalFooter
+        left={
+          step > 1 && step < 4 && !isProcessing ? (
+            <button type="button" onClick={() => setStep((step - 1) as any)} className={AURORA_MODAL_CANCEL_BTN}>
               <ArrowLeft size={14} /> Back
-            </Button>
-          ) : <div />}
+            </button>
+          ) : undefined
+        }
+      >
+        {step === 1 && (
+          <button
+            type="button"
+            onClick={() => setStep(2)} 
+            disabled={parsedRows.length === 0}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Next: Map Fields <ArrowRight size={14} />
+          </button>
+        )}
 
-          <div className="flex items-center gap-3">
-            {step === 1 && (
-              <Button 
-                onClick={() => setStep(2)} 
-                disabled={parsedRows.length === 0}
-                className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs"
-              >
-                Next: Map Fields <ArrowRight size={14} />
-              </Button>
-            )}
+        {step === 2 && (
+          <button
+            type="button"
+            onClick={handleRunValidation}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Next: Validate Dry Run <ArrowRight size={14} />
+          </button>
+        )}
 
-            {step === 2 && (
-              <Button 
-                onClick={handleRunValidation}
-                className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs"
-              >
-                Next: Validate Dry Run <ArrowRight size={14} />
-              </Button>
-            )}
+        {step === 3 && (
+          <button
+            type="button"
+            onClick={handleStartImport}
+            className="px-5 h-9 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white rounded-xl font-semibold text-xs transition-all shadow-sm shadow-emerald-500/25 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            Execute Import Batch <ArrowRight size={14} />
+          </button>
+        )}
 
-            {step === 3 && (
-              <Button 
-                onClick={handleStartImport}
-                className="gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs"
-              >
-                Execute Import Batch <ArrowRight size={14} />
-              </Button>
-            )}
-
-            {step === 4 && !isProcessing && (
-              <Button 
-                onClick={() => { resetState(); onClose(); }}
-                className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs"
-              >
-                Done <Check size={14} />
-              </Button>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    </div>
+        {step === 4 && !isProcessing && (
+          <button
+            type="button"
+            onClick={() => { resetState(); onClose(); }}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Done <Check size={14} />
+          </button>
+        )}
+      </AuroraModalFooter>
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : null;
 };

@@ -1,19 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
-  ArrowRight, 
-  AlertCircle, 
-  Loader2, 
-  CheckSquare, 
-  Check, 
-  ShieldAlert, 
-  FileCheck
+  ArrowRight,
+  AlertCircle,
+  CheckSquare,
+  Check,
+  ShieldAlert,
+  FileCheck,
 } from 'lucide-react';
 import { ModuleField } from '../../types/platform';
 import { StageSubstepItem } from '../../lib/workflowProcessUtils';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface TransitionRequirementsModalProps {
   isOpen: boolean;
@@ -129,67 +133,45 @@ export const TransitionRequirementsModal: React.FC<TransitionRequirementsModalPr
     await onConfirm(payload);
   };
 
-  if (!isOpen) return null;
-
   const hasMissingFields = missingFields.length > 0;
   const hasIncompleteSubsteps = incompleteSubsteps.length > 0;
   const remainingIncompleteCount = incompleteSubsteps.filter(s => !checkedSubsteps.has(s.id)).length;
 
-  return createPortal(
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={isSubmitting ? undefined : onClose}
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-        />
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={isSubmitting ? () => {} : onClose}
+      closeOnBackdropClick={!isSubmitting}
+      className="max-w-lg max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title={
+          hasMissingFields && hasIncompleteSubsteps
+            ? 'Requirements to Advance'
+            : hasIncompleteSubsteps
+              ? 'Stage Checklist Requirements'
+              : 'Required Fields to Advance'
+        }
+        subtitle={
+          <>
+            Target Stage: <span className="font-semibold text-indigo-600 dark:text-indigo-400">{targetNodeName}</span>
+          </>
+        }
+        icon={
+          hasIncompleteSubsteps && !hasMissingFields ? (
+            <CheckSquare size={16} />
+          ) : (
+            <AlertCircle size={16} />
+          )
+        }
+        tone="amber"
+        onClose={onClose}
+        closeDisabled={isSubmitting}
+      />
 
-        {/* Modal Window */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
-          className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden z-10"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                {hasIncompleteSubsteps && !hasMissingFields ? (
-                  <CheckSquare size={16} />
-                ) : (
-                  <AlertCircle size={16} />
-                )}
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                  {hasMissingFields && hasIncompleteSubsteps 
-                    ? 'Requirements to Advance' 
-                    : hasIncompleteSubsteps 
-                      ? 'Stage Checklist Requirements' 
-                      : 'Required Fields to Advance'}
-                </h3>
-                <p className="text-xs text-zinc-500">
-                  Target Stage: <span className="font-semibold text-indigo-600 dark:text-indigo-400">{targetNodeName}</span>
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          {/* Form Content */}
-          <form onSubmit={handleSubmit}>
-            <div className="p-6 space-y-5 max-h-[65vh] overflow-y-auto custom-scrollbar">
+      {/* Form Content */}
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <div className="p-6 space-y-5 flex-1 overflow-y-auto custom-scrollbar">
 
               {/* Substeps Section if applicable */}
               {hasIncompleteSubsteps && (
@@ -277,7 +259,7 @@ export const TransitionRequirementsModal: React.FC<TransitionRequirementsModalPr
 
                     {isBypassingSubsteps && (
                       <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-900/50 space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
-                        <label className="text-[10px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">
+                        <label className="text-xs font-medium text-amber-700 dark:text-amber-300">
                           Override Reason (Logged in Record History) <span className="text-rose-500">*</span>
                         </label>
                         <input
@@ -420,32 +402,29 @@ export const TransitionRequirementsModal: React.FC<TransitionRequirementsModalPr
             </div>
 
             {/* Footer Buttons */}
-            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
+            <AuroraModalFooter>
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                className={AURORA_MODAL_PRIMARY_BTN}
               >
                 {isSubmitting ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <AuroraSpinner size={13} />
                 ) : (
                   <ArrowRight size={13} />
                 )}
                 <span>Advance to {targetNodeName}</span>
               </button>
-            </div>
+            </AuroraModalFooter>
           </form>
-        </motion.div>
-      </div>
-    </AnimatePresence>,
-    document.body
+    </AuroraModal>
   );
 };

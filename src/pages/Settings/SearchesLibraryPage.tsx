@@ -128,7 +128,7 @@ export const SearchesLibraryPage: React.FC = () => {
               className="flex items-center gap-2 text-xs"
             >
               <Database size={15} />
-              <span>Query Builder</span>
+              <span>Query Studio</span>
             </Button>
 
             <Button

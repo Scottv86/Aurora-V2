@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Send,
+  Square,
   Paperclip,
   Sparkles,
-  Loader2,
   X,
   Check,
   AtSign,
@@ -23,6 +23,7 @@ import { UserAvatarWithPresence } from '../../Common/UserPresenceBadge';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 const parseInlineMarkdown = (str: string): React.ReactNode[] => {
   const parts = str.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|~~[^~]+~~|\[[^\]]+\]\([^)]+\))/g);
@@ -292,6 +293,7 @@ export interface OrchestratorChatPanelProps {
   onAddSource?: (source: ContextSource) => void;
   onRemoveSource?: (id: string) => void;
   onSendMessage: (text: string, model: string) => void;
+  onStopGeneration?: () => void;
   onApplySuggestedAction: (actionText: string) => void;
   onAnswerGuidedDiscovery?: (card: GuidedDiscoveryCard, answer: string, skipped?: boolean) => void;
   onSaveToNote?: (text: string) => void;
@@ -311,6 +313,7 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
   onAddSource,
   onRemoveSource,
   onSendMessage,
+  onStopGeneration,
   onApplySuggestedAction,
   onAnswerGuidedDiscovery,
   pinnedContext,
@@ -653,8 +656,14 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
                       <button
                         key={idx}
                         type="button"
+                        disabled={isThinking}
                         onClick={() => onApplySuggestedAction(action)}
-                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 text-[11px] font-medium transition-colors cursor-pointer"
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-medium transition-colors',
+                          isThinking
+                            ? 'opacity-50 cursor-not-allowed'
+                            : 'hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer'
+                        )}
                       >
                         {action}
                       </button>
@@ -670,7 +679,7 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
         {isThinking && (
           <div className="flex items-start gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <Loader2 size={13} className="animate-spin" />
+              <AuroraSpinner size={13} />
             </div>
             <div className="min-w-0 flex-1 pt-0.5">
               {liveTrace.length > 0 ? (
@@ -733,20 +742,33 @@ export const OrchestratorChatPanel: React.FC<OrchestratorChatPanelProps> = ({
             }
             className="flex-1 bg-transparent border-none outline-none text-xs leading-relaxed text-zinc-900 dark:text-white placeholder:text-zinc-400 py-1 resize-none max-h-40 overflow-y-auto custom-scrollbar"
           />
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={!inputText.trim() || isThinking}
-            className={cn(
-              'p-1.5 rounded-lg transition-colors shrink-0 mb-0.5',
-              inputText.trim() && !isThinking
-                ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
-                : 'text-zinc-400 cursor-not-allowed'
-            )}
-            title="Send message (Enter to send, Shift+Enter for new line)"
-          >
-            <Send size={13} />
-          </button>
+          {isThinking && onStopGeneration ? (
+            <button
+              type="button"
+              onClick={onStopGeneration}
+              className="px-2 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors shrink-0 mb-0.5 flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+              title="Stop prompt generation"
+              aria-label="Stop prompt generation"
+            >
+              <Square size={10} className="fill-current" />
+              <span>Stop</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={!inputText.trim() || isThinking}
+              className={cn(
+                'p-1.5 rounded-lg transition-colors shrink-0 mb-0.5',
+                inputText.trim() && !isThinking
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
+                  : 'text-zinc-400 cursor-not-allowed'
+              )}
+              title="Send message (Enter to send, Shift+Enter for new line)"
+            >
+              <Send size={13} />
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -40,6 +40,10 @@ export interface KpiThresholdRule {
   severity?: 'good' | 'warning' | 'critical' | 'neutral';
 }
 
+export type KpiCardVariant = 'standard' | 'compact' | 'minimal' | 'hero' | 'strip' | 'pill';
+
+export type KpiEmbedErrorCode = 'NOT_FOUND' | 'ARCHIVED' | 'FORBIDDEN' | 'EVALUATION_ERROR';
+
 export interface KpiFormatOptions {
   currencyCode?: string; // 'USD', 'AUD', 'EUR', 'GBP'
   decimalPrecision?: number;
@@ -47,6 +51,67 @@ export interface KpiFormatOptions {
   suffix?: string;
   useGrouping?: boolean; // 1,000s separators
   compactNotation?: boolean; // 1.2M, 34K
+  defaultVariant?: KpiCardVariant;
+  allowExternalEmbed?: boolean;
+  certified?: boolean;
+  ownerName?: string;
+  allowedRoles?: string[];
+  snapshotHistory?: KpiSparklinePoint[];
+  lastThresholdState?: string;
+  lastBreachAlertAt?: string;
+}
+
+export interface KpiEvaluationContext {
+  recordId?: string;
+  moduleId?: string;
+  userId?: string;
+  portalAccountId?: string;
+  linkFieldId?: string;
+  timeHorizonOverride?: KpiTimeHorizon;
+  extraFilters?: KpiFilterCondition[];
+}
+
+export interface GlobalMetricContextBinding {
+  mode: 'global' | 'current_record' | 'current_user' | 'portal_account';
+  /** Field on the metric's target module that links to the current record (e.g. 'accountId', 'parentId') */
+  linkFieldId?: string;
+  /** Optional time horizon override (e.g. bound to a Page date filter) */
+  timeHorizonOverride?: KpiTimeHorizon;
+  /** Optional static extra filters scoped to this embed */
+  extraFilters?: KpiFilterCondition[];
+}
+
+export interface GlobalMetricEmbedConfig {
+  kpiId: string;
+  variant?: KpiCardVariant;
+  titleOverride?: string;
+  showSparkline?: boolean;
+  showTargetBar?: boolean;
+  showTrend?: boolean;
+  showRefresh?: boolean;
+  interactive?: boolean;
+  contextBinding?: GlobalMetricContextBinding;
+}
+
+export interface KpiBatchEvaluateItem {
+  key: string;
+  kpiId: string;
+  context?: KpiEvaluationContext;
+  forceRefresh?: boolean;
+}
+
+export interface KpiBatchEvaluateResponse {
+  definitions: Record<string, KpiDefinition>;
+  results: Record<string, KpiEvaluationResult>;
+  errors: Record<string, { code: KpiEmbedErrorCode; message: string }>;
+}
+
+export interface KpiUsageReference {
+  surface: 'module_block' | 'module_ribbon' | 'record_header' | 'page_widget' | 'queue_ribbon' | 'report' | 'content_block' | 'site_portal';
+  entityId: string;
+  entityName: string;
+  route?: string;
+  locationLabel?: string;
 }
 
 export interface KpiSourceConfig {
@@ -94,6 +159,11 @@ export interface KpiDefinition {
   thresholds: KpiThresholdRule[];
   timeHorizon: KpiTimeHorizon;
   isGlobal: boolean;
+  allowExternalEmbed?: boolean;
+  defaultVariant?: KpiCardVariant;
+  certified?: boolean;
+  ownerName?: string;
+  allowedRoles?: string[];
   status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED';
   cacheTtlSeconds: number;
   downstreamUsagesCount?: number;

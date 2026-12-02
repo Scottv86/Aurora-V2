@@ -6,19 +6,51 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// Reusable premium spinner
-export const AuroraSpinner = ({ className, size = 'sm' }: { className?: string, size?: 'sm' | 'md' | 'lg' }) => {
-  const sizes = {
-    sm: 'w-4 h-4 border-2',
-    md: 'w-6 h-6 border-3',
-    lg: 'w-8 h-8 border-4'
+// Reusable studio-aligned inline spinner (matches PageLoader SVG arc ring)
+export interface AuroraSpinnerProps {
+  className?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | number;
+}
+
+export const AuroraSpinner = ({ className, size = 'sm' }: AuroraSpinnerProps) => {
+  const sizes: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
+    xs: 'w-3 h-3',
+    sm: 'w-4 h-4',
+    md: 'w-5 h-5',
+    lg: 'w-6 h-6',
   };
+  const isNumeric = typeof size === 'number';
   return (
-    <div className={cn(
-      "rounded-full border-current/20 border-t-current animate-spin",
-      sizes[size],
-      className
-    )} />
+    <svg
+      className={cn(
+        'shrink-0 animate-spin',
+        !isNumeric && sizes[size],
+        className
+      )}
+      width={isNumeric ? size : undefined}
+      height={isNumeric ? size : undefined}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        stroke="currentColor"
+        strokeOpacity="0.18"
+        strokeWidth="2.25"
+      />
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        stroke="currentColor"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeDasharray="18 44"
+      />
+    </svg>
   );
 };
 
@@ -79,7 +111,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 export const Input = ({ className, label, error, icon, ...props }: InputProps) => {
   return (
     <div className="w-full space-y-1.5">
-      {label && <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</label>}
+      {label && <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</label>}
       <div className="relative">
         {icon && (
           <div className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 z-10">
@@ -111,7 +143,7 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 export const Select = ({ className, label, options, icon, ...props }: SelectProps) => {
   return (
     <div className="w-full space-y-1.5">
-      {label && <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</label>}
+      {label && <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</label>}
       <div className="relative">
         {icon && (
           <div className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 z-10">

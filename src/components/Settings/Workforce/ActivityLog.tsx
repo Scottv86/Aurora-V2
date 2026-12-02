@@ -5,6 +5,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { API_BASE_URL } from '../../../config';
 import { formatDistanceToNow } from 'date-fns';
+import { PageLoader } from '../../UI/PageLoader';
 
 interface ActivityLogProps {
   refreshTrigger?: number;
@@ -141,9 +142,7 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-20">
-        <div className="h-10 w-10 animate-spin rounded-full border-2 border-zinc-200 border-t-blue-500" />
-      </div>
+      <PageLoader variant="compact" label="Loading activity log..." className="py-20" />
     );
   }
 

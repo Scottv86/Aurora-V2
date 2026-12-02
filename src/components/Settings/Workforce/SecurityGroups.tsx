@@ -109,10 +109,10 @@ export const SecurityGroups = ({
               navigate(`/workspace/settings/builder/role/${g.id}`);
             }}
             className="h-8 px-2.5 rounded-xl text-[11px] font-bold gap-1.5"
-            title="Configure full policy in Role Builder Studio"
+            title="Configure full policy in Role Studio"
           >
             <Sliders size={12} />
-            Role Builder
+            Role Studio
           </Button>
           <Button 
             variant="ghost" 
@@ -164,7 +164,7 @@ export const SecurityGroups = ({
             className="gap-1.5 rounded-xl font-bold shrink-0"
           >
             <ExternalLink size={13} />
-            Open Roles Builder
+            Open Role Studio
           </Button>
         </div>
 

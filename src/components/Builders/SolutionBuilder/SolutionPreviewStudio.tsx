@@ -269,7 +269,7 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
           badge: 'bg-purple-500/20 text-purple-500',
           icon: FileText,
           badgeLabel: 'CONTENT / DOC',
-          categoryLabel: 'Content & Document Builder'
+          categoryLabel: 'Content & Document Studio'
         };
       case 'PERMISSION':
         return {
@@ -289,7 +289,7 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
           badge: 'bg-purple-500/20 text-purple-500',
           icon: FileText,
           badgeLabel: 'FORM',
-          categoryLabel: 'Interactive Form Builder'
+          categoryLabel: 'Interactive Form Studio'
         };
       case 'WORKFLOW':
         return {
@@ -299,7 +299,7 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
           badge: 'bg-emerald-500/20 text-emerald-500',
           icon: GitBranch,
           badgeLabel: 'WORKFLOW',
-          categoryLabel: 'Visual Workflow Builder'
+          categoryLabel: 'Visual Workflow Studio'
         };
       case 'MODULE':
         return {
@@ -487,10 +487,10 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 <button
                   onClick={handleOpenDedicatedBuilder}
                   className="px-3.5 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs shadow-md shadow-pink-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
-                  title="Open in Brand Builder"
+                  title="Open in Brand Studio"
                 >
                   <Palette size={14} />
-                  <span>Open in Brand Builder</span>
+                  <span>Open in Brand Studio</span>
                   <ArrowRight size={13} />
                 </button>
 
@@ -864,10 +864,10 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 <button
                   onClick={handleOpenDedicatedBuilder}
                   className="px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-md shadow-violet-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
-                  title="Open in Agent Builder Studio"
+                  title="Open in Agent Studio"
                 >
                   <Bot size={14} />
-                  <span>Open in Agent Builder</span>
+                  <span>Open in Agent Studio</span>
                   <ArrowRight size={13} />
                 </button>
 
@@ -1573,10 +1573,10 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 <button
                   onClick={handleOpenDedicatedBuilder}
                   className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
-                  title="Open in Content Builder"
+                  title="Open in Content Studio"
                 >
                   <FileText size={14} />
-                  <span>Open in Content Builder</span>
+                  <span>Open in Content Studio</span>
                   <ArrowRight size={13} />
                 </button>
 
@@ -2260,7 +2260,7 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 onClick={handleOpenDedicatedBuilder}
                 className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition-all flex items-center gap-1 cursor-pointer shadow-sm"
               >
-                <span>Open in Dedicated Builder</span>
+                <span>Open in Dedicated Studio</span>
                 <ArrowRight size={12} />
               </button>
             </div>
@@ -2308,7 +2308,7 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 onClick={handleOpenDedicatedBuilder}
                 className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-md"
               >
-                <span>Open in Dedicated Builder</span>
+                <span>Open in Dedicated Studio</span>
                 <ArrowRight size={14} />
               </button>
 

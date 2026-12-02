@@ -1,18 +1,19 @@
-import { useState, useEffect } from 'react';
+import {
+  useState,
+  useEffect } from 'react';
 import { 
-  Trash2, 
-  X, 
-  RotateCcw, 
-  FileText, 
-  Folder, 
-  Zap, 
-  Plug, 
-  MessageSquare, 
-  Clock, 
-  Search, 
+  Trash2,
+  X,
+  RotateCcw,
+  FileText,
+  Folder,
+  Zap,
+  Plug,
+  MessageSquare,
+  Clock,
+  Search,
   AlertTriangle,
-  Loader2,
-  RefreshCw
+  RefreshCw,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
@@ -21,6 +22,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { DriveService } from '../../services/driveService';
 import { toast } from 'sonner';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
 
 
 export interface TrashItem {
@@ -315,9 +318,7 @@ export const RecyclingBinDrawer = () => {
       {/* Items List */}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         {loading ? (
-          <div className="h-full flex items-center justify-center p-8 text-zinc-400">
-            <Loader2 size={24} className="animate-spin text-indigo-500" />
-          </div>
+          <PageLoader variant="compact" label="Loading recycling bin..." className="h-full" />
         ) : filteredItems.length > 0 ? (
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
             {filteredItems.map(item => {
@@ -397,7 +398,7 @@ export const RecyclingBinDrawer = () => {
             disabled={isEmptying}
             className="flex items-center gap-1.5 text-[10px] font-bold text-rose-500 hover:text-rose-600 transition-colors uppercase tracking-widest disabled:opacity-50"
           >
-            {isEmptying ? <Loader2 size={12} className="animate-spin" /> : <AlertTriangle size={12} />}
+            {isEmptying ? <AuroraSpinner size={12} /> : <AlertTriangle size={12} />}
             Empty Trash
           </button>
           <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">

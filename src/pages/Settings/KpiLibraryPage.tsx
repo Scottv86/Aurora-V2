@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Target, Plus, Search, Trash2, Edit2, Copy 
+  Target, Plus, Search, Trash2, Edit2, Copy, Link2, Share2 
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -10,6 +10,8 @@ import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
 import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
+import { ShareEmbedModal } from '../../components/Builders/Common/ShareEmbedModal';
 import { KpiBuilder } from '../../components/Builders/KpiBuilder/KpiBuilder';
 import { KpiDefinition, KpiEvaluationResult } from '../../types/kpi';
 import { KpiService } from '../../services/kpiService';
@@ -31,6 +33,23 @@ export const KpiLibraryPage: React.FC = () => {
   const [selectedKpi, setSelectedKpi] = useState<KpiDefinition | null>(null);
   const [kpiToDelete, setKpiToDelete] = useState<KpiDefinition | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [shareKpi, setShareKpi] = useState<KpiDefinition | null>(null);
+  const [dependencyKpi, setDependencyKpi] = useState<KpiDefinition | null>(null);
+  const [dependencyItems, setDependencyItems] = useState<DependencyItem[]>([]);
+
+  const handleOpenUsages = async (kpi: KpiDefinition) => {
+    setDependencyKpi(kpi);
+    setDependencyItems([]);
+    const usages = await KpiService.getUsages(tenantId, kpi.id);
+    setDependencyItems(
+      usages.map((u, idx) => ({
+        id: `${u.entityId}_${idx}`,
+        name: u.locationLabel ? `${u.entityName} · ${u.locationLabel}` : u.entityName,
+        type: u.surface === 'site_portal' ? 'site' : u.surface === 'page_widget' ? 'workspace' : 'module',
+        url: u.route
+      }))
+    );
+  };
 
   // Fetch KPIs
   const loadKpis = async () => {
@@ -159,7 +178,12 @@ export const KpiLibraryPage: React.FC = () => {
     if (!kpiToDelete) return;
     setIsDeleting(true);
     try {
-      await KpiService.deleteKpi(tenantId, kpiToDelete.id);
+      const delRes = await KpiService.deleteKpi(tenantId, kpiToDelete.id);
+      if (!delRes.success) {
+        toast.error(delRes.error || 'Metric is actively embedded and cannot be deleted yet.');
+        setIsDeleting(false);
+        return;
+      }
       
       // Log in Trash
       await TrashService.softDelete({
@@ -342,6 +366,31 @@ export const KpiLibraryPage: React.FC = () => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          handleOpenUsages(kpi);
+                        }}
+                        title={`Where Used (${kpi.downstreamUsagesCount ?? 0} surfaces)`}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer flex items-center gap-0.5"
+                      >
+                        <Link2 size={13} />
+                        {(kpi.downstreamUsagesCount ?? 0) > 0 && (
+                          <span className="text-[10px] font-bold">{kpi.downstreamUsagesCount}</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShareKpi(kpi);
+                        }}
+                        title="Share & Embed"
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Share2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setSelectedKpi(kpi);
                           setIsBuilderOpen(true);
                         }}
@@ -429,6 +478,28 @@ export const KpiLibraryPage: React.FC = () => {
         onConfirm={handleDeleteConfirm}
         onClose={() => setKpiToDelete(null)}
       />
+
+      {/* Where Used Dependency Lineage Drawer */}
+      <DependencyDrawer
+        isOpen={!!dependencyKpi}
+        onClose={() => setDependencyKpi(null)}
+        entityName={dependencyKpi?.name || 'Global Metric'}
+        entityType="Global Metric"
+        dependencies={dependencyItems}
+      />
+
+      {/* Share & External Embed Modal */}
+      {shareKpi && (
+        <ShareEmbedModal
+          isOpen={!!shareKpi}
+          onClose={() => setShareKpi(null)}
+          entityName={shareKpi.name}
+          entityId={shareKpi.slug || shareKpi.id}
+          entityType="Metric"
+          tenantId={tenantId}
+          variant={shareKpi.defaultVariant || 'standard'}
+        />
+      )}
 
     </div>
   );

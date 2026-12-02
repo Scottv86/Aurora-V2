@@ -1,17 +1,18 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  createPortal } from 'react-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  History, 
-  X, 
-  ArrowUpDown, 
-  Search, 
-  Download, 
-  Send, 
-  Loader2, 
+  History,
+  X,
+  ArrowUpDown,
+  Search,
+  Download,
+  Send,
   Clock,
   Eye,
-  EyeOff
+  EyeOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
@@ -20,6 +21,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { getSharedSocket } from '../../lib/socketClient';
 import { ActivityEventCard, ActivityEvent } from './ActivityEventCard';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface RecordActivityDrawerProps {
   isOpen: boolean;
@@ -411,10 +414,7 @@ export const RecordActivityDrawer: React.FC<RecordActivityDrawerProps> = ({
         {/* Timeline Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3 custom-scrollbar">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center gap-3 text-zinc-400">
-              <Loader2 size={24} className="animate-spin text-indigo-500" />
-              <p className="text-xs font-medium">Loading audit history...</p>
-            </div>
+            <PageLoader variant="compact" label="Loading audit history..." className="py-20" />
           ) : filteredEvents.length > 0 ? (
             <div className="space-y-2.5">
               {filteredEvents.map((ev) => (
@@ -460,7 +460,7 @@ export const RecordActivityDrawer: React.FC<RecordActivityDrawerProps> = ({
               className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shadow-xs"
             >
               {submittingComment ? (
-                <Loader2 size={13} className="animate-spin" />
+                <AuroraSpinner size={13} />
               ) : (
                 <>
                   <Send size={11} />

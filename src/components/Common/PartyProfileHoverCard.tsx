@@ -52,6 +52,7 @@ interface PartyProfileHoverCardProps {
   onMouseLeave: () => void;
   onClose: () => void;
   onRefresh: () => void;
+  onOpenProfileModal: (partyId: string, initialTab?: string) => void;
 }
 
 const CARD_WIDTH = 390;
@@ -102,6 +103,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
   onMouseLeave,
   onClose,
   onRefresh,
+  onOpenProfileModal,
 }) => {
   const navigate = useNavigate();
   const { session } = useAuth();
@@ -439,10 +441,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                navigate(`/workspace/apps/directory/${partyId}`);
-              }}
+              onClick={() => onOpenProfileModal(partyId)}
               title="Open Directory Profile"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-zinc-100 dark:bg-zinc-800 border-zinc-200/90 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:text-zinc-900 dark:hover:text-white transition-all shadow-2xs hover:shadow-xs cursor-pointer shrink-0"
             >
@@ -456,10 +455,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
         <div className="mt-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <h3
-              onClick={() => {
-                onClose();
-                navigate(`/workspace/people-organisations/${partyId}`);
-              }}
+              onClick={() => onOpenProfileModal(partyId)}
               className="text-sm font-bold text-zinc-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer truncate max-w-[230px]"
             >
               {displayName}
@@ -661,10 +657,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
                 </div>
               </div>
               <div
-                onClick={() => {
-                  onClose();
-                  navigate(`/workspace/apps/directory/${partyId}?tab=financials`);
-                }}
+                onClick={() => onOpenProfileModal(partyId, 'financials')}
                 className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-800 cursor-pointer hover:border-emerald-500/40 transition-colors"
               >
                 <div className="text-[10px] text-zinc-400 font-medium">
@@ -776,10 +769,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
                   <span>No contact channels recorded yet</span>
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      navigate(`/workspace/apps/directory/${partyId}?tab=overview`);
-                    }}
+                    onClick={() => onOpenProfileModal(partyId, 'overview')}
                     className="text-indigo-500 hover:underline font-semibold cursor-pointer"
                   >
                     + Add Details
@@ -977,10 +967,7 @@ export const PartyProfileHoverCard: React.FC<PartyProfileHoverCardProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                navigate(`/workspace/apps/directory/${partyId}?tab=linked`);
-              }}
+              onClick={() => onOpenProfileModal(partyId, 'linked')}
               className="w-full py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>View All Linked Records</span>

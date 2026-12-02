@@ -15,7 +15,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({
     <div className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden flex flex-col">
       {builderContext.mode !== 'in_context' && (
         <BuilderTopBar
-          builderName="Report Builder"
+          builderName="Report Studio"
           builderIcon={BarChart3}
           title="Platform Report Library"
         />

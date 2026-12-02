@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Upload, 
-  BookOpen, 
-  HardDrive, 
-  BarChart2, 
-  Search, 
-  Plus, 
+import {
+  X,
+  Upload,
+  BookOpen,
+  HardDrive,
+  BarChart2,
+  Search,
+  Plus,
   Check,
   Globe,
   Link2,
-  Loader2,
   ShieldCheck,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 import { ContextSource } from '../../types/solutions';
 import { AppContextService, AppContextItem } from '../../services/appContextService';
@@ -21,6 +20,7 @@ import { supabase } from '../../lib/supabase';
 import { usePlatform } from '../../hooks/usePlatform';
 import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
 
 const getAuthToken = async (): Promise<string> => {
   try {
@@ -176,7 +176,7 @@ export const AddContextSourceModal: React.FC<AddContextSourceModalProps> = ({
     });
 
     if (importedCount > 0) {
-      toast.success(`Imported ${importedCount} context source(s) into Solution Builder.`);
+      toast.success(`Imported ${importedCount} context source(s) into Solution Studio.`);
     }
 
     setSelectedItemIds([]);
@@ -478,7 +478,7 @@ export const AddContextSourceModal: React.FC<AddContextSourceModalProps> = ({
             >
               {isFetchingUrl ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <AuroraSpinner size={14} />
                   <span>Fetching...</span>
                 </>
               ) : (

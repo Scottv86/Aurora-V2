@@ -1,8 +1,16 @@
-import React, { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo, Suspense } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { usePlatform } from './PlatformContext';
 import { API_BASE_URL } from '../config';
 import { PartyProfileHoverCard } from '../components/Common/PartyProfileHoverCard';
+import { AuroraModal } from '../components/UI/AuroraModal';
+import { PageLoader } from '../components/UI/PageLoader';
+
+const preloadPeopleOrgDetail = () => import('../pages/Platform/PeopleOrgDetail');
+
+const LazyPeopleOrgDetail = React.lazy(() =>
+  preloadPeopleOrgDetail().then((m) => ({ default: m.PeopleOrgDetail }))
+);
 
 export interface PartySummary {
   id: string;
@@ -145,6 +153,8 @@ interface PartyProfileCardContextType {
   isDirectoryLoading: boolean;
   getPartySummary: (partyId?: string | null) => PartySummary | null;
   refreshDirectoryMap: () => Promise<void>;
+  openPartyProfileModal: (partyId: string, initialTab?: string) => void;
+  closePartyProfileModal: () => void;
 }
 
 const DIRECTORY_CACHE_STORAGE_KEY = 'aurora_directory_summary_cache_v1';
@@ -196,6 +206,10 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
   const [cardData, setCardData] = useState<PartyProfileCardData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isPinned, setIsPinned] = useState<boolean>(false);
+
+  // Full Directory Profile Modal state (dismissable centered modal)
+  const [profileModal, setProfileModal] = useState<{ partyId: string; initialTab?: string } | null>(null);
+  const [profileModalHistory, setProfileModalHistory] = useState<string[]>([]);
 
   // Directory summary cache across the tenant — hydrated synchronously from localStorage for 0ms instant rendering
   const [directoryMap, setDirectoryMap] = useState<Map<string, PartySummary>>(() => loadCachedDirectoryMap());
@@ -411,6 +425,7 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
       setActivePartyId(partyId);
       setAnchorRect(rect);
       fetchProfileCardData(partyId, fallbackData);
+      void preloadPeopleOrgDetail();
     },
     [clearTimers, fetchProfileCardData]
   );
@@ -425,6 +440,7 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
         setActivePartyId(partyId);
         setAnchorRect(rect);
         fetchProfileCardData(partyId, fallbackData);
+        void preloadPeopleOrgDetail();
       }, 320);
     },
     [clearTimers, fetchProfileCardData, isPinned]
@@ -476,6 +492,39 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
     }
   }, [activePartyId, fetchProfileCardData]);
 
+  const openPartyProfileModal = useCallback(
+    (partyId: string, initialTab?: string) => {
+      if (!partyId) return;
+      closePartyCardImmediately();
+      setProfileModalHistory([]);
+      setProfileModal({ partyId, initialTab });
+    },
+    [closePartyCardImmediately]
+  );
+
+  const closePartyProfileModal = useCallback(() => {
+    setProfileModal(null);
+    setProfileModalHistory([]);
+  }, []);
+
+  const switchProfileModalParty = useCallback((nextPartyId: string) => {
+    if (!nextPartyId) return;
+    setProfileModal((prev) => {
+      if (!prev || prev.partyId === nextPartyId) return prev;
+      setProfileModalHistory((hist) => [...hist, prev.partyId]);
+      return { partyId: nextPartyId, initialTab: 'overview' };
+    });
+  }, []);
+
+  const goBackProfileModalParty = useCallback(() => {
+    setProfileModalHistory((hist) => {
+      if (hist.length === 0) return hist;
+      const prevId = hist[hist.length - 1];
+      setProfileModal({ partyId: prevId, initialTab: 'overview' });
+      return hist.slice(0, -1);
+    });
+  }, []);
+
   const contextValue = useMemo(
     () => ({
       openPartyCard,
@@ -489,8 +538,11 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
       canGoBack: partyHistory.length > 0,
       refreshActiveCard,
       directoryMap,
+      isDirectoryLoading,
       getPartySummary,
       refreshDirectoryMap,
+      openPartyProfileModal,
+      closePartyProfileModal,
     }),
     [
       openPartyCard,
@@ -506,6 +558,8 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
       isDirectoryLoading,
       getPartySummary,
       refreshDirectoryMap,
+      openPartyProfileModal,
+      closePartyProfileModal,
     ]
   );
 
@@ -527,8 +581,37 @@ export const PartyProfileCardProvider: React.FC<{ children: React.ReactNode }> =
           onMouseLeave={scheduleClosePartyCard}
           onClose={closePartyCardImmediately}
           onRefresh={refreshActiveCard}
+          onOpenProfileModal={openPartyProfileModal}
         />
       )}
+      <AuroraModal
+        isOpen={Boolean(profileModal)}
+        onClose={closePartyProfileModal}
+        containerClassName="p-2 sm:p-3 overflow-hidden"
+        className="w-full h-full rounded-2xl bg-zinc-50 dark:bg-[#101010] border border-zinc-200/90 dark:border-zinc-800 flex flex-col overflow-hidden"
+      >
+        {profileModal && (
+          <Suspense
+            fallback={
+              <PageLoader
+                label="Loading Directory Profile..."
+                variant="panel"
+                className="bg-zinc-50 dark:bg-[#101010]"
+              />
+            }
+          >
+            <LazyPeopleOrgDetail
+              partyId={profileModal.partyId}
+              initialTab={profileModal.initialTab}
+              isModal
+              onClose={closePartyProfileModal}
+              onSwitchParty={switchProfileModalParty}
+              canGoBack={profileModalHistory.length > 0}
+              onGoBack={goBackProfileModalParty}
+            />
+          </Suspense>
+        )}
+      </AuroraModal>
     </PartyProfileCardContext.Provider>
   );
 };

@@ -202,7 +202,7 @@ export const BlockSettingsDrawer: React.FC<BlockSettingsDrawerProps> = ({
         <div className="space-y-5">
           {/* Typography Controls */}
           <div className="space-y-3">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block flex items-center gap-1.5">
+            <label className="text-xs font-medium text-zinc-400 block flex items-center gap-1.5">
               <Type size={12} className="text-indigo-400" />
               <span>Typography & Font</span>
             </label>
@@ -284,7 +284,7 @@ export const BlockSettingsDrawer: React.FC<BlockSettingsDrawerProps> = ({
 
           {/* Color & Visual Styling */}
           <div className="space-y-3 pt-3 border-t border-zinc-800">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block flex items-center gap-1.5">
+            <label className="text-xs font-medium text-zinc-400 block flex items-center gap-1.5">
               <Palette size={12} className="text-indigo-400" />
               <span>Colors & Background</span>
             </label>
@@ -324,7 +324,7 @@ export const BlockSettingsDrawer: React.FC<BlockSettingsDrawerProps> = ({
 
           {/* Spacing & Borders */}
           <div className="space-y-3 pt-3 border-t border-zinc-800">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block flex items-center gap-1.5">
+            <label className="text-xs font-medium text-zinc-400 block flex items-center gap-1.5">
               <Maximize size={12} className="text-indigo-400" />
               <span>Spacing & Borders</span>
             </label>

@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { X, Search, Plus, Lock, Link2, Sparkles } from 'lucide-react';
+import { Search, Plus, Lock, Link2, Sparkles } from 'lucide-react';
 import {
   SOLUTION_COMPONENT_CATALOG,
   SOLUTION_COMPONENT_COLUMNS,
@@ -10,6 +9,11 @@ import {
 import { SolutionArtifact } from '../../../types/solutions';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
 import { cn } from '../../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+} from '../../UI/AuroraModal';
 
 export interface AddSolutionComponentModalProps {
   isOpen: boolean;
@@ -61,8 +65,6 @@ export const AddSolutionComponentModal: React.FC<AddSolutionComponentModalProps>
     [existingArtifacts]
   );
 
-  if (!isOpen) return null;
-
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMeta) return;
@@ -88,64 +90,53 @@ export const AddSolutionComponentModal: React.FC<AddSolutionComponentModalProps>
     onClose();
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[10050] flex items-center justify-center bg-zinc-950/45 backdrop-blur-[2px] p-4"
-      onClick={onClose}
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-3xl max-h-[84vh]"
     >
-      <div
-        className="w-full max-w-3xl max-h-[84vh] flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Google-UI Slim Modal Header */}
-        <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-              Add Component
-            </h3>
-            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('create');
-                  setSelectedMeta(null);
-                }}
-                className={cn(
-                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                  tab === 'create'
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                )}
-              >
-                All Builders (19)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('core');
-                  setSelectedMeta(null);
-                }}
-                className={cn(
-                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1',
-                  tab === 'core'
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                )}
-              >
-                <Link2 size={12} />
-                <span>Link Platform Core</span>
-              </button>
-            </div>
+      <AuroraModalHeader
+        title="Add Component"
+        icon={<Plus size={18} />}
+        tone="indigo"
+        actions={
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('create');
+                setSelectedMeta(null);
+              }}
+              className={cn(
+                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
+                tab === 'create'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              )}
+            >
+              All Builders (19)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('core');
+                setSelectedMeta(null);
+              }}
+              className={cn(
+                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1',
+                tab === 'core'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              )}
+            >
+              <Link2 size={12} />
+              <span>Link Platform Core</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
+        }
+        onClose={onClose}
+      />
 
         {/* Search Bar */}
         <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 shrink-0">
@@ -315,15 +306,16 @@ export const AddSolutionComponentModal: React.FC<AddSolutionComponentModalProps>
         </div>
 
         {/* Footer Tip */}
-        <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
-          <span className="flex items-center gap-1.5">
-            <Sparkles size={12} className="text-indigo-500" />
-            <span>Tip: You can also ask Solution Chat to add or link components automatically.</span>
-          </span>
-          <span>19 Builders Ready</span>
-        </div>
-      </div>
-    </div>,
-    document.body
+        <AuroraModalFooter
+          left={
+            <span className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <Sparkles size={12} className="text-indigo-500" />
+              <span>Tip: You can also ask Solution Chat to add or link components automatically.</span>
+            </span>
+          }
+        >
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">19 Builders Ready</span>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

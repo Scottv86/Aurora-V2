@@ -1,25 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import {
+  useLocation } from 'react-router-dom';
 import { 
-  Code, 
-  Search, 
-  Play, 
-  Loader2, 
-  BookOpen, 
-  Users, 
-  Inbox, 
-  Tag, 
-  ChevronRight, 
+  Code,
+  Search,
+  Play,
+  BookOpen,
+  Users,
+  Inbox,
+  Tag,
+  ChevronRight,
   Copy,
   Check,
   ShieldCheck,
-  Database
+  Database,
+  Target,
 } from 'lucide-react';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 
 
 interface APIEndpoint {
@@ -130,6 +132,20 @@ export const APISettings = () => {
       ]
     },
     {
+      id: 'global-metrics',
+      name: 'Global Metrics Semantic API',
+      slug: 'global-metrics',
+      method: 'GET',
+      endpoint: '/api/kpis',
+      icon: Target,
+      description: 'Query governed Global Metrics, batch-evaluate KPIs with record/user context scoping (/api/kpis/evaluate-batch), fetch historical snapshots, and run threshold breach checks.',
+      scopes: ['read:metrics', 'evaluate:metrics'],
+      parameters: [
+        { name: 'status', type: 'string', required: false, description: 'Filter by ACTIVE, DRAFT, or ARCHIVED.' },
+        { name: 'category', type: 'string', required: false, description: 'Filter metrics by business category.' }
+      ]
+    },
+    {
       id: 'openapi-docs',
       name: 'Dynamic OpenAPI 3.1 Spec',
       slug: 'openapi-docs',
@@ -186,7 +202,9 @@ export const APISettings = () => {
     try {
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       let targetUrl = `${API_BASE_URL}/api/pricing-catalog?code=${sandboxSelectedSku || ''}`;
-      if (selectedApiId === 'openapi-docs') {
+      if (selectedApiId === 'global-metrics') {
+        targetUrl = `${API_BASE_URL}/api/kpis`;
+      } else if (selectedApiId === 'openapi-docs') {
         targetUrl = `${API_BASE_URL}/api/docs/openapi.json`;
       } else if (selectedApiId === 'sso-config') {
         targetUrl = `${API_BASE_URL}/api/sso/config`;
@@ -303,7 +321,7 @@ export const APISettings = () => {
 
               {/* Endpoint Guide */}
               <div className="space-y-2">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Request Endpoint</label>
+                <label className="text-xs font-medium text-zinc-400">Request Endpoint</label>
                 <div className="flex items-center justify-between bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
                   <span>{API_BASE_URL}{activeApi.endpoint}</span>
                 </div>
@@ -311,7 +329,7 @@ export const APISettings = () => {
 
               {/* Parameters Table */}
               <div className="space-y-2">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Parameters</label>
+                <label className="text-xs font-medium text-zinc-400">Parameters</label>
                 <div className="border border-zinc-200/50 dark:border-zinc-800 rounded-2xl overflow-hidden">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-zinc-100/50 dark:bg-white/5 border-b border-zinc-200/50 dark:border-zinc-800">
@@ -403,7 +421,7 @@ export const APISettings = () => {
                     disabled={sandboxRunning}
                     className="ml-auto flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50"
                   >
-                    {sandboxRunning ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                    {sandboxRunning ? <AuroraSpinner size={14} /> : <Play size={14} />}
                     <span>{sandboxRunning ? 'Executing Test...' : 'Run Test Payload'}</span>
                   </button>
                 </div>
@@ -412,7 +430,7 @@ export const APISettings = () => {
                 {sandboxResponse && (
                   <div className="space-y-2 pt-2">
                     <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">HTTP Response Output</label>
+                      <label className="text-xs font-medium text-zinc-400">HTTP Response Output</label>
                       <span className="text-[10px] font-mono text-emerald-500 font-bold">200 OK</span>
                     </div>
                     <div className="bg-zinc-950 rounded-2xl p-4 font-mono text-xs text-emerald-400 border border-zinc-800 max-h-60 overflow-y-auto custom-scrollbar">
@@ -507,7 +525,7 @@ export const APISettings = () => {
                 </div>
               </div>
               <div className="space-y-2">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Request Endpoint</label>
+                <label className="text-xs font-medium text-zinc-400">Request Endpoint</label>
                 <div className="flex items-center justify-between bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
                   <span>{API_BASE_URL}{activeApi.endpoint}</span>
                 </div>

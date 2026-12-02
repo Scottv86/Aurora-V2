@@ -30,10 +30,10 @@ import {
   Trash2,
   Tag,
   RefreshCw,
-  DollarSign,
   Clock,
   Settings2,
   Play,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -44,23 +44,86 @@ import { PendingApprovals } from '../../components/Platform/PendingApprovals';
 import { CreatePartyModal } from '../../components/Platform/CreatePartyModal';
 import { Breadcrumbs } from '../../components/Navigation/Breadcrumbs';
 import { EntityAvatarUpload } from '../../components/Platform/EntityAvatarUpload';
-import { UserAvatarWithPresence, UserProfileTrigger } from '../../components/Common/UserPresenceBadge';
+import { UserProfileTrigger } from '../../components/Common/UserPresenceBadge';
 import { PartyProfileTrigger } from '../../context/PartyProfileCardContext';
 import { useRegisterActiveEntity } from '../../context/ActiveEntityContext';
 import { Modal } from '../../components/UI/TabsAndModal';
-import { Button, Badge, AuroraSpinner } from '../../components/UI/Primitives';
+import { Button, Badge } from '../../components/UI/Primitives';
 import { toast } from 'sonner';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 const CLASSIFICATION_STYLES: Record<string, string> = {
-  CLIENT: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-  CUSTOMER: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-  SUPPLIER: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-  VENDOR: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-  PARTNER: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-  VIP: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
-  PROSPECT: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20',
-  INVESTOR: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-  CONTRACTOR: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20',
+  CLIENT: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  CUSTOMER: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  SUPPLIER: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  VENDOR: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  PARTNER: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+  VIP: 'bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
+  PROSPECT: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+  INVESTOR: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
+  CONTRACTOR: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300',
+};
+
+const AVATAR_TONES = [
+  'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+  'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300',
+  'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+  'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
+  'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300',
+];
+
+const getAvatarTone = (name: string) => {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+};
+
+const getInitials = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+};
+
+const formatClassification = (tag: string) => {
+  if (!tag) return '';
+  const upper = tag.toUpperCase();
+  if (upper === 'VIP') return 'VIP';
+  return tag
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const formatOrgStructure = (val?: string | null) => {
+  if (!val) return '';
+  const map: Record<string, string> = {
+    PTE_LTD: 'Pte Ltd',
+    PTY_LTD: 'Pty Ltd',
+    LLC: 'LLC',
+    INC: 'Inc.',
+    LTD: 'Ltd',
+    PLC: 'PLC',
+    SOLE_TRADER: 'Sole trader',
+    PARTNERSHIP: 'Partnership',
+    TRUST: 'Trust',
+    NON_PROFIT: 'Non-profit',
+    GOVERNMENT: 'Government',
+  };
+  if (map[val.toUpperCase()]) return map[val.toUpperCase()];
+  return val
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^\w/, (c) => c.toUpperCase());
+};
+
+const formatStatusLabel = (status?: string | null) => {
+  if (!status) return 'Active';
+  const cleaned = String(status).replace(/_/g, ' ').toLowerCase();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 };
 
 export const PeopleOrgDirectory = () => {
@@ -583,51 +646,82 @@ export const PeopleOrgDirectory = () => {
   const pageNumbers = getPageNumbers();
 
   return (
-    <div className="flex flex-col w-full flex-1 min-h-0 h-full bg-transparent overflow-hidden relative">
-      {/* Tier 1: Consistent Breadcrumbs & Context Action Bar */}
-      <div className="sticky top-0 z-30 h-9 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between px-5 shrink-0 gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <Users size={14} className="text-indigo-500 shrink-0" />
-            <span className="text-xs font-bold text-zinc-900 dark:text-white tracking-tight">
-              Master Directory
-            </span>
+    <div className="flex flex-col w-full flex-1 min-h-0 h-full bg-white dark:bg-zinc-950 overflow-hidden relative">
+      {/* Top Bar: Aligned with Workspace Table.tsx Header & Search Pill */}
+      <div className="sticky top-0 z-30 bg-white dark:bg-zinc-950 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        {/* Left: Title, Count & Left-Aligned Search Pill */}
+        <div className="flex items-center gap-3 flex-wrap min-w-0">
+          <h1 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 shrink-0">
+            <span>Directory</span>
+            <span className="text-[11px] font-normal text-zinc-400 font-mono">({totalCount})</span>
+          </h1>
+
+          {/* Google-style Tonal Search Pill (matching Table.tsx) */}
+          <div className="relative w-56 sm:w-64 focus-within:sm:w-72 h-8 flex items-center transition-all duration-200">
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none"
+              size={14}
+            />
+            <input
+              type="text"
+              placeholder="Search people and organisations..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-8 bg-zinc-100/85 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-white dark:focus:bg-zinc-900 border border-transparent focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 rounded-full pl-8.5 pr-7 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none transition-all"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition-colors cursor-pointer"
+                title="Clear search"
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Center/Right: View Switcher, Dedupe, Export, and Primary Create Action */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Deduplication & Merge Studio */}
+        {/* Right: Clean Utility Icon Actions & Primary Pill Button */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => fetchEntities(page, pageSize)}
+            className="flex items-center justify-center w-8 h-8 rounded-full text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title="Refresh directory"
+          >
+            <RefreshCw size={14} className={cn(loading && 'animate-spin')} />
+          </button>
+
           <button
             type="button"
             onClick={handleOpenDedupeStudio}
-            className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none"
-            title="Scan & Merge Duplicate Entities"
+            className="flex items-center gap-1.5 h-8 px-2.5 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium transition-colors cursor-pointer select-none"
+            title="Find and merge duplicates"
           >
-            <GitMerge size={12} className="text-indigo-500 group-hover:scale-105 transition-transform shrink-0" />
-            <span className="hidden md:inline text-[11px]">Dedupe</span>
+            <GitMerge size={13} className="text-zinc-500 shrink-0" />
+            <span className="hidden lg:inline">Merge & fix</span>
           </button>
 
-          {/* CSV Export */}
           <button
             type="button"
             onClick={handleExportCsv}
-            className="flex items-center justify-center w-7 h-7 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none"
-            title="Export Directory to CSV"
+            className="flex items-center justify-center w-8 h-8 rounded-full text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title="Export to CSV"
           >
-            <Download size={13} className="text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+            <Download size={14} />
           </button>
 
           {/* View Switcher */}
-          <div className="flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80">
+          <div className="flex items-center p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 mx-0.5">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              title="Table View"
+              title="List view"
               className={cn(
-                'p-1 rounded-md transition-all cursor-pointer',
+                'p-1.5 rounded-full transition-all cursor-pointer',
                 viewMode === 'table'
-                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
@@ -641,11 +735,11 @@ export const PeopleOrgDirectory = () => {
                   setSelectedInspectorId(entities[0].id);
                 }
               }}
-              title="Split Inspector View"
+              title="Split view"
               className={cn(
-                'p-1 rounded-md transition-all cursor-pointer',
+                'p-1.5 rounded-full transition-all cursor-pointer',
                 viewMode === 'split'
-                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
@@ -654,11 +748,11 @@ export const PeopleOrgDirectory = () => {
             <button
               type="button"
               onClick={() => setViewMode('cards')}
-              title="Cards Grid View"
+              title="Grid view"
               className={cn(
-                'p-1 rounded-md transition-all cursor-pointer',
+                'p-1.5 rounded-full transition-all cursor-pointer',
                 viewMode === 'cards'
-                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
@@ -666,55 +760,57 @@ export const PeopleOrgDirectory = () => {
             </button>
           </div>
 
-          {/* Primary Create Button */}
+          {/* Primary Create Pill Button */}
           <button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-1.5 h-7 px-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-semibold text-xs transition-all shadow-xs cursor-pointer select-none active:scale-[0.98]"
+            className="flex items-center gap-1.5 h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-medium text-xs transition-all shadow-xs cursor-pointer select-none active:scale-[0.98]"
           >
-            <Plus size={13} />
-            <span>Add Entity</span>
+            <Plus size={14} />
+            <span>Add entity</span>
           </button>
         </div>
       </div>
 
-      {/* Tier 2: Stripped-Back Edge-to-Edge Toolbar */}
-      <div className="border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-900/50 backdrop-blur-md px-5 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0 z-20">
+      {/* Filter Chips Bar: Material 3 Tonal Filter Chips */}
+      <div className="px-5 pb-2.5 border-b border-zinc-200/70 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={13} />
-            <input
-              type="text"
-              placeholder="Search directory..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-7.5 bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg pl-8 pr-3 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-indigo-500 w-52 sm:w-64 transition-all"
-            />
-          </div>
-
-          {/* Entity Type Filter Tabs */}
-          <div className="flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60">
-            {(['ALL', 'PERSON', 'ORGANIZATION'] as const).map((t) => (
+          {/* Type Chips */}
+          {(['ALL', 'PERSON', 'ORGANIZATION'] as const).map((t) => {
+            const active = filters.type === t && activeTab === 'all';
+            return (
               <button
                 key={t}
                 type="button"
-                onClick={() => setFilters((f) => ({ ...f, type: t }))}
+                onClick={() => {
+                  setActiveTab('all');
+                  setFilters((f) => ({ ...f, type: t }));
+                }}
                 className={cn(
-                  'px-2 py-0.5 rounded-md text-[11px] font-medium transition-all cursor-pointer',
-                  filters.type === t
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  'h-7.5 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer border',
+                  active
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
                 )}
               >
-                {t === 'ALL' ? 'All' : t === 'PERSON' ? 'People' : 'Orgs'}
+                {t === 'ALL' ? 'All' : t === 'PERSON' ? 'People' : 'Organisations'}
               </button>
-            ))}
-          </div>
+            );
+          })}
 
-          {/* Classification Tag Filter Dropdown */}
+          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-0.5 hidden sm:block" />
+
+          {/* Label Filter Dropdown Chip */}
           <div className="relative">
-            <Tag size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+            <Tag
+              size={12}
+              className={cn(
+                'absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none',
+                filters.classification !== 'ALL'
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-zinc-400'
+              )}
+            />
             <select
               value={filters.classification}
               onChange={(e) => {
@@ -722,13 +818,13 @@ export const PeopleOrgDirectory = () => {
                 setFilters((f) => ({ ...f, classification: e.target.value }));
               }}
               className={cn(
-                "h-7.5 pl-7 pr-7 rounded-lg text-xs font-medium border appearance-none transition-all cursor-pointer",
+                'h-7.5 pl-7 pr-7 rounded-lg text-xs font-medium border appearance-none transition-all cursor-pointer focus:outline-none',
                 filters.classification !== 'ALL'
-                  ? "bg-indigo-50/60 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500 font-semibold"
-                  : "bg-white dark:bg-zinc-800/60 border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50"
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
               )}
             >
-              <option value="ALL">All Tags</option>
+              <option value="ALL">All labels</option>
               <option value="CLIENT">Clients</option>
               <option value="SUPPLIER">Suppliers</option>
               <option value="PARTNER">Partners</option>
@@ -736,44 +832,45 @@ export const PeopleOrgDirectory = () => {
               <option value="VIP">VIP</option>
               <option value="CONTRACTOR">Contractors</option>
             </select>
-            <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+            <ChevronDown
+              size={12}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+            />
           </div>
 
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
-
-          {/* Starred Filter */}
+          {/* Starred Chip */}
           <button
             type="button"
             onClick={() => setFilters((f) => ({ ...f, isStarred: !f.isStarred }))}
-            title="Show Starred / VIP Entities"
+            title="Show starred contacts"
             className={cn(
-              'flex h-7.5 items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-all cursor-pointer',
+              'flex h-7.5 items-center gap-1.5 px-3 rounded-lg border text-xs font-medium transition-all cursor-pointer',
               filters.isStarred
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold'
-                : 'border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                ? 'border-amber-300/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
             )}
           >
             <Star size={12} className={filters.isStarred ? 'fill-amber-500 text-amber-500' : ''} />
-            <span className="hidden sm:inline text-[11px]">Starred</span>
+            <span>Starred</span>
           </button>
 
-          {/* Filter Popover Button */}
+          {/* More Filters Popover */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowFilters(!showFilters)}
               className={cn(
-                'flex h-7.5 items-center gap-1.5 px-2.5 rounded-lg border transition-all text-xs font-medium cursor-pointer',
-                activeFilterCount > 0
-                  ? 'border-indigo-500 text-indigo-600 bg-indigo-50/60 dark:bg-indigo-500/10 dark:text-indigo-400 font-semibold'
-                  : 'border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                'flex h-7.5 items-center gap-1.5 px-3 rounded-lg border transition-all text-xs font-medium cursor-pointer',
+                filters.status !== 'ALL'
+                  ? 'border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 bg-indigo-50 dark:bg-indigo-500/15 dark:text-indigo-300'
+                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
               )}
             >
-              <Filter size={11} />
-              <span className="text-[11px]">Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="flex items-center justify-center w-3.5 h-3.5 bg-indigo-600 text-white text-[9px] rounded-full">
-                  {activeFilterCount}
+              <Filter size={12} />
+              <span>Status</span>
+              {filters.status !== 'ALL' && (
+                <span className="text-indigo-600 dark:text-indigo-300">
+                  · {formatStatusLabel(filters.status)}
                 </span>
               )}
             </button>
@@ -784,11 +881,11 @@ export const PeopleOrgDirectory = () => {
                   initial={{ opacity: 0, y: 4, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                  className="absolute top-full left-0 mt-1.5 w-80 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
+                  className="absolute top-full left-0 mt-1.5 w-80 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl z-50 p-4 space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">
-                      Directory Filters
+                    <h4 className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                      Filter directory
                     </h4>
                     <button
                       type="button"
@@ -801,14 +898,14 @@ export const PeopleOrgDirectory = () => {
                           isStarred: false,
                         })
                       }
-                      className="text-[10px] font-bold text-indigo-600 hover:text-indigo-500 uppercase cursor-pointer"
+                      className="text-xs font-medium text-indigo-600 hover:text-indigo-500 cursor-pointer"
                     >
-                      Reset All
+                      Reset all
                     </button>
                   </div>
 
                   <FilterGroup
-                    label="Entity Status"
+                    label="Status"
                     options={[
                       { id: 'ALL', label: 'All' },
                       { id: 'VERIFIED', label: 'Verified' },
@@ -822,7 +919,7 @@ export const PeopleOrgDirectory = () => {
                   />
 
                   <FilterGroup
-                    label="Classification"
+                    label="Label"
                     options={[
                       { id: 'ALL', label: 'All' },
                       { id: 'CLIENT', label: 'Client' },
@@ -847,30 +944,34 @@ export const PeopleOrgDirectory = () => {
               type="button"
               onClick={() => setActiveTab(activeTab === 'pending' ? 'all' : 'pending')}
               className={cn(
-                'flex h-7.5 items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-all cursor-pointer',
+                'flex h-7.5 items-center gap-1.5 px-3 rounded-lg border text-xs font-medium transition-all cursor-pointer',
                 activeTab === 'pending'
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold'
-                  : 'border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                  ? 'border-amber-300/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
               )}
             >
               <Inbox size={12} className="text-amber-500" />
-              <span className="text-[11px]">Pending ({stats.pendingCount + stats.flaggedCount})</span>
+              <span>Pending ({stats.pendingCount + stats.flaggedCount})</span>
             </button>
           )}
-        </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-zinc-500 shrink-0">
-          <span>
-            <strong className="text-zinc-800 dark:text-zinc-200">{totalCount}</strong> total
-          </span>
-          <button
-            type="button"
-            onClick={() => fetchEntities(page, pageSize)}
-            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-md transition-colors cursor-pointer"
-            title="Refresh Directory"
-          >
-            <RefreshCw size={12} className={cn(loading && 'animate-spin')} />
-          </button>
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setFilters({
+                  type: 'ALL',
+                  status: 'ALL',
+                  classification: 'ALL',
+                  accountOwnerMemberId: 'ALL',
+                  isStarred: false,
+                })
+              }
+              className="h-7.5 px-2.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -881,14 +982,11 @@ export const PeopleOrgDirectory = () => {
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-zinc-950/90 dark:bg-zinc-900/95 backdrop-blur-xl text-white border border-white/10 shadow-2xl flex flex-wrap items-center justify-between gap-3 z-50 max-w-2xl"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white border border-white/10 shadow-2xl flex flex-wrap items-center justify-between gap-3 z-50 max-w-2xl"
           >
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-[11px] font-black">
-                {selectedIds.size} Selected
-              </span>
-              <span className="text-xs font-medium text-zinc-300 hidden sm:inline">
-                Batch updates:
+              <span className="px-2.5 py-0.5 rounded-full bg-indigo-500 text-xs font-medium">
+                {selectedIds.size} selected
               </span>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -896,25 +994,25 @@ export const PeopleOrgDirectory = () => {
                 type="button"
                 disabled={bulkLoading}
                 onClick={() => executeBulkAction('UPDATE_STATUS', { status: 'VERIFIED' })}
-                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <CheckCircle2 size={12} className="text-emerald-400" /> Verify
+                <CheckCircle2 size={13} className="text-emerald-400" /> Verify
               </button>
               <button
                 type="button"
                 disabled={bulkLoading}
                 onClick={() => executeBulkAction('ADD_CLASSIFICATION', { classification: 'CLIENT' })}
-                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Tag size={12} className="text-indigo-300" /> Client
+                <Tag size={13} className="text-indigo-300" /> Client
               </button>
               <button
                 type="button"
                 disabled={bulkLoading}
                 onClick={() => executeBulkAction('ADD_CLASSIFICATION', { classification: 'VIP' })}
-                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Sparkles size={12} className="text-amber-300" /> VIP
+                <Sparkles size={13} className="text-amber-300" /> VIP
               </button>
               <button
                 type="button"
@@ -924,9 +1022,9 @@ export const PeopleOrgDirectory = () => {
                     executeBulkAction('DELETE');
                   }
                 }}
-                className="px-2.5 py-1 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-3 py-1 rounded-full bg-rose-500/85 hover:bg-rose-500 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Trash2 size={12} /> Delete
+                <Trash2 size={13} /> Delete
               </button>
               <button
                 type="button"
@@ -940,8 +1038,8 @@ export const PeopleOrgDirectory = () => {
         )}
       </AnimatePresence>
 
-      {/* Main Content Area - Full Bleed Edge to Edge */}
-      <div className="flex-1 w-full min-h-0 flex flex-col relative z-10 overflow-hidden">
+      {/* Main Content Area */}
+      <div className="flex-1 w-full min-h-0 flex flex-col relative z-10 overflow-hidden bg-white dark:bg-zinc-950">
         {activeTab === 'pending' ? (
           <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
             <PendingApprovals onRefresh={() => fetchEntities(1, false)} />
@@ -950,442 +1048,470 @@ export const PeopleOrgDirectory = () => {
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto overflow-x-auto custom-scrollbar min-h-0">
               <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-10 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200/60 dark:border-zinc-800/60 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 select-none">
-                <tr>
-                  <th className="py-2.5 pl-5 pr-2 w-10">
-                    <input
-                      type="checkbox"
-                      checked={entities.length > 0 && selectedIds.size === entities.length}
-                      ref={(el) => {
-                        if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < entities.length;
-                      }}
-                      onChange={toggleSelectAll}
-                      className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
-                      title={selectedIds.size === entities.length && entities.length > 0 ? "Deselect all" : "Select all"}
-                    />
-                  </th>
-                  <th className="py-2.5 px-3">Entity</th>
-                  <th className="py-2.5 px-3 w-28">Entity Key</th>
-                  <th className="py-2.5 px-3 w-32">Entity Type</th>
-                  <th className="py-2.5 px-3">Role / Primary Org / Tax ID</th>
-                  <th className="py-2.5 px-3">Contact Channels</th>
-                  <th className="py-2.5 px-3">Classifications</th>
-                  <th className="py-2.5 px-3">Account Owner</th>
-                  <th className="py-2.5 px-3">Linked Activity</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 pl-3 pr-5 text-right w-24">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200/50 dark:divide-zinc-800/50 text-xs">
-                    {loading ? (
-                      <tr>
-                        <td colSpan={11} className="py-20 text-center">
-                          <div className="flex flex-col items-center gap-2">
-                            <AuroraSpinner />
-                            <span className="text-xs text-zinc-500">Loading directory entities...</span>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : entities.length === 0 ? (
-                      <tr>
-                        <td colSpan={11} className="py-20 text-center">
-                          <div className="max-w-xs mx-auto space-y-2">
-                            <Users size={32} className="mx-auto text-zinc-300 dark:text-zinc-700" />
-                            <p className="text-sm font-bold text-zinc-900 dark:text-white">
-                              No matching directory records
-                            </p>
-                            <p className="text-xs text-zinc-500">
-                              Try adjusting your search or classification filters, or add a new entity.
-                            </p>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : (
-                      entities.map((entity) => {
-                        const isPerson = entity.partyType === 'PERSON';
-                        const displayName =
-                          entity.displayName ||
-                          (isPerson
-                            ? `${entity.person?.firstName || ''} ${entity.person?.lastName || ''}`.trim()
-                            : entity.organization?.legalName || 'Unnamed Entity');
-                        const relCount =
-                          (entity._count?.sourceRelationships || 0) +
-                          (entity._count?.targetRelationships || 0);
-                        const finCount =
-                          (entity._count?.invoices || 0) +
-                          (entity._count?.bills || 0) +
-                          (entity._count?.posOrders || 0) +
-                          (entity._count?.paymentTransactions || 0);
+                <thead className="sticky top-0 z-10 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm border-b border-zinc-200/80 dark:border-zinc-800 text-xs font-medium text-zinc-500 dark:text-zinc-400 select-none">
+                  <tr>
+                    <th className="py-2.5 pl-5 pr-2 w-10">
+                      <input
+                        type="checkbox"
+                        checked={entities.length > 0 && selectedIds.size === entities.length}
+                        ref={(el) => {
+                          if (el)
+                            el.indeterminate =
+                              selectedIds.size > 0 && selectedIds.size < entities.length;
+                        }}
+                        onChange={toggleSelectAll}
+                        className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer align-middle"
+                        title={
+                          selectedIds.size === entities.length && entities.length > 0
+                            ? 'Deselect all'
+                            : 'Select all'
+                        }
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 font-medium">Name</th>
+                    <th className="py-2.5 px-3 font-medium">Role & organisation</th>
+                    <th className="py-2.5 px-3 font-medium">Contact</th>
+                    <th className="py-2.5 px-3 font-medium">Labels</th>
+                    <th className="py-2.5 px-3 font-medium">Owner</th>
+                    <th className="py-2.5 px-3 font-medium w-28">Status</th>
+                    <th className="py-2.5 pl-2 pr-5 w-20" aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-[13px]">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={8} className="py-20 text-center">
+                        <PageLoader
+                          variant="compact"
+                          label="Loading directory..."
+                          className="py-4"
+                        />
+                      </td>
+                    </tr>
+                  ) : entities.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-20 text-center">
+                        <div className="max-w-xs mx-auto space-y-2">
+                          <Users size={32} className="mx-auto text-zinc-300 dark:text-zinc-700" />
+                          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                            No matching contacts or organisations
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            Try adjusting your search or filters, or add a new entity.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    entities.map((entity) => {
+                      const isPerson = entity.partyType === 'PERSON';
+                      const displayName =
+                        entity.displayName ||
+                        (isPerson
+                          ? `${entity.person?.firstName || ''} ${entity.person?.lastName || ''}`.trim()
+                          : entity.organization?.legalName || 'Unnamed entity');
+                      const avatarSrc = entity.avatarUrl || entity.person?.avatarUrl;
+                      const relCount =
+                        (entity._count?.sourceRelationships || 0) +
+                        (entity._count?.targetRelationships || 0);
+                      const finCount =
+                        (entity._count?.invoices || 0) +
+                        (entity._count?.bills || 0) +
+                        (entity._count?.posOrders || 0) +
+                        (entity._count?.paymentTransactions || 0);
+                      const linkedTotal = relCount + finCount;
+                      const isSelected = selectedIds.has(entity.id);
 
-                        return (
-                          <tr
-                            key={entity.id}
-                            onClick={() => navigate(`/workspace/apps/directory/${entity.id}`)}
-                            className="group hover:bg-indigo-50/30 dark:hover:bg-indigo-500/[0.04] transition-colors cursor-pointer"
+                      return (
+                        <tr
+                          key={entity.id}
+                          onClick={() => navigate(`/workspace/apps/directory/${entity.id}`)}
+                          className={cn(
+                            'group transition-colors cursor-pointer',
+                            isSelected
+                              ? 'bg-indigo-50/60 dark:bg-indigo-500/10'
+                              : 'hover:bg-zinc-50/90 dark:hover:bg-zinc-900/60'
+                          )}
+                        >
+                          {/* Checkbox */}
+                          <td
+                            className="py-2.5 pl-5 pr-2 w-10"
+                            onClick={(e) => toggleSelectEntity(e, entity.id)}
                           >
-                            <td
-                              className="py-3 pl-5 pr-2"
-                              onClick={(e) => toggleSelectEntity(e, entity.id)}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedIds.has(entity.id)}
-                                  onChange={(e) => {
-                                    e.stopPropagation();
-                                    toggleSelectEntity(e as any, entity.id);
-                                  }}
-                                  className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleStar(e, entity)}
-                                  className="text-zinc-300 hover:text-amber-500 transition-colors"
-                                >
-                                  <Star
-                                    size={13}
-                                    className={
-                                      entity.isStarred ? 'fill-amber-500 text-amber-500' : ''
-                                    }
-                                  />
-                                </button>
-                              </div>
-                            </td>
-
-                            {/* Entity Name & Avatar */}
-                            <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
-                              <PartyProfileTrigger
-                                partyId={entity.id}
-                                className="flex items-center gap-3 text-left group/entity"
-                              >
-                                {isPerson ? (
-                                  <UserAvatarWithPresence
-                                    name={displayName}
-                                    avatarUrl={entity.avatarUrl || entity.person?.avatarUrl}
-                                    status="AVAILABLE"
-                                    size="sm"
-                                  />
-                                ) : entity.avatarUrl ? (
-                                  <img
-                                    src={entity.avatarUrl}
-                                    alt={displayName}
-                                    className="w-8 h-8 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0 bg-white dark:bg-zinc-900"
-                                  />
-                                ) : (
-                                  <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                                    <Building2 size={15} />
-                                  </div>
-                                )}
-                                <span className="font-bold text-zinc-900 dark:text-white group-hover/entity:text-indigo-600 dark:group-hover/entity:text-indigo-400 transition-colors truncate">
-                                  {displayName}
-                                </span>
-                              </PartyProfileTrigger>
-                            </td>
-
-                            {/* Entity Key Column */}
-                            <td className="py-3 px-3">
-                              {entity.partyCode ? (
-                                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-semibold border border-zinc-200/60 dark:border-zinc-700/60 inline-block">
-                                  {entity.partyCode}
-                                </span>
-                              ) : (
-                                <span className="text-zinc-400 font-mono text-xs">—</span>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                toggleSelectEntity(e as any, entity.id);
+                              }}
+                              className={cn(
+                                'w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer align-middle transition-opacity',
+                                isSelected || selectedIds.size > 0
+                                  ? 'opacity-100'
+                                  : 'opacity-40 group-hover:opacity-100'
                               )}
-                            </td>
+                            />
+                          </td>
 
-                            {/* Entity Type Column */}
-                            <td className="py-3 px-3">
-                              <span
-                                className={cn(
-                                  "px-2 py-0.5 rounded text-[11px] font-medium inline-flex items-center gap-1",
-                                  isPerson
-                                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                                    : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
-                                )}
-                              >
-                                {isPerson ? 'Person' : 'Organisation'}
-                              </span>
-                            </td>
-
-                            {/* Role / Primary Org / Tax ID */}
-                            <td className="py-3 px-3">
-                              {isPerson ? (
-                                <div className="space-y-0.5">
-                                  <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                                    {entity.person?.jobTitle || '—'}
-                                  </p>
-                                  {entity.person?.primaryOrgPartyId ? (
-                                    <div onClick={(e) => e.stopPropagation()}>
-                                      <PartyProfileTrigger
-                                        partyId={entity.person.primaryOrgPartyId}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                                      >
-                                        <Building2 size={10} />
-                                        <span>{entity.person.primaryOrgName || 'Primary Org'}</span>
-                                      </PartyProfileTrigger>
-                                    </div>
-                                  ) : (
-                                    <span className="text-[10px] text-zinc-400">
-                                      {entity.person?.primaryOrgName || 'Independent'}
-                                    </span>
+                          {/* Name + Clean Avatar + Subtle Key */}
+                          <td className="py-2.5 px-3 max-w-[280px]">
+                            <PartyProfileTrigger
+                              partyId={entity.id}
+                              onClickBehavior="hover_only"
+                              className="flex items-center gap-3 text-left group/entity min-w-0"
+                            >
+                              {avatarSrc ? (
+                                <img
+                                  src={avatarSrc}
+                                  alt={displayName}
+                                  className={cn(
+                                    'w-8 h-8 object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800',
+                                    isPerson ? 'rounded-full' : 'rounded-lg'
                                   )}
+                                />
+                              ) : isPerson ? (
+                                <div
+                                  className={cn(
+                                    'w-8 h-8 rounded-full flex items-center justify-center text-xs font-medium shrink-0 select-none',
+                                    getAvatarTone(displayName)
+                                  )}
+                                >
+                                  {getInitials(displayName)}
                                 </div>
                               ) : (
-                                <div className="space-y-0.5">
-                                  <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                                    {entity.organization?.tradingName ||
-                                      entity.organization?.orgStructureType ||
-                                      'Corporate Entity'}
-                                  </p>
-                                  {entity.organization?.taxIdentifier && (
-                                    <p className="text-[10px] font-mono text-zinc-500">
-                                      Tax ID: {entity.organization.taxIdentifier}
+                                <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                                  <Building2 size={15} />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100 group-hover/entity:text-indigo-600 dark:group-hover/entity:text-indigo-400 transition-colors truncate">
+                                  {displayName}
+                                </p>
+                                <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1.5">
+                                  {entity.partyCode && (
+                                    <span className="font-mono">{entity.partyCode}</span>
+                                  )}
+                                  {!isPerson && (
+                                    <>
+                                      {entity.partyCode && <span>·</span>}
+                                      <span>Organisation</span>
+                                    </>
+                                  )}
+                                </p>
+                              </div>
+                            </PartyProfileTrigger>
+                          </td>
+
+                          {/* Role & organisation */}
+                          <td className="py-3 px-3 max-w-[240px]">
+                            {isPerson ? (
+                              entity.person?.jobTitle || entity.person?.primaryOrgName || entity.person?.primaryOrgPartyId ? (
+                                <div className="min-w-0">
+                                  {entity.person?.jobTitle && (
+                                    <p className="text-[13px] text-zinc-800 dark:text-zinc-200 truncate">
+                                      {entity.person.jobTitle}
                                     </p>
                                   )}
+                                  {entity.person?.primaryOrgPartyId ? (
+                                    <div className="mt-0.5">
+                                      <span
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-block max-w-full"
+                                      >
+                                        <PartyProfileTrigger
+                                          partyId={entity.person.primaryOrgPartyId}
+                                          className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline truncate max-w-full"
+                                        >
+                                          <span className="truncate">
+                                            {entity.person.primaryOrgName || 'Organisation'}
+                                          </span>
+                                        </PartyProfileTrigger>
+                                      </span>
+                                    </div>
+                                  ) : entity.person?.primaryOrgName ? (
+                                    <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                                      {entity.person.primaryOrgName}
+                                    </p>
+                                  ) : null}
                                 </div>
-                              )}
-                            </td>
+                              ) : (
+                                <span className="text-xs text-zinc-300 dark:text-zinc-700">—</span>
+                              )
+                            ) : (
+                              <div className="min-w-0">
+                                <p className="text-[13px] text-zinc-800 dark:text-zinc-200 truncate">
+                                  {entity.organization?.tradingName ||
+                                    formatOrgStructure(entity.organization?.orgStructureType) ||
+                                    entity.organization?.industry ||
+                                    'Organisation'}
+                                </p>
+                                {entity.organization?.taxIdentifier && (
+                                  <p className="text-xs text-zinc-400 font-mono truncate mt-0.5">
+                                    {entity.organization.taxIdentifier}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </td>
 
-                            {/* Contact Channels */}
-                            <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
-                              <div className="space-y-1">
-                                {entity.email ? (
-                                  <div className="flex items-center gap-1.5">
+                          {/* Contact */}
+                          <td className="py-2.5 px-3 max-w-[220px]">
+                            {entity.email || entity.phone || entity.mobile ? (
+                              <div className="space-y-0.5 min-w-0">
+                                {entity.email && (
+                                  <div className="flex items-center gap-1 min-w-0">
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={(e) => {
+                                        e.stopPropagation();
                                         navigate(
                                           `/workspace/apps/inbox?composeTo=${encodeURIComponent(
                                             entity.email
                                           )}&partyId=${entity.id}`
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 truncate max-w-[170px]"
-                                      title="Compose email in Aurora Inbox"
+                                        );
+                                      }}
+                                      className="text-[13px] text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 truncate cursor-pointer"
+                                      title="Compose email"
                                     >
-                                      <Mail size={11} className="text-zinc-400 shrink-0" />
-                                      <span className="truncate">{entity.email}</span>
+                                      {entity.email}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={(e) =>
                                         handleCopy(e, entity.email, `email-${entity.id}`)
                                       }
-                                      className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-700 p-0.5 transition-opacity"
+                                      className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-1 rounded-full hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-all shrink-0 cursor-pointer"
+                                      title="Copy email"
                                     >
                                       {copiedId === `email-${entity.id}` ? (
-                                        <Check size={10} className="text-emerald-500" />
+                                        <Check size={11} className="text-emerald-500" />
                                       ) : (
-                                        <Copy size={10} />
+                                        <Copy size={11} />
                                       )}
                                     </button>
                                   </div>
-                                ) : null}
-                                {entity.phone || entity.mobile ? (
-                                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                                    <Phone size={11} className="text-zinc-400 shrink-0" />
-                                    <span>{entity.phone || entity.mobile}</span>
-                                  </div>
-                                ) : !entity.email ? (
-                                  <span className="text-[11px] text-zinc-400">—</span>
-                                ) : null}
-                              </div>
-                            </td>
-
-                            {/* Classifications */}
-                            <td className="py-3 px-3">
-                              <div className="flex flex-wrap gap-1 max-w-[180px]">
-                                {Array.isArray(entity.classifications) &&
-                                entity.classifications.length > 0 ? (
-                                  entity.classifications.slice(0, 3).map((tag: string) => (
-                                    <span
-                                      key={tag}
-                                      className={cn(
-                                        'px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border',
-                                        CLASSIFICATION_STYLES[tag] ||
-                                          'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
-                                      )}
-                                    >
-                                      {tag}
-                                    </span>
-                                  ))
-                                ) : (
-                                  <span className="text-[10px] text-zinc-400">—</span>
+                                )}
+                                {(entity.phone || entity.mobile) && (
+                                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                                    {entity.phone || entity.mobile}
+                                  </p>
                                 )}
                               </div>
-                            </td>
+                            ) : (
+                              <span className="text-xs text-zinc-300 dark:text-zinc-700">—</span>
+                            )}
+                          </td>
 
-                            {/* Account Owner */}
-                            <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
-                              {entity.accountOwner ? (
+                          {/* Labels (Soft Google-style Tonal Chips) */}
+                          <td className="py-2.5 px-3">
+                            {Array.isArray(entity.classifications) &&
+                            entity.classifications.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5 max-w-[180px]">
+                                {entity.classifications.slice(0, 3).map((tag: string) => (
+                                  <span
+                                    key={tag}
+                                    className={cn(
+                                      'px-2.5 py-0.5 rounded-full text-[11px] font-medium',
+                                      CLASSIFICATION_STYLES[tag.toUpperCase()] ||
+                                        'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                                    )}
+                                  >
+                                    {formatClassification(tag)}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+
+                          {/* Owner */}
+                          <td className="py-2.5 px-3">
+                            {entity.accountOwner ? (
+                              <span
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex max-w-full"
+                              >
                                 <UserProfileTrigger
                                   userId={entity.accountOwner.id}
-                                  className="inline-flex items-center gap-2 hover:opacity-80"
+                                  className="inline-flex items-center gap-2 hover:opacity-80 min-w-0"
                                 >
-                                  <UserAvatarWithPresence
-                                    name={entity.accountOwner.name}
-                                    avatarUrl={entity.accountOwner.avatarUrl}
-                                    status="AVAILABLE"
-                                    size="xs"
-                                  />
-                                  <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 truncate max-w-[110px]">
+                                  {entity.accountOwner.avatarUrl ? (
+                                    <img
+                                      src={entity.accountOwner.avatarUrl}
+                                      alt={entity.accountOwner.name}
+                                      className="w-6 h-6 rounded-full object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800"
+                                    />
+                                  ) : (
+                                    <div
+                                      className={cn(
+                                        'w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium shrink-0',
+                                        getAvatarTone(entity.accountOwner.name || 'U')
+                                      )}
+                                    >
+                                      {getInitials(entity.accountOwner.name || 'U')}
+                                    </div>
+                                  )}
+                                  <span className="text-xs text-zinc-700 dark:text-zinc-300 truncate max-w-[120px]">
                                     {entity.accountOwner.name}
                                   </span>
                                 </UserProfileTrigger>
-                              ) : (
-                                <span className="text-[10px] text-zinc-400">Unassigned</span>
-                              )}
-                            </td>
+                              </span>
+                            ) : (
+                              <span className="text-xs text-zinc-400">Unassigned</span>
+                            )}
+                          </td>
 
-                            {/* 360° Activity Counts */}
-                            <td className="py-3 px-3">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-300"
-                                  title="Connected Relationships"
-                                >
-                                  <Link2 size={10} className="text-indigo-500" />
-                                  {relCount}
-                                </span>
-                                {finCount > 0 && (
-                                  <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
-                                    title="Invoices, Bills & Orders"
-                                  >
-                                    <DollarSign size={10} />
-                                    {finCount}
-                                  </span>
+                          {/* Status */}
+                          <td className="py-3 px-3 w-28">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  'w-1.5 h-1.5 rounded-full shrink-0',
+                                  entity.status === 'VERIFIED' || entity.status === 'ACTIVE'
+                                    ? 'bg-emerald-500'
+                                    : entity.status === 'PENDING_REVIEW'
+                                    ? 'bg-amber-500'
+                                    : entity.status === 'FLAGGED'
+                                    ? 'bg-rose-500'
+                                    : 'bg-zinc-400'
                                 )}
-                              </div>
-                            </td>
+                              />
+                              <span className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                                {formatStatusLabel(entity.status)}
+                              </span>
+                            </div>
+                          </td>
 
-                            {/* Status */}
-                            <td className="py-3 px-3">
-                              <div className="flex items-center gap-1.5">
+                          {/* Trailing Quick Actions (Linked Count + Hover Star) */}
+                          <td className="py-2.5 pl-2 pr-5 text-right w-20">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              {linkedTotal > 0 && (
                                 <span
-                                  className={cn(
-                                    'w-1.5 h-1.5 rounded-full',
-                                    entity.status === 'VERIFIED' || entity.status === 'ACTIVE'
-                                      ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
-                                      : entity.status === 'PENDING_REVIEW'
-                                      ? 'bg-amber-500'
-                                      : entity.status === 'FLAGGED'
-                                      ? 'bg-rose-500'
-                                      : 'bg-zinc-400'
-                                  )}
-                                />
-                                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 capitalize">
-                                  {String(entity.status || 'ACTIVE')
-                                    .replace(/_/g, ' ')
-                                    .toLowerCase()}
+                                  className="inline-flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums"
+                                  title={`${relCount} relationship${relCount === 1 ? '' : 's'}${finCount > 0 ? `, ${finCount} financial record${finCount === 1 ? '' : 's'}` : ''}`}
+                                >
+                                  <Link2 size={12} />
+                                  {linkedTotal}
                                 </span>
-                              </div>
-                            </td>
+                              )}
 
-                            {/* Actions */}
-                            <td className="py-3 pl-3 pr-5 text-right">
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/workspace/apps/directory/${entity.id}`);
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all"
+                                onClick={(e) => handleToggleStar(e, entity)}
+                                className={cn(
+                                  'p-1 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-all cursor-pointer',
+                                  entity.isStarred
+                                    ? 'opacity-100 text-amber-500'
+                                    : 'opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-amber-500'
+                                )}
+                                title={entity.isStarred ? 'Remove star' : 'Star contact'}
                               >
-                                <span>Profile</span>
-                                <ChevronRight size={13} />
+                                <Star
+                                  size={14}
+                                  className={entity.isStarred ? 'fill-amber-500 text-amber-500' : ''}
+                                />
                               </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Clean Google Material Pagination Footer */}
+            <div className="flex flex-row items-center justify-between border-t border-zinc-200/70 dark:border-zinc-800 gap-2 bg-white dark:bg-zinc-950 shrink-0 select-none h-11 px-5">
+              <div className="flex items-center gap-4 min-w-0 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="tabular-nums">
+                  {totalCount > 0 ? (page - 1) * pageSize + 1 : 0}–
+                  {Math.min(page * pageSize, totalCount)} of {totalCount}
+                </span>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="hidden sm:inline">Rows per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md px-1.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200 outline-none cursor-pointer transition-colors"
+                  >
+                    {[25, 50, 100].map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              {/* Sticky Pagination & Count Footer - Matching Table.tsx and sidebar alignment */}
-              <div className="flex flex-row items-center justify-between border-t border-zinc-200 dark:border-zinc-800 gap-2 bg-zinc-50 dark:bg-zinc-900 shrink-0 select-none h-12 px-6">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider truncate">
-                    Showing <span className="text-zinc-900 dark:text-zinc-100">{totalCount > 0 ? (page - 1) * pageSize + 1 : 0}</span> to <span className="text-zinc-900 dark:text-zinc-100">{Math.min(page * pageSize, totalCount)}</span> of <span className="text-zinc-900 dark:text-zinc-100">{totalCount}</span> records
-                  </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={page === 1 || loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPage((prev) => Math.max(1, prev - 1));
+                  }}
+                  title="Previous page"
+                  className="flex items-center justify-center h-8 w-8 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={16} />
+                </button>
 
-                  <div className="flex items-center gap-1 text-xs text-zinc-400 shrink-0">
-                    <span className="text-[9px] font-bold uppercase tracking-wider hidden sm:inline">Per page:</span>
-                    <select
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                      className="bg-white/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-md px-1.5 py-0.5 text-[11px] text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
-                    >
-                      {[25, 50, 100].map((opt) => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button 
-                    variant="secondary" 
-                    size="sm" 
-                    className="h-7 w-7 p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 disabled:opacity-40 disabled:pointer-events-none"
-                    disabled={page === 1 || loading}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPage((prev) => Math.max(1, prev - 1));
-                    }}
-                    title="Previous page"
-                  >
-                    <ChevronLeft size={13} />
-                  </Button>
-                  
-                  <div className="flex items-center gap-0.5 mx-0.5 sm:mx-1">
-                    {pageNumbers.map((p, idx) => {
-                      if (typeof p === 'string') {
-                        return <span key={`ellipsis-${idx}`} className="text-zinc-400 px-0.5 text-xs select-none">...</span>;
-                      }
-                      const pageNum = p as number;
+                <div className="flex items-center gap-0.5 mx-0.5">
+                  {pageNumbers.map((p, idx) => {
+                    if (typeof p === 'string') {
                       return (
-                        <button
-                          key={pageNum}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPage(pageNum);
-                          }}
-                          className={cn(
-                            'px-1.5 rounded-md font-bold transition-all cursor-pointer select-none h-7 min-w-[28px] text-xs',
-                            page === pageNum 
-                              ? 'bg-indigo-600 text-white shadow-xs' 
-                              : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5'
-                          )}
+                        <span
+                          key={`ellipsis-${idx}`}
+                          className="text-zinc-400 px-1 text-xs select-none"
                         >
-                          {pageNum}
-                        </button>
+                          ...
+                        </span>
                       );
-                    })}
-                  </div>
-
-                  <Button 
-                    variant="secondary" 
-                    size="sm" 
-                    className="h-7 w-7 p-0 rounded-lg bg-white dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 disabled:opacity-40 disabled:pointer-events-none"
-                    disabled={page >= totalPages || loading}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPage((prev) => Math.min(totalPages, prev + 1));
-                    }}
-                    title="Next page"
-                  >
-                    <ChevronRight size={13} />
-                  </Button>
+                    }
+                    const pageNum = p as number;
+                    return (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPage(pageNum);
+                        }}
+                        className={cn(
+                          'rounded-full font-medium transition-colors cursor-pointer select-none h-7 min-w-[28px] px-2 text-xs tabular-nums',
+                          page === pageNum
+                            ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        )}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
                 </div>
+
+                <button
+                  type="button"
+                  disabled={page >= totalPages || loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPage((prev) => Math.min(totalPages, prev + 1));
+                  }}
+                  title="Next page"
+                  className="flex items-center justify-center h-8 w-8 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                >
+                  <ChevronRight size={16} />
+                </button>
               </div>
             </div>
-          ) : viewMode === 'split' ? (
+          </div>
+        ) : viewMode === 'split' ? (
               /* SPLIT-PANE 360° INSPECTOR VIEW */
               <div className="flex-1 flex divide-x divide-zinc-200/70 dark:divide-zinc-800/70 overflow-hidden min-h-0">
                 {/* Left Master List */}
@@ -1455,10 +1581,7 @@ export const PeopleOrgDirectory = () => {
                 {/* Right Live 360° Inspector */}
                 <div className="hidden md:flex flex-1 flex-col overflow-y-auto p-6 custom-scrollbar bg-zinc-50/30 dark:bg-zinc-950/20">
                   {inspectorLoading || !inspectorData ? (
-                    <div className="flex-1 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                      <AuroraSpinner />
-                      <span className="text-xs">Loading...</span>
-                    </div>
+                    <PageLoader variant="compact" label="Loading profile preview..." className="flex-1" />
                   ) : (
                     <div className="space-y-6">
                       {/* Inspector Header */}
@@ -1538,28 +1661,28 @@ export const PeopleOrgDirectory = () => {
                       {/* Vital Pulse Grid */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800">
-                          <p className="text-[10px] font-bold uppercase text-zinc-400">
-                            Anything Linked
+                          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            Linked items
                           </p>
-                          <p className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
+                          <p className="text-lg font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5 tabular-nums">
                             {inspectorLinked?.counts?.total ||
                               inspectorData.linkedSummary?.totalLinked ||
                               0}
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800">
-                          <p className="text-[10px] font-bold uppercase text-zinc-400">
-                            Module Records
+                          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            Module records
                           </p>
-                          <p className="text-lg font-black text-zinc-900 dark:text-white mt-0.5">
+                          <p className="text-lg font-semibold text-zinc-900 dark:text-white mt-0.5 tabular-nums">
                             {inspectorLinked?.counts?.moduleRecords || 0}
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800">
-                          <p className="text-[10px] font-bold uppercase text-zinc-400">
-                            Lifetime Revenue
+                          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            Lifetime revenue
                           </p>
-                          <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
                             $
                             {Number(
                               inspectorData.financialSnapshot?.lifetimeValue || 0
@@ -1567,10 +1690,10 @@ export const PeopleOrgDirectory = () => {
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800">
-                          <p className="text-[10px] font-bold uppercase text-zinc-400">
-                            Open AR Balance
+                          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            Open AR balance
                           </p>
-                          <p className="text-lg font-black text-amber-600 dark:text-amber-400 mt-0.5">
+                          <p className="text-lg font-semibold text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">
                             $
                             {Number(
                               inspectorData.financialSnapshot?.outstandingAR || 0
@@ -1582,10 +1705,9 @@ export const PeopleOrgDirectory = () => {
                       {/* Anything Linked Preview Stream */}
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                          <h3 className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                             <Layers size={14} className="text-indigo-500" />
-                            Anything Linked Across Platform (
-                            {inspectorLinked?.items?.length || 0})
+                            Linked across platform ({inspectorLinked?.items?.length || 0})
                           </h3>
                         </div>
                         <div className="space-y-2">
@@ -1597,10 +1719,10 @@ export const PeopleOrgDirectory = () => {
                             >
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
-                                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[9px] font-bold uppercase">
-                                    {item.category?.replace(/_/g, ' ')}
+                                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-medium">
+                                    {formatClassification(item.category || '')}
                                   </span>
-                                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                                  <p className="text-xs font-medium text-zinc-900 dark:text-white truncate">
                                     {item.title}
                                   </p>
                                 </div>
@@ -1609,14 +1731,14 @@ export const PeopleOrgDirectory = () => {
                                 </p>
                               </div>
                               {item.amount !== undefined && item.amount !== null && (
-                                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
                                   ${Number(item.amount).toLocaleString()}
                                 </span>
                               )}
                             </div>
                           ))}
                           {(!inspectorLinked?.items || inspectorLinked.items.length === 0) && (
-                            <p className="text-xs text-zinc-400 italic py-4">
+                            <p className="text-xs text-zinc-400 py-4">
                               No linked platform records yet.
                             </p>
                           )}
@@ -1636,46 +1758,54 @@ export const PeopleOrgDirectory = () => {
                     (isPerson
                       ? `${entity.person?.firstName || ''} ${entity.person?.lastName || ''}`.trim()
                       : entity.organization?.legalName || 'Unnamed');
+                  const avatarSrc = entity.avatarUrl || entity.person?.avatarUrl;
 
                   return (
                     <div
                       key={entity.id}
                       onClick={() => navigate(`/workspace/apps/directory/${entity.id}`)}
-                      className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/40 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
+                      className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
-                          <div onClick={(e) => e.stopPropagation()}>
+                          <div onClick={(e) => e.stopPropagation()} className="min-w-0">
                             <PartyProfileTrigger
                               partyId={entity.id}
-                              className="flex items-center gap-3 text-left"
+                              className="flex items-center gap-3 text-left min-w-0"
                             >
-                              {entity.avatarUrl ? (
+                              {avatarSrc ? (
                                 <img
-                                  src={entity.avatarUrl}
+                                  src={avatarSrc}
                                   alt={displayName}
-                                  className="w-10 h-10 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0 bg-white dark:bg-zinc-900"
+                                  className={cn(
+                                    'w-10 h-10 object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800',
+                                    isPerson ? 'rounded-full' : 'rounded-xl'
+                                  )}
                                 />
-                              ) : (
+                              ) : isPerson ? (
                                 <div
                                   className={cn(
-                                    'w-10 h-10 rounded-xl flex items-center justify-center border shrink-0',
-                                    isPerson
-                                      ? 'bg-amber-500/10 border-amber-500/20 text-amber-600'
-                                      : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-600'
+                                    'w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium shrink-0',
+                                    getAvatarTone(displayName)
                                   )}
                                 >
-                                  {isPerson ? <User size={18} /> : <Building2 size={18} />}
+                                  {getInitials(displayName)}
+                                </div>
+                              ) : (
+                                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                                  <Building2 size={18} />
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-zinc-900 dark:text-white truncate hover:text-indigo-600">
+                                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate hover:text-indigo-600 dark:hover:text-indigo-400">
                                   {displayName}
                                 </p>
-                                <p className="text-[10px] text-zinc-500 truncate">
+                                <p className="text-xs text-zinc-500 truncate">
                                   {isPerson
-                                    ? entity.person?.jobTitle || 'Individual'
-                                    : entity.organization?.industry || 'Organisation'}
+                                    ? entity.person?.jobTitle || entity.person?.primaryOrgName || 'Individual'
+                                    : formatOrgStructure(entity.organization?.orgStructureType) ||
+                                      entity.organization?.industry ||
+                                      'Organisation'}
                                 </p>
                               </div>
                             </PartyProfileTrigger>
@@ -1683,7 +1813,7 @@ export const PeopleOrgDirectory = () => {
                           <button
                             type="button"
                             onClick={(e) => handleToggleStar(e, entity)}
-                            className="text-zinc-300 hover:text-amber-500"
+                            className="p-1 rounded-full text-zinc-300 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
                           >
                             <Star
                               size={14}
@@ -1692,20 +1822,22 @@ export const PeopleOrgDirectory = () => {
                           </button>
                         </div>
 
-                        <div className="space-y-1 text-[11px] text-zinc-500">
-                          {entity.email && (
-                            <div className="flex items-center gap-1.5 truncate">
-                              <Mail size={11} className="text-zinc-400 shrink-0" />
-                              <span className="truncate">{entity.email}</span>
-                            </div>
-                          )}
-                          {(entity.phone || entity.mobile) && (
-                            <div className="flex items-center gap-1.5">
-                              <Phone size={11} className="text-zinc-400 shrink-0" />
-                              <span>{entity.phone || entity.mobile}</span>
-                            </div>
-                          )}
-                        </div>
+                        {(entity.email || entity.phone || entity.mobile) && (
+                          <div className="space-y-1 text-xs text-zinc-500">
+                            {entity.email && (
+                              <div className="flex items-center gap-1.5 truncate">
+                                <Mail size={12} className="text-zinc-400 shrink-0" />
+                                <span className="truncate">{entity.email}</span>
+                              </div>
+                            )}
+                            {(entity.phone || entity.mobile) && (
+                              <div className="flex items-center gap-1.5">
+                                <Phone size={12} className="text-zinc-400 shrink-0" />
+                                <span>{entity.phone || entity.mobile}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -1713,13 +1845,17 @@ export const PeopleOrgDirectory = () => {
                           {(entity.classifications || []).slice(0, 2).map((tag: string) => (
                             <span
                               key={tag}
-                              className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[9px] font-bold text-zinc-600 dark:text-zinc-400"
+                              className={cn(
+                                'px-2 py-0.5 rounded-full text-[11px] font-medium',
+                                CLASSIFICATION_STYLES[tag.toUpperCase()] ||
+                                  'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                              )}
                             >
-                              {tag}
+                              {formatClassification(tag)}
                             </span>
                           ))}
                         </div>
-                        <span className="text-[10px] font-mono text-zinc-400">
+                        <span className="text-[11px] font-mono text-zinc-400">
                           {entity.partyCode}
                         </span>
                       </div>
@@ -1804,7 +1940,7 @@ export const PeopleOrgDirectory = () => {
             {showScheduleConfig && (
               <div className="pt-3 border-t border-zinc-200/60 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                  <label className="text-xs font-medium text-zinc-400 block mb-1">
                     Scheduled Time
                   </label>
                   <input
@@ -1816,7 +1952,7 @@ export const PeopleOrgDirectory = () => {
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
+                  <label className="text-xs font-medium text-zinc-400 block mb-1">
                     Matching Sensitivity
                   </label>
                   <select
@@ -1887,12 +2023,7 @@ export const PeopleOrgDirectory = () => {
           </div>
 
           {loadingDuplicates ? (
-            <div className="py-16 flex flex-col items-center justify-center gap-3">
-              <AuroraSpinner />
-              <p className="text-xs text-zinc-500">
-                Scanning directory for email, tax ID, phone, and fuzzy name collisions...
-              </p>
-            </div>
+            <PageLoader variant="compact" label="Scanning directory for email, tax ID, phone, and fuzzy name collisions..." className="py-16" />
           ) : duplicateClusters.length === 0 ? (
             <div className="py-16 text-center space-y-3 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl">
               <CheckCircle2 size={36} className="mx-auto text-emerald-500" />
@@ -2003,8 +2134,8 @@ const FilterGroup = ({
   value: string;
   onChange: (id: string) => void;
 }) => (
-  <div className="space-y-1.5">
-    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{label}</p>
+  <div className="space-y-2">
+    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {options.map((opt) => (
         <button
@@ -2012,10 +2143,10 @@ const FilterGroup = ({
           type="button"
           onClick={() => onChange(opt.id)}
           className={cn(
-            'px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all',
+            'px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer',
             value === opt.id
               ? 'bg-indigo-600 text-white'
-              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
           )}
         >
           {opt.label}

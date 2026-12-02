@@ -1,20 +1,23 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import {
+  useState,
+  useEffect,
+  useMemo } from 'react';
+import { useParams,
+  useNavigate } from 'react-router-dom';
 import { 
-  Search, 
-  Settings2, 
-  Box, 
-  CheckCircle2, 
-  Circle, 
-  ArrowRight, 
-  ShieldCheck, 
-  Zap, 
-  Layout, 
-  Play, 
-  Loader2, 
-  AlertCircle, 
-  Plus, 
-  ArrowLeft, 
+  Search,
+  Settings2,
+  Box,
+  CheckCircle2,
+  Circle,
+  ArrowRight,
+  ShieldCheck,
+  Zap,
+  Layout,
+  Play,
+  AlertCircle,
+  Plus,
+  ArrowLeft,
   ArrowRightLeft,
   FileText,
   Plug,
@@ -22,7 +25,7 @@ import {
   Globe,
   Trash2,
   Code,
-  X
+  X,
 } from 'lucide-react';
 import { NexusSelectionModal } from '../../components/Builder/NexusSelectionModal';
 import { AuroraModal } from '../../components/UI/AuroraModal';
@@ -35,12 +38,13 @@ import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
 import { toast } from 'sonner';
-import { Button } from '../../components/UI/Primitives';
+import { Button, AuroraSpinner } from '../../components/UI/Primitives';
 import { clsx } from 'clsx';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
 import { flattenFields } from '../../lib/utils';
 import { builderCache } from '../../utils/builderCache';
 import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export interface Connector {
   id: string;
@@ -1084,7 +1088,7 @@ const ConnectorSetup = ({
           disabled={saving || Object.keys(secrets).length === 0}
           className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg font-medium text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Save Secure Configuration'}
+          {saving ? <AuroraSpinner className="w-4 h-4 mx-auto" /> : 'Save Secure Configuration'}
         </button>
         <button
           type="button"
@@ -1256,7 +1260,7 @@ const ConnectorTest = ({ connector }: { connector: Connector }) => {
         <div className="space-y-4">
           {inputs.map((input: any) => (
             <div key={input.name} className="space-y-2">
-              <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">{input.label}</label>
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{input.label}</label>
               <input 
                 type="text"
                 placeholder={input.description || `Enter ${input.label}`}
@@ -1272,7 +1276,7 @@ const ConnectorTest = ({ connector }: { connector: Connector }) => {
           disabled={testing}
           className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold text-xs transition-all shadow-md shadow-indigo-500/20"
         >
-          {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Play className="w-4 h-4" /> Run Edge Proxy Test</>}
+          {testing ? <AuroraSpinner className="w-4 h-4" /> : <><Play className="w-4 h-4" /> Run Edge Proxy Test</>}
         </button>
       </div>
 
@@ -1466,9 +1470,7 @@ const ConnectorLogs = ({ connector }: { connector: Connector }) => {
       </div>
 
       {loading ? (
-        <div className="py-12 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
-        </div>
+        <PageLoader variant="compact" label="Loading connectors..." className="py-12" />
       ) : (
         <div className="border border-zinc-200/60 dark:border-zinc-800 rounded-2xl overflow-hidden bg-white/60 dark:bg-zinc-900/40">
           <table className="w-full text-left text-xs">

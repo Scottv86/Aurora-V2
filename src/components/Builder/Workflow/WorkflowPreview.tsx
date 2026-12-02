@@ -11,6 +11,7 @@ import '@xyflow/react/dist/style.css';
 import { Workflow } from '../../../types/platform';
 import { CustomWorkflowNode } from './CustomNode';
 import { CustomWorkflowEdge } from './CustomEdge';
+import { layoutWorkflowGraph } from './workflowLayout';
 
 const nodeTypes = {
   workflowNode: CustomWorkflowNode,
@@ -34,33 +35,46 @@ const WorkflowPreviewContent: React.FC<WorkflowPreviewProps> = ({ workflow, acti
     return set;
   }, [activeNodeId, activeNodeIds]);
 
-  const initialNodes = useMemo(() => 
-    workflow.nodes.map(n => ({
-      id: n.id,
-      type: 'workflowNode',
-      data: { 
-        label: n.name, 
-        type: n.type,
-        isActive: activeSet.has(n.id),
-        readOnly: true,
-        onDelete: () => {} // No-op in preview
-      },
-      position: n.position || { x: 0, y: 0 },
-    })), [workflow, activeSet]);
+  const laidOut = useMemo(() => {
+    const rawNodes = workflow.nodes
+      .filter((n) => n.type !== 'ZONE')
+      .map((n) => ({
+        id: n.id,
+        type: 'workflowNode',
+        data: {
+          label: n.name,
+          type: n.type,
+          actionType: (n as any).actionType || n.config?.actionType,
+          config: n.config || {},
+          isStage: n.isStage,
+          stageDescription: n.stageDescription,
+          substeps: n.substeps || [],
+          isActive: activeSet.has(n.id),
+          readOnly: true,
+        },
+        position: n.position || { x: 0, y: 0 },
+      }));
 
-  const initialEdges = useMemo(() => 
-    workflow.edges.map(e => ({
+    const rawEdges = workflow.edges.map((e) => ({
       id: e.id,
       source: e.source,
       target: e.target,
       label: e.label || e.condition,
       type: 'workflowEdge',
       animated: activeSet.has(e.source),
-      className: activeSet.has(e.source) ? "stroke-indigo-500" : "stroke-zinc-600"
-    })), [workflow, activeSet]);
+      className: activeSet.has(e.source) ? 'stroke-indigo-500' : 'stroke-zinc-600',
+      data: {
+        readOnly: true,
+        actionButtonLabel: e.actionButtonLabel,
+        buttonVariant: e.buttonVariant,
+      },
+    }));
 
-  const [nodes] = useNodesState(initialNodes);
-  const [edges] = useEdgesState(initialEdges);
+    return layoutWorkflowGraph(rawNodes, rawEdges);
+  }, [workflow, activeSet]);
+
+  const [nodes] = useNodesState(laidOut.nodes);
+  const [edges] = useEdgesState(laidOut.edges);
 
   return (
     <div className="h-full w-full bg-zinc-950 rounded-3xl overflow-hidden border border-zinc-800 shadow-2xl">
@@ -70,11 +84,12 @@ const WorkflowPreviewContent: React.FC<WorkflowPreviewProps> = ({ workflow, acti
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
-        fitViewOptions={{ padding: 0.5, maxZoom: 0.6 }}
+        fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
         panOnScroll
+        zoomOnScroll={false}
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
       >

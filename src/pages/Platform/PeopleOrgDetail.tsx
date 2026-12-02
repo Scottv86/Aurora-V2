@@ -37,6 +37,7 @@ import {
   ArrowRight,
   Eye,
   Users,
+  X,
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -72,7 +73,7 @@ const FormSection = ({ title, actions, children, className }: {
   )}>
     <div className="px-3.5 py-2.5 flex items-center justify-between select-none border-b border-zinc-200/60 dark:border-zinc-800/60 rounded-t-xl">
       <div className="flex items-center gap-2 min-w-0">
-        <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider truncate">
+        <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate">
           {title}
         </h5>
       </div>
@@ -92,7 +93,7 @@ const FormField = ({ label, required, children, className }: {
 }) => (
   <div className={cn("space-y-1 relative", className)}>
     {label && (
-      <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5">
+      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-500 flex items-center gap-1.5">
         {label}
         {required && <span className="text-rose-500">*</span>}
       </label>
@@ -227,12 +228,86 @@ const CLASSIFICATION_COLOR_MAP: Record<string, string> = {
   cyan: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30 shadow-xs font-bold',
 };
 
-export const PeopleOrgDetail = () => {
-  const { id } = useParams();
+const DIRECTORY_CONFIG_CACHE_TTL_MS = 60_000;
+const directoryConfigCache = new Map<string, { data: any; ts: number }>();
+
+const DEFAULT_DIRECTORY_STATUSES = [
+  { code: 'VERIFIED', label: 'Verified', color: 'emerald', description: 'Identity and details confirmed', requireReason: false },
+  { code: 'ACTIVE', label: 'Active', color: 'sky', description: 'Active directory entity', requireReason: false },
+  { code: 'PENDING_REVIEW', label: 'Pending Review', color: 'amber', description: 'Awaiting verification or approval', requireReason: false },
+  { code: 'UNVERIFIED', label: 'Unverified', color: 'zinc', description: 'Details not yet verified', requireReason: false },
+  { code: 'FLAGGED', label: 'Flagged', color: 'rose', description: 'Requires attention or compliance hold', requireReason: true },
+  { code: 'INACTIVE', label: 'Inactive', color: 'zinc', description: 'No longer active', requireReason: false },
+  { code: 'ARCHIVED', label: 'Archived', color: 'zinc', description: 'Archived for historical record', requireReason: false },
+  { code: 'DRAFT', label: 'Draft', color: 'indigo', description: 'Incomplete draft record', requireReason: false },
+];
+
+const STATUS_DOT_MAP: Record<string, string> = {
+  emerald: 'bg-emerald-500',
+  amber: 'bg-amber-500',
+  indigo: 'bg-indigo-500',
+  purple: 'bg-purple-500',
+  rose: 'bg-rose-500',
+  sky: 'bg-sky-500',
+  blue: 'bg-blue-500',
+  zinc: 'bg-zinc-400',
+  cyan: 'bg-cyan-500',
+};
+
+export interface PeopleOrgDetailProps {
+  partyId?: string;
+  initialTab?: string;
+  isModal?: boolean;
+  onClose?: () => void;
+  onSwitchParty?: (nextPartyId: string) => void;
+  canGoBack?: boolean;
+  onGoBack?: () => void;
+}
+
+export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
+  partyId: partyIdProp,
+  initialTab: initialTabProp,
+  isModal = false,
+  onClose,
+  onSwitchParty,
+  canGoBack = false,
+  onGoBack,
+} = {}) => {
+  const { id: routeId } = useParams();
+  const id = partyIdProp ?? routeId;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { tenant, setBreadcrumbOverride } = usePlatform();
   const { session } = useAuth();
+
+  const handleExitToDirectory = useCallback(() => {
+    if (isModal && onClose) {
+      onClose();
+      return;
+    }
+    navigate('/workspace/apps/directory');
+  }, [isModal, onClose, navigate]);
+
+  const handleNavigateAway = useCallback(
+    (url: string) => {
+      if (isModal && onClose) {
+        onClose();
+      }
+      navigate(url);
+    },
+    [isModal, onClose, navigate]
+  );
+
+  const handleOpenParty = useCallback(
+    (nextPartyId: string) => {
+      if (isModal && onSwitchParty) {
+        onSwitchParty(nextPartyId);
+        return;
+      }
+      navigate(`/workspace/apps/directory/${nextPartyId}`);
+    },
+    [isModal, onSwitchParty, navigate]
+  );
 
   const [loading, setLoading] = useState(true);
   const [party, setParty] = useState<any>(null);
@@ -240,8 +315,8 @@ export const PeopleOrgDetail = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const initialTab = searchParams.get('tab') || 'overview';
-  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const resolvedInitialTab = initialTabProp || (!isModal ? searchParams.get('tab') : null) || 'overview';
+  const [activeTab, setActiveTab] = useState<string>(resolvedInitialTab);
   const [showRightRail, setShowRightRail] = useState(true);
   const [railTab, setRailTab] = useState<'notes' | 'reminders' | 'audit'>('notes');
 
@@ -292,8 +367,28 @@ export const PeopleOrgDetail = () => {
     useState<any[]>([]);
   const [availableIndustries, setAvailableIndustries] = useState<any[]>([]);
   const [availableLegalStructures, setAvailableLegalStructures] = useState<any[]>([]);
-  const [tenantMembers, setTenantMembers] = useState<any[]>([]);
-  const [allParties, setAllParties] = useState<any[]>([]);
+  const [availableStatuses, setAvailableStatuses] = useState<any[]>(DEFAULT_DIRECTORY_STATUSES);
+  const [statusesListId, setStatusesListId] = useState<string | null>(null);
+  const [statusHistory, setStatusHistory] = useState<any[]>([]);
+
+  // Status Change & History modal state
+  const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<string>('ACTIVE');
+  const [statusReason, setStatusReason] = useState('');
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  // Convert Entity Type modal state
+  const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
+  const [isConverting, setIsConverting] = useState(false);
+  const [convertForm, setConvertForm] = useState({
+    firstName: '',
+    lastName: '',
+    legalName: '',
+    tradingName: '',
+    orgStructureType: 'COMPANY',
+    regenerateCode: true,
+  });
+
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Form state for Overview & Profile
@@ -464,7 +559,7 @@ export const PeopleOrgDetail = () => {
       const data = await res.json();
       if (!res.ok) {
         toast.error('Failed to fetch entity record');
-        navigate('/workspace/apps/directory');
+        handleExitToDirectory();
         return;
       }
 
@@ -473,6 +568,11 @@ export const PeopleOrgDetail = () => {
         setOrgContacts(data.contacts);
       } else {
         setOrgContacts([]);
+      }
+      if (Array.isArray(data.statusHistory)) {
+        setStatusHistory(data.statusHistory);
+      } else {
+        setStatusHistory([]);
       }
       setFormData({
         status: data.status || 'ACTIVE',
@@ -541,14 +641,16 @@ export const PeopleOrgDetail = () => {
         (data.partyType === 'PERSON'
           ? `${data.person?.firstName || ''} ${data.person?.lastName || ''}`.trim()
           : data.organization?.legalName || 'Entity');
-      setBreadcrumbOverride(id, disp);
+      if (!isModal) {
+        setBreadcrumbOverride(id, disp);
+      }
     } catch (err) {
       console.error('Failed to fetch party:', err);
       toast.error('Connection error');
     } finally {
       setLoading(false);
     }
-  }, [id, tenant?.id, getHeaders, navigate, setBreadcrumbOverride]);
+  }, [id, tenant?.id, getHeaders, handleExitToDirectory, isModal, setBreadcrumbOverride]);
 
   const fetchLinkedEverything = useCallback(async () => {
     const token = getToken();
@@ -575,52 +677,64 @@ export const PeopleOrgDetail = () => {
     }
   }, [id, tenant?.id, getToken, includeRollup, getHeaders]);
 
+  const applyDirectoryConfig = useCallback((cfg: any) => {
+    if (!cfg || typeof cfg !== 'object') return;
+    if (Array.isArray(cfg.customFields)) setCustomFields(cfg.customFields);
+    if (Array.isArray(cfg.classifications) && cfg.classifications.length > 0) {
+      setAvailableClassifications(cfg.classifications);
+    }
+    if (Array.isArray(cfg.classificationDetails) && cfg.classificationDetails.length > 0) {
+      setAvailableClassificationDetails(cfg.classificationDetails);
+    }
+    if (Array.isArray(cfg.industries) && cfg.industries.length > 0) {
+      setAvailableIndustries(cfg.industries);
+    }
+    if (Array.isArray(cfg.legalStructures) && cfg.legalStructures.length > 0) {
+      setAvailableLegalStructures(cfg.legalStructures);
+    }
+    if (Array.isArray(cfg.statuses) && cfg.statuses.length > 0) {
+      setAvailableStatuses(cfg.statuses);
+    }
+    if (cfg.statusesListId) {
+      setStatusesListId(cfg.statusesListId);
+    }
+  }, []);
+
   const fetchExtras = useCallback(async () => {
     const token = getToken();
     if (!id || !tenant?.id || !token) return;
     try {
       const headers = getHeaders();
-      const [relRes, configRes, dirRes, membersRes] = await Promise.all([
+      const cachedConfig = directoryConfigCache.get(tenant.id);
+      const hasFreshConfig =
+        cachedConfig && Date.now() - cachedConfig.ts < DIRECTORY_CONFIG_CACHE_TTL_MS;
+
+      if (cachedConfig) {
+        applyDirectoryConfig(cachedConfig.data);
+      }
+
+      const [relRes, configRes] = await Promise.all([
         fetch(`${API_BASE_URL}/api/people-organisations/${id}/relationships`, { headers }),
-        fetch(`${API_BASE_URL}/api/people-organisations/config`, { headers }),
-        fetch(`${API_BASE_URL}/api/people-organisations?limit=250`, { headers }),
-        fetch(`${API_BASE_URL}/api/Platform/users`, { headers }).catch((): Response | null => null),
+        hasFreshConfig
+          ? Promise.resolve(null)
+          : fetch(`${API_BASE_URL}/api/people-organisations/config`, { headers }),
       ]);
 
       if (relRes.ok) setRelationships(await relRes.json());
-      if (configRes.ok) {
+      if (configRes && configRes.ok) {
         const cfg = await configRes.json();
-        if (Array.isArray(cfg.customFields)) setCustomFields(cfg.customFields);
-        if (Array.isArray(cfg.classifications) && cfg.classifications.length > 0) {
-          setAvailableClassifications(cfg.classifications);
-        }
-        if (Array.isArray(cfg.classificationDetails) && cfg.classificationDetails.length > 0) {
-          setAvailableClassificationDetails(cfg.classificationDetails);
-        }
-        if (Array.isArray(cfg.industries) && cfg.industries.length > 0) {
-          setAvailableIndustries(cfg.industries);
-        }
-        if (Array.isArray(cfg.legalStructures) && cfg.legalStructures.length > 0) {
-          setAvailableLegalStructures(cfg.legalStructures);
-        }
-      }
-      if (dirRes.ok) {
-        const dirData = await dirRes.json();
-        setAllParties(Array.isArray(dirData) ? dirData : dirData.parties || []);
-      }
-      if (membersRes && membersRes.ok) {
-        const mData = await membersRes.json();
-        setTenantMembers(Array.isArray(mData) ? mData : mData.users || mData.members || []);
+        directoryConfigCache.set(tenant.id, { data: cfg, ts: Date.now() });
+        applyDirectoryConfig(cfg);
       }
     } catch (err) {
       console.error('Failed to fetch extras:', err);
     }
-  }, [id, tenant?.id, getHeaders]);
+  }, [id, tenant?.id, getToken, getHeaders, applyDirectoryConfig]);
 
-  // Reset or sync activeTab when switching entity records or if URL search param specifies a tab
+  // Reset or sync activeTab when switching entity records or if URL search param / prop specifies a tab
   useEffect(() => {
-    setActiveTab(searchParams.get('tab') || 'overview');
-  }, [id, searchParams]);
+    setActiveTab(initialTabProp || (!isModal ? searchParams.get('tab') : null) || 'overview');
+  }, [id, initialTabProp, isModal, searchParams]);
 
   // Ensure 'contacts' tab is never active on a Person entity
   useEffect(() => {
@@ -629,17 +743,27 @@ export const PeopleOrgDetail = () => {
     }
   }, [party?.partyType, activeTab]);
 
+  // Load core party record first so initial render isn't starved by heavy secondary queries
   useEffect(() => {
     fetchParty();
-    fetchExtras();
-  }, [fetchParty, fetchExtras]);
+  }, [fetchParty]);
+
+  // Defer secondary/heavy ecosystem fetches until the current party has loaded
+  const isPartyReady = Boolean(party?.id && party.id === id);
 
   useEffect(() => {
+    if (!isPartyReady) return;
+    fetchExtras();
+  }, [isPartyReady, fetchExtras]);
+
+  useEffect(() => {
+    if (!isPartyReady) return;
     fetchLinkedEverything();
-  }, [fetchLinkedEverything]);
+  }, [isPartyReady, fetchLinkedEverything]);
 
   // Live auto-refresh when window regains focus or directory/record updates occur
   useEffect(() => {
+    if (!isPartyReady) return;
     const onFocus = () => fetchLinkedEverything();
     window.addEventListener('focus', onFocus);
     const interval = window.setInterval(() => {
@@ -651,7 +775,7 @@ export const PeopleOrgDetail = () => {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(interval);
     };
-  }, [fetchLinkedEverything]);
+  }, [isPartyReady, fetchLinkedEverything]);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -667,11 +791,12 @@ export const PeopleOrgDetail = () => {
       } else {
         toast.success('Entity profile saved');
         setParty(data);
-      if (Array.isArray(data.contacts)) {
-        setOrgContacts(data.contacts);
-      } else {
-        setOrgContacts([]);
-      }
+        if (Array.isArray(data.contacts)) {
+          setOrgContacts(data.contacts);
+        }
+        if (Array.isArray(data.statusHistory)) {
+          setStatusHistory(data.statusHistory);
+        }
         window.dispatchEvent(new CustomEvent('aurora:directory-updated'));
         fetchLinkedEverything();
         fetchExtras();
@@ -701,6 +826,136 @@ export const PeopleOrgDetail = () => {
     }
   };
 
+  const fetchStatusHistory = useCallback(async () => {
+    if (!id || !tenant?.id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/people-organisations/${id}/status-history`, {
+        headers: getHeaders(),
+      });
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) setStatusHistory(list);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [id, tenant?.id, getHeaders]);
+
+  const handleOpenStatusModal = () => {
+    setPendingStatus(formData.status || party?.status || 'ACTIVE');
+    setStatusReason('');
+    setIsStatusModalOpen(true);
+    fetchStatusHistory();
+  };
+
+  const handleSubmitStatusChange = async () => {
+    if (!id || !pendingStatus) return;
+    const targetMeta = availableStatuses.find(
+      (s: any) => String(s.code).toUpperCase() === String(pendingStatus).toUpperCase()
+    );
+    if (pendingStatus !== formData.status && targetMeta?.requireReason && !statusReason.trim()) {
+      toast.error(`Please provide a reason for setting status to ${targetMeta.label || pendingStatus}`);
+      return;
+    }
+    if (pendingStatus === formData.status) {
+      setIsStatusModalOpen(false);
+      return;
+    }
+    setIsUpdatingStatus(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/people-organisations/${id}`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          status: pendingStatus,
+          statusReason: statusReason.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to update status');
+      }
+      const updated = await res.json();
+      setParty(updated);
+      setFormData((p: any) => ({ ...p, status: updated.status || pendingStatus }));
+      setStatusReason('');
+      await fetchStatusHistory();
+      window.dispatchEvent(new CustomEvent('aurora:directory-updated'));
+      toast.success(`Status updated to ${targetMeta?.label || pendingStatus}`);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update status');
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleOpenConvertModal = () => {
+    if (!party) return;
+    const currentName =
+      party.displayName ||
+      (party.partyType === 'PERSON'
+        ? `${formData.person?.firstName || ''} ${formData.person?.lastName || ''}`.trim()
+        : formData.organization?.legalName || '') ||
+      '';
+    const parts = currentName.trim().split(/\s+/);
+    setConvertForm({
+      firstName: parts[0] || '',
+      lastName: parts.length > 1 ? parts.slice(1).join(' ') : '',
+      legalName: currentName,
+      tradingName: '',
+      orgStructureType: 'COMPANY',
+      regenerateCode: true,
+    });
+    setIsConvertModalOpen(true);
+  };
+
+  const handleConvertEntityType = async () => {
+    if (!id || !party) return;
+    const targetPartyType = party.partyType === 'PERSON' ? 'ORGANIZATION' : 'PERSON';
+    if (targetPartyType === 'ORGANIZATION' && !convertForm.legalName.trim()) {
+      toast.error('Please enter a Legal Name for the organisation');
+      return;
+    }
+    if (targetPartyType === 'PERSON' && !convertForm.firstName.trim()) {
+      toast.error('Please enter a First Name for the person');
+      return;
+    }
+    setIsConverting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/people-organisations/${id}/convert`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          targetPartyType,
+          firstName: convertForm.firstName.trim(),
+          lastName: convertForm.lastName.trim(),
+          legalName: convertForm.legalName.trim(),
+          tradingName: convertForm.tradingName.trim() || null,
+          orgStructureType: convertForm.orgStructureType,
+          regenerateCode: convertForm.regenerateCode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Conversion failed');
+      }
+      setIsConvertModalOpen(false);
+      toast.success(
+        `Converted to ${targetPartyType === 'ORGANIZATION' ? 'Organisation' : 'Person'}${
+          data.partyCode ? ` (${data.partyCode})` : ''
+        }`
+      );
+      window.dispatchEvent(new CustomEvent('aurora:directory-updated'));
+      await fetchParty();
+      await fetchExtras();
+      await fetchLinkedEverything();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to convert entity type');
+    } finally {
+      setIsConverting(false);
+    }
+  };
+
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
@@ -714,7 +969,7 @@ export const PeopleOrgDetail = () => {
       } else {
         toast.success('Entity deleted');
         window.dispatchEvent(new CustomEvent('aurora:directory-updated'));
-        navigate('/workspace/apps/directory');
+        handleExitToDirectory();
       }
     } catch {
       toast.error('Connection error');
@@ -977,8 +1232,24 @@ export const PeopleOrgDetail = () => {
 
   if (loading) {
     return (
-      <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-[#101010] items-center justify-center">
-        <PageLoader label="Loading Directory Profile..." fullscreen={false} className="border-none bg-transparent" />
+      <div className="relative flex flex-col h-full w-full bg-zinc-50 dark:bg-[#101010]">
+        {isModal && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-3 right-3 z-10 p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title="Close Profile"
+            aria-label="Close Profile"
+          >
+            <X size={16} />
+          </button>
+        )}
+        <PageLoader
+          label="Loading Directory Profile..."
+          icon={Users}
+          variant="panel"
+          className="bg-zinc-50 dark:bg-[#101010]"
+        />
       </div>
     );
   }
@@ -1086,16 +1357,31 @@ export const PeopleOrgDetail = () => {
       <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-5 shrink-0 bg-white dark:bg-zinc-900 gap-4">
         {/* Left Section: Back button, Avatar, Monospace Code, Title, Star, Type Badge, Status */}
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/workspace/apps/directory')}
-            className="p-1.5 -ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-lg transition-colors shrink-0"
-            title="Back to Directory"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+          {!isModal ? (
+            <>
+              <button
+                type="button"
+                onClick={handleExitToDirectory}
+                className="p-1.5 -ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-lg transition-colors shrink-0 cursor-pointer"
+                title="Back to Directory"
+              >
+                <ArrowLeft size={16} />
+              </button>
+              <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+            </>
+          ) : canGoBack && onGoBack ? (
+            <>
+              <button
+                type="button"
+                onClick={onGoBack}
+                className="p-1.5 -ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors shrink-0 cursor-pointer"
+                title="Back to previous profile"
+              >
+                <ArrowLeft size={16} />
+              </button>
+              <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+            </>
+          ) : null}
 
           <EntityAvatarUpload
             avatarUrl={formData.avatarUrl ?? party.avatarUrl}
@@ -1138,32 +1424,46 @@ export const PeopleOrgDetail = () => {
               />
             </button>
 
-            <span className={cn(
-              "px-2 py-0.5 rounded text-[11px] font-medium shrink-0",
-              isPerson 
-                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
-            )}>
-              {isPerson ? 'Person' : 'Organisation'}
-            </span>
-
-            <select
-              value={formData.status}
-              onChange={(e) => {
-                const nextStatus = e.target.value;
-                setFormData((p: any) => ({ ...p, status: nextStatus }));
-                handleQuickPatch({ status: nextStatus }, `Status updated to ${nextStatus}`);
-              }}
-              className="px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 focus:outline-none cursor-pointer shrink-0"
+            <button
+              type="button"
+              onClick={handleOpenConvertModal}
+              title={`Click to convert ${isPerson ? 'Person to Organisation' : 'Organisation to Person'}`}
+              className={cn(
+                "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium shrink-0 transition-colors cursor-pointer group",
+                isPerson
+                  ? "bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                  : "bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
+              )}
             >
-              <option value="VERIFIED">VERIFIED</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="PENDING_REVIEW">PENDING REVIEW</option>
-              <option value="UNVERIFIED">UNVERIFIED</option>
-              <option value="FLAGGED">FLAGGED</option>
-              <option value="INACTIVE">INACTIVE</option>
-              <option value="ARCHIVED">ARCHIVED</option>
-            </select>
+              <span>{isPerson ? 'Person' : 'Organisation'}</span>
+              <RefreshCw size={10} className="opacity-50 group-hover:opacity-100 transition-opacity" />
+            </button>
+
+            {(() => {
+              const statusDef = availableStatuses.find(
+                (s: any) => String(s.code).toUpperCase() === String(formData.status || '').toUpperCase()
+              );
+              const colorKey = statusDef?.color || 'zinc';
+              const pillCls =
+                CLASSIFICATION_COLOR_MAP[colorKey] ||
+                'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700';
+              const dotCls = STATUS_DOT_MAP[colorKey] || 'bg-zinc-400';
+              return (
+                <button
+                  type="button"
+                  onClick={handleOpenStatusModal}
+                  title="Change status or view status history"
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider border transition-all cursor-pointer shrink-0 hover:brightness-95 dark:hover:brightness-110",
+                    pillCls
+                  )}
+                >
+                  <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotCls)} />
+                  <span>{statusDef?.label || String(formData.status || 'ACTIVE').replace(/_/g, ' ')}</span>
+                  <ChevronDown size={11} className="opacity-70" />
+                </button>
+              );
+            })()}
           </div>
         </div>
 
@@ -1173,13 +1473,13 @@ export const PeopleOrgDetail = () => {
             <button
               type="button"
               onClick={() =>
-                navigate(
+                handleNavigateAway(
                   `/workspace/apps/inbox?composeTo=${encodeURIComponent(
                     formData.email
                   )}&partyId=${party.id}`
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <Mail size={13} />
               <span className="hidden sm:inline">Email</span>
@@ -1223,7 +1523,7 @@ export const PeopleOrgDetail = () => {
             type="button"
             onClick={() => setShowRightRail(!showRightRail)}
             className={cn(
-              "p-1.5 rounded-lg border transition-colors",
+              "p-1.5 rounded-lg border transition-colors cursor-pointer",
               showRightRail
                 ? "bg-zinc-100 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white"
                 : "border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
@@ -1232,6 +1532,35 @@ export const PeopleOrgDetail = () => {
           >
             {showRightRail ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
           </button>
+
+          {isModal && (
+            <>
+              <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => {
+                  const tabQuery = activeTab && activeTab !== 'overview' ? `?tab=${encodeURIComponent(activeTab)}` : '';
+                  handleNavigateAway(`/workspace/apps/directory/${id}${tabQuery}`);
+                }}
+                className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="Open full page"
+                aria-label="Open full page"
+              >
+                <ExternalLink size={15} />
+              </button>
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title="Close"
+                  aria-label="Close"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -1323,7 +1652,7 @@ export const PeopleOrgDetail = () => {
                 <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/60 dark:border-zinc-800/60 select-none">
                   <div className="flex items-center gap-2">
                     <Layers size={14} className="text-zinc-400" />
-                    <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                    <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Linked Records ({allLinkedItems.length})
                     </h5>
                   </div>
@@ -1425,10 +1754,7 @@ export const PeopleOrgDetail = () => {
 
                 {/* Associated Items Grid */}
                 {loadingLinked && !linkedData ? (
-                  <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                    <AuroraSpinner />
-                    <p className="text-xs">Scanning all platform modules and subsystems...</p>
-                  </div>
+                  <PageLoader variant="compact" label="Scanning all platform modules and subsystems..." className="py-12" />
                 ) : filteredLinkedItems.length === 0 ? (
                   <div className="py-10 text-center space-y-2 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
                     <Layers size={28} className="mx-auto text-zinc-300 dark:text-zinc-700" />
@@ -1444,7 +1770,7 @@ export const PeopleOrgDetail = () => {
                       return (
                         <div
                           key={item.id}
-                          onClick={() => item.url && navigate(item.url)}
+                          onClick={() => item.url && handleNavigateAway(item.url)}
                           className={cn(
                             'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 group',
                             isFocusedInFeed
@@ -1519,7 +1845,7 @@ export const PeopleOrgDetail = () => {
                 <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/60 dark:border-zinc-800/60 select-none">
                   <div className="flex items-center gap-2">
                     <Activity size={14} className="text-zinc-400" />
-                    <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                    <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Activity Stream
                     </h5>
                   </div>
@@ -1689,7 +2015,7 @@ export const PeopleOrgDetail = () => {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      ev.targetRecord.url && navigate(ev.targetRecord.url)
+                                      ev.targetRecord.url && handleNavigateAway(ev.targetRecord.url)
                                     }
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-indigo-500 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
                                   >
@@ -2547,7 +2873,7 @@ export const PeopleOrgDetail = () => {
                                   <div className="min-w-0">
                                     <button
                                       type="button"
-                                      onClick={() => navigate(`/workspace/apps/directory/${contact.id}`)}
+                                      onClick={() => handleOpenParty(contact.id)}
                                       className="text-xs font-bold text-zinc-900 dark:text-white truncate hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline block text-left cursor-pointer"
                                     >
                                       {contactFullName}
@@ -2601,7 +2927,7 @@ export const PeopleOrgDetail = () => {
                             <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 dark:border-zinc-800/60 text-xs">
                               <button
                                 type="button"
-                                onClick={() => navigate(`/workspace/apps/directory/${contact.id}`)}
+                                onClick={() => handleOpenParty(contact.id)}
                                 className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                               >
                                 <span>Open Profile</span>
@@ -2635,7 +2961,7 @@ export const PeopleOrgDetail = () => {
                 <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/60 dark:border-zinc-800/60 select-none">
                   <div className="flex items-center gap-2">
                     <GitBranch size={14} className="text-zinc-400" />
-                    <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                    <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Relationships & Ownership
                     </h5>
                   </div>
@@ -2773,7 +3099,7 @@ export const PeopleOrgDetail = () => {
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() => navigate(`/workspace/apps/directory/${other.id}`)}
+                              onClick={() => handleOpenParty(other.id)}
                             >
                               Open 360°
                             </Button>
@@ -2796,13 +3122,13 @@ export const PeopleOrgDetail = () => {
               <div className="px-3.5 py-2.5 flex items-center justify-between border-b border-zinc-200/60 dark:border-zinc-800/60 select-none">
                 <div className="flex items-center gap-2">
                   <DollarSign size={14} className="text-zinc-400" />
-                  <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                  <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Financial Ledger
                   </h5>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/workspace/financials')}
+                  onClick={() => handleNavigateAway('/workspace/financials')}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                 >
                   <span>Open Financials</span>
@@ -2865,7 +3191,7 @@ export const PeopleOrgDetail = () => {
                   .map((finItem) => (
                     <div
                       key={finItem.id}
-                      onClick={() => finItem.url && navigate(finItem.url)}
+                      onClick={() => finItem.url && handleNavigateAway(finItem.url)}
                       className="p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-4 cursor-pointer hover:border-indigo-500/40"
                     >
                       <div>
@@ -2907,7 +3233,7 @@ export const PeopleOrgDetail = () => {
               <div className="px-3.5 py-2.5 flex items-center justify-between border-b border-zinc-200/60 dark:border-zinc-800/60 select-none">
                 <div className="flex items-center gap-2">
                   <MessageSquare size={14} className="text-zinc-400" />
-                  <h5 className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                  <h5 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     Communications History
                   </h5>
                 </div>
@@ -2915,7 +3241,7 @@ export const PeopleOrgDetail = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      navigate(
+                      handleNavigateAway(
                         `/workspace/apps/inbox?composeTo=${encodeURIComponent(
                           formData.email
                         )}&partyId=${party.id}`
@@ -2935,7 +3261,7 @@ export const PeopleOrgDetail = () => {
                   .map((comm) => (
                     <div
                       key={comm.id}
-                      onClick={() => comm.url && navigate(comm.url)}
+                      onClick={() => comm.url && handleNavigateAway(comm.url)}
                       className="p-4 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800 hover:border-indigo-500/40 cursor-pointer flex items-center justify-between gap-4"
                     >
                       <div className="space-y-1 min-w-0">
@@ -3319,6 +3645,349 @@ export const PeopleOrgDetail = () => {
           fetchExtras();
         }}
       />
+
+      {/* Status Change & History Modal */}
+      <AuroraModal
+        isOpen={isStatusModalOpen}
+        onClose={() => setIsStatusModalOpen(false)}
+        className="max-w-lg rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[85vh] overflow-hidden"
+      >
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+          <div className="flex items-center gap-2">
+            <Activity size={15} className="text-indigo-500" />
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Entity Status & History
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsStatusModalOpen(false);
+                handleNavigateAway(
+                  `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
+                    statusesListId || 'Directory Statuses'
+                  )}`
+                );
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+            >
+              <span>Configure</span>
+              <ExternalLink size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsStatusModalOpen(false)}
+              className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              aria-label="Close"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-5 custom-scrollbar">
+          {/* Status Selector */}
+          <div className="space-y-2.5">
+            <label className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500">
+              Select Status
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {availableStatuses.map((st: any) => {
+                const isSelected =
+                  String(pendingStatus).toUpperCase() === String(st.code).toUpperCase();
+                const isCurrent =
+                  String(formData.status).toUpperCase() === String(st.code).toUpperCase();
+                const dotCls = STATUS_DOT_MAP[st.color || 'zinc'] || 'bg-zinc-400';
+                return (
+                  <button
+                    key={st.code}
+                    type="button"
+                    onClick={() => setPendingStatus(st.code)}
+                    className={cn(
+                      'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                      isSelected
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-950/40'
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={cn('w-2 h-2 rounded-full shrink-0', dotCls)} />
+                        <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                          {st.label || st.code}
+                        </span>
+                      </div>
+                      {isCurrent && (
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    {st.description && (
+                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-1">
+                        {st.description}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {pendingStatus !== formData.status && (
+              <div className="pt-2 space-y-2">
+                {(() => {
+                  const targetDef = availableStatuses.find(
+                    (s: any) => String(s.code).toUpperCase() === String(pendingStatus).toUpperCase()
+                  );
+                  return (
+                    <>
+                      <label className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 flex items-center justify-between">
+                        <span>Reason / Note</span>
+                        <span className="text-[10px] font-medium normal-case text-zinc-400">
+                          {targetDef?.requireReason ? 'Required for this status' : 'Optional'}
+                        </span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={statusReason}
+                        onChange={(e) => setStatusReason(e.target.value)}
+                        placeholder="Add context for this status change..."
+                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                      />
+                    </>
+                  );
+                })()}
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    onClick={handleSubmitStatusChange}
+                    disabled={isUpdatingStatus}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white"
+                  >
+                    {isUpdatingStatus ? 'Updating...' : 'Save Status Change'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Many-to-One Status History Timeline */}
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                <Clock size={12} />
+                Status History ({statusHistory.length})
+              </span>
+            </div>
+
+            {statusHistory.length === 0 ? (
+              <div className="py-5 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
+                No status transitions recorded yet. Future status changes will appear here.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {statusHistory.map((entry: any) => {
+                  const toDef = availableStatuses.find(
+                    (s: any) => String(s.code).toUpperCase() === String(entry.toStatus).toUpperCase()
+                  );
+                  const fromDef = entry.fromStatus
+                    ? availableStatuses.find(
+                        (s: any) =>
+                          String(s.code).toUpperCase() === String(entry.fromStatus).toUpperCase()
+                      )
+                    : null;
+                  const dotCls = STATUS_DOT_MAP[toDef?.color || 'zinc'] || 'bg-zinc-400';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="p-3 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800/80 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-white flex-wrap">
+                          <span className={cn('w-2 h-2 rounded-full shrink-0', dotCls)} />
+                          {entry.fromStatus ? (
+                            <>
+                              <span className="text-zinc-500 dark:text-zinc-400 font-medium">
+                                {fromDef?.label || String(entry.fromStatus).replace(/_/g, ' ')}
+                              </span>
+                              <ArrowRight size={11} className="text-zinc-400 shrink-0" />
+                            </>
+                          ) : (
+                            <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+                              Initial:
+                            </span>
+                          )}
+                          <span>{toDef?.label || String(entry.toStatus).replace(/_/g, ' ')}</span>
+                        </div>
+                        <span className="text-[10px] text-zinc-400 shrink-0">
+                          {entry.createdAt
+                            ? new Date(entry.createdAt).toLocaleString(undefined, {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              })
+                            : ''}
+                        </span>
+                      </div>
+                      {entry.reason && (
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300 pl-3.5">
+                          {entry.reason}
+                        </p>
+                      )}
+                      {entry.changedByName && (
+                        <p className="text-[10px] text-zinc-400 pl-3.5">
+                          Changed by {entry.changedByName}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </AuroraModal>
+
+      {/* Convert Entity Type Modal */}
+      <AuroraModal
+        isOpen={isConvertModalOpen}
+        onClose={() => setIsConvertModalOpen(false)}
+        className="max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden"
+      >
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center gap-2">
+            <RefreshCw size={15} className="text-indigo-500" />
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Convert to {isPerson ? 'Organisation' : 'Person'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsConvertModalOpen(false)}
+            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            aria-label="Close"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            Convert <span className="font-semibold text-zinc-900 dark:text-white">{displayName}</span>{' '}
+            from <span className="font-semibold">{isPerson ? 'Person' : 'Organisation'}</span> to{' '}
+            <span className="font-semibold">{isPerson ? 'Organisation' : 'Person'}</span>. All linked
+            records, invoices, notes, tasks, and relationships remain attached.
+          </p>
+
+          {isPerson ? (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                  Legal Name *
+                </label>
+                <input
+                  type="text"
+                  value={convertForm.legalName}
+                  onChange={(e) => setConvertForm((p) => ({ ...p, legalName: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                  Trading Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={convertForm.tradingName}
+                  onChange={(e) => setConvertForm((p) => ({ ...p, tradingName: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                  Legal Structure
+                </label>
+                <select
+                  value={convertForm.orgStructureType}
+                  onChange={(e) =>
+                    setConvertForm((p) => ({ ...p, orgStructureType: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                >
+                  {legalStructureOptions.map((opt: any) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                  First Name *
+                </label>
+                <input
+                  type="text"
+                  value={convertForm.firstName}
+                  onChange={(e) => setConvertForm((p) => ({ ...p, firstName: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                  Last Name
+                </label>
+                <input
+                  type="text"
+                  value={convertForm.lastName}
+                  onChange={(e) => setConvertForm((p) => ({ ...p, lastName: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+          )}
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={convertForm.regenerateCode}
+              onChange={(e) =>
+                setConvertForm((p) => ({ ...p, regenerateCode: e.target.checked }))
+              }
+              className="mt-0.5 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-xs text-zinc-700 dark:text-zinc-300">
+              Regenerate party code with <span className="font-mono font-semibold">{isPerson ? 'ORG-' : 'PER-'}</span> prefix
+              <span className="block text-[10.5px] text-zinc-400 mt-0.5">
+                Safe — linked records reference the internal ID, and the previous code is preserved in the audit log.
+              </span>
+            </span>
+          </label>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsConvertModalOpen(false)}
+              disabled={isConverting}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleConvertEntityType}
+              disabled={isConverting}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              {isConverting
+                ? 'Converting...'
+                : `Convert to ${isPerson ? 'Organisation' : 'Person'}`}
+            </Button>
+          </div>
+        </div>
+      </AuroraModal>
     </div>
   );
 };

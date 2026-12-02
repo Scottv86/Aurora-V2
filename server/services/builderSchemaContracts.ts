@@ -107,7 +107,7 @@ export const DEEP_BUILDER_SCHEMA_CONTRACTS: Record<string, any> = {
           ganttStartDateFieldId: 'start_date',
           ganttEndDateFieldId: 'end_date',
           mapAddressFieldId: 'site_address',
-          toolbar: { enableSavedViews: true, enableGrouping: true, enableAskAurora: true, enableChartToggle: true, enableSpreadsheetMode: false, enableBulkActions: true, enabledViews: ['table', 'split', 'kanban', 'calendar', 'analytics', 'pipeline', 'timeline', 'gantt', 'cards', 'portfolio', 'map'] },
+          toolbar: { enableSavedViews: true, enableGrouping: true, enableChartToggle: true, enableSpreadsheetMode: false, enableBulkActions: true, enabledViews: ['table', 'split', 'kanban', 'calendar', 'analytics', 'pipeline', 'timeline', 'gantt', 'cards', 'portfolio', 'map'] },
         },
         detail: {
           layoutType: 'tabs|split|sidebar|process|accordion',
@@ -224,7 +224,7 @@ export const DEEP_BUILDER_SCHEMA_CONTRACTS: Record<string, any> = {
     ],
     aiGovernanceFeatures: [
       'ai:antigravity_agent', 'ai:agent_builder', 'ai:solution_builder', 'ai:form_builder', 'ai:page_builder',
-      'ai:report_generator', 'ai:ask_aurora_filter', 'ai:record_summary', 'ai:workflow_actions',
+      'ai:report_generator', 'ai:record_summary', 'ai:workflow_actions',
       'ai:document_template', 'ai:document_ocr', 'ai:document_redaction', 'ai:smart_inbox', 'ai:public_portal_chat',
     ],
     schema: {

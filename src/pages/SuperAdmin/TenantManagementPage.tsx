@@ -1,28 +1,37 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { 
-  Globe, 
-  Search, 
-  Plus, 
-  Zap, 
-  ShieldCheck, 
-  ChevronRight, 
-  UserCheck, 
-  Layers, 
-  Loader2, 
-  X,
+  Globe,
+  Search,
+  Plus,
+  Zap,
+  ShieldCheck,
+  ChevronRight,
+  UserCheck,
+  Layers,
   Power,
   Pencil,
   Trash2,
   AlertTriangle,
-  Camera
+  Camera,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
 import { useAuth } from '../../hooks/useAuth';
 import { Table } from '../../components/UI/Table';
 import { PageHeader } from '../../components/UI/PageHeader';
+import { PageLoader } from '../../components/UI/PageLoader';
+import { AuroraSpinner } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../components/UI/AuroraModal';
 
 const API_BASE = 'http://localhost:3001/api/admin';
 
@@ -239,9 +248,7 @@ export const TenantManagementPage = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Tenants..." className="h-[calc(100vh-12rem)]" />
     );
   }
 
@@ -433,335 +440,326 @@ export const TenantManagementPage = () => {
       </motion.div>
 
       {/* CREATE (Provision) Modal */}
-      <AnimatePresence>
-        {isProvisioning && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/40">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-600 rounded-2xl shadow-lg">
-                    <Plus size={18} className="text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Create New Tenant</h3>
-                    <p className="text-xs text-zinc-500 font-mono">Set up organization name, subdomain, admin email, logo, and plan</p>
-                  </div>
-                </div>
-                <button onClick={() => setIsProvisioning(false)} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                  <X size={18} />
-                </button>
+      <AuroraModal
+        isOpen={isProvisioning}
+        onClose={() => setIsProvisioning(false)}
+        className="max-w-xl max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Create New Tenant"
+          subtitle="Set up organization name, subdomain, admin email, logo, and plan"
+          icon={<Plus size={18} />}
+          tone="indigo"
+          onClose={() => setIsProvisioning(false)}
+        />
+        <form onSubmit={handleProvision} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Tenant Name</label>
+                <input 
+                  required
+                  type="text" 
+                  placeholder="e.g. Acme Corp"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                  value={formData.name}
+                  onChange={e => setFormData({ ...formData, name: e.target.value })}
+                />
               </div>
-              <form onSubmit={handleProvision} className="p-6 space-y-5">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Tenant Name</label>
-                    <input 
-                      required
-                      type="text" 
-                      placeholder="e.g. Acme Corp"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={formData.name}
-                      onChange={e => setFormData({ ...formData, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Subdomain</label>
-                    <input 
-                      required
-                      type="text" 
-                      placeholder="acme"
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500"
-                      value={formData.subdomain}
-                      onChange={e => setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Admin Email</label>
-                  <input 
-                    required
-                    type="email" 
-                    placeholder="admin@acme.com"
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                    value={formData.adminEmail}
-                    onChange={e => setFormData({ ...formData, adminEmail: e.target.value })}
-                  />
-                </div>
-
-                {/* Tenant Logo Picker */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Tenant Profile Picture / Logo</label>
-                  <div className="flex items-center gap-3">
-                    <div 
-                      onClick={() => {
-                        setUploadTargetMode('create');
-                        tenantFileInputRef.current?.click();
-                      }}
-                      className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-lg font-bold shadow-md overflow-hidden shrink-0 cursor-pointer group relative"
-                    >
-                      {formData.logoUrl ? (
-                        <img src={formData.logoUrl} alt="Logo" className="w-full h-full object-cover" />
-                      ) : (
-                        <span>{formData.name ? formData.name.charAt(0) : 'T'}</span>
-                      )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <Camera size={16} className="text-white" />
-                      </div>
-                    </div>
-                    <div className="relative flex-1">
-                      <input 
-                        type="text" 
-                        placeholder="https://... or click Upload Logo"
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
-                        value={formData.logoUrl}
-                        onChange={e => setFormData({ ...formData, logoUrl: e.target.value })}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUploadTargetMode('create');
-                        tenantFileInputRef.current?.click();
-                      }}
-                      className="px-3 py-2.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5"
-                    >
-                      <Camera size={14} />
-                      <span>Upload Logo</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Priority Tier</label>
-                  <div className="grid grid-cols-3 gap-3">
-                    {['standard', 'growth', 'enterprise'].map(p => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, plan: p })}
-                        className={cn(
-                          "py-2.5 rounded-xl text-[10px] font-bold border uppercase tracking-widest transition-all",
-                          formData.plan === p 
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20" 
-                            : "bg-zinc-50 dark:bg-zinc-950 text-zinc-500 border-zinc-200 dark:border-zinc-800"
-                        )}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <button 
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 bg-indigo-600 text-white text-xs font-bold rounded-xl uppercase tracking-wider hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Create Tenant</span>}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* EDIT Modal */}
-      <AnimatePresence>
-        {editingTenant && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-950/40">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-600 rounded-2xl shadow-lg">
-                    <Pencil size={18} className="text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Edit Tenant Instance</h3>
-                    <p className="text-xs text-zinc-500 font-mono">Update properties & logo for {editingTenant.name}</p>
-                  </div>
-                </div>
-                <button onClick={() => setEditingTenant(null)} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                  <X size={18} />
-                </button>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Subdomain</label>
+                <input 
+                  required
+                  type="text" 
+                  placeholder="acme"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500"
+                  value={formData.subdomain}
+                  onChange={e => setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
+                />
               </div>
+            </div>
 
-              <form onSubmit={handleUpdateTenant} className="p-6 space-y-5">
-                {/* Logo Section */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Tenant Profile Picture / Logo</label>
-                  <div className="flex items-center gap-3">
-                    <div 
-                      onClick={() => {
-                        setUploadTargetMode('edit');
-                        tenantFileInputRef.current?.click();
-                      }}
-                      className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-bold shadow-md overflow-hidden shrink-0 cursor-pointer group relative"
-                    >
-                      {editFormData.logoUrl ? (
-                        <img src={editFormData.logoUrl} alt="Logo" className="w-full h-full object-cover" />
-                      ) : (
-                        <span>{editFormData.name ? editFormData.name.charAt(0) : 'T'}</span>
-                      )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white">
-                        <Camera size={16} />
-                        <span className="text-[7px] font-bold uppercase">Upload</span>
-                      </div>
-                    </div>
-                    <div className="relative flex-1">
-                      <input 
-                        type="text" 
-                        placeholder="https://... or click Upload Logo"
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
-                        value={editFormData.logoUrl}
-                        onChange={e => setEditFormData({ ...editFormData, logoUrl: e.target.value })}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUploadTargetMode('edit');
-                        tenantFileInputRef.current?.click();
-                      }}
-                      className="px-3 py-2.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5"
-                    >
-                      <Camera size={14} />
-                      <span>Upload Logo</span>
-                    </button>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-500 pl-1">Admin Email</label>
+              <input 
+                required
+                type="email" 
+                placeholder="admin@acme.com"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                value={formData.adminEmail}
+                onChange={e => setFormData({ ...formData, adminEmail: e.target.value })}
+              />
+            </div>
+
+            {/* Tenant Logo Picker */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-500 pl-1">Tenant Profile Picture / Logo</label>
+              <div className="flex items-center gap-3">
+                <div 
+                  onClick={() => {
+                    setUploadTargetMode('create');
+                    tenantFileInputRef.current?.click();
+                  }}
+                  className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-lg font-bold shadow-md overflow-hidden shrink-0 cursor-pointer group relative"
+                >
+                  {formData.logoUrl ? (
+                    <img src={formData.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                  ) : (
+                    <span>{formData.name ? formData.name.charAt(0) : 'T'}</span>
+                  )}
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <Camera size={16} className="text-white" />
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Tenant Name</label>
-                    <input 
-                      required
-                      type="text" 
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
-                      value={editFormData.name}
-                      onChange={e => setEditFormData({ ...editFormData, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Subdomain</label>
-                    <input 
-                      required
-                      type="text" 
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500"
-                      value={editFormData.subdomain}
-                      onChange={e => setEditFormData({ ...editFormData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Plan Tier</label>
-                    <select
-                      value={editFormData.planTier}
-                      onChange={e => setEditFormData({ ...editFormData, planTier: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 capitalize"
-                    >
-                      <option value="standard">Standard</option>
-                      <option value="growth">Growth</option>
-                      <option value="enterprise">Enterprise</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Status</label>
-                    <select
-                      value={editFormData.status}
-                      onChange={e => setEditFormData({ ...editFormData, status: e.target.value })}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 capitalize"
-                    >
-                      <option value="active">Active</option>
-                      <option value="suspended">Suspended</option>
-                      <option value="maintenance">Maintenance</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest pl-1">Database Connection String (Optional Dedicated DB Cell)</label>
+                <div className="relative flex-1">
                   <input 
                     type="text" 
-                    placeholder="postgresql://user:pass@host:5432/dbname"
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
-                    value={editFormData.dbConnectionString}
-                    onChange={e => setEditFormData({ ...editFormData, dbConnectionString: e.target.value })}
+                    placeholder="https://... or click Upload Logo"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
+                    value={formData.logoUrl}
+                    onChange={e => setFormData({ ...formData, logoUrl: e.target.value })}
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadTargetMode('create');
+                    tenantFileInputRef.current?.click();
+                  }}
+                  className="px-3 py-2.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5"
+                >
+                  <Camera size={14} />
+                  <span>Upload Logo</span>
+                </button>
+              </div>
+            </div>
 
-                <div className="pt-2">
-                  <button 
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 bg-indigo-600 text-white text-xs font-bold rounded-xl uppercase tracking-wider hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-500 pl-1">Priority Tier</label>
+              <div className="grid grid-cols-3 gap-3">
+                {['standard', 'growth', 'enterprise'].map(p => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, plan: p })}
+                    className={cn(
+                      "py-2.5 rounded-xl text-[10px] font-bold border uppercase tracking-widest transition-all",
+                      formData.plan === p 
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20" 
+                        : "bg-zinc-50 dark:bg-zinc-950 text-zinc-500 border-zinc-200 dark:border-zinc-800"
+                    )}
                   >
-                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Save Tenant Changes</span>}
+                    {p}
                   </button>
-                </div>
-              </form>
-            </motion.div>
+                ))}
+              </div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
 
-      {/* DELETE Confirmation Modal */}
-      <AnimatePresence>
-        {deletingTenant && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/40 dark:bg-zinc-950/80 backdrop-blur-xl">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden p-6 space-y-6"
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsProvisioning(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
             >
-              <div className="flex items-center gap-3 text-rose-500">
-                <div className="p-3 bg-rose-500/10 rounded-2xl border border-rose-500/20">
-                  <AlertTriangle size={24} />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Delete Tenant?</h3>
-                  <p className="text-xs text-zinc-500 font-mono">This action cannot be undone.</p>
+              Cancel
+            </button>
+            <button 
+              type="submit"
+              disabled={isSubmitting}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Create Tenant</span>}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
+
+      {/* EDIT Modal */}
+      <AuroraModal
+        isOpen={Boolean(editingTenant)}
+        onClose={() => setEditingTenant(null)}
+        className="max-w-xl max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Edit Tenant Instance"
+          subtitle={editingTenant ? `Update properties & logo for ${editingTenant.name}` : undefined}
+          icon={<Pencil size={18} />}
+          tone="indigo"
+          onClose={() => setEditingTenant(null)}
+        />
+
+        {editingTenant && (
+          <form onSubmit={handleUpdateTenant} className="flex flex-col flex-1 min-h-0">
+            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              {/* Logo Section */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Tenant Profile Picture / Logo</label>
+                <div className="flex items-center gap-3">
+                  <div 
+                    onClick={() => {
+                      setUploadTargetMode('edit');
+                      tenantFileInputRef.current?.click();
+                    }}
+                    className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-bold shadow-md overflow-hidden shrink-0 cursor-pointer group relative"
+                  >
+                    {editFormData.logoUrl ? (
+                      <img src={editFormData.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                    ) : (
+                      <span>{editFormData.name ? editFormData.name.charAt(0) : 'T'}</span>
+                    )}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white">
+                      <Camera size={16} />
+                      <span className="text-[7px] font-bold uppercase">Upload</span>
+                    </div>
+                  </div>
+                  <div className="relative flex-1">
+                    <input 
+                      type="text" 
+                      placeholder="https://... or click Upload Logo"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
+                      value={editFormData.logoUrl}
+                      onChange={e => setEditFormData({ ...editFormData, logoUrl: e.target.value })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadTargetMode('edit');
+                      tenantFileInputRef.current?.click();
+                    }}
+                    className="px-3 py-2.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5"
+                  >
+                    <Camera size={14} />
+                    <span>Upload Logo</span>
+                  </button>
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Tenant Name</label>
+                  <input 
+                    required
+                    type="text" 
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                    value={editFormData.name}
+                    onChange={e => setEditFormData({ ...editFormData, name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Subdomain</label>
+                  <input 
+                    required
+                    type="text" 
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-indigo-500"
+                    value={editFormData.subdomain}
+                    onChange={e => setEditFormData({ ...editFormData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Plan Tier</label>
+                  <select
+                    value={editFormData.planTier}
+                    onChange={e => setEditFormData({ ...editFormData, planTier: e.target.value })}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 capitalize"
+                  >
+                    <option value="standard">Standard</option>
+                    <option value="growth">Growth</option>
+                    <option value="enterprise">Enterprise</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-500 pl-1">Status</label>
+                  <select
+                    value={editFormData.status}
+                    onChange={e => setEditFormData({ ...editFormData, status: e.target.value })}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 capitalize"
+                  >
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="maintenance">Maintenance</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-500 pl-1">Database Connection String (Optional Dedicated DB Cell)</label>
+                <input 
+                  type="text" 
+                  placeholder="postgresql://user:pass@host:5432/dbname"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  value={editFormData.dbConnectionString}
+                  onChange={e => setEditFormData({ ...editFormData, dbConnectionString: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setEditingTenant(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button 
+                type="submit"
+                disabled={isSubmitting}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Save Tenant Changes</span>}
+              </button>
+            </AuroraModalFooter>
+          </form>
+        )}
+      </AuroraModal>
+
+      {/* DELETE Confirmation Modal */}
+      <AuroraModal
+        isOpen={Boolean(deletingTenant)}
+        onClose={() => setDeletingTenant(null)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Delete Tenant?"
+          subtitle="This action cannot be undone."
+          icon={<AlertTriangle size={18} />}
+          tone="rose"
+          onClose={() => setDeletingTenant(null)}
+        />
+
+        {deletingTenant && (
+          <>
+            <div className="p-6">
               <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
                 Are you sure you want to permanently delete <strong className="text-zinc-900 dark:text-white">{deletingTenant.name}</strong> ({deletingTenant.subdomain}.aurora.app)? All associated workspaces, memberships, and records will be removed.
               </p>
+            </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button 
-                  onClick={() => setDeletingTenant(null)}
-                  className="px-4 py-2.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={handleDeleteTenant}
-                  disabled={isSubmitting}
-                  className="px-5 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-500 transition-all shadow-lg shadow-rose-500/30 flex items-center gap-2"
-                >
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Confirm Deletion</span>}
-                </button>
-              </div>
-            </motion.div>
-          </div>
+            <AuroraModalFooter>
+              <button 
+                type="button"
+                onClick={() => setDeletingTenant(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button 
+                type="button"
+                onClick={handleDeleteTenant}
+                disabled={isSubmitting}
+                className={AURORA_MODAL_DANGER_BTN}
+              >
+                {isSubmitting ? <AuroraSpinner className="w-4 h-4" /> : <span>Confirm Deletion</span>}
+              </button>
+            </AuroraModalFooter>
+          </>
         )}
-      </AnimatePresence>
+      </AuroraModal>
     </div>
   );
 };

@@ -1,18 +1,24 @@
 import React, { useState, useRef } from 'react';
-import { 
-  FileCheck, 
-  X, 
-  PenTool, 
-  Type, 
-  Stamp, 
-  ShieldCheck, 
-  RotateCcw, 
-  Loader2,
-  Lock
+import {
+  FileCheck,
+  PenTool,
+  Type,
+  Stamp,
+  ShieldCheck,
+  RotateCcw,
+  Lock,
 } from 'lucide-react';
 import { UniversalDocument } from '../../types/document';
 import { DocumentClientService } from '../../services/documentClientService';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface DocumentSignModalProps {
   isOpen: boolean;
@@ -116,36 +122,20 @@ export const DocumentSignModal: React.FC<DocumentSignModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-200 dark:border-emerald-800/60">
-              <FileCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                Sign & Authorise File
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-medium">
-                  Immutable
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {document.name} • Applies cryptographic tamper-evident seal
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && document)}
+      onClose={onClose}
+      className="max-w-lg max-h-[90vh]"
+    >
+      <AuroraModalHeader
+        title="Sign & Authorise File"
+        badge="Immutable"
+        subtitle={`${document?.name || ''} • Applies cryptographic tamper-evident seal`}
+        icon={<FileCheck className="w-5 h-5" />}
+        tone="emerald"
+        onClose={onClose}
+      />
 
         {/* Tab Selection */}
         <div className="px-6 pt-4 flex gap-2 border-b border-zinc-200 dark:border-zinc-800">
@@ -291,33 +281,34 @@ export const DocumentSignModal: React.FC<DocumentSignModalProps> = ({
           <div className="p-3 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/60 flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
             <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
-              Signing produces a new immutable revision <span className="font-mono text-zinc-900 dark:text-white font-semibold">v{(document.versions?.[0]?.versionNumber || 1) + 1}</span> stamped with a SHA-256 seal and records the signer's credentials permanently.
+              Signing produces a new immutable revision <span className="font-mono text-zinc-900 dark:text-white font-semibold">v{(document?.versions?.[0]?.versionNumber || 1) + 1}</span> stamped with a SHA-256 seal and records the signer's credentials permanently.
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between">
+        <AuroraModalFooter>
           <button
+            type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+            className={AURORA_MODAL_CANCEL_BTN}
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleApplySignature}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors disabled:opacity-50 shadow-sm"
+            className={AURORA_MODAL_PRIMARY_BTN}
           >
             {isSubmitting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <AuroraSpinner className="w-3.5 h-3.5" />
             ) : (
               <ShieldCheck className="w-3.5 h-3.5" />
             )}
             Stamp & Lock Document
           </button>
-        </div>
-      </div>
-    </div>
+        </AuroraModalFooter>
+    </AuroraModal>
   );
 };

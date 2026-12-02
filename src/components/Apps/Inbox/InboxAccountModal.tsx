@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
-  X, 
-  Mail, 
-  ShieldCheck, 
-  Key, 
-  Server, 
-  Check, 
-  AlertCircle, 
-  Loader2, 
-  ExternalLink, 
-  Users, 
+  Mail,
+  ShieldCheck,
+  Key,
+  Server,
+  Check,
+  AlertCircle,
+  ExternalLink,
+  Users,
   Sparkles,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
 } from 'lucide-react';
 import { EmailAccount, EmailProvider, AccountType } from '../../../types/inbox';
 import { InboxService, autoDetectEmailSettings } from '../../../services/inboxService';
@@ -21,6 +18,14 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 interface InboxAccountModalProps {
   isOpen: boolean;
@@ -177,44 +182,15 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
-          >
-            
-            {/* Header */}
-            <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20">
-                  <Mail size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Connect Email Account</h3>
-                  <p className="text-xs text-zinc-500">Connect personal mailboxes or collaborate with shared team inboxes</p>
-                </div>
-              </div>
-
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
+    <>
+      <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-xl max-h-[90vh]">
+        <AuroraModalHeader
+          title="Connect Email Account"
+          subtitle="Connect personal mailboxes or collaborate with shared team inboxes"
+          icon={<Mail size={18} />}
+          tone="blue"
+          onClose={onClose}
+        />
 
         {/* Form Body Scrollable */}
         <div className="p-6 space-y-5 text-xs overflow-y-auto custom-scrollbar flex-1">
@@ -333,7 +309,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
           {/* Provider Selector (if personal) */}
           {accountType === 'PERSONAL' && (
             <div>
-              <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-2">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">
                 Select Provider Preset
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -365,7 +341,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
           {/* Input Fields */}
           <div className="space-y-3">
             <div>
-              <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Account Label / Display Name *
               </label>
               <input
@@ -378,7 +354,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Email Address *
               </label>
               <input
@@ -393,7 +369,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
             {accountType === 'PERSONAL' && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Password / App Password *
                   </label>
                   {provider === 'gmail' && (
@@ -450,7 +426,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
                 <div className="p-4 space-y-3 bg-white dark:bg-zinc-900 border-t border-zinc-100 dark:border-zinc-800">
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">IMAP Host</label>
+                      <label className="block text-xs font-medium text-zinc-500 mb-1">IMAP Host</label>
                       <input
                         type="text"
                         value={imapHost}
@@ -459,7 +435,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">IMAP Port</label>
+                      <label className="block text-xs font-medium text-zinc-500 mb-1">IMAP Port</label>
                       <input
                         type="number"
                         value={imapPort}
@@ -471,7 +447,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">SMTP Host</label>
+                      <label className="block text-xs font-medium text-zinc-500 mb-1">SMTP Host</label>
                       <input
                         type="text"
                         value={smtpHost}
@@ -480,7 +456,7 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">SMTP Port</label>
+                      <label className="block text-xs font-medium text-zinc-500 mb-1">SMTP Port</label>
                       <input
                         type="number"
                         value={smtpPort}
@@ -516,223 +492,211 @@ export const InboxAccountModal: React.FC<InboxAccountModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between shrink-0">
-          {accountType === 'PERSONAL' ? (
-            <button
-              type="button"
-              onClick={handleTestConnection}
-              disabled={isTesting || !email.trim() || !password.trim()}
-              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isTesting ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
-              <span>Test Connection</span>
-            </button>
-          ) : (
-            <div />
-          )}
+        <AuroraModalFooter
+          left={
+            accountType === 'PERSONAL' ? (
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                disabled={isTesting || !email.trim() || !password.trim()}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                {isTesting ? <AuroraSpinner size={13} /> : <ShieldCheck size={13} />}
+                <span>Test Connection</span>
+              </button>
+            ) : undefined
+          }
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
+          <button
+            type="button"
+            onClick={handleSaveAccount}
+            disabled={isSaving || !email.trim()}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            {isSaving ? <AuroraSpinner size={14} /> : <Check size={14} />}
+            <span>Connect Account</span>
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
-            <button
-              onClick={handleSaveAccount}
-              disabled={isSaving || !email.trim()}
-              className="flex items-center gap-2 px-5 py-2 bg-zinc-900 dark:bg-white hover:bg-zinc-800 dark:hover:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-              <span>Connect Account</span>
-            </button>
-          </div>
-        </div>
+      {/* Premium Aurora OAuth 2.0 Direct Auth Modal */}
+      <AuroraModal
+        isOpen={Boolean(oauthModalProvider)}
+        onClose={() => {
+          if (!isSaving) {
+            setOauthModalProvider(null);
+            setOauthPassword('');
+          }
+        }}
+        closeOnBackdropClick={!isSaving}
+        className="max-w-md"
+      >
+        {oauthModalProvider && (
+          <>
+            <AuroraModalHeader
+              title={`Connect ${oauthModalProvider === 'google' ? 'Google Workspace' : 'Microsoft 365'}`}
+              subtitle="OAuth 2.0 Direct Authentication"
+              icon={
+                oauthModalProvider === 'google' ? (
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" viewBox="0 0 23 23">
+                    <path fill="#f35325" d="M1 1h10v10H1z"/>
+                    <path fill="#81bc06" d="M12 1h10v10H12z"/>
+                    <path fill="#05a6f0" d="M1 12h10v10H1z"/>
+                    <path fill="#ffba08" d="M12 12h10v10H12z"/>
+                  </svg>
+                )
+              }
+              tone="zinc"
+              onClose={() => {
+                setOauthModalProvider(null);
+                setOauthPassword('');
+              }}
+              closeDisabled={isSaving}
+            />
 
-          </motion.div>
-
-          {/* Premium Aurora OAuth 2.0 Direct Auth Modal */}
-          <AnimatePresence>
-            {oauthModalProvider && (
-              <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => !isSaving && setOauthModalProvider(null)}
-                  className="absolute inset-0 bg-zinc-950/75 backdrop-blur-md"
-                />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.93, y: 15 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.93, y: 15 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden p-6 z-10 space-y-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center border border-zinc-200 dark:border-zinc-700/60 shadow-sm">
-                        {oauthModalProvider === 'google' ? (
-                          <svg className="w-5 h-5" viewBox="0 0 24 24">
-                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                          </svg>
-                        ) : (
-                          <svg className="w-5 h-5" viewBox="0 0 23 23">
-                            <path fill="#f35325" d="M1 1h10v10H1z"/>
-                            <path fill="#81bc06" d="M12 1h10v10H12z"/>
-                            <path fill="#05a6f0" d="M1 12h10v10H1z"/>
-                            <path fill="#ffba08" d="M12 12h10v10H12z"/>
-                          </svg>
-                        )}
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                          Connect {oauthModalProvider === 'google' ? 'Google Workspace' : 'Microsoft 365'}
-                        </h3>
-                        <p className="text-[11px] text-zinc-500">OAuth 2.0 Direct Authentication</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => setOauthModalProvider(null)}
-                      className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 rounded-2xl flex items-start gap-2.5 text-blue-900 dark:text-blue-200 text-xs">
-                    <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                    <div className="text-[11px] leading-relaxed">
-                      Google & Microsoft require an <strong>App Password</strong> for third-party email clients to fetch live inbox emails over encrypted TLS.
-                    </div>
-                  </div>
-
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!oauthEmail.trim()) return;
-                      try {
-                        setIsSaving(true);
-                        const isGoogle = oauthModalProvider === 'google';
-                        const newAcc = await InboxService.addAccount({
-                          email: oauthEmail.trim(),
-                          name: `${oauthEmail.split('@')[0]} (${isGoogle ? 'Google' : 'Outlook'})`,
-                          password: oauthPassword.trim(),
-                          provider: isGoogle ? 'gmail' : 'outlook',
-                          type: accountType,
-                          color: isGoogle ? '#EA4335' : '#0078D4',
-                          config: {
-                            email: oauthEmail.trim(),
-                            password: oauthPassword.trim(),
-                            provider: isGoogle ? 'gmail' : 'outlook',
-                            imapHost: isGoogle ? 'imap.gmail.com' : 'outlook.office365.com',
-                            imapPort: 993,
-                            smtpHost: isGoogle ? 'smtp.gmail.com' : 'smtp.office365.com',
-                            smtpPort: isGoogle ? 465 : 587
-                          }
-                        }, tenant?.id);
-
-                        // Trigger sync immediately to pull recent emails
-                        if (oauthPassword.trim()) {
-                          try {
-                            await InboxService.syncAccount(newAcc.id, tenant?.id);
-                          } catch (syncErr) {
-                            console.warn('Initial sync warning:', syncErr);
-                          }
-                        }
-
-                        toast.success(`${isGoogle ? 'Google' : 'Microsoft'} Account (${oauthEmail}) connected successfully!`);
-                        if (onAccountAdded) onAccountAdded(newAcc);
-                        setOauthModalProvider(null);
-                        setOauthEmail('');
-                        setOauthPassword('');
-                        onClose();
-                      } catch (err: any) {
-                        toast.error(err.message || 'Failed to connect account');
-                      } finally {
-                        setIsSaving(false);
-                      }
-                    }}
-                    className="space-y-4"
-                  >
-                    <div>
-                      <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                        {oauthModalProvider === 'google' ? 'Google Email Address' : 'Microsoft / Outlook Email Address'} *
-                      </label>
-                      <input
-                        type="email"
-                        autoFocus
-                        required
-                        value={oauthEmail}
-                        onChange={(e) => setOauthEmail(e.target.value)}
-                        placeholder={oauthModalProvider === 'google' ? 'you@gmail.com' : 'you@outlook.com'}
-                        className="w-full p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-                          {oauthModalProvider === 'google' ? 'Google App Password' : 'App Password'} *
-                        </label>
-                        {oauthModalProvider === 'google' && (
-                          <a
-                            href="https://myaccount.google.com/apppasswords"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                          >
-                            Generate App Password &rarr;
-                          </a>
-                        )}
-                      </div>
-                      <input
-                        type="password"
-                        required
-                        value={oauthPassword}
-                        onChange={(e) => setOauthPassword(e.target.value)}
-                        placeholder="16-character app password (e.g. abcd efgh ijkl mnop)"
-                        className="w-full p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                      />
-                      <p className="text-[10px] text-zinc-400 mt-1">
-                        Required by Google to fetch your live emails and messages securely.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        onClick={() => {
-                          setOauthModalProvider(null);
-                          setOauthPassword('');
-                        }}
-                        className="px-4 py-2.5 rounded-xl text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isSaving || !oauthEmail.trim() || !oauthPassword.trim()}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold shadow-md cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all disabled:opacity-50"
-                      >
-                        {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-                        <span>Authorize & Fetch Emails</span>
-                      </button>
-                    </div>
-                  </form>
-                </motion.div>
+            <div className="p-6 space-y-4">
+              <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 rounded-2xl flex items-start gap-2.5 text-blue-900 dark:text-blue-200 text-xs">
+                <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div className="text-[11px] leading-relaxed">
+                  Google & Microsoft require an <strong>App Password</strong> for third-party email clients to fetch live inbox emails over encrypted TLS.
+                </div>
               </div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-    </AnimatePresence>
+
+              <form
+                id="inbox-oauth-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!oauthEmail.trim()) return;
+                  try {
+                    setIsSaving(true);
+                    const isGoogle = oauthModalProvider === 'google';
+                    const newAcc = await InboxService.addAccount({
+                      email: oauthEmail.trim(),
+                      name: `${oauthEmail.split('@')[0]} (${isGoogle ? 'Google' : 'Outlook'})`,
+                      password: oauthPassword.trim(),
+                      provider: isGoogle ? 'gmail' : 'outlook',
+                      type: accountType,
+                      color: isGoogle ? '#EA4335' : '#0078D4',
+                      config: {
+                        email: oauthEmail.trim(),
+                        password: oauthPassword.trim(),
+                        provider: isGoogle ? 'gmail' : 'outlook',
+                        imapHost: isGoogle ? 'imap.gmail.com' : 'outlook.office365.com',
+                        imapPort: 993,
+                        smtpHost: isGoogle ? 'smtp.gmail.com' : 'smtp.office365.com',
+                        smtpPort: isGoogle ? 465 : 587
+                      }
+                    }, tenant?.id);
+
+                    // Trigger sync immediately to pull recent emails
+                    if (oauthPassword.trim()) {
+                      try {
+                        await InboxService.syncAccount(newAcc.id, tenant?.id);
+                      } catch (syncErr) {
+                        console.warn('Initial sync warning:', syncErr);
+                      }
+                    }
+
+                    toast.success(`${isGoogle ? 'Google' : 'Microsoft'} Account (${oauthEmail}) connected successfully!`);
+                    if (onAccountAdded) onAccountAdded(newAcc);
+                    setOauthModalProvider(null);
+                    setOauthEmail('');
+                    setOauthPassword('');
+                    onClose();
+                  } catch (err: any) {
+                    toast.error(err.message || 'Failed to connect account');
+                  } finally {
+                    setIsSaving(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    {oauthModalProvider === 'google' ? 'Google Email Address' : 'Microsoft / Outlook Email Address'} *
+                  </label>
+                  <input
+                    type="email"
+                    autoFocus
+                    required
+                    value={oauthEmail}
+                    onChange={(e) => setOauthEmail(e.target.value)}
+                    placeholder={oauthModalProvider === 'google' ? 'you@gmail.com' : 'you@outlook.com'}
+                    className="w-full p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      {oauthModalProvider === 'google' ? 'Google App Password' : 'App Password'} *
+                    </label>
+                    {oauthModalProvider === 'google' && (
+                      <a
+                        href="https://myaccount.google.com/apppasswords"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        Generate App Password &rarr;
+                      </a>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    value={oauthPassword}
+                    onChange={(e) => setOauthPassword(e.target.value)}
+                    placeholder="16-character app password (e.g. abcd efgh ijkl mnop)"
+                    className="w-full p-3 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                  <p className="text-[10px] text-zinc-400 mt-1">
+                    Required by Google to fetch your live emails and messages securely.
+                  </p>
+                </div>
+              </form>
+            </div>
+
+            <AuroraModalFooter>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  setOauthModalProvider(null);
+                  setOauthPassword('');
+                }}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="inbox-oauth-form"
+                disabled={isSaving || !oauthEmail.trim() || !oauthPassword.trim()}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                {isSaving ? <AuroraSpinner size={13} /> : <Check size={13} />}
+                <span>Authorize & Fetch Emails</span>
+              </button>
+            </AuroraModalFooter>
+          </>
+        )}
+      </AuroraModal>
+    </>
   );
 };

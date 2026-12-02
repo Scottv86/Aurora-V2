@@ -489,7 +489,7 @@ const ClausePopover: React.FC<ClausePopoverProps> = ({
 
       {/* Operator Selector */}
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-1 block">
+        <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500 mb-1 block">
           Operator
         </label>
         <select
@@ -514,7 +514,7 @@ const ClausePopover: React.FC<ClausePopoverProps> = ({
       {/* Value Input by Field Type & Operator */}
       {!['is_empty', 'not_empty', 'date_today', 'date_yesterday', 'date_past_7_days', 'date_past_30_days', 'date_this_month', 'is_me', 'is_unassigned'].includes(clause.operator) && (
         <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+          <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500">
             Value
           </label>
 
@@ -962,56 +962,55 @@ export const TableFilterBar: React.FC<TableFilterBarProps> = ({
   const activeEditingFieldDef = activeEditingClause ? fieldMap.get(activeEditingClause.fieldId) : undefined;
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-2 px-6 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 min-h-[40px] shrink-0 py-1 sm:py-0", className)}>
-      {/* Left side items: Title/LeftSlot + Saved Views + Filter + Pills */}
-      <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+    <div className={cn("flex flex-wrap items-center justify-between gap-2 px-5 bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800 min-h-[44px] shrink-0 py-1.5", className)}>
+      {/* Left side items: Search/LeftSlot + Saved Views + Filter + Pills */}
+      <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
         {leftSlot}
 
         {/* Saved Views Selector */}
         {enableSavedViews && scopeId && (
-          <div className="flex items-center gap-2">
-            <SavedViewsSelector
-              fields={fields}
-              scopeType={scopeType || 'MODULE'}
-              scopeId={scopeId}
-              tenantId={tenantId}
-              token={token}
-              currentUserId={currentUserId}
-              activeFilterState={filterState}
-              onApplyView={(_view, newFilterState) => {
-                onChange(newFilterState);
-              }}
-            />
-            <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" />
-          </div>
+          <SavedViewsSelector
+            fields={fields}
+            scopeType={scopeType || 'MODULE'}
+            scopeId={scopeId}
+            tenantId={tenantId}
+            token={token}
+            currentUserId={currentUserId}
+            activeFilterState={filterState}
+            onApplyView={(_view, newFilterState) => {
+              onChange(newFilterState);
+            }}
+          />
         )}
 
         {/* Active Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <AnimatePresence mode="popLayout">
-            {filterState.clauses.map(clause => (
-              <motion.div
-                key={clause.id}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.15 }}
-              >
-                <FilterPill
-                  clause={clause}
-                  fieldDef={fieldMap.get(clause.fieldId)}
-                  onUpdate={(updated) => handleUpdateClause(clause.id, updated)}
-                  onDelete={() => handleDeleteClause(clause.id)}
-                  isActiveEditing={activeEditingClauseId === clause.id}
-                  onOpenEdit={(rect) => {
-                    setActiveEditingClauseId(clause.id);
-                    setClausePopoverRect(rect);
-                  }}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
+        {filterState.clauses.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AnimatePresence mode="popLayout">
+              {filterState.clauses.map(clause => (
+                <motion.div
+                  key={clause.id}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  transition={{ duration: 0.15 }}
+                >
+                  <FilterPill
+                    clause={clause}
+                    fieldDef={fieldMap.get(clause.fieldId)}
+                    onUpdate={(updated) => handleUpdateClause(clause.id, updated)}
+                    onDelete={() => handleDeleteClause(clause.id)}
+                    isActiveEditing={activeEditingClauseId === clause.id}
+                    onOpenEdit={(rect) => {
+                      setActiveEditingClauseId(clause.id);
+                      setClausePopoverRect(rect);
+                    }}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
 
         {/* "+ Filter" Button */}
         <button
@@ -1023,10 +1022,10 @@ export const TableFilterBar: React.FC<TableFilterBarProps> = ({
             }
           }}
           className={cn(
-            "inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg border text-xs font-medium transition-all shadow-2xs cursor-pointer select-none",
+            "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer select-none",
             filterState.clauses.length > 0
-              ? "bg-white dark:bg-zinc-800 border-indigo-300 dark:border-indigo-700/60 text-indigo-700 dark:text-indigo-300 font-semibold"
-              : "bg-white dark:bg-zinc-800/80 border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 hover:border-zinc-300 dark:hover:border-zinc-700"
+              ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+              : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
           )}
         >
           <SlidersHorizontal size={13} className={filterState.clauses.length > 0 ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"} />

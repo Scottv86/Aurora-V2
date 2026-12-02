@@ -16,7 +16,7 @@ import {
   Node,
   Edge,
   NodeProps,
-} from '@xyflow/react';
+  } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
 import {
@@ -29,7 +29,6 @@ import {
   AlertTriangle,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Wrench,
   X,
   Lock,
@@ -51,6 +50,7 @@ import {
 import { SolutionAuditFindingUI, SolutionAuditReportUI } from './SolutionComponentsGrid';
 import { isArtifactPreviewable } from './SolutionExplorerTree';
 import { cn } from '../../../lib/utils';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 const NODE_WIDTH = 228;
 const NODE_HEIGHT = 86;
@@ -635,7 +635,7 @@ const SolutionArchitectureMapInner: React.FC<SolutionArchitectureMapProps> = ({
               title="Check for unlinked forms, missing PII role masks, and workflow drift"
             >
               {auditing ? (
-                <Loader2 size={13} className="animate-spin text-indigo-500" />
+                <AuroraSpinner size={13} className="text-indigo-500" />
               ) : (
                 <ShieldCheck size={13} className="text-indigo-500" />
               )}
@@ -879,7 +879,7 @@ const SolutionArchitectureMapInner: React.FC<SolutionArchitectureMapProps> = ({
                           )}
                         >
                           <SlidersHorizontal size={12} />
-                          <span>Edit in Builder</span>
+                          <span>Edit in Studio</span>
                         </button>
 
                         <button

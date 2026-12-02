@@ -53,17 +53,16 @@ export const PersonCell: React.FC<{
           <img 
             src={p.avatarUrl} 
             alt={p.name || 'User'} 
-            className="w-6 h-6 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700" 
+            className="w-5 h-5 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700" 
           />
         ) : (
-          <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold flex items-center justify-center ring-1 ring-indigo-200 dark:ring-indigo-800">
+          <div className="w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-semibold flex items-center justify-center ring-1 ring-indigo-200 dark:ring-indigo-800">
             {initials}
           </div>
         )}
-        <span className={cn("absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2", presenceColor)} />
       </div>
 
-      <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+      <span className="font-normal text-zinc-700 dark:text-zinc-200 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
         {p.name || p.email || 'Unknown User'}
       </span>
 
@@ -130,7 +129,7 @@ export const StatusCell: React.FC<{
   const [isOpen, setIsOpen] = useState(false);
 
   if (!value) {
-    return <span className="text-zinc-400 text-xs">—</span>;
+    return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
   }
 
   const rawVal = String(value);
@@ -140,18 +139,18 @@ export const StatusCell: React.FC<{
   const getBadgeStyle = (statusStr: string) => {
     const s = statusStr.toLowerCase();
     if (s.includes('done') || s.includes('approved') || s.includes('completed') || s.includes('success') || s.includes('active')) {
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60';
     }
-    if (s.includes('progress') || s.includes('review') || s.includes('pending') || s.includes('running')) {
-      return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60';
+    if (s.includes('progress') || s.includes('review') || s.includes('pending') || s.includes('running') || s.includes('medium')) {
+      return 'bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60';
     }
-    if (s.includes('reject') || s.includes('error') || s.includes('failed') || s.includes('cancelled') || s.includes('blocked')) {
-      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60';
+    if (s.includes('reject') || s.includes('error') || s.includes('failed') || s.includes('cancelled') || s.includes('blocked') || s.includes('high') || s.includes('urgent') || s.includes('critical')) {
+      return 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60';
     }
-    if (s.includes('draft') || s.includes('todo') || s.includes('new') || s.includes('backlog')) {
-      return 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
+    if (s.includes('draft') || s.includes('todo') || s.includes('new') || s.includes('backlog') || s.includes('low') || s.includes('minor')) {
+      return 'bg-zinc-100 text-zinc-600 border-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
     }
-    return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60';
+    return 'bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60';
   };
 
   const badgeClasses = getBadgeStyle(rawVal);
@@ -167,9 +166,9 @@ export const StatusCell: React.FC<{
           setIsOpen(!isOpen);
         }}
         className={cn(
-          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all select-none",
+          "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11.5px] font-medium border transition-all select-none leading-4",
           badgeClasses,
-          canTransition && options.length > 0 && "hover:shadow-sm cursor-pointer active:scale-95"
+          canTransition && options.length > 0 && "hover:shadow-2xs cursor-pointer active:scale-95"
         )}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />

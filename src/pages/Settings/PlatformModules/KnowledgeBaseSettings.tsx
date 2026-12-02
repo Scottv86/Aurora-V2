@@ -332,7 +332,7 @@ export const KnowledgeBaseSettings = () => {
                     />
                   </div>
                   <div className="space-y-1.5 flex-1 flex flex-col">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Content Body</label>
+                    <label className="text-xs font-medium text-zinc-500">Content Body</label>
                     <textarea 
                       className="w-full flex-1 min-h-[250px] bg-zinc-50 dark:bg-zinc-800/30 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-6 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none font-medium leading-relaxed shadow-inner"
                       placeholder="Write structured guidelines, procedures, or schema specifications here..."

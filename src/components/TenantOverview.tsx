@@ -1,13 +1,12 @@
-import { 
-  Globe, 
-  Layers, 
+import {
+  Globe,
+  Layers,
   ChevronRight,
   TrendingUp,
   Users,
   Database,
   ArrowLeft,
-  Loader2,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -18,6 +17,7 @@ import { useAuth } from '../hooks/useAuth';
 import { usePlatform } from '../hooks/usePlatform';
 import { Table } from './UI/Table';
 import { PageHeader } from './UI/PageHeader';
+import { PageLoader } from './UI/PageLoader';
 
 const API_BASE = 'http://localhost:3001/api/admin';
 
@@ -58,9 +58,7 @@ export const TenantOverview = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Tenant Overview..." className="h-[calc(100vh-12rem)]" />
     );
   }
 

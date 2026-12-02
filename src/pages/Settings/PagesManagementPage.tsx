@@ -1,10 +1,16 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import { Trash2, Plus, Loader2, Layout, Search, X } from 'lucide-react';
+import { Trash2,
+  Plus,
+  Layout,
+  Search,
+  X,
+} from 'lucide-react';
 
 import { PageHeader } from '../../components/UI/PageHeader';
-import { Button } from '../../components/UI/Primitives';
+import { Button, AuroraSpinner } from '../../components/UI/Primitives';
 import { AuroraModal } from '../../components/UI/AuroraModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -318,7 +324,7 @@ export const PagesManagementPage = () => {
                         title={isHomePage ? "Nominated Home Page (Cannot Delete)" : "Delete Page"}
                       >
                         {deletingId === page.id ? (
-                          <Loader2 size={14} className="animate-spin text-rose-500" />
+                          <AuroraSpinner size={14} className="text-rose-500" />
                         ) : (
                           <Trash2 size={14} />
                         )}

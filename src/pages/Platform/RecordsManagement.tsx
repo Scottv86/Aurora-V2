@@ -1,26 +1,33 @@
 import React, { useState, useEffect } from 'react';
-import { PageHeader } from '../../components/UI/PageHeader';
+import {
+  PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { 
-  Clock, 
-  Trash2, 
-  Plus, 
-  Search, 
-  Database, 
-  Lock, 
-  Unlock, 
-  ShieldCheck, 
-  FileText, 
-  Download, 
-  Eye, 
-  Loader2 
+  Clock,
+  Trash2,
+  Plus,
+  Search,
+  Database,
+  Lock,
+  Unlock,
+  ShieldCheck,
+  FileText,
+  Download,
+  Eye,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 import { cn } from '../../lib/utils';
 import { DocumentClientService } from '../../services/documentClientService';
 import { UniversalDocument, UniversalDisposalSchedule } from '../../types/document';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '../../config';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const RecordsManagement = () => {
   const [activeTab, setActiveTab] = useState<'schedules' | 'holds' | 'ediscovery' | 'disposal_queue' | 'audit'>('ediscovery');
@@ -269,10 +276,7 @@ export const RecordsManagement = () => {
 
       {/* Tab Contents */}
       {loading ? (
-        <div className="h-64 flex flex-col items-center justify-center gap-3 text-zinc-400">
-          <Loader2 size={24} className="animate-spin text-indigo-500" />
-          <p className="text-xs">Synchronizing document repository...</p>
-        </div>
+        <PageLoader variant="compact" label="Synchronizing document repository..." className="h-64 py-0" />
       ) : activeTab === 'ediscovery' ? (
         <div className="space-y-4">
           {/* Filter Bar */}
@@ -555,95 +559,86 @@ export const RecordsManagement = () => {
       )}
 
       {/* New Schedule Modal */}
-      <AnimatePresence>
-        {showNewScheduleModal && (
-          <div className="fixed inset-0 z-[1001] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowNewScheduleModal(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4"
-            >
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                Create Retention Schedule (RDS)
-              </h3>
-              <form onSubmit={handleCreateSchedule} className="space-y-4 text-xs">
-                <div>
-                  <label className="font-bold text-zinc-600 dark:text-zinc-400">Schedule Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 7-Year Tax & Financial Records"
-                    value={newSchedule.name}
-                    onChange={(e) => setNewSchedule(prev => ({ ...prev, name: e.target.value }))}
-                    className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
-                  />
-                </div>
+      <AuroraModal
+        isOpen={showNewScheduleModal}
+        onClose={() => setShowNewScheduleModal(false)}
+        className="max-w-lg"
+      >
+        <AuroraModalHeader
+          title="Create Retention Schedule (RDS)"
+          icon={<Clock size={18} />}
+          tone="indigo"
+          onClose={() => setShowNewScheduleModal(false)}
+        />
+        <form onSubmit={handleCreateSchedule} className="flex flex-col flex-1 min-h-0 text-xs">
+          <div className="p-6 space-y-4 overflow-y-auto">
+            <div>
+              <label className="font-bold text-zinc-600 dark:text-zinc-400">Schedule Name</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. 7-Year Tax & Financial Records"
+                value={newSchedule.name}
+                onChange={(e) => setNewSchedule(prev => ({ ...prev, name: e.target.value }))}
+                className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
+              />
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-bold text-zinc-600 dark:text-zinc-400">Retention Period (Months)</label>
-                    <input
-                      type="number"
-                      required
-                      value={newSchedule.retentionPeriodMonths}
-                      onChange={(e) => setNewSchedule(prev => ({ ...prev, retentionPeriodMonths: Number(e.target.value) }))}
-                      className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-zinc-600 dark:text-zinc-400">Disposal Action</label>
-                    <select
-                      value={newSchedule.action}
-                      onChange={(e) => setNewSchedule(prev => ({ ...prev, action: e.target.value }))}
-                      className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
-                    >
-                      <option value="ARCHIVE">Archive</option>
-                      <option value="SOFT_DELETE">Soft Delete</option>
-                      <option value="PERMANENT_PURGE">Permanent Purge</option>
-                      <option value="REVIEW">Manual Review</option>
-                    </select>
-                  </div>
-                </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="font-bold text-zinc-600 dark:text-zinc-400">Retention Period (Months)</label>
+                <input
+                  type="number"
+                  required
+                  value={newSchedule.retentionPeriodMonths}
+                  onChange={(e) => setNewSchedule(prev => ({ ...prev, retentionPeriodMonths: Number(e.target.value) }))}
+                  className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-zinc-600 dark:text-zinc-400">Disposal Action</label>
+                <select
+                  value={newSchedule.action}
+                  onChange={(e) => setNewSchedule(prev => ({ ...prev, action: e.target.value }))}
+                  className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
+                >
+                  <option value="ARCHIVE">Archive</option>
+                  <option value="SOFT_DELETE">Soft Delete</option>
+                  <option value="PERMANENT_PURGE">Permanent Purge</option>
+                  <option value="REVIEW">Manual Review</option>
+                </select>
+              </div>
+            </div>
 
-                <div>
-                  <label className="font-bold text-zinc-600 dark:text-zinc-400">Description</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Statutory citation or compliance reason..."
-                    value={newSchedule.description}
-                    onChange={(e) => setNewSchedule(prev => ({ ...prev, description: e.target.value }))}
-                    className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewScheduleModal(false)}
-                    className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800 rounded-xl font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold shadow-xs cursor-pointer"
-                  >
-                    Save Schedule
-                  </button>
-                </div>
-              </form>
-            </motion.div>
+            <div>
+              <label className="font-bold text-zinc-600 dark:text-zinc-400">Description</label>
+              <textarea
+                rows={2}
+                placeholder="Statutory citation or compliance reason..."
+                value={newSchedule.description}
+                onChange={(e) => setNewSchedule(prev => ({ ...prev, description: e.target.value }))}
+                className="w-full mt-1.5 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setShowNewScheduleModal(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              Save Schedule
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
   );
 };

@@ -46,7 +46,7 @@ export const RecordFieldSurface: React.FC<RecordFieldSurfaceProps> = ({
       style={style}
       className={cn('space-y-1 relative transition-all duration-200 rounded-xl', className)}
     >
-      <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 relative group/label">
+      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5 relative group/label">
         <span className="truncate">{label}</span>
         {required && <span className="text-rose-500">*</span>}
         {labelTrailingSlot}

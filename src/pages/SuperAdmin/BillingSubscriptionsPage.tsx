@@ -1,9 +1,15 @@
-import { useState, useEffect } from 'react';
-import { CreditCard, Zap, Loader2, RefreshCw } from 'lucide-react';
+import {
+  useState,
+  useEffect } from 'react';
+import { CreditCard,
+  Zap,
+  RefreshCw,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { Table } from '../../components/UI/Table';
 import { useAuth } from '../../hooks/useAuth';
 import { PageHeader } from '../../components/UI/PageHeader';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const BillingSubscriptionsPage = () => {
   const { session } = useAuth();
@@ -33,9 +39,7 @@ export const BillingSubscriptionsPage = () => {
 
   if (loading) {
     return (
-      <div className="h-[calc(100vh-12rem)] flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-indigo-500 animate-spin opacity-50" />
-      </div>
+      <PageLoader variant="panel" label="Loading Billing & Subscriptions..." className="h-[calc(100vh-12rem)]" />
     );
   }
 

@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   Clock,
   Sparkles,
-  X,
   Plus,
   ExternalLink,
   Tag,
@@ -14,11 +12,18 @@ import {
   Phone,
   MessageSquare,
   ListTodo,
-  Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useServiceDesk } from '../../context/ServiceDeskContext';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export const ServiceDeskWrapUpModal: React.FC = () => {
   const navigate = useNavigate();
@@ -80,8 +85,6 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
     setTags(Array.isArray(wrapUpSession.tags) ? [...wrapUpSession.tags] : []);
   }, [wrapUpSession?.id, outcomes.length, topics.length]);
 
-  if (!wrapUpSession) return null;
-
   const formatDuration = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const rem = secs % 60;
@@ -89,6 +92,7 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
   };
 
   const handleAiAutoFill = async () => {
+    if (!wrapUpSession) return;
     setIsSuggesting(true);
     try {
       const suggestion = await suggestWrapUp(wrapUpSession.id);
@@ -161,6 +165,7 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!wrapUpSession) return;
     setIsSubmitting(true);
     try {
       await resolveOrReopenSession(wrapUpSession.id, 'RESOLVED', {
@@ -180,25 +185,19 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
     }
   };
 
-  const modalContent = (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Top Header */}
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-900/60">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shrink-0 shadow-xs">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                  Wrap-Up & Close Interaction
-                </h3>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
-                  <Clock className="w-3 h-3" /> ACW {formatDuration(acwSeconds)}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-500 flex items-center gap-1.5 truncate mt-0.5">
+  return (
+    <AuroraModal isOpen={Boolean(wrapUpSession)} onClose={closeWrapUpModal} className="max-w-xl max-h-[90vh]">
+      {wrapUpSession && (
+        <>
+          <AuroraModalHeader
+            title="Wrap-Up & Close Interaction"
+            badge={
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3" /> ACW {formatDuration(acwSeconds)}
+              </span>
+            }
+            subtitle={
+              <span className="inline-flex items-center gap-1.5">
                 {wrapUpSession.channelType === 'VOICE_CALL' ? (
                   <Phone className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                 ) : (
@@ -209,37 +208,31 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
                 </span>
                 <span>•</span>
                 <span>{wrapUpSession.siteName || 'Customer Portal'}</span>
-              </p>
-            </div>
-          </div>
+              </span>
+            }
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            tone="indigo"
+            onClose={closeWrapUpModal}
+            actions={
+              <button
+                type="button"
+                onClick={handleAiAutoFill}
+                disabled={isSuggesting}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 transition-colors disabled:opacity-50 cursor-pointer"
+                title="Auto-classify Outcome, Topic, Sentiment & Summary from the conversation transcript"
+              >
+                {isSuggesting ? (
+                  <AuroraSpinner className="w-3.5 h-3.5" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                AI Auto-Fill
+              </button>
+            }
+          />
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAiAutoFill}
-              disabled={isSuggesting}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 transition-colors disabled:opacity-50"
-              title="Auto-classify Outcome, Topic, Sentiment & Summary from the conversation transcript"
-            >
-              {isSuggesting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              AI Auto-Fill
-            </button>
-            <button
-              type="button"
-              onClick={closeWrapUpModal}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
+          {/* Form Body */}
+          <form id="service-desk-wrap-up-form" onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
           {/* 1. Disposition / Outcome */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -504,34 +497,35 @@ export const ServiceDeskWrapUpModal: React.FC = () => {
               />
             </div>
           </div>
+          </form>
 
           {/* Footer */}
-          <div className="flex items-center justify-between pt-3 border-t border-zinc-200 dark:border-zinc-800">
-            <span className="text-[11px] text-zinc-500">
-              Available in Query Builder, Report Builder & KPI Library
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={closeWrapUpModal}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {isSubmitting ? 'Saving Wrap-Up...' : 'Complete Wrap-Up & Resolve'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+          <AuroraModalFooter
+            left={
+              <span className="text-[11px] text-zinc-500 hidden sm:inline">
+                Available in Query Studio, Report Studio & KPI Library
+              </span>
+            }
+          >
+            <button
+              type="button"
+              onClick={closeWrapUpModal}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="service-desk-wrap-up-form"
+              disabled={isSubmitting}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {isSubmitting ? 'Saving Wrap-Up...' : 'Complete Wrap-Up & Resolve'}
+            </button>
+          </AuroraModalFooter>
+        </>
+      )}
+    </AuroraModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

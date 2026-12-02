@@ -703,7 +703,7 @@ export const QueuesLibraryPage: React.FC = () => {
           setSelectedQueue(null);
         }}
         builderContext={{ mode: 'global' }}
-        builderName="Queue Builder"
+        builderName="Queue Studio"
         builderIcon={ListOrdered}
         backLabel="Back to Queues"
         title={selectedQueue ? selectedQueue.name : 'New Queue'}

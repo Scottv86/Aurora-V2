@@ -1,15 +1,16 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  createPortal } from 'react-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  ArrowRight, 
-  Check, 
-  ChevronRight, 
+  ArrowRight,
+  Check,
+  ChevronRight,
   ChevronDown,
-  Loader2, 
-  Zap, 
-  GitFork, 
-  CheckCircle2, 
+  Zap,
+  GitFork,
+  CheckCircle2,
   Calendar,
   Clock,
   Plus,
@@ -23,7 +24,7 @@ import {
   ShieldAlert,
   RotateCcw,
   Sparkles,
-  FileCheck
+  FileCheck,
 } from 'lucide-react';
 import { Workflow, ModuleField, SubstepStatus } from '../../types/platform';
 import { 
@@ -41,6 +42,7 @@ import {
 import { TransitionRequirementsModal } from './TransitionRequirementsModal';
 import { ScheduleActivityModal } from './ScheduleActivityModal';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface WorkflowStatusBarProps {
   workflow: Workflow | null | undefined;
@@ -482,7 +484,7 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
           )}
         >
           {isThisStageTransitioning ? (
-            <Loader2 size={11} className="animate-spin text-indigo-500 shrink-0" />
+            <AuroraSpinner size={11} className="text-indigo-500 shrink-0" />
           ) : (
             <motion.span
               initial={{ scale: 0, rotate: -25 }}
@@ -536,7 +538,7 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
           )}
         >
           {isThisStageTransitioning && (
-            <Loader2 size={11} className="animate-spin text-indigo-500 shrink-0" />
+            <AuroraSpinner size={11} className="text-indigo-500 shrink-0" />
           )}
           <span className="truncate max-w-[130px]">{stage.name}</span>
           {hasSubsteps && (
@@ -1173,7 +1175,7 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
                     <div className="space-y-0.5 min-w-0 pr-2">
                       <div className="flex items-center gap-1.5">
                         {isTransitioningBranch ? (
-                          <Loader2 size={11} className="animate-spin text-indigo-500 shrink-0" />
+                          <AuroraSpinner size={11} className="text-indigo-500 shrink-0" />
                         ) : isSelected ? (
                           <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400 ring-2 ring-indigo-500/20 animate-pulse shrink-0" />
                         ) : branch.isCompleted ? (

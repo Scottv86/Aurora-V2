@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  X,
+  motion,
+  AnimatePresence } from 'motion/react';
+import {
   Search,
   Zap,
   Shield,
@@ -9,13 +10,19 @@ import {
   Hammer,
   ArrowLeft,
   ArrowRight,
-  Loader2,
-  CheckCircle2
+  CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import { DynamicIcon } from '../UI/DynamicIcon';
 import { ManualBuilderView } from './ManualBuilderView';
+import { PageLoader } from '../UI/PageLoader';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 
 interface NexusSelectionModalProps {
   isOpen: boolean;
@@ -56,15 +63,6 @@ export const NexusSelectionModal: React.FC<NexusSelectionModalProps> = ({
       setIsProcessing(false);
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const categories = useMemo(() => {
     const cats = Array.from(
@@ -158,65 +156,37 @@ export const NexusSelectionModal: React.FC<NexusSelectionModalProps> = ({
           : 'Choose how API response fields are mapped to your module.';
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-zinc-950/40 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 12 }}
-            className="relative w-full max-w-4xl h-[78vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl overflow-hidden flex flex-col"
-          >
-            {/* Header */}
-            <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-white dark:bg-zinc-900 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                {view !== 'library' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (view === 'strategy' && !selectedField) {
-                        setView('trigger_type');
-                      } else {
-                        setView('library');
-                      }
-                    }}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer shrink-0"
-                    title="Back"
-                  >
-                    <ArrowLeft size={15} />
-                  </button>
-                ) : (
-                  <div className="w-8 h-8 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60 rounded-lg flex items-center justify-center shrink-0">
-                    <Zap size={16} />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                    {headerTitle}
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    {headerSubtitle}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
-                title="Close"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl h-[78vh]"
+    >
+      <AuroraModalHeader
+        title={headerTitle}
+        subtitle={headerSubtitle}
+        icon={<Zap size={18} />}
+        tone="indigo"
+        actions={
+          view !== 'library' ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (view === 'strategy' && !selectedField) {
+                  setView('trigger_type');
+                } else {
+                  setView('library');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+              title="Back"
+            >
+              <ArrowLeft size={13} />
+              <span>Back</span>
+            </button>
+          ) : undefined
+        }
+        onClose={onClose}
+      />
 
             {/* Body */}
             <div className="flex-1 overflow-hidden relative">
@@ -455,33 +425,29 @@ export const NexusSelectionModal: React.FC<NexusSelectionModalProps> = ({
                     exit={{ opacity: 0 }}
                     className="absolute inset-0 z-[100] bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-3"
                   >
-                    <Loader2 size={24} className="text-indigo-600 animate-spin" />
-                    <div className="text-center">
-                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Activating Integration</h3>
-                      <p className="text-[11px] text-zinc-500 mt-0.5">Configuring tenant connector...</p>
-                    </div>
+                    <PageLoader variant="panel" label="Activating integration..." className="bg-transparent dark:bg-transparent" />
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/70 dark:bg-zinc-950/40 shrink-0">
-              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                <Shield size={13} className="text-emerald-500" />
-                <span>Tenant-isolated encrypted secrets proxy</span>
-              </div>
+            <AuroraModalFooter
+              left={
+                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                  <Shield size={13} className="text-emerald-500" />
+                  <span>Tenant-isolated encrypted secrets proxy</span>
+                </div>
+              }
+            >
               <button
                 type="button"
                 onClick={onClose}
-                className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

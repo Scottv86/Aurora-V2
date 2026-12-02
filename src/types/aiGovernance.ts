@@ -11,7 +11,6 @@ export type AIFeatureKey =
   | 'ai:formula_assistant'
   | 'ai:record_summary'
   | 'ai:document_template'
-  | 'ai:ask_aurora_filter'
   | 'ai:workforce_onboarding'
   | 'ai:digital_twin'
   | 'ai:workflow_actions'
@@ -119,7 +118,7 @@ export const AI_FEATURES_CATALOG: AIFeatureDefinition[] = [
   },
   {
     key: 'ai:solution_builder',
-    name: 'Solution Builder & Orchestrator',
+    name: 'Solution Studio & Orchestrator',
     category: 'builders',
     description: 'Synthesis of end-to-end multi-module business systems from plain English prompts.',
     icon: 'Layers',
@@ -127,7 +126,7 @@ export const AI_FEATURES_CATALOG: AIFeatureDefinition[] = [
   },
   {
     key: 'ai:form_builder',
-    name: 'AI Form & Module Builder',
+    name: 'AI Form & Module Studio',
     category: 'builders',
     description: 'Generates form layouts, rows, columns, tabs, field types, and validation rules from text.',
     icon: 'FileSpreadsheet',
@@ -219,14 +218,6 @@ export const AI_FEATURES_CATALOG: AIFeatureDefinition[] = [
     category: 'documents_data',
     description: 'Scans uploaded documents for sensitive PII (tax identifiers, payment cards, banking info) and auto-escalates statutory security tiers.',
     icon: 'ShieldAlert',
-    defaultEnabled: true
-  },
-  {
-    key: 'ai:ask_aurora_filter',
-    name: 'AskAurora Table Natural Language Filter',
-    category: 'documents_data',
-    description: 'Translates natural language questions into structured column filters and sorts.',
-    icon: 'Search',
     defaultEnabled: true
   },
   {

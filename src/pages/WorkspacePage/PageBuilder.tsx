@@ -1,11 +1,22 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import {
+  useParams,
+  useNavigate,
+  useLocation } from 'react-router-dom';
 import * as Icons from 'lucide-react';
 import { 
-  ArrowLeft, Save, Trash2, Settings, 
-  Sparkles, Layout, Eye, Loader2, Cpu, GripVertical,
-  SlidersHorizontal, Search
+  ArrowLeft,
+  Save,
+  Trash2,
+  Settings,
+  Sparkles,
+  Layout,
+  Eye,
+  Cpu,
+  GripVertical,
+  SlidersHorizontal,
+  Search,
 } from 'lucide-react';
 import ReactGridLayout from 'react-grid-layout';
 import { 
@@ -13,7 +24,7 @@ import {
 } from 'recharts';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
-import { Button } from '../../components/UI/Primitives';
+import { Button, AuroraSpinner } from '../../components/UI/Primitives';
 import { toast } from 'sonner';
 import { fetchModule, fetchRecords } from '../../services/dataService';
 import { PageAIBuilderModal } from './PageAIBuilderModal';
@@ -25,6 +36,11 @@ import { QueueRenderer } from '../../components/Builders/QueueBuilder/QueueRende
 import { SearchRenderer } from '../../components/Search/SearchRenderer';
 import { FormBuilder } from '../../components/Builders/FormBuilder/FormBuilder';
 import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer';
+import { KpiBuilder } from '../../components/Builders/KpiBuilder/KpiBuilder';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
+import { GlobalMetricConfigPanel } from '../../components/UI/GlobalMetricConfigPanel';
+import { KpiRibbon } from '../../components/UI/KpiRibbon';
+import { GlobalMetricEmbedConfig, KpiDefinition } from '../../types/kpi';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
 import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
 import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
@@ -262,7 +278,7 @@ const BuilderModuleTablePreview: React.FC<{ widget: any; tenant: any; session: a
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+          <AuroraSpinner className="w-4 h-4 text-indigo-500" />
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
@@ -363,13 +379,13 @@ const BuilderModuleCreatorPreview: React.FC<{ widget: any; tenant: any; session:
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+          <AuroraSpinner className="w-4 h-4 text-indigo-500" />
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar text-xs">
           {displayFields.slice(0, 4).map((f: any, i: number) => (
             <div key={f.id || i} className="space-y-1">
-              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider block">
+              <label className="text-xs font-medium text-zinc-500 block">
                 {f.label || f.name} {f.required && <span className="text-red-500">*</span>}
               </label>
               {f.type === 'longText' || f.type === 'textarea' ? (
@@ -465,7 +481,7 @@ const BuilderChartPreview: React.FC<{ widget: any; tenant: any; session: any }> 
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+          <AuroraSpinner className="w-4 h-4 text-indigo-500" />
         </div>
       ) : (
         <div className="flex-1 min-h-[120px] w-full">
@@ -558,7 +574,7 @@ const BuilderStandaloneFormPreview: React.FC<{ widget: any }> = ({ widget }) => 
         <div className="grid grid-cols-2 gap-2 text-xs">
           {fields.map((f: any, idx: number) => (
             <div key={f.id || idx} className={f.colSpan === 12 ? "col-span-2 space-y-1" : "col-span-1 space-y-1"}>
-              <label className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider block">
+              <label className="text-xs font-medium text-zinc-500 block">
                 {f.label} {f.required && <span className="text-red-500">*</span>}
               </label>
               {f.type === 'textarea' ? (
@@ -803,6 +819,53 @@ const BuilderAccessibleModulesPreview: React.FC<{ widget: any; modules: any[] }>
 
 const BuilderWidgetPreviewRenderer: React.FC<{ widget: any; tenant: any; session: any; modules: any[] }> = ({ widget, tenant, session, modules }) => {
   switch (widget.type) {
+    case 'global-metric':
+      return (
+        <div className="h-full w-full pointer-events-none">
+          <GlobalMetricEmbed
+            config={widget.properties?.metricConfig || { kpiId: widget.properties?.kpiId || '', variant: 'standard' }}
+            editMode={true}
+          />
+        </div>
+      );
+    case 'global-metric-strip': {
+      const metrics: GlobalMetricEmbedConfig[] = Array.isArray(widget.properties?.metrics)
+        ? widget.properties.metrics
+        : [];
+      const layoutMode = widget.properties?.layoutMode || 'grid';
+      if (layoutMode === 'ribbon') {
+        return (
+          <div className="h-full w-full flex items-center pointer-events-none overflow-hidden">
+            {metrics.length > 0 ? (
+              <KpiRibbon metrics={metrics} variant="strip" />
+            ) : (
+              <GlobalMetricEmbed config={{ kpiId: '', variant: 'strip' }} editMode={true} />
+            )}
+          </div>
+        );
+      }
+      const cols = Math.min(4, Math.max(1, metrics.length || 3));
+      return (
+        <div
+          className={cn(
+            'grid gap-3 h-full w-full pointer-events-none',
+            cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-2' : cols === 3 ? 'grid-cols-3' : 'grid-cols-4'
+          )}
+        >
+          {metrics.length > 0 ? (
+            metrics.map((cfg, idx) => (
+              <GlobalMetricEmbed
+                key={`${cfg.kpiId || 'm'}_${idx}`}
+                config={{ ...cfg, variant: cfg.variant || 'compact' }}
+                editMode={true}
+              />
+            ))
+          ) : (
+            <GlobalMetricEmbed config={{ kpiId: '', variant: 'compact' }} editMode={true} />
+          )}
+        </div>
+      );
+    }
     case 'stats-grid':
       return <BuilderStatsGridPreview widget={widget} tenant={tenant} session={session} />;
     case 'active-workflows':
@@ -953,6 +1016,11 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
   // Widget settings editing state
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [showAIModal, setShowAIModal] = useState(false);
+  const [metricStudioModal, setMetricStudioModal] = useState<{
+    widgetId: string;
+    stripIndex?: number;
+    kpi: KpiDefinition | null;
+  } | null>(null);
 
   const selectedWidget = widgets.find(w => w.id === selectedWidgetId);
 
@@ -1124,6 +1192,19 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
     let properties: any = {};
 
     switch (type) {
+      case 'global-metric':
+        title = 'Global Metric KPI';
+        properties = {
+          metricConfig: { kpiId: '', variant: 'standard', showSparkline: true, showTargetBar: true, showTrend: true }
+        };
+        break;
+      case 'global-metric-strip':
+        title = 'KPI Metrics Strip';
+        properties = {
+          layoutMode: 'grid',
+          metrics: []
+        };
+        break;
       case 'stats-grid':
         title = 'Overview Statistics';
         break;
@@ -1319,13 +1400,13 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
   const PageIcon = (Icons as any)[iconName] || Icons.Layout;
 
   const studioContent = loading ? (
-    <BuilderLoader label="Loading Page Builder..." icon={Layout} />
+    <BuilderLoader label="Loading Page Studio..." icon={Layout} />
   ) : (
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden transition-all duration-300">
       {/* Unified Google-Style Top Header */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Page Builder'}
+        builderName={draftMode ? '' : 'Page Studio'}
         builderIconNode={
           !draftMode ? (
             <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -1383,6 +1464,8 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
           <div className="grid grid-cols-1 gap-2 text-xs">
             {[
+              { type: 'global-metric', label: 'Global Metric KPI', icon: Icons.Target, desc: 'Embed a live governed KPI card from Metric Studio.' },
+              { type: 'global-metric-strip', label: 'KPI Metrics Strip', icon: Icons.Activity, desc: 'Display a batched row or grid of Global Metrics.' },
               { type: 'accessible-modules', label: 'Module Directory', icon: Icons.Boxes, desc: 'List modules accessible to the current user with custom card/list layouts.' },
               { type: 'stats-grid', label: 'Stats Metrics Grid', icon: Cpu, desc: 'Display summaries of key tenant parameters.' },
               { type: 'active-workflows', label: 'Active Workflows', icon: Icons.Workflow, desc: 'Show currently executing workflows.' },
@@ -1527,7 +1610,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
               <div className="space-y-4 text-xs">
                 {/* Visual Title */}
                 <div className="space-y-1.5">
-                  <label className="font-bold text-zinc-500 uppercase tracking-wider block">Widget Title</label>
+                  <label className="font-medium text-zinc-500 block">Widget Title</label>
                   <input
                     type="text"
                     value={selectedWidget.title}
@@ -1539,7 +1622,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                 {/* Module selection for module-based widgets */}
                 {['module-table', 'module-creator', 'chart'].includes(selectedWidget.type) && (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-zinc-500 uppercase tracking-wider block">Target Custom Module</label>
+                    <label className="font-medium text-zinc-500 block">Target Custom Module</label>
                     <select
                       value={selectedWidget.properties?.moduleId || ''}
                       onChange={(e) => {
@@ -1569,10 +1652,152 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                   </div>
                 )}
 
+                {/* Global Metric single widget properties */}
+                {selectedWidget.type === 'global-metric' && (
+                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                    <GlobalMetricConfigPanel
+                      config={
+                        selectedWidget.properties?.metricConfig || {
+                          kpiId: selectedWidget.properties?.kpiId || '',
+                          variant: 'standard'
+                        }
+                      }
+                      onChange={(next) => {
+                        setWidgets((prev: any[]) =>
+                          prev.map((w) =>
+                            w.id === selectedWidget.id
+                              ? { ...w, properties: { ...w.properties, metricConfig: next } }
+                              : w
+                          )
+                        );
+                        setIsDirty(true);
+                      }}
+                      onOpenMetricStudio={(kpi) =>
+                        setMetricStudioModal({ widgetId: selectedWidget.id, kpi: kpi || null })
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* Global Metric Strip / Grid properties */}
+                {selectedWidget.type === 'global-metric-strip' && (
+                  <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                        Strip Layout
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(['grid', 'ribbon'] as const).map((lm) => (
+                          <button
+                            key={lm}
+                            type="button"
+                            onClick={() => {
+                              setWidgets((prev: any[]) =>
+                                prev.map((w) =>
+                                  w.id === selectedWidget.id
+                                    ? { ...w, properties: { ...w.properties, layoutMode: lm } }
+                                    : w
+                                )
+                              );
+                              setIsDirty(true);
+                            }}
+                            className={cn(
+                              'px-2.5 py-1.5 rounded-xl border text-xs font-semibold capitalize cursor-pointer',
+                              (selectedWidget.properties?.layoutMode || 'grid') === lm
+                                ? 'bg-indigo-600/10 border-indigo-500 text-indigo-600 dark:text-indigo-400'
+                                : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500'
+                            )}
+                          >
+                            {lm === 'grid' ? 'KPI Card Grid' : 'Compact Ribbon'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          Metrics ({(selectedWidget.properties?.metrics || []).length})
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const current: GlobalMetricEmbedConfig[] = selectedWidget.properties?.metrics || [];
+                            const next = [...current, { kpiId: '', variant: 'compact' as const }];
+                            setWidgets((prev: any[]) =>
+                              prev.map((w) =>
+                                w.id === selectedWidget.id
+                                  ? { ...w, properties: { ...w.properties, metrics: next } }
+                                  : w
+                              )
+                            );
+                            setIsDirty(true);
+                          }}
+                          className="text-[10px] font-bold text-indigo-500 hover:text-indigo-400 cursor-pointer"
+                        >
+                          + Add Metric
+                        </button>
+                      </div>
+
+                      {(selectedWidget.properties?.metrics || []).map((mCfg: GlobalMetricEmbedConfig, idx: number) => (
+                        <div
+                          key={idx}
+                          className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 space-y-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-zinc-500">Metric #{idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const current: GlobalMetricEmbedConfig[] = selectedWidget.properties?.metrics || [];
+                                const next = current.filter((_, i) => i !== idx);
+                                setWidgets((prev: any[]) =>
+                                  prev.map((w) =>
+                                    w.id === selectedWidget.id
+                                      ? { ...w, properties: { ...w.properties, metrics: next } }
+                                      : w
+                                  )
+                                );
+                                setIsDirty(true);
+                              }}
+                              className="text-[10px] text-rose-500 hover:text-rose-400 font-semibold cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <GlobalMetricConfigPanel
+                            config={mCfg}
+                            allowedVariants={['compact', 'minimal', 'strip', 'standard']}
+                            onChange={(updatedCfg) => {
+                              const current: GlobalMetricEmbedConfig[] = selectedWidget.properties?.metrics || [];
+                              const next = current.map((item, i) => (i === idx ? updatedCfg : item));
+                              setWidgets((prev: any[]) =>
+                                prev.map((w) =>
+                                  w.id === selectedWidget.id
+                                    ? { ...w, properties: { ...w.properties, metrics: next } }
+                                    : w
+                                )
+                              );
+                              setIsDirty(true);
+                            }}
+                            onOpenMetricStudio={(kpi) =>
+                              setMetricStudioModal({
+                                widgetId: selectedWidget.id,
+                                stripIndex: idx,
+                                kpi: kpi || null
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Report selection properties */}
                 {selectedWidget.type === 'report' && (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-zinc-500 uppercase tracking-wider block">Select BI Report</label>
+                    <label className="font-medium text-zinc-500 block">Select BI Report</label>
                     <ReportDropdown 
                       selectedWidget={selectedWidget} 
                       setWidgets={setWidgets}
@@ -1587,7 +1812,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                   <div className="space-y-3.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="font-bold text-zinc-500 uppercase tracking-wider block">Bound Work Queue</label>
+                        <label className="font-medium text-zinc-500 block">Bound Work Queue</label>
                         <button
                           type="button"
                           onClick={() => navigate('/workspace/settings/platform-modules/queues-management')}
@@ -1611,7 +1836,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* View Mode */}
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Default View Layout</label>
+                      <label className="font-medium text-zinc-500 block">Default View Layout</label>
                       <div className="grid grid-cols-3 gap-1.5">
                         {[
                           { id: 'split', label: 'Split Pane' },
@@ -1644,7 +1869,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Default Filter Tab */}
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Default Filter Tab</label>
+                      <label className="font-medium text-zinc-500 block">Default Filter Tab</label>
                       <select
                         value={selectedWidget.properties?.defaultFilter || 'mine'}
                         onChange={(e) => {
@@ -1669,7 +1894,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Module Scope */}
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Module Scope</label>
+                      <label className="font-medium text-zinc-500 block">Module Scope</label>
                       <select
                         value={selectedWidget.properties?.moduleId || 'all'}
                         onChange={(e) => {
@@ -1719,7 +1944,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                   <div className="space-y-4 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                     {/* Subtitle */}
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Subtitle / Description</label>
+                      <label className="font-medium text-zinc-500 block">Subtitle / Description</label>
                       <input
                         type="text"
                         placeholder="e.g. Launch and manage your accessible modules"
@@ -1734,7 +1959,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Display Style Selector */}
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Display Style</label>
+                      <label className="font-medium text-zinc-500 block">Display Style</label>
                       <div className="grid grid-cols-2 gap-1.5">
                         {[
                           { id: 'cards', label: 'Bento Cards', icon: Icons.LayoutGrid },
@@ -1770,7 +1995,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                     {/* Grid Columns Selector (for cards & grouped) */}
                     {['cards', 'grouped'].includes(selectedWidget.properties?.displayStyle || 'cards') && (
                       <div className="space-y-1.5">
-                        <label className="font-bold text-zinc-500 uppercase tracking-wider block">Grid Columns</label>
+                        <label className="font-medium text-zinc-500 block">Grid Columns</label>
                         <div className="grid grid-cols-3 gap-1.5">
                           {[2, 3, 4].map((cols) => {
                             const isSelected = (Number(selectedWidget.properties?.columns) || 3) === cols;
@@ -1798,7 +2023,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Module Scope Selection */}
                     <div className="space-y-2">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Module Scope</label>
+                      <label className="font-medium text-zinc-500 block">Module Scope</label>
                       <div className="grid grid-cols-2 gap-1.5">
                         {[
                           { id: 'all', label: 'All Accessible' },
@@ -1863,7 +2088,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Feature Toggles */}
                     <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Visual Elements</label>
+                      <label className="font-medium text-zinc-500 block">Visual Elements</label>
                       
                       <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
                         <input
@@ -1907,7 +2132,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
                     {/* Empty Message */}
                     <div className="space-y-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Empty State Message</label>
+                      <label className="font-medium text-zinc-500 block">Empty State Message</label>
                       <input
                         type="text"
                         placeholder="No accessible modules found."
@@ -1925,7 +2150,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                 {/* Chart type properties */}
                 {selectedWidget.type === 'chart' && (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-zinc-500 uppercase tracking-wider block">Chart Type</label>
+                    <label className="font-medium text-zinc-500 block">Chart Type</label>
                     <div className="flex gap-2">
                       {['bar', 'line'].map((t) => (
                         <button
@@ -1956,7 +2181,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                 {/* Rich text properties */}
                 {selectedWidget.type === 'rich-text' && (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-zinc-500 uppercase tracking-wider block">Rich HTML Content</label>
+                    <label className="font-medium text-zinc-500 block">Rich HTML Content</label>
                     <textarea
                       placeholder="Type HTML / Markdown content here..."
                       value={selectedWidget.properties?.content || ''}
@@ -1984,7 +2209,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                       session={session}
                     />
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Subtitle / Description</label>
+                      <label className="font-medium text-zinc-500 block">Subtitle / Description</label>
                       <input
                         type="text"
                         placeholder="Please fill out the information below..."
@@ -2008,7 +2233,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                 {selectedWidget.type === 'hero' && (
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Hero Subtitle</label>
+                      <label className="font-medium text-zinc-500 block">Hero Subtitle</label>
                       <input
                         type="text"
                         placeholder="Hero subtitle text..."
@@ -2026,7 +2251,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block">Button Label</label>
+                      <label className="font-medium text-zinc-500 block">Button Label</label>
                       <input
                         type="text"
                         placeholder="Explore Portal"
@@ -2050,7 +2275,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                 {(selectedWidget.type === 'search-widget' || selectedWidget.type === 'search-view' || selectedWidget.type === 'advanced-search') && (
                   <div className="space-y-4">
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block text-[11px]">Target Search</label>
+                      <label className="font-medium text-zinc-500 block text-xs">Target Search</label>
                       <select
                         value={selectedWidget.properties?.searchId || ''}
                         onChange={(e) => {
@@ -2086,7 +2311,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block text-[11px]">Display Layout</label>
+                      <label className="font-medium text-zinc-500 block text-xs">Display Layout</label>
                       <div className="grid grid-cols-2 gap-2">
                         {[
                           { id: 'table', label: 'Data Table' },
@@ -2115,7 +2340,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="font-bold text-zinc-500 uppercase tracking-wider block text-[11px]">Display Mode</label>
+                      <label className="font-medium text-zinc-500 block text-xs">Display Mode</label>
                       <div className="grid grid-cols-2 gap-2">
                         {[
                           { id: 'full', label: 'Full View' },
@@ -2209,6 +2434,40 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         modules={modules}
       />
 
+      {/* In-Context Metric Studio */}
+      {metricStudioModal && (
+        <KpiBuilder
+          initialKpi={metricStudioModal.kpi}
+          onClose={() => setMetricStudioModal(null)}
+          onSaveSuccess={(saved) => {
+            setWidgets((prev: any[]) =>
+              prev.map((w) => {
+                if (w.id !== metricStudioModal.widgetId) return w;
+                if (typeof metricStudioModal.stripIndex === 'number') {
+                  const current: GlobalMetricEmbedConfig[] = w.properties?.metrics || [];
+                  const next = current.map((m, i) =>
+                    i === metricStudioModal.stripIndex ? { ...m, kpiId: saved.id } : m
+                  );
+                  return { ...w, properties: { ...w.properties, metrics: next } };
+                }
+                return {
+                  ...w,
+                  properties: {
+                    ...w.properties,
+                    metricConfig: {
+                      ...(w.properties?.metricConfig || { variant: saved.defaultVariant || 'standard' }),
+                      kpiId: saved.id
+                    }
+                  }
+                };
+              })
+            );
+            setIsDirty(true);
+            setMetricStudioModal(null);
+          }}
+        />
+      )}
+
       {showUnsavedConfirm && (
         <UnsavedChangesModal
           isOpen={showUnsavedConfirm}
@@ -2239,7 +2498,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
       onBackdropClick={requestExitPage}
       onEscape={showUnsavedConfirm ? undefined : requestExitPage}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Page Builder..."
+      loaderLabel="Loading Page Studio..."
       loaderIcon={Layout}
       isLoading={loading}
     >
@@ -2526,7 +2785,7 @@ const FormSelectorAndInContextBuilder: React.FC<{
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <label className="font-bold text-zinc-500 uppercase tracking-wider block">
+        <label className="font-medium text-zinc-500 block">
           Bound Library Form
         </label>
         <button
@@ -2574,7 +2833,7 @@ const FormSelectorAndInContextBuilder: React.FC<{
         isOpen={isBuilderOpen}
         onClose={() => setIsBuilderOpen(false)}
         title={selectedFormObj ? selectedFormObj.name : 'New Form'}
-        builderName="Form Builder"
+        builderName="Form Studio"
         backLabel="Back to Page"
         builderContext={{
           mode: 'in_context',

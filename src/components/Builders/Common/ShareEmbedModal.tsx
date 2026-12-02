@@ -8,8 +8,10 @@ export interface ShareEmbedModalProps {
   onClose: () => void;
   entityName: string;
   entityId: string;
-  entityType: 'Form' | 'Report' | 'Workflow';
+  entityType: 'Form' | 'Report' | 'Workflow' | 'Metric';
   moduleId?: string;
+  tenantId?: string;
+  variant?: string;
 }
 
 export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
@@ -19,6 +21,8 @@ export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
   entityId,
   entityType,
   moduleId,
+  tenantId,
+  variant = 'standard',
 }) => {
   const [activeTab, setActiveTab] = useState<'link' | 'iframe' | 'react'>('link');
   const [copied, setCopied] = useState(false);
@@ -27,14 +31,20 @@ export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
     typeof window !== 'undefined' ? window.location.origin : 'https://app.aurora.io';
 
   const publicUrl =
-    entityType === 'Form'
-      ? moduleId
-        ? `${origin}/portal?moduleId=${encodeURIComponent(moduleId)}&formId=${encodeURIComponent(entityId)}`
-        : `${origin}/public/forms/${encodeURIComponent(entityId)}`
-      : `${origin}/public/${entityType.toLowerCase()}/${encodeURIComponent(entityId)}`;
+    entityType === 'Metric'
+      ? `${origin}/embed/metric/${encodeURIComponent(entityId)}?tenantId=${encodeURIComponent(tenantId || 't1')}&variant=${encodeURIComponent(variant)}`
+      : entityType === 'Form'
+        ? moduleId
+          ? `${origin}/portal?moduleId=${encodeURIComponent(moduleId)}&formId=${encodeURIComponent(entityId)}`
+          : `${origin}/public/forms/${encodeURIComponent(entityId)}`
+        : `${origin}/public/${entityType.toLowerCase()}/${encodeURIComponent(entityId)}`;
 
-  const iframeSnippet = `<iframe\n  src="${publicUrl}"\n  width="100%"\n  height="680px"\n  frameborder="0"\n  style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.08);"\n></iframe>`;
-  const reactSnippet = `import { FormRenderer } from '@aurora/forms-react';\n\nexport const EmbeddedForm = () => (\n  <FormRenderer\n    formId="${entityId}"${moduleId ? `\n    moduleId="${moduleId}"` : ''}\n  />\n);`;
+  const iframeHeight = entityType === 'Metric' ? '260px' : '680px';
+  const iframeSnippet = `<iframe\n  src="${publicUrl}"\n  width="100%"\n  height="${iframeHeight}"\n  frameborder="0"\n  style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.08);"\n></iframe>`;
+  const reactSnippet =
+    entityType === 'Metric'
+      ? `import { GlobalMetricEmbed } from '@aurora/metrics-react';\n\nexport const EmbeddedMetric = () => (\n  <GlobalMetricEmbed\n    config={{ kpiId: "${entityId}", variant: "${variant}" }}\n    publicMode={true}\n  />\n);`
+      : `import { FormRenderer } from '@aurora/forms-react';\n\nexport const EmbeddedForm = () => (\n  <FormRenderer\n    formId="${entityId}"${moduleId ? `\n    moduleId="${moduleId}"` : ''}\n  />\n);`;
 
   const getActiveSnippet = () => {
     if (activeTab === 'link') return publicUrl;
@@ -61,14 +71,14 @@ export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Export live share links and embed snippets for {entityName}
           </p>
-          {entityType === 'Form' && (
+          {(entityType === 'Form' || entityType === 'Metric') && (
             <a
               href={publicUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
             >
-              <span>Open Live Form</span>
+              <span>{entityType === 'Metric' ? 'Open Live Embed' : 'Open Live Form'}</span>
               <ExternalLink size={12} />
             </a>
           )}

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  X, 
-  Plus, 
-  Trash2, 
-  Settings2, 
-  BrainCircuit, 
-  Layers, 
+  X,
+  Plus,
+  Trash2,
+  Settings2,
+  BrainCircuit,
+  Layers,
   ChevronRight,
   Split,
   CircleDot,
@@ -14,14 +16,13 @@ import {
   ChevronDown,
   GripVertical,
   MessageSquareQuote,
-  Loader2,
   Search,
   User,
   Clock,
   Users,
   Shield,
   Check,
-  Mail
+  Mail,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { VisibilityRule, Field, Tab } from '../ModuleEditor';
@@ -62,6 +63,14 @@ const generateId = () => Math.random().toString(36).substring(2, 11);
 
 // --- Hierarchical Selector Component ---
 import { createPortal } from 'react-dom';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 const HierarchicalSelector = ({ 
   options, 
@@ -510,7 +519,7 @@ const ConditionValueInput = ({
         />
         {loading && (
           <div className="absolute right-10 top-1/2 -translate-y-1/2">
-            <Loader2 size={12} className="text-indigo-500 animate-spin" />
+            <AuroraSpinner size={12} className="text-indigo-500" />
           </div>
         )}
       </div>
@@ -1202,64 +1211,32 @@ export const ConditionModal = ({
     );
   };
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div 
-          onPointerDown={(e) => {
-            e.stopPropagation();
-          }}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-          }}
-          onTouchStart={(e) => {
-            e.stopPropagation();
-          }}
-          className="fixed inset-0 z-[1001] flex items-center justify-center p-4"
-        >
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-          />
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="relative z-50 w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] font-sans"
-          >
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-white dark:bg-zinc-900 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center shrink-0">
-                  <BrainCircuit size={18} />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{title}</h2>
-                    <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-md text-[11px] font-medium truncate max-w-[200px]">
-                      {targetLabel}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-500 truncate mt-0.5">
-                    Define rules and logic groups to control when this condition applies
-                  </p>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
-                title="Close"
-              >
-                <X size={16} />
-              </button>
-            </div>
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="max-w-4xl max-h-[88vh] font-sans"
+    >
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+        }}
+        onTouchStart={(e) => {
+          e.stopPropagation();
+        }}
+        className="flex flex-col flex-1 min-h-0 overflow-hidden"
+      >
+        <AuroraModalHeader
+          title={title}
+          badge={targetLabel}
+          subtitle="Define rules and logic groups to control when this condition applies"
+          icon={<BrainCircuit size={18} />}
+          tone="indigo"
+          onClose={onClose}
+        />
 
             {/* Modal Content */}
             <div className="flex-1 overflow-y-auto p-6 bg-zinc-50/40 dark:bg-zinc-950/30 custom-scrollbar">
@@ -1424,36 +1401,34 @@ export const ConditionModal = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/60 flex items-center justify-between shrink-0">
-              <button 
+            <AuroraModalFooter
+              left={
+                <button
+                  type="button"
+                  onClick={() => setRule(undefined)}
+                  disabled={!rule}
+                  className="px-3 py-1.5 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg text-xs font-medium transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                >
+                  Clear All
+                </button>
+              }
+            >
+              <button
                 type="button"
-                onClick={() => setRule(undefined)}
-                disabled={!rule}
-                className="px-3 py-1.5 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg text-xs font-medium transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                onClick={onClose}
+                className={AURORA_MODAL_CANCEL_BTN}
               >
-                Clear All
+                Cancel
               </button>
-              <div className="flex items-center gap-2">
-                <button 
-                  type="button"
-                  onClick={onClose}
-                  className="px-3.5 py-2 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => onSave(rule)}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-500 transition-colors shadow-xs cursor-pointer"
-                >
-                  Apply Logic
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+              <button
+                type="button"
+                onClick={() => onSave(rule)}
+                className={AURORA_MODAL_PRIMARY_BTN}
+              >
+                Apply Logic
+              </button>
+            </AuroraModalFooter>
+      </div>
+    </AuroraModal>
   );
 };

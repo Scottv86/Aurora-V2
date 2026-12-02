@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  X,
   Rocket,
   RotateCcw,
   Sparkles,
@@ -34,6 +33,13 @@ import {
 import { ScheduledDeployment } from '../../types/deployments';
 import { versionControlService } from '../../utils/versionControlService';
 import { deploymentQueueService } from '../../utils/deploymentQueueService';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 const CURRENT_DRAFT_OPTION = '__current_unsaved__';
 
@@ -447,60 +453,21 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
   const removedCount = diffs.filter(d => d.type === 'removed').length;
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Calm Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-          />
-
-          {/* Clean Single-Column Google-Style Modal */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className={cn(
-              "relative w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] z-10",
-              isVersionPickerOpen ? "overflow-visible" : "overflow-hidden"
-            )}
-          >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={cn(
-                    "w-9 h-9 rounded-xl flex items-center justify-center shrink-0",
-                    isRollback
-                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                      : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-                  )}
-                >
-                  {isRollback ? <RotateCcw size={18} /> : <Rocket size={18} />}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-                    {isRollback ? 'Rollback Production Version' : 'Deploy to Production'}
-                  </h3>
-                  <p className="text-xs text-zinc-500 truncate">
-                    {moduleName} &middot; Promote a saved version to the live workspace
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className={cn(
+        "max-w-xl max-h-[88vh]",
+        isVersionPickerOpen && "overflow-visible"
+      )}
+    >
+      <AuroraModalHeader
+        title={isRollback ? 'Rollback Production Version' : 'Deploy to Production'}
+        subtitle={`${moduleName} · Promote a saved version to the live workspace`}
+        icon={isRollback ? <RotateCcw size={18} /> : <Rocket size={18} />}
+        tone={isRollback ? 'amber' : 'indigo'}
+        onClose={onClose}
+      />
 
             {/* Body */}
             <div
@@ -1079,12 +1046,12 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-end gap-2">
+            <AuroraModalFooter>
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isDeploying}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 Cancel
               </button>
@@ -1095,10 +1062,8 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                   onClick={handlePrimaryAction}
                   disabled={isDeploying}
                   className={cn(
-                    "inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors shadow-xs disabled:opacity-50 cursor-pointer",
-                    isRollback
-                      ? "bg-amber-500 hover:bg-amber-400 text-zinc-950"
-                      : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                    AURORA_MODAL_PRIMARY_BTN,
+                    isRollback && "bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-amber-500/25"
                   )}
                 >
                   {isDeploying ? (
@@ -1124,10 +1089,7 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                   )}
                 </button>
               )}
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            </AuroraModalFooter>
+    </AuroraModal>
   );
 };

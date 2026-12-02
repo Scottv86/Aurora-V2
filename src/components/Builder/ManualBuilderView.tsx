@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  motion,
+  AnimatePresence } from 'motion/react';
 import {
   Globe,
   Plus,
@@ -9,12 +11,12 @@ import {
   Terminal,
   Database,
   Check,
-  Loader2,
   Link2,
-  ChevronDown
+  ChevronDown,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { DynamicIcon } from '../UI/DynamicIcon';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface ManualBuilderViewProps {
   onSave: (connector: any) => Promise<void>;
@@ -587,7 +589,7 @@ export const ManualBuilderView: React.FC<ManualBuilderViewProps> = ({ onSave, is
               disabled={!canSubmit}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs"
             >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+              {isSaving ? <AuroraSpinner size={14} /> : <Check size={14} />}
               Create Integration
             </button>
           )}

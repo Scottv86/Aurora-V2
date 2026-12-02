@@ -27,6 +27,7 @@ import { PartyEntityBadge } from './Common/PartyProfileHoverCard';
 import { PartyProfileTrigger, usePartyProfileCard } from '../context/PartyProfileCardContext';
 import { CreatePartyModal } from './Platform/CreatePartyModal';
 import { Building2, User as UserIcon, Plus } from 'lucide-react';
+import { AuroraSpinner } from './UI/Primitives';
 
 const SearchableLookup = ({ 
   value, 
@@ -479,7 +480,7 @@ const SearchableLookup = ({
               <XCircle size={14} />
             </button>
           )}
-          {displayLoading && <div className="w-3 h-3 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />}
+          {displayLoading && <AuroraSpinner className="w-3 h-3 text-indigo-500" />}
           <ChevronDown className={cn("text-zinc-400 transition-transform", isOpen && "rotate-180")} size={14} />
         </div>
       </div>
@@ -910,7 +911,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
     return (
       <div className={cn("p-4 rounded-2xl border flex items-center gap-3", style)}>
         <Icon size={18} />
-        <span className="text-xs font-bold uppercase tracking-widest">{label}</span>
+        <span className="text-xs font-medium">{label}</span>
       </div>
     );
   }
@@ -1436,7 +1437,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
                 <tr>
                   <td colSpan={4} className="px-4 py-8 text-center">
                     <div className="flex flex-col items-center gap-2">
-                      <div className="w-5 h-5 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+                      <AuroraSpinner className="w-5 h-5 text-indigo-500" />
                       <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Fetching Table Data...</p>
                     </div>
                   </td>
@@ -1479,7 +1480,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
         {/* Available Source */}
         <div className="flex-1 flex flex-col border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl bg-white dark:bg-zinc-900/50 overflow-hidden shadow-xs">
           <div className="px-3.5 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-200/60 dark:border-zinc-800/60 flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Available</span>
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Available</span>
             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">{(resolvedOptions as string[]).filter((opt: string) => !currentValues.includes(opt)).length}</span>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -1512,7 +1513,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
         {/* Selected Target */}
         <div className="flex-1 flex flex-col border border-indigo-500/30 dark:border-indigo-500/30 rounded-xl bg-white dark:bg-zinc-900/50 overflow-hidden shadow-xs">
           <div className="px-3.5 py-2.5 bg-indigo-500/5 dark:bg-indigo-500/10 border-b border-indigo-500/20 flex items-center justify-between">
-            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Selected</span>
+            <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">Selected</span>
             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">{currentValues.length}</span>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -1674,7 +1675,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
           )}
         </span>
         {type === 'calculation' && formulaPreview.isFetching && (
-          <div className="w-3 h-3 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin" />
+          <AuroraSpinner className="w-3 h-3 text-indigo-500" />
         )}
       </div>
     );

@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { fetchModule, fetchRecords } from '../../services/dataService';
-import { cn } from '../../lib/utils';
+import { cn, slugify } from '../../lib/utils';
 
 interface SidebarItemProps {
   icon: any;
@@ -22,6 +22,7 @@ interface SidebarItemProps {
   isExpanded?: boolean;
   onToggleExpand?: (e: React.MouseEvent) => void;
   disableTooltip?: boolean;
+  disablePrefetch?: boolean;
 }
 
 export const SidebarItem = ({ 
@@ -37,7 +38,8 @@ export const SidebarItem = ({
   hasChildren,
   isExpanded,
   onToggleExpand,
-  disableTooltip
+  disableTooltip,
+  disablePrefetch
 }: SidebarItemProps) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -68,11 +70,18 @@ export const SidebarItem = ({
     }
 
     // Only prefetch for module links
-    if (!to || !to.includes('/workspace/modules/') || !tenant?.id) return;
+    if (disablePrefetch || !to || !to.includes('/workspace/modules/') || !tenant?.id) return;
     
-    // Extract moduleId from path
-    const moduleId = to.split('/').pop();
-    if (!moduleId) return;
+    // Extract moduleId from path (strip any query string)
+    const rawSegment = to.split('?')[0].split('/').pop();
+    if (!rawSegment) return;
+
+    const matchedMod = (modules || []).find(
+      (m: any) =>
+        m.type !== 'PAGE' &&
+        (m.id === rawSegment || slugify(m.name) === rawSegment || m.name?.toLowerCase() === rawSegment.toLowerCase())
+    );
+    const moduleId = matchedMod ? matchedMod.id : rawSegment;
 
     // Ensure we have a token (dev or session)
     const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token');

@@ -23,6 +23,14 @@ import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { toast } from 'sonner';
 import { useRegisterActiveEntity } from '../../context/ActiveEntityContext';
+import { PageLoader } from '../../components/UI/PageLoader';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 
 interface ApprovalItem {
   id: string;
@@ -392,10 +400,7 @@ export const ApprovalsHubPage: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-6">
         <div className="max-w-7xl mx-auto space-y-3">
           {isLoading ? (
-            <div className="p-12 text-center">
-              <RefreshCw size={24} className="animate-spin mx-auto text-indigo-500 mb-2" />
-              <p className="text-xs font-medium text-zinc-500">Loading pending approval queue...</p>
-            </div>
+            <PageLoader variant="compact" label="Loading pending approval queue..." className="py-12" />
           ) : items.length === 0 ? (
             <div className="p-16 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto mb-3">
@@ -696,98 +701,97 @@ export const ApprovalsHubPage: React.FC = () => {
       )}
 
       {/* Out of Office Delegation Modal */}
-      {showDelegationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-6 max-w-md w-full shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500">
-                  <UserCheck size={18} />
-                </div>
-                <h3 className="text-sm font-black text-zinc-900 dark:text-white">Out-of-Office Approval Delegation</h3>
-              </div>
-              <button onClick={() => setShowDelegationModal(false)} className="text-zinc-400 hover:text-zinc-600">
-                <XCircle size={16} />
-              </button>
+      <AuroraModal
+        isOpen={showDelegationModal}
+        onClose={() => setShowDelegationModal(false)}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title="Out-of-Office Approval Delegation"
+          icon={<UserCheck size={18} />}
+          tone="indigo"
+          onClose={() => setShowDelegationModal(false)}
+        />
+
+        <div className="p-6 space-y-4">
+          <p className="text-xs text-zinc-500">
+            Temporarily delegate your approval and signing authority to another member of your organization while you are on leave or traveling.
+          </p>
+
+          <div className="space-y-3">
+            <div>
+              <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Delegate Colleague Name</label>
+              <input
+                type="text"
+                placeholder="e.g. Sarah Jenkins (Finance Lead)"
+                value={delegateMemberId}
+                onChange={(e) => setDelegateMemberId(e.target.value)}
+                className="w-full p-2.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
+              />
             </div>
 
-            <p className="text-xs text-zinc-500">
-              Temporarily delegate your approval and signing authority to another member of your organization while you are on leave or traveling.
-            </p>
-
-            <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Delegate Colleague Name</label>
+                <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Effective Start</label>
                 <input
-                  type="text"
-                  placeholder="e.g. Sarah Jenkins (Finance Lead)"
-                  value={delegateMemberId}
-                  onChange={(e) => setDelegateMemberId(e.target.value)}
+                  type="date"
+                  value={delegateDates.start}
+                  onChange={(e) => setDelegateDates(prev => ({ ...prev, start: e.target.value }))}
                   className="w-full p-2.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Effective Start</label>
-                  <input
-                    type="date"
-                    value={delegateDates.start}
-                    onChange={(e) => setDelegateDates(prev => ({ ...prev, start: e.target.value }))}
-                    className="w-full p-2.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Effective End</label>
-                  <input
-                    type="date"
-                    value={delegateDates.end}
-                    onChange={(e) => setDelegateDates(prev => ({ ...prev, end: e.target.value }))}
-                    className="w-full p-2.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
-                  />
-                </div>
+              <div>
+                <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Effective End</label>
+                <input
+                  type="date"
+                  value={delegateDates.end}
+                  onChange={(e) => setDelegateDates(prev => ({ ...prev, end: e.target.value }))}
+                  className="w-full p-2.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
+                />
               </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-              <button
-                onClick={() => setShowDelegationModal(false)}
-                className="px-3.5 py-2 text-xs font-bold rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={async () => {
-                  try {
-                    await fetch(`${API_BASE_URL}/api/approvals/delegation`, {
-                      method: 'POST',
-                      headers: { 
-                        'Content-Type': 'application/json', 
-                        'Authorization': `Bearer ${token}`,
-                        'x-tenant-id': tenant?.id || '' 
-                      },
-                      body: JSON.stringify({
-                        delegateMemberId: 'delegate_user',
-                        delegateName: delegateMemberId,
-                        startDate: delegateDates.start,
-                        endDate: delegateDates.end,
-                        notes: delegateDates.notes
-                      })
-                    });
-                    toast.success('Delegation rule saved successfully');
-                    setShowDelegationModal(false);
-                  } catch (e: any) {
-                    toast.error('Failed to save delegation');
-                  }
-                }}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs"
-              >
-                Save Delegation
-              </button>
             </div>
           </div>
         </div>
-      )}
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowDelegationModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await fetch(`${API_BASE_URL}/api/approvals/delegation`, {
+                  method: 'POST',
+                  headers: { 
+                    'Content-Type': 'application/json', 
+                    'Authorization': `Bearer ${token}`,
+                    'x-tenant-id': tenant?.id || '' 
+                  },
+                  body: JSON.stringify({
+                    delegateMemberId: 'delegate_user',
+                    delegateName: delegateMemberId,
+                    startDate: delegateDates.start,
+                    endDate: delegateDates.end,
+                    notes: delegateDates.notes
+                  })
+                });
+                toast.success('Delegation rule saved successfully');
+                setShowDelegationModal(false);
+              } catch (e: any) {
+                toast.error('Failed to save delegation');
+              }
+            }}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            Save Delegation
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   FileSpreadsheet, X, AlertCircle, 
   Trash2, Plus, RefreshCw, Upload,
   CheckCircle2, Sparkles
 } from 'lucide-react';
-import { Button, AuroraSpinner } from '../UI/Primitives';
+import { AuroraSpinner } from '../UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 import { Module } from '../../types/platform';
 import { flattenFields, cn, slugify } from '../../lib/utils';
 import { bulkCreateRecords } from '../../services/dataService';
@@ -505,74 +510,43 @@ export const BulkPasteRecordModal: React.FC<BulkPasteRecordModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
-  return typeof document !== 'undefined' ? createPortal(
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-hidden">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        />
-
-        {/* Modal Window */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.98, y: 10 }}
-          className="relative w-full max-w-[1400px] h-[90vh] max-h-[900px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                <FileSpreadsheet size={20} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                    Bulk Create Records
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                    {module?.name || 'Workspace Module'}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Upload or paste rows directly from CSV, Excel, or Sheets
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileUpload}
-                accept=".csv,.tsv,.txt"
-                className="hidden"
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-                className="gap-1.5 text-xs cursor-pointer"
-              >
-                <Upload size={14} />
-                Upload CSV / File
-              </Button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
+  return (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={() => {
+        if (!isSubmitting) onClose();
+      }}
+      closeOnBackdropClick={!isSubmitting}
+      className="max-w-[1400px] h-[90vh] max-h-[900px]"
+    >
+      <AuroraModalHeader
+        icon={<FileSpreadsheet size={18} />}
+        tone="indigo"
+        title="Bulk Create Records"
+        badge={module?.name || 'Workspace Module'}
+        subtitle="Upload or paste rows directly from CSV, Excel, or Sheets"
+        onClose={onClose}
+        closeDisabled={isSubmitting}
+        actions={
+          <>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept=".csv,.tsv,.txt"
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 h-8 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-xl font-semibold text-xs text-zinc-700 dark:text-zinc-200 transition-all cursor-pointer shadow-2xs inline-flex items-center gap-1.5"
+            >
+              <Upload size={14} />
+              Upload CSV / File
+            </button>
+          </>
+        }
+      />
 
           {/* Body */}
           <div className="flex-1 flex flex-col overflow-hidden">
@@ -886,10 +860,10 @@ export const BulkPasteRecordModal: React.FC<BulkPasteRecordModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/80">
-            <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-              {rows.length > 0 && (
-                <>
+          <AuroraModalFooter
+            left={
+              rows.length > 0 ? (
+                <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
                   <span>
                     Total: <strong className="text-zinc-900 dark:text-white">{rows.length.toLocaleString()}</strong> rows
                   </span>
@@ -905,43 +879,38 @@ export const BulkPasteRecordModal: React.FC<BulkPasteRecordModalProps> = ({
                       </span>
                     </>
                   )}
+                </div>
+              ) : undefined
+            }
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSubmitBatch}
+              disabled={rows.length === 0 || errorCount > 0 || isSubmitting}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSubmitting ? (
+                <>
+                  <AuroraSpinner size={14} />
+                  <span>Writing {rows.length.toLocaleString()} Records...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} />
+                  <span>Create {rows.length > 0 ? `${rows.length.toLocaleString()} Records` : 'Records'}</span>
                 </>
               )}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Button
-                variant="ghost"
-                onClick={onClose}
-                disabled={isSubmitting}
-                className="cursor-pointer"
-              >
-                Cancel
-              </Button>
-
-              <Button
-                variant="primary"
-                onClick={handleSubmitBatch}
-                disabled={rows.length === 0 || errorCount > 0 || isSubmitting}
-                className="gap-2 px-6 cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <>
-                    <AuroraSpinner size="sm" />
-                    Writing {rows.length.toLocaleString()} Records...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={15} />
-                    Create {rows.length > 0 ? `${rows.length.toLocaleString()} Records` : 'Records'}
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>,
-    document.body
-  ) : null;
+            </button>
+          </AuroraModalFooter>
+    </AuroraModal>
+  );
 };

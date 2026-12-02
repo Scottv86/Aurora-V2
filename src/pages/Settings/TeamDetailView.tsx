@@ -13,12 +13,13 @@ import { AIFeatureOverridesPanel } from '../../components/Settings/AIFeatureOver
 import { AIPolicyState } from '../../types/aiGovernance';
 import { useTeam } from '../../hooks/useTeams';
 import { usePlatform } from '../../hooks/usePlatform';
-import { Button, Input, Badge } from '../../components/UI/Primitives';
+import { Button, Input, Badge, AuroraSpinner } from '../../components/UI/Primitives';
 import { Tabs } from '../../components/UI/TabsAndModal';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { UserAvatarWithPresence } from '../../components/Common/UserPresenceBadge';
 import { AvatarUpload } from '../../components/Common/AvatarUpload';
 import { Table } from '../../components/UI/Table';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const TeamDetailView = () => {
   const { id } = useParams();
@@ -102,12 +103,7 @@ export const TeamDetailView = () => {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <div className="p-8 rounded-[2rem] bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-zinc-200/20 border-t-indigo-600" />
-          <p className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] animate-pulse">Retrieving Team Profile</p>
-        </div>
-      </div>
+      <PageLoader variant="panel" label="Loading Team Profile..." className="min-h-[60vh] bg-transparent dark:bg-transparent" />
     );
   }
 
@@ -152,7 +148,7 @@ export const TeamDetailView = () => {
             Delete Team
           </Button>
           <Button onClick={handleSave} disabled={isSaving} className="gap-2 px-6">
-            {isSaving ? <div className="h-4 w-4 border-2 border-white/20 border-t-white rounded-full animate-spin" /> : <Save size={16} />}
+            {isSaving ? <AuroraSpinner className="h-4 w-4 text-white" /> : <Save size={16} />}
             Save Changes
           </Button>
         </div>
@@ -188,7 +184,7 @@ export const TeamDetailView = () => {
                       placeholder="e.g. Engineering, Sales, Support"
                     />
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Purpose & Mission</label>
+                      <label className="text-xs font-medium text-zinc-500">Purpose & Mission</label>
                       <textarea 
                         className="w-full h-32 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 text-sm resize-none focus:ring-2 focus:ring-blue-500 outline-none"
                         placeholder="Define the core objectives of this team..."

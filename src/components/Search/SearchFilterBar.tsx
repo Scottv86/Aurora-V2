@@ -771,7 +771,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
                     ) : (
                       <div className="space-y-2.5 pt-1">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">From Date</label>
+                          <label className="text-xs font-medium text-zinc-400 block">From Date</label>
                           <input
                             type="date"
                             value={customRangeFrom}
@@ -780,7 +780,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">To Date</label>
+                          <label className="text-xs font-medium text-zinc-400 block">To Date</label>
                           <input
                             type="date"
                             value={customRangeTo}

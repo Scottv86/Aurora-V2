@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   User as UserIcon, 
   ShieldCheck, 
@@ -7,7 +6,6 @@ import {
   Bell, 
   KeyRound, 
   Building2, 
-  X, 
   Copy, 
   Plus, 
   Trash2, 
@@ -37,6 +35,12 @@ import {
   Calendar,
   Sparkles
 } from 'lucide-react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+} from '../UI/AuroraModal';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useTheme } from '../../hooks/useTheme';
@@ -354,75 +358,44 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
   const activeAvatar = avatarUrl || resolvedAvatarUrl;
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          
-          {/* Backdrop Blur & Fade Animation */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl"
-          />
-
-          {/* Premium Animated Modal Dialog matching Workspace Module Record Detail Modal */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className={`relative z-10 w-full transition-all duration-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl shadow-indigo-500/10 flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100 ${
-              isFullScreen ? 'w-[98vw] h-[96vh] max-w-none' : 'max-w-[96vw] 2xl:max-w-[1720px] h-[92vh]'
-            }`}
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      className={`transition-all duration-200 text-zinc-900 dark:text-zinc-100 ${
+        isFullScreen ? 'w-[98vw] h-[96vh] max-w-none' : 'max-w-[96vw] 2xl:max-w-[1720px] h-[92vh]'
+      }`}
+    >
+      <AuroraModalHeader
+        title={resolvedName}
+        badge={isSuperAdmin ? 'Super Admin' : activeLicence}
+        subtitle={authUser?.email || platformUser?.email || 'Account Settings'}
+        icon={
+          activeAvatar && !imgError ? (
+            <img 
+              src={activeAvatar} 
+              alt={resolvedName} 
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover rounded-xl" 
+            />
+          ) : (
+            <span className="font-bold text-xs">{getInitials()}</span>
+          )
+        }
+        tone="indigo"
+        onClose={onClose}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsFullScreen(!isFullScreen)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
+            title={isFullScreen ? 'Exit Full Screen' : 'Expand to Full Screen'}
           >
-            
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0 bg-zinc-50/50 dark:bg-zinc-900/50">
-              <div className="flex items-center gap-3.5">
-                <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-base shadow-lg shadow-indigo-500/20 overflow-hidden shrink-0">
-                  {activeAvatar && !imgError ? (
-                    <img 
-                      src={activeAvatar} 
-                      alt={resolvedName} 
-                      onError={() => setImgError(true)}
-                      className="w-full h-full object-cover" 
-                    />
-                  ) : (
-                    getInitials()
-                  )}
-                </div>
-                <div>
-                  <h2 className="text-base font-bold tracking-tight flex items-center gap-2">
-                    {resolvedName}
-                    <span className="text-[10px] font-extrabold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                      {isSuperAdmin ? 'Super Admin' : activeLicence}
-                    </span>
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {authUser?.email || platformUser?.email || 'Account Settings'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setIsFullScreen(!isFullScreen)}
-                  className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-                  title={isFullScreen ? 'Exit Full Screen' : 'Expand to Full Screen'}
-                >
-                  {isFullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
-                <button
-                  onClick={onClose}
-                  className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
+            {isFullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        }
+      />
 
-            {/* Body Layout (Sidebar + Tab Content) */}
+      {/* Body Layout (Sidebar + Tab Content) */}
             <div className="flex flex-1 overflow-hidden">
               
               {/* Navigation Sidebar */}
@@ -1636,7 +1609,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                           <Building2 size={16} /> Active Enterprise Tier ({activeLicence})
                         </div>
                         <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                          Your tenant account holds complete authorization for Module Builder, High-Performance Analytics Engine, Distributed Compute Matrix, and Antigravity AI Sub-agents.
+                          Your tenant account holds complete authorization for Module Studio, High-Performance Analytics Engine, Distributed Compute Matrix, and Antigravity AI Sub-agents.
                         </p>
                         <div className="pt-2 text-[11px] text-zinc-500">
                           To request additional tenant seats or custom resource allocations, contact your organization IT administrator.
@@ -1649,19 +1622,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex justify-end">
-              <button
-                onClick={onClose}
-                className="px-4 py-2 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-xl text-xs font-bold transition-all"
-              >
-                Close
-              </button>
-            </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      {/* Footer */}
+      <AuroraModalFooter>
+        <button
+          type="button"
+          onClick={onClose}
+          className={AURORA_MODAL_CANCEL_BTN}
+        >
+          Close
+        </button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
 };

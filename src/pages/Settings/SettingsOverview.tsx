@@ -29,7 +29,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'General info and company branding settings.',
     icon: 'Building',
     to: '/workspace/settings/organization',
-    category: 'General & Security',
+    category: 'General',
     tags: ['branding', 'general', 'seo', 'social', 'company']
   },
   {
@@ -38,7 +38,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Organize workspace members, teams, positions, and control access permissions.',
     icon: 'Users',
     to: '/workspace/settings/platform-modules/workforce-management',
-    category: 'General & Security',
+    category: 'General',
     tags: ['members', 'users', 'teams', 'positions', 'roles', 'permissions', 'access', 'security']
   },
   {
@@ -47,7 +47,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Manage platform software seat licenses, invoices, and payment methods.',
     icon: 'CreditCard',
     to: '/workspace/settings/subscription',
-    category: 'General & Security',
+    category: 'General',
     tags: ['subscription', 'payment', 'invoices', 'licenses', 'seats']
   },
   {
@@ -56,7 +56,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Bring your own API keys (BYOK), tier routing, usage cost tracking, and data privacy.',
     icon: 'Sparkles',
     to: '/workspace/settings/ai-services',
-    category: 'General & Security',
+    category: 'General',
     tags: ['ai', 'byok', 'openai', 'anthropic', 'gemini', 'grok', 'deepseek', 'privacy', 'keys', 'tokens']
   },
   {
@@ -65,7 +65,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Manage connected user mailboxes, shared department inboxes, enterprise OAuth apps, and SMTP relays.',
     icon: 'Mail',
     to: '/workspace/settings/email-connections',
-    category: 'General & Security',
+    category: 'General',
     tags: ['email', 'inbox', 'imap', 'smtp', 'gmail', 'outlook', 'mailboxes', 'connections', 'shared inbox', 'oauth']
   },
   {
@@ -74,7 +74,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Toast positioning, sound chimes, alert durations, and notification preferences.',
     icon: 'Bell',
     to: '/workspace/settings/notifications',
-    category: 'General & Security',
+    category: 'General',
     tags: ['notifications', 'toasts', 'alerts', 'sounds', 'popups', 'positioning', 'chimes']
   },
 
@@ -85,7 +85,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Package, deploy, and manage end-to-end solution blueprints and application bundles.',
     icon: 'Boxes',
     to: '/workspace/settings/platform-modules/solutions',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['solutions', 'blueprints', 'bundles', 'packages', 'deploy']
   },
   {
@@ -94,8 +94,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Design global brand profiles, color palettes, typography scales, letterheads, and AI voice guidelines.',
     icon: 'Palette',
     to: '/workspace/settings/brand-builder',
-    category: 'Build & Customize',
-    tags: ['brand', 'branding', 'brand builder', 'brand kit', 'theme', 'tokens', 'colors', 'logos', 'typography', 'letterhead', 'voice']
+    category: 'Build',
+    tags: ['brand', 'branding', 'brand studio', 'brand builder', 'brand kit', 'theme', 'tokens', 'colors', 'logos', 'typography', 'letterhead', 'voice']
   },
   {
     id: 'platform-modules',
@@ -103,8 +103,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Build and configure custom data modules, tables, and schemas.',
     icon: 'Layers',
     to: '/workspace/settings/platform-modules',
-    category: 'Build & Customize',
-    tags: ['system', 'custom', 'modules', 'builder', 'data models', 'entities']
+    category: 'Build',
+    tags: ['system', 'custom', 'modules', 'studio', 'builder', 'data models', 'entities']
   },
   {
     id: 'lists-management',
@@ -112,7 +112,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Build and manage reusable choice datasets, lookup tables, and option sets.',
     icon: 'ListTodo',
     to: '/workspace/settings/platform-modules/global-lists',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['lists', 'lookups', 'dropdowns', 'choices', 'options', 'tables']
   },
   {
@@ -121,8 +121,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Author, parameterize, and save reusable multi-table queries and virtual datasets.',
     icon: 'Database',
     to: '/workspace/settings/platform-modules/queries-library',
-    category: 'Build & Customize',
-    tags: ['queries', 'sql', 'datasets', 'views', 'builder', 'analytics', 'data']
+    category: 'Build',
+    tags: ['queries', 'sql', 'datasets', 'views', 'studio', 'builder', 'analytics', 'data']
   },
   {
     id: 'searches-library',
@@ -130,8 +130,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Design and deploy self-service cross-module searches with dynamic filters for business users.',
     icon: 'Search',
     to: '/workspace/settings/platform-modules/searches-library',
-    category: 'Build & Customize',
-    tags: ['searches', 'filter', 'views', 'explorer', 'cross-module', 'builder', 'data']
+    category: 'Build',
+    tags: ['searches', 'filter', 'views', 'explorer', 'cross-module', 'studio', 'builder', 'data']
   },
   {
     id: 'kpi-management',
@@ -139,7 +139,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Define semantic calculation formulas, targets, and alert thresholds.',
     icon: 'Target',
     to: '/workspace/settings/platform-modules/kpi-management',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['metrics', 'kpi', 'targets', 'goals', 'thresholds', 'analytics', 'ribbons', 'formulas']
   },
   {
@@ -148,7 +148,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Create and maintain reusable field and cross-entity validation rulesets.',
     icon: 'ShieldCheck',
     to: '/workspace/settings/platform-modules/validations-library',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['rules', 'validations', 'governance', 'checks', 'data quality', 'logic']
   },
   {
@@ -157,7 +157,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Connect and sync data with third-party tools, APIs, and databases.',
     icon: 'Plug',
     to: '/workspace/settings/platform-modules/integration-management',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['connectors', 'integrations', 'third-party', 'sync', 'webhooks']
   },
   {
@@ -166,7 +166,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Visual graph studio for building and managing automated process chains across your platform.',
     icon: 'GitBranch',
     to: '/workspace/settings/platform-modules/workflows-library',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['workflows', 'process', 'graph', 'approval', 'automation']
   },
   {
@@ -175,7 +175,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Build automated workflow rules, triggers, actions, and audit logs.',
     icon: 'Zap',
     to: '/workspace/settings/platform-modules/automation-management',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['automations', 'workflows', 'triggers', 'actions', 'logic', 'rules']
   },
   {
@@ -184,7 +184,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Build and configure work queues, unified queue views, filter rules, and display columns.',
     icon: 'ListOrdered',
     to: '/workspace/settings/platform-modules/queues-management',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['queues', 'work queue', 'unified', 'filter', 'columns', 'distribution']
   },
   {
@@ -193,7 +193,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Configure autonomous AI agents, digital coworkers, skill definitions, and worker seats.',
     icon: 'Bot',
     to: '/workspace/settings/platform-modules/agents-library',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['agents', 'ai', 'digital coworkers', 'bots', 'synthetic', 'autonomous']
   },
   {
@@ -202,8 +202,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Centralized hub for managing standalone embeddable forms across your workspace, site pages, and portals.',
     icon: 'FileText',
     to: '/workspace/settings/platform-modules/forms-library',
-    category: 'Build & Customize',
-    tags: ['forms', 'builder', 'intake', 'fields', 'inputs']
+    category: 'Build',
+    tags: ['forms', 'studio', 'builder', 'intake', 'fields', 'inputs']
   },
   {
     id: 'pages',
@@ -211,7 +211,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Manage custom pages, dashboard widgets, and layouts.',
     icon: 'Layout',
     to: '/workspace/settings/pages',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['pages', 'dashboards', 'widgets', 'layouts']
   },
   {
@@ -220,7 +220,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Layout style and navigation menu architect.',
     icon: 'Compass',
     to: '/workspace/settings/navigation',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['layout', 'menu', 'sidebar', 'top menu', 'navigation']
   },
   {
@@ -229,8 +229,8 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Manage external web pages, citizen portals, and public forms.',
     icon: 'Globe',
     to: '/workspace/settings/platform-modules/sites',
-    category: 'Build & Customize',
-    tags: ['sites', 'portals', 'pages', 'public', 'external', 'builder']
+    category: 'Build',
+    tags: ['sites', 'portals', 'pages', 'public', 'external', 'studio', 'builder']
   },
   {
     id: 'document-generation',
@@ -238,7 +238,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Configure reusable document templates, email merging, and automated output content.',
     icon: 'FileText',
     to: '/workspace/settings/platform-modules/document-generation',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['content', 'documents', 'emails', 'templates', 'pdf', 'email merge', 'generation']
   },
   {
@@ -247,18 +247,18 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Create custom data visualizations, scheduled reports, and export dashboards.',
     icon: 'BarChart2',
     to: '/workspace/settings/platform-modules/report-management',
-    category: 'Build & Customize',
+    category: 'Build',
     tags: ['reports', 'analytics', 'visualizations', 'charts', 'exports', 'dashboards']
   },
 
-  // Develop
+  // Developer
   {
     id: 'migration',
     label: 'Data Migration',
     description: 'Import and export platform data and schema definitions.',
     icon: 'ArrowRightLeft',
     to: '/workspace/settings/migration',
-    category: 'Develop',
+    category: 'Developer',
     tags: ['import', 'export', 'transfer', 'migration']
   },
   {
@@ -267,7 +267,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Manage programmatic API keys, endpoints, and developer access logs.',
     icon: 'Key',
     to: '/workspace/settings/platform-modules/api-management',
-    category: 'Develop',
+    category: 'Developer',
     tags: ['api', 'developer', 'keys', 'endpoints', 'rest', 'access']
   },
   {
@@ -276,7 +276,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
     description: 'Automated test suites, sandbox simulation, and validation harness.',
     icon: 'FlaskConical',
     to: '/workspace/settings/testing',
-    category: 'Develop',
+    category: 'Developer',
     tags: ['testing', 'qa', 'tests', 'sandbox', 'validation', 'suites', 'developer', 'automation']
   },
 
@@ -284,7 +284,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
   // Configure
   {
     id: 'scheduling-settings',
-    label: 'Bookings & Scheduling',
+    label: 'Bookings',
     description: 'Manage bookable resources, appointment rules, rental date policies, availability, and capacity.',
     icon: 'CalendarClock',
     to: '/workspace/settings/platform-modules/scheduling',
@@ -329,7 +329,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
   },
   {
     id: 'payment-gateways',
-    label: 'Payment Gateways',
+    label: 'Payments',
     description: 'Universal plug-and-play gateway connectors, bank merchant accounts, and EFTPOS terminals.',
     icon: 'CreditCard',
     to: '/workspace/settings/platform-modules/payment-gateways',
@@ -338,7 +338,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
   },
   {
     id: 'pricing-catalog',
-    label: 'Pricing Catalog',
+    label: 'Pricing',
     description: 'Centralized registry of products, service rates, application fees, subscriptions, and penalties.',
     icon: 'Tag',
     to: '/workspace/settings/platform-modules/pricing-catalog',
@@ -347,7 +347,7 @@ const SETTINGS_ITEMS: SettingItem[] = [
   },
   {
     id: 'inventory-manager',
-    label: 'Inventory Manager',
+    label: 'Inventory',
     description: 'Real-time stock tracking, alert thresholds, and quantity adjustments for catalog products.',
     icon: 'Boxes',
     to: '/workspace/settings/platform-modules/inventory-manager',
@@ -363,24 +363,22 @@ const SETTINGS_ITEMS: SettingItem[] = [
     category: 'Configure',
     tags: ['people', 'organisations', 'entities', 'taxonomies', 'relationships']
   },
-
-  // Analytics & Content
   {
     id: 'knowledge-base',
-    label: 'Knowledge Base',
+    label: 'Knowledge',
     description: 'Central repository for institutional knowledge, documentation, training materials, and AI agent reference context.',
     icon: 'BookOpen',
     to: '/workspace/settings/platform-modules/knowledge-base',
-    category: 'Analytics & Content',
+    category: 'Configure',
     tags: ['knowledge', 'documentation', 'wiki', 'training', 'ai context']
   },
   {
     id: 'records-management',
-    label: 'Records Management',
+    label: 'Records',
     description: 'Configure compliance retention schedules, legal holds, and auto-disposition policies.',
     icon: 'Archive',
     to: '/workspace/settings/platform-modules/records-management',
-    category: 'Analytics & Content',
+    category: 'Configure',
     tags: ['records', 'retention', 'compliance', 'legal hold', 'archive']
   }
 ];
@@ -389,11 +387,10 @@ import { useNewModuleModal } from '../../context/NewModuleModalContext';
 
 const CategoryIcon = ({ category }: { category: string }) => {
   switch (category) {
-    case 'General & Security': return <LucideIcons.ShieldCheck className="w-4 h-4" />;
-    case 'Build & Customize': return <LucideIcons.Layout className="w-4 h-4" />;
-    case 'Develop': return <LucideIcons.Code2 className="w-4 h-4" />;
+    case 'General': return <LucideIcons.ShieldCheck className="w-4 h-4" />;
+    case 'Build': return <LucideIcons.Layout className="w-4 h-4" />;
+    case 'Developer': return <LucideIcons.Code2 className="w-4 h-4" />;
     case 'Configure': return <LucideIcons.Sliders className="w-4 h-4" />;
-    case 'Analytics & Content': return <LucideIcons.BarChart2 className="w-4 h-4" />;
     default: return <Activity className="w-4 h-4" />;
   }
 };
@@ -420,11 +417,10 @@ export const SettingsOverview = () => {
   const categories = useMemo(() => {
     const cats = Array.from(new Set(filteredItems.map(item => item.category)));
     const order = [
-      'General & Security',
-      'Build & Customize',
-      'Develop',
+      'General',
+      'Build',
       'Configure',
-      'Analytics & Content'
+      'Developer'
     ];
     return cats.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   }, [filteredItems]);

@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Tag, 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Search, 
-  Package, 
-  Clock, 
-  DollarSign, 
-  Loader2,
+import {
+  Tag,
+  Plus,
+  Trash2,
+  Edit3,
+  Search,
+  Package,
+  Clock,
+  DollarSign,
   RefreshCw,
   Gift,
   Barcode,
@@ -23,7 +22,7 @@ import {
   Folder,
   FolderPlus,
   FolderMinus,
-  CheckSquare
+  CheckSquare,
 } from 'lucide-react';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -33,6 +32,7 @@ import { Button, Input } from '../../../components/UI/Primitives';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Settings/SettingsSubNavLayout';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
+import { PageLoader } from '../../../components/UI/PageLoader';
 
 interface CatalogVariant {
   id?: string;
@@ -875,10 +875,7 @@ export const PricingCatalogSettings = () => {
         {selectedTypeFilter === 'VOUCHERS' ? (
           <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
             {vouchersLoading ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Loader2 className="animate-spin mb-2" size={32} />
-                <p className="text-sm">Loading Gift Cards & Vouchers...</p>
-              </div>
+              <PageLoader variant="compact" label="Loading Gift Cards & Vouchers..." className="py-24" />
             ) : filteredVouchers.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
                 <Gift size={48} className="mb-4 opacity-20" />
@@ -1312,10 +1309,7 @@ export const PricingCatalogSettings = () => {
           /* Content View: CATALOG ITEMS TABLE */
           <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Loader2 className="animate-spin mb-2" size={32} />
-                <p className="text-sm">Loading Pricing Catalog...</p>
-              </div>
+              <PageLoader variant="compact" label="Loading Pricing Catalog..." className="py-24" />
             ) : filteredItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
                 <Tag size={48} className="mb-4 opacity-20" />
@@ -1497,7 +1491,7 @@ export const PricingCatalogSettings = () => {
           <form onSubmit={handleSave} className="space-y-5 py-2 text-left max-h-[75vh] overflow-y-auto pr-1">
             {/* Product Image / Photo */}
             <div className="space-y-1.5 p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider block">
+              <label className="text-xs font-medium text-zinc-500 block">
                 Product Image / Photo
               </label>
               <div className="flex items-center gap-4">
@@ -1584,7 +1578,7 @@ export const PricingCatalogSettings = () => {
             {/* Category / Department */}
             <div className="space-y-2 p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                <label className="text-xs font-medium text-zinc-500 flex items-center gap-1.5">
                   <Folder size={14} className="text-indigo-400" /> Category / Department
                 </label>
                 <button
@@ -1651,7 +1645,7 @@ export const PricingCatalogSettings = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Catalog Type</label>
+                <label className="text-xs font-medium text-zinc-500">Catalog Type</label>
                 <select
                   value={formData.type}
                   onChange={e => {
@@ -1672,7 +1666,7 @@ export const PricingCatalogSettings = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Pricing Structure</label>
+                <label className="text-xs font-medium text-zinc-500">Pricing Structure</label>
                 <select
                   value={formData.priceType}
                   onChange={e => setFormData({ ...formData, priceType: e.target.value as CatalogItem['priceType'] })}
@@ -1696,7 +1690,7 @@ export const PricingCatalogSettings = () => {
                 required
               />
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Currency</label>
+                <label className="text-xs font-medium text-zinc-500">Currency</label>
                 <select
                   value={formData.currency}
                   onChange={e => setFormData({ ...formData, currency: e.target.value })}
@@ -1718,7 +1712,7 @@ export const PricingCatalogSettings = () => {
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase">Sales / Revenue Account</label>
+                  <label className="text-xs font-medium text-zinc-400">Sales / Revenue Account</label>
                   <select
                     value={formData.revenueAccountId}
                     onChange={e => setFormData({ ...formData, revenueAccountId: e.target.value })}
@@ -1732,7 +1726,7 @@ export const PricingCatalogSettings = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase">Default Tax Rate</label>
+                  <label className="text-xs font-medium text-zinc-400">Default Tax Rate</label>
                   <select
                     value={formData.defaultTaxRateId}
                     onChange={e => setFormData({ ...formData, defaultTaxRateId: e.target.value })}
@@ -1749,7 +1743,7 @@ export const PricingCatalogSettings = () => {
               {formData.type === 'PRODUCT' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase">COGS Account</label>
+                    <label className="text-xs font-medium text-zinc-400">COGS Account</label>
                     <select
                       value={formData.cogsAccountId}
                       onChange={e => setFormData({ ...formData, cogsAccountId: e.target.value })}
@@ -1762,7 +1756,7 @@ export const PricingCatalogSettings = () => {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase">Inventory Asset Account</label>
+                    <label className="text-xs font-medium text-zinc-400">Inventory Asset Account</label>
                     <select
                       value={formData.inventoryAssetAccountId}
                       onChange={e => setFormData({ ...formData, inventoryAssetAccountId: e.target.value })}
@@ -1801,7 +1795,7 @@ export const PricingCatalogSettings = () => {
                   {formData.variants.map((v, idx) => (
                     <div key={idx} className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
                       <div className="sm:col-span-1">
-                        <label className="text-[9px] text-zinc-400 font-bold uppercase">SKU</label>
+                        <label className="text-xs text-zinc-400 font-medium">SKU</label>
                         <input
                           type="text"
                           required
@@ -1811,7 +1805,7 @@ export const PricingCatalogSettings = () => {
                         />
                       </div>
                       <div className="sm:col-span-1">
-                        <label className="text-[9px] text-zinc-400 font-bold uppercase">Title / Option</label>
+                        <label className="text-xs text-zinc-400 font-medium">Title / Option</label>
                         <input
                           type="text"
                           required
@@ -1821,7 +1815,7 @@ export const PricingCatalogSettings = () => {
                         />
                       </div>
                       <div className="sm:col-span-1">
-                        <label className="text-[9px] text-zinc-400 font-bold uppercase">Barcode</label>
+                        <label className="text-xs text-zinc-400 font-medium">Barcode</label>
                         <input
                           type="text"
                           placeholder="e.g. 93123456789"
@@ -1831,7 +1825,7 @@ export const PricingCatalogSettings = () => {
                         />
                       </div>
                       <div className="sm:col-span-1">
-                        <label className="text-[9px] text-zinc-400 font-bold uppercase">Price Override ($)</label>
+                        <label className="text-xs text-zinc-400 font-medium">Price Override ($)</label>
                         <input
                           type="number"
                           step="0.01"
@@ -1843,7 +1837,7 @@ export const PricingCatalogSettings = () => {
                       </div>
                       <div className="sm:col-span-1 flex items-center justify-between gap-2 pt-3 sm:pt-0">
                         <div className="flex-1">
-                          <label className="text-[9px] text-zinc-400 font-bold uppercase">Unit Cost ($)</label>
+                          <label className="text-xs text-zinc-400 font-medium">Unit Cost ($)</label>
                           <input
                             type="number"
                             step="0.01"
@@ -1869,7 +1863,7 @@ export const PricingCatalogSettings = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Description</label>
+              <label className="text-xs font-medium text-zinc-500">Description</label>
               <textarea 
                 className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 rows={2}
@@ -1896,7 +1890,7 @@ export const PricingCatalogSettings = () => {
         >
           <form onSubmit={handleIssueVoucher} className="space-y-4 py-2 text-left">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Voucher Classification</label>
+              <label className="text-xs font-medium text-zinc-500">Voucher Classification</label>
               <select
                 value={voucherFormData.type}
                 onChange={e => setVoucherFormData({ ...voucherFormData, type: e.target.value as any })}

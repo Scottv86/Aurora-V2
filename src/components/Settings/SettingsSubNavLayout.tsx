@@ -86,7 +86,7 @@ export const SettingsSubNavLayout: React.FC<SettingsSubNavLayoutProps> = ({
                           )} 
                         />
                       )}
-                      <span className="text-sm font-medium flex-1 text-left truncate">{item.label}</span>
+                      <span className="text-xs font-medium flex-1 text-left truncate">{item.label}</span>
 
                       {item.badge !== undefined && (
                         <span className={cn(

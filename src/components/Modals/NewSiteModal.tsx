@@ -1,20 +1,19 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Layers, 
-  LayoutGrid, 
-  Cpu, 
-  ArrowRight, 
-  ArrowLeft, 
-  Search, 
-  Loader2, 
-  Sparkles, 
+import {
+  X,
+  Layers,
+  LayoutGrid,
+  Cpu,
+  ArrowRight,
+  ArrowLeft,
+  Search,
+  Sparkles,
   Globe,
   Network,
   BookOpen,
   Headphones,
   Wand2,
-  Palette
+  Palette,
 } from 'lucide-react';
 
 import { useNavigate } from 'react-router-dom';
@@ -24,6 +23,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
 import { toast } from 'sonner';
 import { AuroraModal } from '../UI/AuroraModal';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface NewSiteModalProps {
   isOpen: boolean;
@@ -793,7 +793,7 @@ export const NewSiteModal: React.FC<NewSiteModalProps> = ({ isOpen, onClose, onS
                   disabled={aiGenerating}
                   className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  {aiGenerating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {aiGenerating ? <AuroraSpinner size={15} /> : <Sparkles size={15} />}
                   <span>{aiGenerating ? 'Generating Site with AI...' : 'Generate Site with AI'}</span>
                 </button>
               </div>

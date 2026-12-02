@@ -1,14 +1,13 @@
 import * as LucideIcons from 'lucide-react';
-import { 
+import {
   Search,
   Plus,
   CheckCircle2,
   ArrowRight,
-  Loader2,
   Trash2,
   Settings2,
   LayoutGrid,
-  List as ListIcon
+  List as ListIcon,
 } from 'lucide-react';
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -26,6 +25,13 @@ import { BLUEPRINTS } from '../constants/blueprints';
 import { DATA_API_URL } from '../config';
 import { DeleteModuleModal } from './DeleteModuleModal';
 import { ModuleType, Module } from '../types/platform';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './UI/AuroraModal';
 
 // --- CONSTANTS REMOVED ---
 
@@ -93,7 +99,7 @@ const Row = ({
                   className="flex items-center gap-2 px-5 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 dark:hover:bg-white transition-all shadow-lg"
                 >
                   <span>{enabling === mod.id ? 'Installing...' : (mod.isTemplate ? 'Install' : 'Enable')}</span>
-                  {enabling === mod.id ? <Loader2 size={12} className="animate-spin" /> : <ArrowRight size={12} />}
+                  {enabling === mod.id ? <AuroraSpinner size={12} /> : <ArrowRight size={12} />}
                 </button>
               )}
             </div>
@@ -105,6 +111,7 @@ const Row = ({
 };
 
 import { useNewModuleModal } from '../context/NewModuleModalContext';
+import { AuroraSpinner } from './UI/Primitives';
 
 export const ModuleCatalog = () => {
   const { session } = useAuth();
@@ -508,7 +515,7 @@ export const ModuleCatalog = () => {
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-lg font-black text-[9px] uppercase tracking-widest hover:bg-indigo-600 transition-all shadow-md"
                             >
                               <span>{enabling === bp.id ? 'Deploying...' : 'Deploy'}</span>
-                              {enabling === bp.id ? <LucideIcons.Loader2 size={10} className="animate-spin" /> : <LucideIcons.Sparkles size={10} />}
+                              {enabling === bp.id ? <AuroraSpinner size={10} /> : <LucideIcons.Sparkles size={10} />}
                             </button>
                          </div>
                       </div>
@@ -598,7 +605,7 @@ export const ModuleCatalog = () => {
                                      className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 rounded-lg font-black text-[9px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white transition-all"
                                    >
                                      <span>{enabling === mod.id ? 'Enabling...' : 'Re-enable'}</span>
-                                     {enabling === mod.id ? <LucideIcons.Loader2 size={10} className="animate-spin" /> : <LucideIcons.RotateCw size={10} />}
+                                     {enabling === mod.id ? <AuroraSpinner size={10} /> : <LucideIcons.RotateCw size={10} />}
                                    </button>
                                  ) : (
                                    <button 
@@ -607,7 +614,7 @@ export const ModuleCatalog = () => {
                                      className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-lg font-black text-[9px] uppercase tracking-widest hover:bg-indigo-600 transition-all shadow-md"
                                    >
                                      <span>{enabling === mod.id ? 'Installing...' : (mod.isTemplate ? 'Install' : 'Add')}</span>
-                                     {enabling === mod.id ? <LucideIcons.Loader2 size={10} className="animate-spin" /> : <ArrowRight size={10} />}
+                                     {enabling === mod.id ? <AuroraSpinner size={10} /> : <ArrowRight size={10} />}
                                    </button>
                                  )}
                              </div>
@@ -695,48 +702,25 @@ interface TemplatePreviewModalProps {
 }
 
 const TemplatePreviewModal = ({ isOpen, module, modules, onClose, onInstall, isInstalling }: TemplatePreviewModalProps) => {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-[32px] shadow-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[90vh]"
-      >
-        {/* Header */}
-        <div className="p-8 border-b border-zinc-100 dark:border-zinc-800 flex items-start justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center text-amber-600 dark:text-amber-400">
-              {React.createElement(module.icon || LucideIcons.Layers, { size: 32 })}
-            </div>
-            <div>
-              <div className="flex items-center gap-3 mb-1">
-                <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">{module.name}</h2>
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-[10px] font-bold text-amber-600 dark:text-amber-400 border border-amber-200/50 dark:border-amber-500/20 uppercase tracking-wider">
-                  Template
-                </span>
-              </div>
-              <p className="text-zinc-500 dark:text-zinc-400 text-sm">{module.category} Module</p>
-            </div>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-          >
-            <LucideIcons.X size={20} />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && module)}
+      onClose={onClose}
+      className="max-w-2xl max-h-[90vh]"
+    >
+      {module && (
+        <>
+          <AuroraModalHeader
+            title={module.name}
+            subtitle={`${module.category} Module`}
+            badge="Template"
+            icon={React.createElement(module.icon || LucideIcons.Layers, { size: 18 })}
+            tone="amber"
+            onClose={onClose}
+          />
 
-        {/* Content */}
-        <div className="p-8 overflow-y-auto space-y-8">
+          {/* Content */}
+          <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
           <section>
             <h3 className="text-sm font-bold text-zinc-900 dark:text-white mb-3 flex items-center gap-2">
               <LucideIcons.Info size={16} className="text-amber-500" />
@@ -833,30 +817,32 @@ const TemplatePreviewModal = ({ isOpen, module, modules, onClose, onInstall, isI
           </section>
         </div>
 
-        {/* Footer */}
-        <div className="p-6 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="px-6 py-2 text-sm font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => {
-              const missingDeps = module.dependencies?.filter((depId: string) => 
-                !modules.some((m: Module) => m.templateId === depId || m.id === depId)
-              ) || [];
-              onInstall(missingDeps);
-            }}
-            disabled={isInstalling}
-            className="px-8 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl font-bold text-sm hover:scale-105 active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
-          >
-            {isInstalling ? <LucideIcons.Loader2 size={16} className="animate-spin" /> : <LucideIcons.Download size={16} />}
-            <span>Install Template</span>
-          </button>
-        </div>
-      </motion.div>
-    </div>
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={onClose}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const missingDeps = module.dependencies?.filter((depId: string) => 
+                  !modules.some((m: Module) => m.templateId === depId || m.id === depId)
+                ) || [];
+                onInstall(missingDeps);
+              }}
+              disabled={isInstalling}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isInstalling ? <AuroraSpinner size={14} /> : <LucideIcons.Download size={14} />}
+              <span>Install Template</span>
+            </button>
+          </AuroraModalFooter>
+        </>
+      )}
+    </AuroraModal>
   );
 };
 
@@ -870,46 +856,28 @@ interface BlueprintPreviewModalProps {
 }
 
 const BlueprintPreviewModal = ({ isOpen, blueprint, modules, onClose, onInstall, isInstalling }: BlueprintPreviewModalProps) => {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-[32px] shadow-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[90vh]"
-      >
-        <div className="p-8 border-b border-zinc-100 dark:border-zinc-800 flex items-start justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-indigo-500/20">
-              {(LucideIcons as any)[blueprint.icon] ? React.createElement((LucideIcons as any)[blueprint.icon], { size: 32 }) : <LucideIcons.Package size={32} />}
-            </div>
-            <div>
-              <div className="flex items-center gap-3 mb-1">
-                <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">{blueprint.name}</h2>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-500/20 uppercase tracking-wider">
-                  Industry Blueprint
-                </span>
-              </div>
-              <p className="text-zinc-500 dark:text-zinc-400 text-sm">{blueprint.industry} Ecosystem</p>
-            </div>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-          >
-            <LucideIcons.X size={20} />
-          </button>
-        </div>
+    <AuroraModal
+      isOpen={Boolean(isOpen && blueprint)}
+      onClose={onClose}
+      className="max-w-2xl max-h-[90vh]"
+    >
+      {blueprint && (
+        <>
+          <AuroraModalHeader
+            title={blueprint.name}
+            subtitle={`${blueprint.industry} Ecosystem`}
+            badge="Industry Blueprint"
+            icon={
+              (LucideIcons as any)[blueprint.icon]
+                ? React.createElement((LucideIcons as any)[blueprint.icon], { size: 18 })
+                : <LucideIcons.Package size={18} />
+            }
+            tone="indigo"
+            onClose={onClose}
+          />
 
-        <div className="p-8 overflow-y-auto space-y-8">
+          <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
           <section>
             <h3 className="text-sm font-bold text-zinc-900 dark:text-white mb-3 flex items-center gap-2">
               <LucideIcons.Info size={16} className="text-indigo-600" />
@@ -1005,23 +973,26 @@ const BlueprintPreviewModal = ({ isOpen, blueprint, modules, onClose, onInstall,
           </section>
         </div>
 
-        <div className="p-6 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="px-6 py-2 text-sm font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onInstall}
-            disabled={isInstalling}
-            className="px-8 py-2 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:scale-105 active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
-          >
-            {isInstalling ? <LucideIcons.Loader2 size={16} className="animate-spin" /> : <LucideIcons.Sparkles size={16} />}
-            <span>Deploy Blueprint</span>
-          </button>
-        </div>
-      </motion.div>
-    </div>
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={onClose}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onInstall}
+              disabled={isInstalling}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isInstalling ? <AuroraSpinner size={14} /> : <LucideIcons.Sparkles size={14} />}
+              <span>Deploy Blueprint</span>
+            </button>
+          </AuroraModalFooter>
+        </>
+      )}
+    </AuroraModal>
   );
 };

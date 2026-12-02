@@ -11,7 +11,8 @@ import {
   MousePointerClick, 
   Minus, 
   Quote, 
-  Code
+  Code,
+  Target
 } from 'lucide-react';
 import { ContentBlockType } from '../../types/platform';
 import { cn } from '../../lib/utils';
@@ -33,7 +34,8 @@ const QUICK_BLOCKS: { type: ContentBlockType; label: string; icon: any }[] = [
   { type: 'button', label: 'CTA Button', icon: MousePointerClick },
   { type: 'quote', label: 'Pull Quote', icon: Quote },
   { type: 'divider', label: 'Divider', icon: Minus },
-  { type: 'code', label: 'Code Snippet', icon: Code }
+  { type: 'code', label: 'Code Snippet', icon: Code },
+  { type: 'global_metric', label: 'Global Metric', icon: Target }
 ];
 
 export const BlockInserter: React.FC<BlockInserterProps> = ({

@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../../components/UI/AuroraModal';
+import {
   Headset,
   Save,
   Clock,
@@ -56,6 +64,7 @@ import {
   ServiceDeskCannedResponse
 } from '../../../types/serviceDesk';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { PageLoader } from '../../../components/UI/PageLoader';
 
 const SUB_NAV_ITEMS: SettingsSubNavItem[] = [
   { id: 'general', label: 'General & SLAs', icon: Clock, description: 'Response targets, concurrency & alerts' },
@@ -784,7 +793,7 @@ export const ServiceDeskSettings: React.FC = () => {
                     className="flex items-center gap-1.5 text-xs text-zinc-300 border-zinc-700 hover:bg-zinc-800"
                   >
                     <Layers size={13} className="text-indigo-400" />
-                    <span>Queue Builder</span>
+                    <span>Queue Studio</span>
                     <ExternalLink size={11} className="opacity-60" />
                   </Button>
 
@@ -849,10 +858,7 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               {isQueuesLoading ? (
-                <div className="py-12 flex flex-col items-center justify-center text-zinc-500 gap-2">
-                  <RefreshCw size={20} className="animate-spin text-indigo-500" />
-                  <span className="text-xs">Loading queues...</span>
-                </div>
+                <PageLoader variant="compact" label="Loading queues..." className="py-12" />
               ) : filteredQueues.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
                   <ListOrdered size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
@@ -940,7 +946,7 @@ export const ServiceDeskSettings: React.FC = () => {
                           <button
                             onClick={() => navigate('/workspace/settings/platform-modules/queues-management', { state: { queueId: queue.id } })}
                             className="p-1.5 rounded-lg text-zinc-400 hover:text-indigo-400 hover:bg-zinc-800 transition-colors"
-                            title="Open in Full Queue Builder"
+                            title="Open in Full Queue Studio"
                           >
                             <ExternalLink size={13} />
                           </button>
@@ -1233,10 +1239,7 @@ export const ServiceDeskSettings: React.FC = () => {
 
               {/* Macro Cards */}
               {isCannedLoading ? (
-                <div className="py-12 flex flex-col items-center justify-center text-zinc-500 gap-2">
-                  <RefreshCw size={20} className="animate-spin text-indigo-500" />
-                  <span className="text-xs">Loading macros...</span>
-                </div>
+                <PageLoader variant="compact" label="Loading macros..." className="py-12" />
               ) : filteredCanned.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
                   <Zap size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
@@ -1364,10 +1367,7 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               {isFeedbackLoading ? (
-                <div className="py-12 flex flex-col items-center justify-center text-zinc-500 gap-2">
-                  <RefreshCw size={20} className="animate-spin text-indigo-500" />
-                  <span className="text-xs">Loading feedback pipeline...</span>
-                </div>
+                <PageLoader variant="compact" label="Loading feedback pipeline..." className="py-12" />
               ) : filteredFeedback.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
                   <HeartHandshake size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
@@ -2193,334 +2193,320 @@ export const ServiceDeskSettings: React.FC = () => {
       {/* =====================================================================
           QUEUE CREATE / EDIT MODAL
           ===================================================================== */}
-      {isQueueModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <ListOrdered size={16} className="text-indigo-400" />
-                {editingQueueId ? 'Edit Service Queue' : 'Create New Service Queue'}
-              </h3>
-              <button
-                onClick={() => setIsQueueModalOpen(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-              >
-                <X size={16} />
-              </button>
+      <AuroraModal
+        isOpen={isQueueModalOpen}
+        onClose={() => setIsQueueModalOpen(false)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title={editingQueueId ? 'Edit Service Queue' : 'Create New Service Queue'}
+          icon={<ListOrdered size={18} />}
+          tone="indigo"
+          onClose={() => setIsQueueModalOpen(false)}
+        />
+
+        <form onSubmit={handleSaveQueueModal} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                Queue Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. VIP Priority Inquiries"
+                value={queueFormData.name}
+                onChange={e => {
+                  const name = e.target.value;
+                  setQueueFormData(prev => ({
+                    ...prev,
+                    name,
+                    slug: prev.slug && editingQueueId ? prev.slug : slugify(name)
+                  }));
+                }}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+              />
             </div>
 
-            <form onSubmit={handleSaveQueueModal} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Queue Name <span className="text-rose-500">*</span>
+                  Slug / Identifier
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. VIP Priority Inquiries"
-                  value={queueFormData.name}
-                  onChange={e => {
-                    const name = e.target.value;
-                    setQueueFormData(prev => ({
-                      ...prev,
-                      name,
-                      slug: prev.slug && editingQueueId ? prev.slug : slugify(name)
-                    }));
-                  }}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                  placeholder="vip-priority-inquiries"
+                  value={queueFormData.slug}
+                  onChange={e => setQueueFormData(prev => ({ ...prev, slug: slugify(e.target.value) }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Slug / Identifier
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="vip-priority-inquiries"
-                    value={queueFormData.slug}
-                    onChange={e => setQueueFormData(prev => ({ ...prev, slug: slugify(e.target.value) }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Icon
-                  </label>
-                  <select
-                    value={queueFormData.iconName}
-                    onChange={e => setQueueFormData(prev => ({ ...prev, iconName: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
-                  >
-                    {QUEUE_ICONS.map(i => (
-                      <option key={i.id} value={i.id}>{i.label}</option>
-                    ))}
-                  </select>
-                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Description
+                  Icon
                 </label>
-                <textarea
-                  rows={2}
-                  placeholder="Describe the type of interactions, customers, or inquiries dispatched to this queue..."
-                  value={queueFormData.description}
-                  onChange={e => setQueueFormData(prev => ({ ...prev, description: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 resize-none"
-                />
+                <select
+                  value={queueFormData.iconName}
+                  onChange={e => setQueueFormData(prev => ({ ...prev, iconName: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                >
+                  {QUEUE_ICONS.map(i => (
+                    <option key={i.id} value={i.id}>{i.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                Description
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Describe the type of interactions, customers, or inquiries dispatched to this queue..."
+                value={queueFormData.description}
+                onChange={e => setQueueFormData(prev => ({ ...prev, description: e.target.value }))}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Target Assignee Strategy
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'AI_FIRST' }))}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
+                    queueFormData.targetAssigneeType === 'AI_FIRST'
+                      ? "bg-purple-950/40 border-purple-500 text-purple-300 font-semibold"
+                      : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <Bot size={16} className="shrink-0 text-purple-400" />
+                  <div>
+                    <div className="text-xs">AI Assistant First</div>
+                    <div className="text-[10px] text-zinc-500 font-normal">Autonomous triage</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'HUMAN_FIRST' }))}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
+                    queueFormData.targetAssigneeType === 'HUMAN_FIRST'
+                      ? "bg-amber-950/40 border-amber-500 text-amber-300 font-semibold"
+                      : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
+                  )}
+                >
+                  <Users size={16} className="shrink-0 text-amber-400" />
+                  <div>
+                    <div className="text-xs">Human Direct</div>
+                    <div className="text-[10px] text-zinc-500 font-normal">Immediate operator ring</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Routing Priority
+                </label>
+                <select
+                  value={queueFormData.priority}
+                  onChange={e => setQueueFormData(prev => ({ ...prev, priority: e.target.value as any }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="LOW">Low (Routine / General)</option>
+                  <option value="MEDIUM">Medium (Standard Ticket)</option>
+                  <option value="HIGH">High (Escalated / Paid)</option>
+                  <option value="URGENT">Urgent (Outage / Emergency)</option>
+                </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                  Target Assignee Strategy
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  First Response SLA (Minutes)
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'AI_FIRST' }))}
-                    className={cn(
-                      "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
-                      queueFormData.targetAssigneeType === 'AI_FIRST'
-                        ? "bg-purple-950/40 border-purple-500 text-purple-300 font-semibold"
-                        : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
-                    )}
-                  >
-                    <Bot size={16} className="shrink-0 text-purple-400" />
-                    <div>
-                      <div className="text-xs">AI Assistant First</div>
-                      <div className="text-[10px] text-zinc-500 font-normal">Autonomous triage</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'HUMAN_FIRST' }))}
-                    className={cn(
-                      "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
-                      queueFormData.targetAssigneeType === 'HUMAN_FIRST'
-                        ? "bg-amber-950/40 border-amber-500 text-amber-300 font-semibold"
-                        : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
-                    )}
-                  >
-                    <Users size={16} className="shrink-0 text-amber-400" />
-                    <div>
-                      <div className="text-xs">Human Direct</div>
-                      <div className="text-[10px] text-zinc-500 font-normal">Immediate operator ring</div>
-                    </div>
-                  </button>
-                </div>
+                <input
+                  type="number"
+                  min="1"
+                  max="10080"
+                  value={queueFormData.slaMinutes}
+                  onChange={e => setQueueFormData(prev => ({ ...prev, slaMinutes: parseInt(e.target.value) || 15 }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
+                />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Routing Priority
-                  </label>
-                  <select
-                    value={queueFormData.priority}
-                    onChange={e => setQueueFormData(prev => ({ ...prev, priority: e.target.value as any }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="LOW">Low (Routine / General)</option>
-                    <option value="MEDIUM">Medium (Standard Ticket)</option>
-                    <option value="HIGH">High (Escalated / Paid)</option>
-                    <option value="URGENT">Urgent (Outage / Emergency)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    First Response SLA (Minutes)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10080"
-                    value={queueFormData.slaMinutes}
-                    onChange={e => setQueueFormData(prev => ({ ...prev, slaMinutes: parseInt(e.target.value) || 15 }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setIsQueueModalOpen(false)}
-                  className="text-xs text-zinc-400 hover:text-white"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={isSavingQueue}
-                  className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl shadow-md"
-                >
-                  {isSavingQueue ? 'Saving...' : editingQueueId ? 'Update Queue' : 'Create Queue'}
-                </Button>
-              </div>
-            </form>
+            </div>
           </div>
-        </div>
-      )}
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsQueueModalOpen(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingQueue}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSavingQueue ? 'Saving...' : editingQueueId ? 'Update Queue' : 'Create Queue'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
 
       {/* =====================================================================
           CANNED MACRO CREATE / EDIT MODAL
           ===================================================================== */}
-      {isCannedModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Zap size={16} className="text-indigo-400" />
-                {editingCannedId ? 'Edit Canned Response' : 'Create Quick Reply Macro'}
-              </h3>
-              <button
-                onClick={() => setIsCannedModalOpen(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={isCannedModalOpen}
+        onClose={() => setIsCannedModalOpen(false)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title={editingCannedId ? 'Edit Canned Response' : 'Create Quick Reply Macro'}
+          icon={<Zap size={18} />}
+          tone="indigo"
+          onClose={() => setIsCannedModalOpen(false)}
+        />
 
-            <form onSubmit={handleSaveCannedModal} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Shortcut Command <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="/shortcut"
-                    value={cannedFormData.shortcut}
-                    onChange={e => setCannedFormData(prev => ({ ...prev, shortcut: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-indigo-400 font-mono font-bold focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={cannedFormData.category}
-                    onChange={e => setCannedFormData(prev => ({ ...prev, category: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="General">General</option>
-                    <option value="Billing">Billing & Refunds</option>
-                    <option value="Support">Support & Troubleshooting</option>
-                    <option value="Technical">Technical & Integrations</option>
-                    <option value="Sales">Sales & Inquiries</option>
-                  </select>
-                </div>
+        <form onSubmit={handleSaveCannedModal} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Shortcut Command <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="/shortcut"
+                  value={cannedFormData.shortcut}
+                  onChange={e => setCannedFormData(prev => ({ ...prev, shortcut: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-indigo-400 font-mono font-bold focus:outline-none focus:border-indigo-500"
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Macro Title
+                  Category
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Warm Customer Welcome"
-                  value={cannedFormData.title}
-                  onChange={e => setCannedFormData(prev => ({ ...prev, title: e.target.value }))}
+                <select
+                  value={cannedFormData.category}
+                  onChange={e => setCannedFormData(prev => ({ ...prev, category: e.target.value }))}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
-                />
+                >
+                  <option value="General">General</option>
+                  <option value="Billing">Billing & Refunds</option>
+                  <option value="Support">Support & Troubleshooting</option>
+                  <option value="Technical">Technical & Integrations</option>
+                  <option value="Sales">Sales & Inquiries</option>
+                </select>
               </div>
+            </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-zinc-300">
-                    Response Content <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-1">
-                    {['{{customerName}}', '{{operatorName}}', '{{siteName}}'].map(tok => (
-                      <button
-                        key={tok}
-                        type="button"
-                        onClick={() => setCannedFormData(prev => ({ ...prev, content: `${prev.content} ${tok}` }))}
-                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-indigo-300 hover:bg-zinc-700 cursor-pointer"
-                        title="Click to insert token"
-                      >
-                        +{tok}
-                      </button>
-                    ))}
-                  </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                Macro Title
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Warm Customer Welcome"
+                value={cannedFormData.title}
+                onChange={e => setCannedFormData(prev => ({ ...prev, title: e.target.value }))}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-zinc-300">
+                  Response Content <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  {['{{customerName}}', '{{operatorName}}', '{{siteName}}'].map(tok => (
+                    <button
+                      key={tok}
+                      type="button"
+                      onClick={() => setCannedFormData(prev => ({ ...prev, content: `${prev.content} ${tok}` }))}
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-indigo-300 hover:bg-zinc-700 cursor-pointer"
+                      title="Click to insert token"
+                    >
+                      +{tok}
+                    </button>
+                  ))}
                 </div>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder="Type the response message. Use tokens like {{customerName}} for dynamic interpolation..."
-                  value={cannedFormData.content}
-                  onChange={e => setCannedFormData(prev => ({ ...prev, content: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
-                />
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setIsCannedModalOpen(false)}
-                  className="text-xs text-zinc-400 hover:text-white"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={isSavingCanned}
-                  className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl shadow-md"
-                >
-                  {isSavingCanned ? 'Saving...' : editingCannedId ? 'Update Macro' : 'Create Macro'}
-                </Button>
-              </div>
-            </form>
+              <textarea
+                rows={4}
+                required
+                placeholder="Type the response message. Use tokens like {{customerName}} for dynamic interpolation..."
+                value={cannedFormData.content}
+                onChange={e => setCannedFormData(prev => ({ ...prev, content: e.target.value }))}
+                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsCannedModalOpen(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingCanned}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSavingCanned ? 'Saving...' : editingCannedId ? 'Update Macro' : 'Create Macro'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
 
       {/* =====================================================================
           CLOSED-LOOP REMEDIATION ACTION MODAL
           ===================================================================== */}
-      {activeRemediationModalCase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <div className="flex items-center gap-2">
-                <HeartHandshake size={18} className="text-rose-400" />
-                <h3 className="text-sm font-bold text-white">Closed-Loop Customer Remediation</h3>
-              </div>
-              <button
-                onClick={() => setActiveRemediationModalCase(null)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <AuroraModal
+        isOpen={Boolean(activeRemediationModalCase)}
+        onClose={() => setActiveRemediationModalCase(null)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Closed-Loop Customer Remediation"
+          icon={<HeartHandshake size={18} />}
+          tone="rose"
+          onClose={() => setActiveRemediationModalCase(null)}
+        />
 
-            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-white">{activeRemediationModalCase.visitorName}</span>
-                <span className="text-amber-400 font-bold flex items-center gap-1">
-                  <Star size={12} className="fill-amber-400" />
-                  {activeRemediationModalCase.score} / {activeRemediationModalCase.maxScore}
-                </span>
+        {activeRemediationModalCase && (
+          <form onSubmit={handleSaveRemediation} className="flex flex-col flex-1 min-h-0">
+            <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white">{activeRemediationModalCase.visitorName}</span>
+                  <span className="text-amber-400 font-bold flex items-center gap-1">
+                    <Star size={12} className="fill-amber-400" />
+                    {activeRemediationModalCase.score} / {activeRemediationModalCase.maxScore}
+                  </span>
+                </div>
+                {activeRemediationModalCase.comment && (
+                  <p className="text-zinc-400 italic">"{activeRemediationModalCase.comment}"</p>
+                )}
               </div>
-              {activeRemediationModalCase.comment && (
-                <p className="text-zinc-400 italic">"{activeRemediationModalCase.comment}"</p>
-              )}
-            </div>
 
-            <form onSubmit={handleSaveRemediation} className="space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-300 mb-1">
@@ -2587,92 +2573,110 @@ export const ServiceDeskSettings: React.FC = () => {
                   className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white resize-none"
                 />
               </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setActiveRemediationModalCase(null)}
-                  className="text-xs text-zinc-400 hover:text-white"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={isSavingRemediation}
-                  className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl shadow-md"
-                >
-                  {isSavingRemediation ? 'Saving...' : 'Save Remediation'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setActiveRemediationModalCase(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingRemediation}
+                className={AURORA_MODAL_DANGER_BTN}
+              >
+                {isSavingRemediation ? 'Saving...' : 'Save Remediation'}
+              </button>
+            </AuroraModalFooter>
+          </form>
+        )}
+      </AuroraModal>
 
       {/* =====================================================================
           DELETE QUEUE CONFIRMATION MODAL
           ===================================================================== */}
-      {deleteConfirmQueue && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-sm rounded-2xl bg-zinc-900 border border-zinc-800 p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                <AlertTriangle size={20} />
-              </div>
-              <h3 className="text-sm font-bold text-white">Delete Queue?</h3>
+      <AuroraModal
+        isOpen={Boolean(deleteConfirmQueue)}
+        onClose={() => setDeleteConfirmQueue(null)}
+        className="max-w-sm"
+      >
+        <AuroraModalHeader
+          title="Delete Queue?"
+          icon={<AlertTriangle size={18} />}
+          tone="rose"
+          onClose={() => setDeleteConfirmQueue(null)}
+        />
+        {deleteConfirmQueue && (
+          <>
+            <div className="p-6">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Are you sure you want to delete <span className="font-semibold text-zinc-900 dark:text-white">"{deleteConfirmQueue.name}"</span>?
+              </p>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Are you sure you want to delete <span className="font-semibold text-white">"{deleteConfirmQueue.name}"</span>?
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
-              <Button variant="secondary" onClick={() => setDeleteConfirmQueue(null)} className="text-xs text-zinc-400 hover:text-white">
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmQueue(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
                 Cancel
-              </Button>
-              <Button
-                variant="primary"
+              </button>
+              <button
+                type="button"
                 onClick={handleDeleteQueue}
                 disabled={isDeletingQueue}
-                className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl shadow-md"
+                className={AURORA_MODAL_DANGER_BTN}
               >
                 {isDeletingQueue ? 'Deleting...' : 'Delete Queue'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+              </button>
+            </AuroraModalFooter>
+          </>
+        )}
+      </AuroraModal>
 
       {/* =====================================================================
           DELETE CANNED CONFIRMATION MODAL
           ===================================================================== */}
-      {deleteConfirmCanned && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-sm rounded-2xl bg-zinc-900 border border-zinc-800 p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                <AlertTriangle size={20} />
-              </div>
-              <h3 className="text-sm font-bold text-white">Delete Macro?</h3>
+      <AuroraModal
+        isOpen={Boolean(deleteConfirmCanned)}
+        onClose={() => setDeleteConfirmCanned(null)}
+        className="max-w-sm"
+      >
+        <AuroraModalHeader
+          title="Delete Macro?"
+          icon={<AlertTriangle size={18} />}
+          tone="rose"
+          onClose={() => setDeleteConfirmCanned(null)}
+        />
+        {deleteConfirmCanned && (
+          <>
+            <div className="p-6">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Are you sure you want to delete shortcut <span className="font-semibold text-zinc-900 dark:text-white">{deleteConfirmCanned.shortcut}</span>?
+              </p>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Are you sure you want to delete shortcut <span className="font-semibold text-white">{deleteConfirmCanned.shortcut}</span>?
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
-              <Button variant="secondary" onClick={() => setDeleteConfirmCanned(null)} className="text-xs text-zinc-400 hover:text-white">
+            <AuroraModalFooter>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmCanned(null)}
+                className={AURORA_MODAL_CANCEL_BTN}
+              >
                 Cancel
-              </Button>
-              <Button
-                variant="primary"
+              </button>
+              <button
+                type="button"
                 onClick={handleDeleteCanned}
-                className="text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl shadow-md"
+                className={AURORA_MODAL_DANGER_BTN}
               >
                 Delete Macro
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+              </button>
+            </AuroraModalFooter>
+          </>
+        )}
+      </AuroraModal>
     </SettingsSubNavLayout>
   );
 };

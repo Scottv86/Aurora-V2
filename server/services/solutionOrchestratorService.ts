@@ -85,6 +85,7 @@ export interface OrchestrateSolutionInput {
     label: string;
   } | null;
   modelTier?: string;
+  signal?: AbortSignal;
   onProgress?: (status: string | null) => void;
   onToolEvent?: (event: {
     type: 'tool_start' | 'tool_done';
@@ -849,7 +850,17 @@ function buildFallbackReuseFirstResponse(input: OrchestrateSolutionInput): Solut
 export async function orchestrateSolutionReuseFirst(
   input: OrchestrateSolutionInput
 ): Promise<SolutionOrchestrateResponse> {
+  const throwIfAborted = () => {
+    if (input.signal?.aborted) {
+      const abortErr = new Error('Solution orchestration was cancelled.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+  };
+
+  throwIfAborted();
   const manifest = await buildEcosystemManifest(input.tenantId);
+  throwIfAborted();
 
   const manualEdits = (input.existingArtifacts || [])
     .filter((a: any) => a.lastEditedBy === 'USER')
@@ -1047,10 +1058,12 @@ ${input.pinnedContext ? `=== USER PINNED TARGET ===\nThe user specifically pinne
     };
 
     for (let step = 0; step < MAX_TOOL_TURNS; step++) {
+      throwIfAborted();
       const isFinalStep = step === MAX_TOOL_TURNS - 1;
       const completion = await executeAICompletion(client, {
         systemInstruction,
         contents,
+        signal: input.signal,
         ...(isFinalStep
           ? { config: { responseMimeType: 'application/json', temperature: 0.2 } }
           : {
@@ -1058,6 +1071,7 @@ ${input.pinnedContext ? `=== USER PINNED TARGET ===\nThe user specifically pinne
               config: { temperature: 0.2 },
             }),
       });
+      throwIfAborted();
 
       const candidateParts: any[] = completion.candidates?.[0]?.content?.parts || [];
       const functionCalls = candidateParts
@@ -1123,6 +1137,7 @@ ${input.pinnedContext ? `=== USER PINNED TARGET ===\nThe user specifically pinne
 
         const toolResponseParts = await Promise.all(
           functionCalls.map(async (fc: any) => {
+            throwIfAborted();
             if (input.onToolEvent) {
               input.onToolEvent({ type: 'tool_start', name: fc.name, arguments: fc.args || {} });
             }
@@ -1131,6 +1146,7 @@ ${input.pinnedContext ? `=== USER PINNED TARGET ===\nThe user specifically pinne
               contextSources: input.contextSources,
               existingArtifacts: input.existingArtifacts,
             });
+            throwIfAborted();
             const compactResult =
               toolResult && typeof toolResult === 'object'
                 ? {
@@ -1251,6 +1267,11 @@ ${input.pinnedContext ? `=== USER PINNED TARGET ===\nThe user specifically pinne
       patches: [],
     };
   } catch (err: any) {
+    if (input.signal?.aborted || err?.name === 'AbortError') {
+      const abortErr = new Error('Solution orchestration was cancelled.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
     console.error('[SolutionOrchestrator] AI completion error:', err?.message || err);
     // For offline evals or explicit build requests without network, only use fallback when explicitly building
     const isLikelyQuestion = /^\s*(what|why|how|who|where|when|can|could|do|does|is|are|should|tell|explain|show|list|help|hi|hello|hey|let'?s)\b/i.test(input.prompt.trim());

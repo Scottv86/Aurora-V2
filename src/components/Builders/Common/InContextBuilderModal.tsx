@@ -78,12 +78,12 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   const resolvedBuilderName =
     builderName ||
     (subtitle && subtitle.length <= 24
-      ? /builder$/i.test(subtitle)
+      ? /studio$/i.test(subtitle)
         ? subtitle
-        : /studio$/i.test(subtitle)
-        ? subtitle.replace(/studio$/i, 'Builder')
-        : `${subtitle} Builder`
-      : 'Builder');
+        : /builder$/i.test(subtitle)
+        ? subtitle.replace(/builder$/i, 'Studio')
+        : `${subtitle} Studio`
+      : 'Studio');
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [isSiblingMenuOpen, setIsSiblingMenuOpen] = useState(false);
   const siblingMenuRef = useRef<HTMLDivElement>(null);

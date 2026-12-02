@@ -254,7 +254,7 @@ export const AddRelationshipModal = ({
       <form onSubmit={handleSubmit} className="space-y-5 py-2">
         {!editingRelationship && (
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+            <label className="text-xs font-medium text-zinc-500">
               Select Related Entity
             </label>
             <div className="relative">
@@ -413,7 +413,7 @@ export const AddRelationshipModal = ({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <label className="text-xs font-medium text-zinc-500 flex items-center gap-1.5">
             <FileText size={12} /> Relationship Notes
           </label>
           <textarea

@@ -28,6 +28,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
 import { CreatePartyModal } from '../Platform/CreatePartyModal';
+import { PageLoader } from '../UI/PageLoader';
 
 interface CompactDirectoryRolodexViewProps {
   compactLevel?: 'side' | 'bottom';
@@ -459,10 +460,7 @@ export const CompactDirectoryRolodexView: React.FC<CompactDirectoryRolodexViewPr
           </AnimatePresence>
 
           {loading ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-zinc-400">
-              <div className="w-6 h-6 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
-              <span className="text-[11px] font-semibold">Loading Rolodex cards...</span>
-            </div>
+            <PageLoader variant="compact" label="Loading Rolodex cards..." className="flex-1" />
           ) : sortedEntities.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-4 space-y-2.5">
               <div className="w-11 h-11 rounded-2xl bg-zinc-200/70 dark:bg-zinc-900 flex items-center justify-center text-zinc-400">

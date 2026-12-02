@@ -1,5 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion } from 'framer-motion';
 import {
   Paperclip,
   ChevronDown,
@@ -11,7 +13,6 @@ import {
   HardDrive,
   Globe,
   BarChart2,
-  Loader2,
 } from 'lucide-react';
 import { ContextSource } from '../../../types/solutions';
 import { AddContextSourceModal } from '../../Modals/AddContextSourceModal';
@@ -20,6 +21,7 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { supabase } from '../../../lib/supabase';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 export interface CollapsibleSourcesTrayProps {
   sources: ContextSource[];
@@ -192,7 +194,7 @@ export const CollapsibleSourcesTray: React.FC<CollapsibleSourcesTrayProps> = ({
         >
           <span className="flex items-center gap-2 min-w-0">
             {ingestingCount > 0 ? (
-              <Loader2 size={13} className="text-indigo-500 animate-spin shrink-0" />
+              <AuroraSpinner size={13} className="text-indigo-500 shrink-0" />
             ) : (
               <Paperclip size={13} className="text-zinc-400 shrink-0" />
             )}

@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   Sun, 
   Sparkles, 
   Clock, 
-  X, 
   Send, 
   Trash2, 
   Edit3, 
@@ -13,6 +11,12 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useDigitalTwin } from '../../context/DigitalTwinContext';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export const MorningHandoverModal: React.FC = () => {
   const { 
@@ -41,53 +45,21 @@ export const MorningHandoverModal: React.FC = () => {
   };
 
   return (
-    <AnimatePresence>
-      {isHandoverOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 md:p-8">
-          {/* Motion Backdrop */}
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setIsHandoverOpen(false)}
-            className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xl"
-          />
+    <AuroraModal
+      isOpen={isHandoverOpen}
+      onClose={() => setIsHandoverOpen(false)}
+      className="max-w-3xl max-h-[88vh]"
+    >
+      <AuroraModalHeader
+        title="Good Morning Handover Digest"
+        badge="Twin Summary"
+        subtitle="Here is what your Digital Twin accomplished while you were away"
+        icon={<Sun size={18} />}
+        tone="amber"
+        onClose={() => setIsHandoverOpen(false)}
+      />
 
-          {/* Premium Modal Dialog */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="relative z-10 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-[2rem] shadow-2xl shadow-indigo-500/10 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
-          >
-
-        
-        {/* Header */}
-        <div className="px-6 py-5 bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-purple-500/10 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/20">
-              <Sun size={22} className="animate-pulse" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                Good Morning Handover Digest
-                <span className="text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full border border-amber-500/30">
-                  Twin Summary
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Here is what your Digital Twin accomplished while you were away</p>
-            </div>
-          </div>
-          <button 
-            onClick={() => setIsHandoverOpen(false)}
-            className="p-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Overview Stats Cards */}
+      {/* Overview Stats Cards */}
         <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 grid grid-cols-3 gap-4">
           <div className="p-4 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
             <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Pings Triaged</div>
@@ -217,21 +189,17 @@ export const MorningHandoverModal: React.FC = () => {
 
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex justify-between items-center">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">Ready to resume your shift?</span>
-          <button
-            onClick={handleBackToWork}
-            className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-indigo-500/20"
-          >
-            Switch Status to Available
-            <ArrowRight size={14} />
-          </button>
-        </div>
-
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      {/* Footer */}
+      <AuroraModalFooter left={<span className="text-xs text-zinc-500 dark:text-zinc-400">Ready to resume your shift?</span>}>
+        <button
+          type="button"
+          onClick={handleBackToWork}
+          className={AURORA_MODAL_PRIMARY_BTN}
+        >
+          Switch Status to Available
+          <ArrowRight size={14} />
+        </button>
+      </AuroraModalFooter>
+    </AuroraModal>
   );
 };

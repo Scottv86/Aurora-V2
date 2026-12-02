@@ -1,5 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
+import {
   Headset,
   Settings,
   Bot,
@@ -1400,7 +1407,7 @@ export const ServiceDeskApp: React.FC = () => {
                         </div>
                         {workforce.forms.length === 0 ? (
                           <div className="p-3 text-center text-xs text-zinc-500">
-                            No forms built yet. Create one in Form Builder.
+                            No forms built yet. Create one in Form Studio.
                           </div>
                         ) : (
                           workforce.forms.map(f => (
@@ -1430,7 +1437,7 @@ export const ServiceDeskApp: React.FC = () => {
                         </div>
                         {(workforce.kbArticles || []).length === 0 ? (
                           <div className="p-3 text-center text-xs text-zinc-500">
-                            No knowledge base articles found. Add documents in Drive or Agent Builder.
+                            No knowledge base articles found. Add documents in Drive or Agent Studio.
                           </div>
                         ) : (
                           (workforce.kbArticles || []).map(art => (
@@ -1855,7 +1862,7 @@ export const ServiceDeskApp: React.FC = () => {
                 {workforce.aiAgents.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                      AI Agents (Agent Builder)
+                      AI Agents (Agent Studio)
                     </div>
                     {workforce.aiAgents.map(agent => (
                       <button
@@ -1945,203 +1952,202 @@ export const ServiceDeskApp: React.FC = () => {
       {/* =====================================================================
           NEW SESSION MODAL (100% Real Sites, Real Contacts/Parties, Real Routing)
           ===================================================================== */}
-      {showNewSessionModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">New Service Desk Session</h3>
+      <AuroraModal
+        isOpen={showNewSessionModal}
+        onClose={() => setShowNewSessionModal(false)}
+        className="max-w-md max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="New Service Desk Session"
+          icon={<Headset size={18} />}
+          tone="indigo"
+          onClose={() => setShowNewSessionModal(false)}
+        />
+
+        <form onSubmit={handleCreateNewSessionSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
+            <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() => setShowNewSessionModal(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                type="button"
+                onClick={() => setNewSessionChannel('SITE_CHAT')}
+                className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                  newSessionChannel === 'SITE_CHAT'
+                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                    : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
+                }`}
               >
-                <X size={16} />
+                <MessageSquare size={13} /> Site Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewSessionChannel('VOICE_CALL')}
+                className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                  newSessionChannel === 'VOICE_CALL'
+                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                    : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
+                }`}
+              >
+                <PhoneCall size={13} /> Voice Call
               </button>
             </div>
 
-            <form onSubmit={handleCreateNewSessionSubmit} className="p-5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewSessionChannel('SITE_CHAT')}
-                  className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
-                    newSessionChannel === 'SITE_CHAT'
-                      ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                  }`}
-                >
-                  <MessageSquare size={13} /> Site Chat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewSessionChannel('VOICE_CALL')}
-                  className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
-                    newSessionChannel === 'VOICE_CALL'
-                      ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
-                  }`}
-                >
-                  <PhoneCall size={13} /> Voice Call
-                </button>
-              </div>
-
-              {workforce.sites.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Site</label>
-                  <select
-                    value={newSessionSiteId}
-                    onChange={e => setNewSessionSiteId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                  >
-                    {workforce.sites.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.domain})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {(workforce.parties || []).length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">
-                    Select Existing Contact / Organization (Optional)
-                  </label>
-                  <select
-                    value={newSessionPartyId}
-                    onChange={e => {
-                      setNewSessionPartyId(e.target.value);
-                      const found = (workforce.parties || []).find(p => p.id === e.target.value);
-                      if (found && !newSessionName) setNewSessionName(found.name);
-                    }}
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                  >
-                    <option value="">Custom Visitor / Caller...</option>
-                    {(workforce.parties || []).map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.partyType})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
+            {workforce.sites.length > 0 && (
               <div>
-                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Customer Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newSessionName}
-                  onChange={e => setNewSessionName(e.target.value)}
-                  placeholder="Enter customer name..."
+                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Site</label>
+                <select
+                  value={newSessionSiteId}
+                  onChange={e => setNewSessionSiteId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                />
+                >
+                  {workforce.sites.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.domain})
+                    </option>
+                  ))}
+                </select>
               </div>
+            )}
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={newSessionEmail}
-                    onChange={e => setNewSessionEmail(e.target.value)}
-                    placeholder="customer@domain.com"
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={newSessionPhone}
-                    onChange={e => setNewSessionPhone(e.target.value)}
-                    placeholder="+61 400 000 000"
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                  />
-                </div>
-              </div>
-
-              {workforce.queues && workforce.queues.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Dispatch Queue</label>
-                  <select
-                    value={newSessionQueueId}
-                    onChange={e => setNewSessionQueueId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
-                  >
-                    <option value="">Default Dispatch</option>
-                    {workforce.queues.map(q => (
-                      <option key={q.id} value={q.id}>
-                        {q.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Initial Allocation</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setNewSessionAssigneeType('AI_AGENT')}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
-                      newSessionAssigneeType === 'AI_AGENT'
-                        ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-600 text-zinc-900 dark:text-white'
-                        : 'border-zinc-200 dark:border-zinc-800 text-zinc-500'
-                    }`}
-                  >
-                    AI Assistant First
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewSessionAssigneeType('HUMAN_USER')}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
-                      newSessionAssigneeType === 'HUMAN_USER'
-                        ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-600 text-zinc-900 dark:text-white'
-                        : 'border-zinc-200 dark:border-zinc-800 text-zinc-500'
-                    }`}
-                  >
-                    Human Operator
-                  </button>
-                </div>
-              </div>
-
+            {(workforce.parties || []).length > 0 && (
               <div>
                 <label className="block text-[11px] font-medium text-zinc-500 mb-1">
-                  {newSessionChannel === 'VOICE_CALL' ? 'Call Notes / Context' : 'Initial Customer Question (Optional)'}
+                  Select Existing Contact / Organization (Optional)
                 </label>
-                <textarea
-                  rows={2}
-                  value={newSessionMessage}
-                  onChange={e => setNewSessionMessage(e.target.value)}
-                  placeholder={
-                    newSessionChannel === 'VOICE_CALL'
-                      ? 'Reason for call...'
-                      : 'Ask a question to test live AI grounding...'
-                  }
+                <select
+                  value={newSessionPartyId}
+                  onChange={e => {
+                    setNewSessionPartyId(e.target.value);
+                    const found = (workforce.parties || []).find(p => p.id === e.target.value);
+                    if (found && !newSessionName) setNewSessionName(found.name);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+                >
+                  <option value="">Custom Visitor / Caller...</option>
+                  {(workforce.parties || []).map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.partyType})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 mb-1">Customer Name *</label>
+              <input
+                type="text"
+                required
+                value={newSessionName}
+                onChange={e => setNewSessionName(e.target.value)}
+                placeholder="Enter customer name..."
+                className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Email</label>
+                <input
+                  type="email"
+                  value={newSessionEmail}
+                  onChange={e => setNewSessionEmail(e.target.value)}
+                  placeholder="customer@domain.com"
                   className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
                 />
               </div>
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={newSessionPhone}
+                  onChange={e => setNewSessionPhone(e.target.value)}
+                  placeholder="+61 400 000 000"
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+                />
+              </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+            {workforce.queues && workforce.queues.length > 0 && (
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-500 mb-1">Dispatch Queue</label>
+                <select
+                  value={newSessionQueueId}
+                  onChange={e => setNewSessionQueueId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+                >
+                  <option value="">Default Dispatch</option>
+                  {workforce.queues.map(q => (
+                    <option key={q.id} value={q.id}>
+                      {q.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 mb-1">Initial Allocation</label>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowNewSessionModal(false)}
-                  className="px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer"
+                  onClick={() => setNewSessionAssigneeType('AI_AGENT')}
+                  className={`py-1.5 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
+                    newSessionAssigneeType === 'AI_AGENT'
+                      ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-600 text-zinc-900 dark:text-white'
+                      : 'border-zinc-200 dark:border-zinc-800 text-zinc-500'
+                  }`}
                 >
-                  Cancel
+                  AI Assistant First
                 </button>
                 <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+                  type="button"
+                  onClick={() => setNewSessionAssigneeType('HUMAN_USER')}
+                  className={`py-1.5 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
+                    newSessionAssigneeType === 'HUMAN_USER'
+                      ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-600 text-zinc-900 dark:text-white'
+                      : 'border-zinc-200 dark:border-zinc-800 text-zinc-500'
+                  }`}
                 >
-                  Start Session
+                  Human Operator
                 </button>
               </div>
-            </form>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 mb-1">
+                {newSessionChannel === 'VOICE_CALL' ? 'Call Notes / Context' : 'Initial Customer Question (Optional)'}
+              </label>
+              <textarea
+                rows={2}
+                value={newSessionMessage}
+                onChange={e => setNewSessionMessage(e.target.value)}
+                placeholder={
+                  newSessionChannel === 'VOICE_CALL'
+                    ? 'Reason for call...'
+                    : 'Ask a question to test live AI grounding...'
+                }
+                className="w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setShowNewSessionModal(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              Start Session
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
   );
 };

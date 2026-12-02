@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { 
-  Sparkles, 
-  Search, 
-  CheckCircle2, 
-  XCircle, 
-  Sliders, 
-  Save, 
-  Loader2 
+import {
+  Sparkles,
+  Search,
+  CheckCircle2,
+  XCircle,
+  Sliders,
+  Save,
 } from 'lucide-react';
 import { 
   AI_FEATURES_CATALOG, 
@@ -14,7 +13,7 @@ import {
   AIPolicyState, 
   AIFeatureCategory 
 } from '../../types/aiGovernance';
-import { Button, Badge, Input, cn } from '../UI/Primitives';
+import { Button, Badge, Input, cn, AuroraSpinner } from '../UI/Primitives';
 
 interface AIFeatureOverridesPanelProps {
   title?: string;
@@ -135,7 +134,7 @@ export const AIFeatureOverridesPanel: React.FC<AIFeatureOverridesPanelProps> = (
               className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2 px-5 py-2 text-xs shadow-lg shadow-indigo-500/20"
             >
               {isSaving ? (
-                <Loader2 size={14} className="animate-spin" />
+                <AuroraSpinner size={14} />
               ) : (
                 <Save size={14} />
               )}

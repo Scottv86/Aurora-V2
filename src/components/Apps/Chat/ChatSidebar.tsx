@@ -16,6 +16,7 @@ import {
 import { useChat } from '../../../context/ChatContext';
 import { UserPresenceStatus } from '../../../types/chat';
 import { AppViewSwitcher } from '../../WorkspaceApps/AppViewSwitcher';
+import { ChatTypingIndicator } from './ChatTypingIndicator';
 import { cn } from '../../../lib/utils';
 
 interface ChatSidebarProps {
@@ -170,7 +171,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onOpenNewModal }) => {
                       <span className="truncate">{channel.name}</span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <ChatTypingIndicator channelId={channel.id} variant="compact" isActiveRow={isActive} />
                       {channel.isFavorite && (
                         <Star size={11} className={isActive ? "text-amber-300 fill-amber-300" : "text-amber-400 fill-amber-400"} />
                       )}
@@ -279,14 +281,17 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ onOpenNewModal }) => {
                       </div>
                     </div>
 
-                    {dm.unreadCount && dm.unreadCount > 0 ? (
-                      <span className={cn(
-                        "px-1.5 py-0.2 text-[10px] font-bold rounded-full",
-                        isActive ? "bg-white text-indigo-600" : "bg-indigo-600 text-white"
-                      )}>
-                        {dm.unreadCount}
-                      </span>
-                    ) : null}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <ChatTypingIndicator channelId={dm.id} variant="compact" isActiveRow={isActive} />
+                      {dm.unreadCount && dm.unreadCount > 0 ? (
+                        <span className={cn(
+                          "px-1.5 py-0.2 text-[10px] font-bold rounded-full",
+                          isActive ? "bg-white text-indigo-600" : "bg-indigo-600 text-white"
+                        )}>
+                          {dm.unreadCount}
+                        </span>
+                      ) : null}
+                    </div>
                   </button>
                 );
               })}

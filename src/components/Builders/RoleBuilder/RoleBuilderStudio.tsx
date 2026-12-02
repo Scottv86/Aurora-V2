@@ -61,7 +61,7 @@ const ROLE_STARTER_PRESETS: Array<{
     capabilities: ['view:staff', 'view:teams', 'create:records'],
     canApprove: false,
     maxApprovalAmount: null,
-    aiPolicies: { 'ai:record_summary': 'ALLOW', 'ai:ask_aurora_filter': 'ALLOW' },
+    aiPolicies: { 'ai:record_summary': 'ALLOW' },
   },
   {
     label: 'Department Supervisor',
@@ -622,13 +622,13 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   const handleBack = () => triggerExit(performBack);
 
   const studioContent = loading ? (
-    <BuilderLoader label="Loading Role Builder..." icon={Shield} />
+    <BuilderLoader label="Loading Role Studio..." icon={Shield} />
   ) : (
     <div className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
       {/* Unified Google-Style Top Studio Header */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Role Builder'}
+        builderName={draftMode ? '' : 'Role Studio'}
         builderIconNode={
           !draftMode ? (
             <div
@@ -764,7 +764,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Role Name *
                       </label>
                       <input
@@ -780,7 +780,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Blueprint Slug
                       </label>
                       <input
@@ -794,7 +794,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                       Description
                     </label>
                     <textarea
@@ -808,7 +808,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Role Classification
                       </label>
                       <select
@@ -824,7 +824,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Lifecycle Status
                       </label>
                       <select
@@ -839,7 +839,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Badge Color
                       </label>
                       <div className="flex items-center gap-2 pt-1.5">
@@ -1197,7 +1197,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
                   {workflowPolicies.canApprove && (
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                      <label className="block text-xs font-medium text-zinc-500 mb-1.5">
                         Maximum Financial Approval Limit ($)
                       </label>
                       <input
@@ -1585,7 +1585,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
       onBackdropClick={handleBack}
       onEscape={handleBack}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Role Builder..."
+      loaderLabel="Loading Role Studio..."
       loaderIcon={Shield}
       isLoading={loading}
     >

@@ -16,6 +16,7 @@ import { useChat } from '../../../context/ChatContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { cn } from '../../../lib/utils';
+import { GlobalMetricEmbed } from '../../UI/GlobalMetricEmbed';
 import { UserProfileTrigger } from '../../Common/UserPresenceBadge';
 import { toast } from 'sonner';
 
@@ -242,6 +243,25 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message, isThr
               : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800/80 text-zinc-900 dark:text-zinc-100 rounded-2xl rounded-tl-xs"
           )}>
             {renderMessageContent(message.content, isMe)}
+
+            {/* Live Global Metric cards for /metric <slug> or [[metric:<slug>]] */}
+            {(() => {
+              const matches = Array.from(
+                (message.content || '').matchAll(/(?:\[\[metric:([a-zA-Z0-9_-]+)\]\]|\/metric\s+([a-zA-Z0-9_-]+))/g)
+              ).map((m) => m[1] || m[2]).filter(Boolean);
+              const uniqueMetrics = Array.from(new Set(matches));
+              if (uniqueMetrics.length === 0) return null;
+              return (
+                <div className="mt-2.5 grid grid-cols-1 gap-2 max-w-xs text-left text-zinc-900 dark:text-zinc-100">
+                  {uniqueMetrics.map((slug) => (
+                    <GlobalMetricEmbed
+                      key={slug}
+                      config={{ kpiId: slug, variant: 'compact', showRefresh: true }}
+                    />
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* Attachments inside bubble */}
             {message.attachments && message.attachments.length > 0 && (

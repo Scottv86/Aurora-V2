@@ -1,18 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Calculator as CalcIcon, 
   PanelRight, 
   Maximize2, 
   Layers, 
-  X, 
   Sparkles, 
   Check, 
   ArrowRight
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { cn } from '../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export type CalculatorDisplayMode = 'docked' | 'full' | 'quick';
 
@@ -189,61 +194,27 @@ export const CalculatorLaunchModal: React.FC = () => {
     },
   ];
 
-  if (!isCalculatorLaunchModalOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        
-        {/* Backdrop with rich blur */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => setIsCalculatorLaunchModalOpen(false)}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-md transition-all"
-        />
+    <AuroraModal
+      isOpen={isCalculatorLaunchModalOpen}
+      onClose={() => setIsCalculatorLaunchModalOpen(false)}
+      className="max-w-2xl max-h-[90vh] font-sans"
+    >
+      <AuroraModalHeader
+        title="Launch Aurora Calculator"
+        badge={
+          <span className="inline-flex items-center gap-1">
+            <Sparkles size={10} /> Workspace Suite
+          </span>
+        }
+        subtitle="Select your preferred presentation mode for calculations in Aurora"
+        icon={<CalcIcon size={18} />}
+        tone="indigo"
+        onClose={() => setIsCalculatorLaunchModalOpen(false)}
+      />
 
-        {/* Modal Window */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 16 }}
-          transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-          className="relative z-10 w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/90 dark:border-zinc-800/90 shadow-2xl shadow-indigo-500/10 flex flex-col overflow-hidden font-sans"
-        >
-          {/* Header */}
-          <div className="px-6 py-5 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-blue-500/10 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/25 border border-indigo-400/30">
-                <CalcIcon size={22} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-extrabold text-zinc-900 dark:text-white tracking-tight">
-                    Launch Aurora Calculator
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold border border-indigo-200 dark:border-indigo-800 uppercase tracking-wider flex items-center gap-1">
-                    <Sparkles size={10} /> Workspace Suite
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Select your preferred presentation mode for calculations in Aurora
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setIsCalculatorLaunchModalOpen(false)}
-              className="p-2 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-              title="Close (Esc)"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Body: Mode Selection Cards */}
-          <div className="p-6 space-y-3.5">
+      {/* Body: Mode Selection Cards */}
+      <div className="p-6 space-y-3.5 overflow-y-auto custom-scrollbar flex-1">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               {modes.map((mode) => {
                 const Icon = mode.icon;
@@ -332,27 +303,24 @@ export const CalculatorLaunchModal: React.FC = () => {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <AuroraModalFooter>
             <button
+              type="button"
               onClick={() => setIsCalculatorLaunchModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleLaunch(selectedMode)}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white shadow-lg shadow-indigo-600/20 transition-all flex items-center gap-2 cursor-pointer"
-              >
-                <span>Launch {selectedMode === 'docked' ? 'Docked Pane' : selectedMode === 'full' ? 'Workspace App' : 'Quick Calculator'}</span>
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          </div>
-
-        </motion.div>
-      </div>
-    </AnimatePresence>
+            <button
+              type="button"
+              onClick={() => handleLaunch(selectedMode)}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <span>Launch {selectedMode === 'docked' ? 'Docked Pane' : selectedMode === 'full' ? 'Workspace App' : 'Quick Calculator'}</span>
+              <ArrowRight size={14} />
+            </button>
+          </AuroraModalFooter>
+    </AuroraModal>
   );
 };

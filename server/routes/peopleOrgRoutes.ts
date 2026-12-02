@@ -36,7 +36,8 @@ const AddressItemSchema = z.object({
 // Validation Schemas
 const PeopleOrgCreateSchema = z.object({
   partyType: z.enum(['PERSON', 'ORGANIZATION']),
-  status: z.enum(ENTITY_STATUS_VALUES).optional(),
+  status: z.string().min(1).max(80).optional(),
+  statusReason: z.string().optional().nullable(),
   partyCode: z.string().optional().nullable(),
   displayName: z.string().optional().nullable(),
   email: z.string().optional().nullable(),
@@ -97,6 +98,70 @@ const PeopleOrgCreateSchema = z.object({
     })
     .optional(),
 });
+
+async function generateNextPartyCode(
+  db: any,
+  tenantId: string,
+  partyType: 'PERSON' | 'ORGANIZATION'
+): Promise<string> {
+  const prefix = partyType === 'PERSON' ? 'PER' : 'ORG';
+  const existing = await db.party.findMany({
+    where: {
+      tenantId,
+      partyCode: { startsWith: `${prefix}-` },
+    },
+    select: { partyCode: true },
+  });
+  let maxNum = 1000;
+  for (const row of existing) {
+    const match = typeof row.partyCode === 'string' ? row.partyCode.match(new RegExp(`^${prefix}-(\\d+)$`)) : null;
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+async function recordPartyStatusChange(
+  db: any,
+  params: {
+    tenantId: string;
+    partyId: string;
+    fromStatus?: string | null;
+    toStatus: string;
+    reason?: string | null;
+    changedByUserId?: string | null;
+    changedByName?: string | null;
+  }
+) {
+  try {
+    return await db.partyStatusHistory.create({
+      data: {
+        tenantId: params.tenantId,
+        partyId: params.partyId,
+        fromStatus: params.fromStatus ?? null,
+        toStatus: params.toStatus,
+        reason: params.reason?.trim() || null,
+        changedByUserId: params.changedByUserId || null,
+        changedByName: params.changedByName || 'System',
+      },
+    });
+  } catch (err: any) {
+    // Gracefully ignore if migration hasn't been pushed to the DB yet
+    if (err?.code !== 'P2021') {
+      console.error('[PartyStatusHistory] create error:', err);
+    }
+    return null;
+  }
+}
+
+function getActorInfo(req: TenantRequest): { userId: string; userName: string } {
+  const user: any = (req as any).user || {};
+  const userId = user.uid || user.id || 'SYSTEM';
+  const userName = user.name || user.displayName || user.email || userId;
+  return { userId, userName };
+}
 
 /**
  * Helper to format a TenantMember record consistently
@@ -389,6 +454,7 @@ async function ensureAndLoadDirectoryGlobalLists(tenantId: string, customConfig?
     'Directory Industries',
     'Directory Legal Structures',
     'Directory Relationship Types',
+    'Directory Statuses',
   ];
 
   const existingLists = await globalPrisma.globalList.findMany({
@@ -400,6 +466,7 @@ async function ensureAndLoadDirectoryGlobalLists(tenantId: string, customConfig?
         ...(customConfig?.industriesListId ? [{ id: customConfig.industriesListId }] : []),
         ...(customConfig?.legalStructuresListId ? [{ id: customConfig.legalStructuresListId }] : []),
         ...(customConfig?.relationshipTypesListId ? [{ id: customConfig.relationshipTypesListId }] : []),
+        ...(customConfig?.statusesListId ? [{ id: customConfig.statusesListId }] : []),
       ],
     },
     include: {
@@ -428,6 +495,10 @@ async function ensureAndLoadDirectoryGlobalLists(tenantId: string, customConfig?
   let relationshipTypesList = customConfig?.relationshipTypesListId
     ? existingLists.find((l: any) => l.id === customConfig.relationshipTypesListId)
     : existingLists.find((l: any) => l.name === 'Directory Relationship Types');
+
+  let statusesList = customConfig?.statusesListId
+    ? existingLists.find((l: any) => l.id === customConfig.statusesListId)
+    : existingLists.find((l: any) => l.name === 'Directory Statuses');
 
   if (!classificationsList) {
     try {
@@ -608,11 +679,52 @@ async function ensureAndLoadDirectoryGlobalLists(tenantId: string, customConfig?
     }
   }
 
+  if (!statusesList) {
+    try {
+      statusesList = await globalPrisma.globalList.create({
+        data: {
+          tenantId,
+          name: 'Directory Statuses',
+          description: 'Configurable lifecycle statuses for People & Organisations (every status change is tracked in history).',
+          isSystem: true,
+          columns: [
+            { id: 'label', name: 'Status Label', type: 'text', required: true },
+            { id: 'code', name: 'Code', type: 'text', required: true },
+            { id: 'color', name: 'Badge Color', type: 'choice', options: ['emerald', 'sky', 'amber', 'indigo', 'purple', 'rose', 'zinc', 'cyan'] },
+            { id: 'description', name: 'Description', type: 'text' },
+            { id: 'requireReason', name: 'Require Reason', type: 'choice', options: ['No', 'Yes'] },
+          ],
+          items: {
+            create: [
+              { sortOrder: 0, isActive: true, data: { label: 'Verified', code: 'VERIFIED', color: 'emerald', description: 'Identity and details confirmed', requireReason: 'No' } },
+              { sortOrder: 1, isActive: true, data: { label: 'Active', code: 'ACTIVE', color: 'sky', description: 'Active directory entity', requireReason: 'No' } },
+              { sortOrder: 2, isActive: true, data: { label: 'Pending Review', code: 'PENDING_REVIEW', color: 'amber', description: 'Awaiting verification or approval', requireReason: 'No' } },
+              { sortOrder: 3, isActive: true, data: { label: 'Unverified', code: 'UNVERIFIED', color: 'zinc', description: 'Details not yet verified', requireReason: 'No' } },
+              { sortOrder: 4, isActive: true, data: { label: 'Flagged', code: 'FLAGGED', color: 'rose', description: 'Requires attention or compliance hold', requireReason: 'Yes' } },
+              { sortOrder: 5, isActive: true, data: { label: 'Inactive', code: 'INACTIVE', color: 'zinc', description: 'No longer active', requireReason: 'No' } },
+              { sortOrder: 6, isActive: true, data: { label: 'Archived', code: 'ARCHIVED', color: 'zinc', description: 'Archived for historical record', requireReason: 'No' } },
+              { sortOrder: 7, isActive: true, data: { label: 'Draft', code: 'DRAFT', color: 'indigo', description: 'Incomplete draft record', requireReason: 'No' } },
+            ],
+          },
+        },
+        include: {
+          items: {
+            where: { isActive: true },
+            orderBy: { sortOrder: 'asc' },
+          },
+        },
+      });
+    } catch (e) {
+      console.error('[DirectoryGlobalLists] Error creating Statuses list:', e);
+    }
+  }
+
   return {
     classificationsList,
     industriesList,
     legalStructuresList,
     relationshipTypesList,
+    statusesList,
   };
 }
 
@@ -621,13 +733,15 @@ router.get('/config', async (req: TenantRequest, res) => {
     const tenantId = req.tenantId!;
     const tenant = await globalPrisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { settings: true },
+      select: { workspaceSettings: true },
     });
     const settingsObj =
-      tenant?.settings && typeof tenant.settings === 'object' ? (tenant.settings as any) : {};
+      tenant?.workspaceSettings && typeof tenant.workspaceSettings === 'object'
+        ? (tenant.workspaceSettings as any)
+        : {};
     const directoryConfig = settingsObj.directoryConfig || {};
 
-    const { classificationsList, industriesList, legalStructuresList, relationshipTypesList } =
+    const { classificationsList, industriesList, legalStructuresList, relationshipTypesList, statusesList } =
       await ensureAndLoadDirectoryGlobalLists(tenantId, directoryConfig);
 
     const mappedClassifications = (classificationsList?.items || []).map((it: any) => ({
@@ -664,6 +778,15 @@ router.get('/config', async (req: TenantRequest, res) => {
       description: it.data?.description || '',
     }));
 
+    const mappedStatuses = (statusesList?.items || []).map((it: any) => ({
+      id: it.id,
+      label: it.data?.label || it.data?.name || it.data?.code,
+      code: String(it.data?.code || it.data?.label || it.data?.name || '').toUpperCase().replace(/\s+/g, '_'),
+      color: it.data?.color || 'zinc',
+      description: it.data?.description || '',
+      requireReason: it.data?.requireReason === 'Yes' || it.data?.requireReason === true,
+    }));
+
     const finalConfig = {
       customFields: directoryConfig.customFields || [],
       requireDeduplicationCheck: directoryConfig.requireDeduplicationCheck !== false,
@@ -673,6 +796,7 @@ router.get('/config', async (req: TenantRequest, res) => {
       industriesListId: industriesList?.id || null,
       legalStructuresListId: legalStructuresList?.id || null,
       relationshipTypesListId: relationshipTypesList?.id || null,
+      statusesListId: statusesList?.id || null,
       // Backward compatible array of codes
       classifications: mappedClassifications.length > 0
         ? mappedClassifications.map((c: any) => c.code)
@@ -693,6 +817,7 @@ router.get('/config', async (req: TenantRequest, res) => {
       industries: mappedIndustries,
       legalStructures: mappedLegalStructures,
       relationshipTypes: mappedRelationshipTypes,
+      statuses: mappedStatuses,
     };
 
     res.json(finalConfig);
@@ -706,10 +831,12 @@ router.put('/config', async (req: TenantRequest, res) => {
     const tenantId = req.tenantId!;
     const tenant = await globalPrisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { settings: true },
+      select: { workspaceSettings: true },
     });
     const currentSettings =
-      tenant?.settings && typeof tenant.settings === 'object' ? (tenant.settings as any) : {};
+      tenant?.workspaceSettings && typeof tenant.workspaceSettings === 'object'
+        ? (tenant.workspaceSettings as any)
+        : {};
     const currentDirConfig = currentSettings.directoryConfig || {};
 
     const updatedDirConfig = {
@@ -720,17 +847,17 @@ router.put('/config', async (req: TenantRequest, res) => {
     const updatedTenant = await globalPrisma.tenant.update({
       where: { id: tenantId },
       data: {
-        settings: {
+        workspaceSettings: {
           ...currentSettings,
           directoryConfig: updatedDirConfig,
         },
       },
-      select: { settings: true },
+      select: { workspaceSettings: true },
     });
 
-    const savedConfig = (updatedTenant.settings as any)?.directoryConfig || updatedDirConfig;
+    const savedConfig = (updatedTenant.workspaceSettings as any)?.directoryConfig || updatedDirConfig;
 
-    const { classificationsList, industriesList, legalStructuresList, relationshipTypesList } =
+    const { classificationsList, industriesList, legalStructuresList, relationshipTypesList, statusesList } =
       await ensureAndLoadDirectoryGlobalLists(tenantId, savedConfig);
 
     const mappedClassifications = (classificationsList?.items || []).map((it: any) => ({
@@ -767,12 +894,22 @@ router.put('/config', async (req: TenantRequest, res) => {
       description: it.data?.description || '',
     }));
 
+    const mappedStatuses = (statusesList?.items || []).map((it: any) => ({
+      id: it.id,
+      label: it.data?.label || it.data?.name || it.data?.code,
+      code: String(it.data?.code || it.data?.label || it.data?.name || '').toUpperCase().replace(/\s+/g, '_'),
+      color: it.data?.color || 'zinc',
+      description: it.data?.description || '',
+      requireReason: it.data?.requireReason === 'Yes' || it.data?.requireReason === true,
+    }));
+
     res.json({
       ...savedConfig,
       classificationsListId: classificationsList?.id || null,
       industriesListId: industriesList?.id || null,
       legalStructuresListId: legalStructuresList?.id || null,
       relationshipTypesListId: relationshipTypesList?.id || null,
+      statusesListId: statusesList?.id || null,
       classifications: mappedClassifications.length > 0
         ? mappedClassifications.map((c: any) => c.code)
         : savedConfig.classifications,
@@ -780,6 +917,7 @@ router.put('/config', async (req: TenantRequest, res) => {
       industries: mappedIndustries,
       legalStructures: mappedLegalStructures,
       relationshipTypes: mappedRelationshipTypes,
+      statuses: mappedStatuses,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -800,10 +938,31 @@ router.post('/bulk', async (req: TenantRequest, res) => {
     }
 
     if (action === 'UPDATE_STATUS' && payload?.status) {
+      const nextStatus = String(payload.status);
+      const actor = getActorInfo(req);
+      const existingTargets = await db.party.findMany({
+        where: { id: { in: ids }, tenantId },
+        select: { id: true, status: true },
+      });
       const updated = await db.party.updateMany({
         where: { id: { in: ids }, tenantId },
-        data: { status: payload.status },
+        data: { status: nextStatus },
       });
+      await Promise.all(
+        existingTargets
+          .filter((t: any) => t.status !== nextStatus)
+          .map((t: any) =>
+            recordPartyStatusChange(db, {
+              tenantId,
+              partyId: t.id,
+              fromStatus: t.status,
+              toStatus: nextStatus,
+              reason: payload?.reason || 'Bulk status update',
+              changedByUserId: actor.userId,
+              changedByName: actor.userName,
+            })
+          )
+      );
       return res.json({ success: true, count: updated.count });
     }
 
@@ -2460,55 +2619,242 @@ router.get('/:id', async (req: TenantRequest, res) => {
       return res.status(404).json({ error: 'Record not found' });
     }
 
-    let accountOwner = null;
-    if (party.accountOwnerMemberId) {
-      const rawOwner = await globalPrisma.tenantMember.findFirst({
-        where: { id: party.accountOwnerMemberId, tenantId: req.tenantId },
-        select: {
-          id: true,
-          firstName: true,
-          familyName: true,
-          workEmail: true,
-          personalEmail: true,
-          avatarUrl: true,
-          roleId: true,
-          user: { select: { id: true, email: true } },
-          position: { select: { title: true } },
-          team: { select: { name: true } },
-        },
-      });
-      accountOwner = formatTenantMember(rawOwner);
-    }
+    const [rawOwner, affiliatedPeople, statusHistory] = await Promise.all([
+      party.accountOwnerMemberId
+        ? globalPrisma.tenantMember.findFirst({
+            where: { id: party.accountOwnerMemberId, tenantId: req.tenantId },
+            select: {
+              id: true,
+              firstName: true,
+              familyName: true,
+              workEmail: true,
+              personalEmail: true,
+              avatarUrl: true,
+              roleId: true,
+              user: { select: { id: true, email: true } },
+              position: { select: { title: true } },
+              team: { select: { name: true } },
+            },
+          })
+        : Promise.resolve(null),
+      party.partyType === 'ORGANIZATION'
+        ? db.person.findMany({
+            where: {
+              primaryOrgPartyId: id,
+              party: { tenantId: req.tenantId },
+            },
+            include: {
+              party: true,
+            },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+          })
+        : Promise.resolve([]),
+      db.partyStatusHistory
+        .findMany({
+          where: { partyId: id, tenantId: req.tenantId },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        })
+        .catch((e: any) => {
+          if (e?.code !== 'P2021') {
+            console.error('[GET /:id] statusHistory fetch error:', e);
+          }
+          return [];
+        }),
+    ]);
 
-    let contacts: any[] = [];
-    if (party.partyType === 'ORGANIZATION') {
-      const affiliatedPeople = await db.person.findMany({
-        where: {
-          primaryOrgPartyId: id,
-          party: { tenantId: req.tenantId },
-        },
-        include: {
-          party: true,
-        },
-        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-      });
-
-      contacts = affiliatedPeople.map((p) => {
-        const enriched = enrichPartyRecord(p.party);
-        return {
-          ...enriched,
-          person: p,
-          isPrimaryContact: party.organization?.primaryContactPartyId === p.partyId,
-        };
-      });
-    }
+    const accountOwner = rawOwner ? formatTenantMember(rawOwner) : null;
+    const contacts = affiliatedPeople.map((p: any) => {
+      const enriched = enrichPartyRecord(p.party);
+      return {
+        ...enriched,
+        person: p,
+        isPrimaryContact: party.organization?.primaryContactPartyId === p.partyId,
+      };
+    });
 
     res.json({
       ...enrichPartyRecord(party),
       accountOwner,
       contacts,
+      statusHistory,
     });
   } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// GET Status History for a Party
+// ============================================================================
+router.get('/:id/status-history', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const { id } = req.params;
+    const history = await db.partyStatusHistory.findMany({
+      where: { partyId: id, tenantId: req.tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json(history);
+  } catch (err: any) {
+    if (err?.code === 'P2021') {
+      return res.json([]);
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// POST Convert Entity Type (PERSON <-> ORGANIZATION)
+// ============================================================================
+router.post('/:id/convert', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const {
+      targetPartyType,
+      firstName,
+      lastName,
+      legalName,
+      tradingName,
+      orgStructureType,
+      regenerateCode = true,
+    } = req.body || {};
+
+    if (targetPartyType !== 'PERSON' && targetPartyType !== 'ORGANIZATION') {
+      return res.status(400).json({ error: 'targetPartyType must be PERSON or ORGANIZATION' });
+    }
+
+    const existing = await db.party.findUnique({
+      where: { id, tenantId },
+      include: { person: true, organization: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Entity not found' });
+    }
+
+    if (existing.partyType === targetPartyType) {
+      return res.status(400).json({ error: `Entity is already of type ${targetPartyType}` });
+    }
+
+    const nextPartyCode = regenerateCode
+      ? await generateNextPartyCode(db, tenantId, targetPartyType)
+      : existing.partyCode;
+
+    const currentDisplay =
+      existing.displayName ||
+      (existing.partyType === 'PERSON'
+        ? `${existing.person?.firstName || ''} ${existing.person?.lastName || ''}`.trim()
+        : existing.organization?.legalName || existing.organization?.tradingName || '') ||
+      'Unnamed Entity';
+
+    const converted = await (db as any).$transaction(async (tx: any) => {
+      if (targetPartyType === 'ORGANIZATION') {
+        const nextLegalName = String(legalName || currentDisplay).trim() || 'Unnamed Organisation';
+        const nextTradingName = tradingName !== undefined ? String(tradingName || '').trim() || null : null;
+
+        // Clear any org's primaryContactPartyId pointing to this person
+        await tx.organization.updateMany({
+          where: { primaryContactPartyId: id },
+          data: { primaryContactPartyId: null },
+        });
+
+        if (existing.person) {
+          await tx.person.delete({ where: { partyId: id } });
+        }
+
+        await tx.organization.upsert({
+          where: { partyId: id },
+          create: {
+            partyId: id,
+            legalName: nextLegalName,
+            tradingName: nextTradingName,
+            orgStructureType: orgStructureType || 'COMPANY',
+            billingEmail: existing.email || null,
+            paymentTerms: 'NET_30',
+          },
+          update: {
+            legalName: nextLegalName,
+            tradingName: nextTradingName,
+            orgStructureType: orgStructureType || 'COMPANY',
+          },
+        });
+
+        return tx.party.update({
+          where: { id },
+          data: {
+            partyType: 'ORGANIZATION',
+            partyCode: nextPartyCode,
+            displayName: nextLegalName,
+          },
+          include: { person: true, organization: true },
+        });
+      } else {
+        // ORGANIZATION -> PERSON
+        const nameParts = currentDisplay.trim().split(/\s+/);
+        const derivedFirst = String(firstName ?? nameParts[0] ?? 'Unnamed').trim() || 'Unnamed';
+        const derivedLast =
+          String(lastName ?? (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '')).trim();
+        const nextDisplay = `${derivedFirst} ${derivedLast}`.trim();
+
+        // Clear primaryOrgPartyId on people linked to this organisation
+        await tx.person.updateMany({
+          where: { primaryOrgPartyId: id },
+          data: { primaryOrgPartyId: null, primaryOrgName: null },
+        });
+
+        if (existing.organization) {
+          await tx.organization.delete({ where: { partyId: id } });
+        }
+
+        await tx.person.upsert({
+          where: { partyId: id },
+          create: {
+            partyId: id,
+            firstName: derivedFirst,
+            lastName: derivedLast,
+          },
+          update: {
+            firstName: derivedFirst,
+            lastName: derivedLast,
+          },
+        });
+
+        return tx.party.update({
+          where: { id },
+          data: {
+            partyType: 'PERSON',
+            partyCode: nextPartyCode,
+            displayName: nextDisplay,
+          },
+          include: { person: true, organization: true },
+        });
+      }
+    });
+
+    await recordAudit({
+      tenantId,
+      actorId: req.user?.uid || 'SYSTEM',
+      action: 'PEOPLE_ORG_CONVERT_TYPE',
+      resourceId: id,
+      oldValue: {
+        partyType: existing.partyType,
+        partyCode: existing.partyCode,
+        displayName: existing.displayName,
+      },
+      newValue: {
+        partyType: converted.partyType,
+        partyCode: converted.partyCode,
+        displayName: converted.displayName,
+      },
+    });
+
+    res.json(enrichPartyRecord(converted));
+  } catch (err: any) {
+    console.error('[POST /people-organisations/:id/convert] Error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -2730,9 +3076,7 @@ router.post('/', async (req: TenantRequest, res) => {
 
     let partyCode = body.partyCode;
     if (!partyCode) {
-      const count = await db.party.count({ where: { tenantId } });
-      const prefix = body.partyType === 'PERSON' ? 'PER' : 'ORG';
-      partyCode = `${prefix}-${String(1001 + count).padStart(4, '0')}`;
+      partyCode = await generateNextPartyCode(db, tenantId, body.partyType);
     }
 
     // Resolve primaryOrgName if primaryOrgPartyId is provided
@@ -2861,6 +3205,17 @@ router.post('/', async (req: TenantRequest, res) => {
       action: 'PEOPLE_ORG_CREATE',
       resourceId: newParty.id,
       newValue: newParty,
+    });
+
+    const createActor = getActorInfo(req);
+    await recordPartyStatusChange(db, {
+      tenantId,
+      partyId: newParty.id,
+      fromStatus: null,
+      toStatus: status,
+      reason: body.statusReason || (body.createdBySwarmId ? 'Created by AI agent for review' : 'Entity created'),
+      changedByUserId: createActor.userId,
+      changedByName: createActor.userName,
     });
 
     res.status(201).json(enrichPartyRecord(newParty));
@@ -3064,6 +3419,19 @@ const handleUpdateParty = async (req: TenantRequest, res: express.Response) => {
       newValue: updated,
     });
 
+    if (body.status && body.status !== existing.status) {
+      const updateActor = getActorInfo(req);
+      await recordPartyStatusChange(db, {
+        tenantId,
+        partyId: id,
+        fromStatus: existing.status,
+        toStatus: body.status,
+        reason: body.statusReason || null,
+        changedByUserId: updateActor.userId,
+        changedByName: updateActor.userName,
+      });
+    }
+
     res.json(enrichPartyRecord(updated));
   } catch (err: any) {
     if (err instanceof z.ZodError) {
@@ -3085,6 +3453,11 @@ router.patch('/:id/approve', authorize('manage:people-organisations'), async (re
     const db = req.db || globalPrisma;
     const { id } = req.params;
 
+    const existingBeforeApprove = await db.party.findUnique({
+      where: { id, tenantId: req.tenantId },
+      select: { status: true },
+    });
+
     const updated = await db.party.update({
       where: { id, tenantId: req.tenantId },
       data: { status: 'VERIFIED' },
@@ -3098,6 +3471,19 @@ router.patch('/:id/approve', authorize('manage:people-organisations'), async (re
       resourceId: id,
       newValue: updated,
     });
+
+    if (existingBeforeApprove && existingBeforeApprove.status !== 'VERIFIED') {
+      const approveActor = getActorInfo(req);
+      await recordPartyStatusChange(db, {
+        tenantId: req.tenantId!,
+        partyId: id,
+        fromStatus: existingBeforeApprove.status,
+        toStatus: 'VERIFIED',
+        reason: req.body?.reason || 'Approved in Directory',
+        changedByUserId: approveActor.userId,
+        changedByName: approveActor.userName,
+      });
+    }
 
     res.json(enrichPartyRecord(updated));
   } catch (err: any) {

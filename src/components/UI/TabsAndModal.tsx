@@ -1,8 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { X } from 'lucide-react';
 import { cn } from './Primitives';
-import { AuroraModal } from './AuroraModal';
+import { AuroraModal, AuroraModalHeader, AuroraModalFooter, AuroraModalTone } from './AuroraModal';
 
 interface Tab {
   id: string;
@@ -61,12 +60,16 @@ interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: string;
+  badge?: string;
+  icon?: React.ReactNode;
+  tone?: AuroraModalTone;
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
-export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }: ModalProps) => {
+export const Modal = ({ isOpen, onClose, title, subtitle, badge, icon, tone, children, footer, size = 'md' }: ModalProps) => {
   const sizes = {
     sm: 'max-w-md',
     md: 'max-w-xl',
@@ -78,33 +81,22 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }:
     <AuroraModal
       isOpen={isOpen}
       onClose={onClose}
-      className={cn(
-        'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[88vh]',
-        sizes[size]
-      )}
+      className={cn('max-h-[88vh]', sizes[size])}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 shrink-0">
-        <h3 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">{title}</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-          aria-label="Close"
-        >
-          <X size={16} />
-        </button>
-      </div>
+      <AuroraModalHeader
+        title={title}
+        subtitle={subtitle}
+        badge={badge}
+        icon={icon}
+        tone={tone}
+        onClose={onClose}
+      />
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">{children}</div>
 
       {/* Footer */}
-      {footer && (
-        <div className="flex items-center justify-end gap-2 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/40 px-6 py-3.5 shrink-0">
-          {footer}
-        </div>
-      )}
+      {footer && <AuroraModalFooter>{footer}</AuroraModalFooter>}
     </AuroraModal>
   );
 };

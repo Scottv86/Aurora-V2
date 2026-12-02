@@ -13,7 +13,6 @@ import {
   Calendar as CalendarIcon,
   Delete,
   ExternalLink,
-  Loader2,
   StickyNote,
   Bell,
 } from 'lucide-react';
@@ -31,6 +30,7 @@ import { UniversalNote } from '../../types/notes';
 import { UniversalReminder, ReminderSmartView } from '../../types/reminders';
 import { EmailThread } from '../../types/inbox';
 import { Booking } from '../../types/scheduling';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface CompactDockedViewProps {
   compactLevel?: 'side' | 'bottom';
@@ -248,7 +248,7 @@ export const CompactNotesView: React.FC<CompactDockedViewProps> = ({ compactLeve
       <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
         {loading ? (
           <div className="h-32 flex items-center justify-center text-zinc-400">
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <AuroraSpinner className="w-4 h-4" />
           </div>
         ) : notes.length === 0 ? (
           <div className="h-40 flex flex-col items-center justify-center text-center text-zinc-400 px-4">
@@ -422,7 +422,7 @@ export const CompactRemindersView: React.FC<CompactDockedViewProps> = () => {
       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
         {loading ? (
           <div className="h-32 flex items-center justify-center text-zinc-400">
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <AuroraSpinner className="w-4 h-4" />
           </div>
         ) : items.length === 0 ? (
           <div className="h-40 flex flex-col items-center justify-center text-center text-zinc-400 px-4">
@@ -594,7 +594,7 @@ export const CompactInboxView: React.FC<CompactDockedViewProps> = () => {
       <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-900">
         {loading ? (
           <div className="h-32 flex items-center justify-center text-zinc-400">
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <AuroraSpinner className="w-4 h-4" />
           </div>
         ) : threads.length === 0 ? (
           <div className="h-40 flex flex-col items-center justify-center text-center text-zinc-400 px-4">

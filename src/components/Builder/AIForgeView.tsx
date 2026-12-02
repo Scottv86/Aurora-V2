@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { BrainCircuit, Sparkles, Loader2, Wand2 } from 'lucide-react';
+import {
+  motion } from 'motion/react';
+import { BrainCircuit,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface AIForgeViewProps {
   onGenerate: (prompt: string) => Promise<void>;
@@ -67,7 +72,7 @@ export const AIForgeView: React.FC<AIForgeViewProps> = ({ onGenerate, isGenerati
               >
                 {isGenerating ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" />
+                    <AuroraSpinner size={14} />
                     <span>Forging...</span>
                   </>
                 ) : (

@@ -8,10 +8,16 @@ import {
   Search, 
   Check 
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useChat } from '../../../context/ChatContext';
 import { ChatUser } from '../../../types/chat';
 import { cn } from '../../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
 
 interface NewConversationModalProps {
   initialType?: 'channel' | 'direct';
@@ -101,79 +107,57 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
   const isGroupChat = selectedUsers.length > 1;
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-      onClick={onClose}
-    >
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm">
-              {type === 'channel' ? <Hash size={20} /> : (isGroupChat ? <Users size={20} /> : <MessageSquare size={20} />)}
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                {type === 'channel' ? 'Create a Channel' : (isGroupChat ? `New Group Chat (${selectedUsers.length} people)` : 'New Direct Message')}
-              </h3>
-              <p className="text-xs text-zinc-500">
-                {type === 'channel' 
-                  ? 'Channels are where team discussions take place.' 
-                  : 'Start a 1:1 direct chat or multi-person group conversation without setting up a channel.'}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-white rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <AuroraModal isOpen={true} onClose={onClose} className="max-w-lg max-h-[90vh]">
+      <AuroraModalHeader
+        title={
+          type === 'channel'
+            ? 'Create a Channel'
+            : isGroupChat
+              ? `New Group Chat (${selectedUsers.length} people)`
+              : 'New Direct Message'
+        }
+        subtitle={
+          type === 'channel'
+            ? 'Channels are where team discussions take place.'
+            : 'Start a 1:1 direct chat or multi-person group conversation.'
+        }
+        icon={type === 'channel' ? <Hash size={18} /> : (isGroupChat ? <Users size={18} /> : <MessageSquare size={18} />)}
+        tone="indigo"
+        onClose={onClose}
+      />
 
-        {/* Type Switcher Tabs */}
-        <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-xs font-semibold px-5 pt-3 bg-zinc-50/50 dark:bg-zinc-950/30">
-          <button
-            type="button"
-            onClick={() => setType('channel')}
-            className={cn(
-              "py-2 px-4 flex items-center gap-2 border-b-2 font-bold transition-all",
-              type === 'channel'
-                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            )}
-          >
-            <Hash size={14} />
-            <span>Channel</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setType('direct')}
-            className={cn(
-              "py-2 px-4 flex items-center gap-2 border-b-2 font-bold transition-all",
-              type === 'direct'
-                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            )}
-          >
-            <Users size={14} />
-            <span>Direct & Group Chat</span>
-          </button>
-        </div>
+      {/* Type Switcher Tabs */}
+      <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-xs font-semibold px-6 pt-3 bg-zinc-50/50 dark:bg-zinc-950/30 shrink-0">
+        <button
+          type="button"
+          onClick={() => setType('channel')}
+          className={cn(
+            "py-2 px-4 flex items-center gap-2 border-b-2 font-bold transition-all cursor-pointer",
+            type === 'channel'
+              ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+              : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          )}
+        >
+          <Hash size={14} />
+          <span>Channel</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setType('direct')}
+          className={cn(
+            "py-2 px-4 flex items-center gap-2 border-b-2 font-bold transition-all cursor-pointer",
+            type === 'direct'
+              ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+              : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          )}
+        >
+          <Users size={14} />
+          <span>Direct & Group Chat</span>
+        </button>
+      </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      {/* Form Body */}
+      <form id="new-conversation-form" onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
           {type === 'channel' ? (
             <>
               <div>
@@ -350,36 +334,31 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
             </div>
           )}
 
-          {/* Footer Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || (type === 'channel' ? !channelName.trim() : selectedUsers.length === 0)}
-              className={cn(
-                "px-5 py-2 text-xs font-bold rounded-xl text-white transition-all shadow-md",
-                (type === 'channel' ? channelName.trim() : selectedUsers.length > 0)
-                  ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/20 cursor-pointer"
-                  : "bg-zinc-300 dark:bg-zinc-800 cursor-not-allowed text-zinc-500 shadow-none"
-              )}
-            >
-              {isSubmitting 
-                ? 'Creating...' 
-                : type === 'channel' 
-                ? 'Create Channel' 
-                : isGroupChat 
-                ? `Start Group Chat (${selectedUsers.length})` 
-                : 'Start Direct Chat'}
-            </button>
-          </div>
         </form>
-      </motion.div>
-    </motion.div>
-  );
-};
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={onClose}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="new-conversation-form"
+            disabled={isSubmitting || (type === 'channel' ? !channelName.trim() : selectedUsers.length === 0)}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            {isSubmitting 
+              ? 'Creating...' 
+              : type === 'channel' 
+              ? 'Create Channel' 
+              : isGroupChat 
+              ? `Start Group Chat (${selectedUsers.length})` 
+              : 'Start Direct Chat'}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
+    );
+  };

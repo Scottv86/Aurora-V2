@@ -638,7 +638,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
       {/* Unified Google-Style Top Header Bar */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Search Builder'}
+        builderName={draftMode ? '' : 'Search Studio'}
         builderIcon={draftMode ? undefined : Search}
         onClose={draftMode ? undefined : requestClose}
         titleNode={
@@ -658,7 +658,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
               className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
             >
               <Code size={13} />
-              <span>Open in Query Builder</span>
+              <span>Open in Query Studio</span>
             </button>
           ) : undefined
         }
@@ -1731,7 +1731,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
       onBackdropClick={requestClose}
       onEscape={requestClose}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Search Builder..."
+      loaderLabel="Loading Search Studio..."
       loaderIcon={Search}
     >
       {studioContent}

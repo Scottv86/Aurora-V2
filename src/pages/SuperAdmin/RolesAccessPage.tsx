@@ -23,7 +23,7 @@ export const RolesAccessPage = () => {
       badge: 'BUILDER ROLE',
       color: 'teal',
       description: 'Access to module creation, page layout editor, database schema inspection, and workflow builders.',
-      capabilities: ['Module Builder', 'Page Layout Editor', 'API Key Management', 'Automation Workflows', 'Query Explorer', 'Global Lists']
+      capabilities: ['Module Studio', 'Page Layout Editor', 'API Key Management', 'Automation Workflows', 'Query Explorer', 'Global Lists']
     },
     {
       title: 'Standard User',

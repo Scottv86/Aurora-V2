@@ -5,7 +5,6 @@ import {
   Bot,
   User as UserIcon,
   Plus,
-  Loader2,
   Square,
   ExternalLink,
   Wrench,
@@ -27,6 +26,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useActiveEntityContext } from '../../context/ActiveEntityContext';
 import { DriveService } from '../../services/driveService';
 import { AgentExecutionTrace } from '../AI/AgentExecutionTrace';
+import { AuroraSpinner } from '../UI/Primitives';
 import {
   InlineChartRenderer,
   InlineMapRenderer,
@@ -1143,7 +1143,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         <div className="flex-1 overflow-y-auto p-2.5 space-y-1 bg-white dark:bg-zinc-950">
           {sessionsLoading ? (
             <div className="h-32 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <AuroraSpinner className="w-4 h-4" />
             </div>
           ) : sessions.length === 0 ? (
             <div className="h-40 flex flex-col items-center justify-center text-center text-zinc-400 dark:text-zinc-500 px-4">
@@ -1181,7 +1181,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3 bg-white dark:bg-zinc-950">
           {messagesLoading ? (
             <div className="h-32 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <AuroraSpinner className="w-4 h-4" />
             </div>
           ) : messages.length === 0 && !sending ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-4 py-6">

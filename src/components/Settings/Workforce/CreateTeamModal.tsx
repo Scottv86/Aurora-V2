@@ -89,7 +89,7 @@ export const CreateTeamModal = ({ isOpen, onClose }: CreateTeamModalProps) => {
           />
           
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Description</label>
+            <label className="text-xs font-medium text-zinc-500">Description</label>
             <textarea 
               className="w-full h-24 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl p-4 text-sm resize-none focus:ring-2 focus:ring-blue-500 outline-none"
               placeholder="Briefly describe the focus of this team..."

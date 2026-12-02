@@ -40,6 +40,7 @@ import {
 } from '../../../lib/formFieldUtils';
 import { API_BASE_URL } from '../../../config';
 import { toast } from 'sonner';
+import { PageLoader } from '../../UI/PageLoader';
 
 export interface FormRendererContext {
   user?: {
@@ -687,10 +688,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   if (loadingForm) {
     return (
-      <div className="p-12 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl">
-        <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-xs font-semibold text-zinc-500">Loading form configuration...</p>
-      </div>
+      <PageLoader variant="panel" label="Loading form configuration..." className="rounded-2xl border border-zinc-200 dark:border-zinc-800 min-h-[240px]" />
     );
   }
 

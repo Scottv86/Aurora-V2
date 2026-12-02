@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronRight, CheckCircle2, Loader2 } from 'lucide-react';
+import { ChevronRight, CheckCircle2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { formatAction, formatActionSummary } from '../../utils/aiActionFormatter';
+import { AuroraSpinner } from '../UI/Primitives';
 
 export interface AgentExecutionTraceProps {
   /** Array of completed tool/step executions from message.steps */
@@ -66,12 +67,12 @@ export const AgentExecutionTrace: React.FC<AgentExecutionTraceProps> = ({
               )}
             />
           ) : (
-            <Loader2 className="w-3 h-3 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <AuroraSpinner className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
           )}
 
           <div className="flex items-center gap-1.5 truncate">
             {validLiveTrace.length > 0 && (
-              <Loader2 className="w-2.5 h-2.5 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <AuroraSpinner className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             )}
             <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
               {currentActivity}
@@ -89,7 +90,7 @@ export const AgentExecutionTrace: React.FC<AgentExecutionTraceProps> = ({
                 <div key={idx} className="flex items-start justify-between gap-2 text-xs">
                   <div className="flex items-start gap-1.5 min-w-0">
                     {isRunning ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-indigo-500 shrink-0 mt-0.5" />
+                      <AuroraSpinner className="w-3 h-3 text-indigo-500 shrink-0 mt-0.5" />
                     ) : (
                       <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
                     )}

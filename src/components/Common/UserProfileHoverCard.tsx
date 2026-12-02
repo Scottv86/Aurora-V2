@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -18,7 +19,6 @@ import {
   Users,
   Sparkles,
   Send,
-  Loader2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -29,6 +29,7 @@ import { useUserProfileCard } from '../../context/UserProfileCardContext';
 import { ChatService } from '../../services/chatService';
 import { UserAvatarWithPresence, UserPresenceBadge } from './UserPresenceBadge';
 import { cn } from '../../lib/utils';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface ProfileCardData {
   id: string;
@@ -447,7 +448,7 @@ export const UserProfileHoverCard: React.FC = () => {
             )}
           >
             {isSendingMessage ? (
-              <Loader2 size={13} className="animate-spin" />
+              <AuroraSpinner size={13} />
             ) : (
               <Send size={13} />
             )}

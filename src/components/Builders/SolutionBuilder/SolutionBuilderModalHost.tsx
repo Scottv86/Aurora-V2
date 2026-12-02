@@ -573,7 +573,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
       onClose={closeBuilderModal}
       title={activeArtifact.name}
       subtitle={meta.singularLabel}
-      builderName={`${meta.singularLabel} Builder`}
+      builderName={`${meta.singularLabel} Studio`}
       builderIcon={meta.icon}
       backLabel="Back to Solution"
       saveLabel="Save & Close"

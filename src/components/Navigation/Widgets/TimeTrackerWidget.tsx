@@ -1,20 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  Play, 
-  Pause, 
-  Square, 
-  RotateCcw, 
-  Clock, 
-  CheckCircle2, 
-  ChevronRight, 
-  SlidersHorizontal, 
+import {
+  Play,
+  Pause,
+  Square,
+  RotateCcw,
+  Clock,
+  CheckCircle2,
+  ChevronRight,
+  SlidersHorizontal,
   Briefcase,
   Send,
-  Loader2,
   Building2,
   Tag,
   DollarSign,
-  FileText
+  FileText,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '../../../lib/utils';
@@ -25,6 +24,7 @@ import { API_BASE_URL } from '../../../config';
 import { GenerateInvoiceModal } from './GenerateInvoiceModal';
 import { DirectoryLookup } from '../../Common/DirectoryLookup';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../../UI/Primitives';
 
 interface TimesheetEntryItem {
   id?: string;
@@ -486,7 +486,7 @@ export const TimeTrackerWidget: React.FC<WidgetCommonProps> = ({ onOpenCustomize
               <div className="grid grid-cols-2 gap-2 mt-3 text-left">
                 {/* Client / Directory Lookup */}
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1 flex items-center gap-1">
+                  <label className="text-xs font-medium text-zinc-400 block mb-1 flex items-center gap-1">
                     <Building2 size={10} />
                     <span>Client (Directory)</span>
                   </label>
@@ -506,7 +506,7 @@ export const TimeTrackerWidget: React.FC<WidgetCommonProps> = ({ onOpenCustomize
 
                 {/* Rate from Pricing Catalog */}
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1 flex items-center gap-1">
+                  <label className="text-xs font-medium text-zinc-400 block mb-1 flex items-center gap-1">
                     <Tag size={10} />
                     <span>Rate (Catalog)</span>
                   </label>
@@ -591,7 +591,7 @@ export const TimeTrackerWidget: React.FC<WidgetCommonProps> = ({ onOpenCustomize
                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-sm cursor-pointer disabled:opacity-50"
                         title="Save billable time entry to database"
                       >
-                        {isSaving ? <Loader2 size={11} className="animate-spin" /> : <Square size={11} />}
+                        {isSaving ? <AuroraSpinner size={11} /> : <Square size={11} />}
                         <span>Save</span>
                       </button>
                       <button

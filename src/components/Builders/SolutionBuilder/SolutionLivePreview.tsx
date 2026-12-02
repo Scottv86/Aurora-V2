@@ -122,7 +122,7 @@ const SelectablePreviewBlock: React.FC<SelectableBlockProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-medium shadow-xs transition-colors cursor-pointer"
           >
             <SlidersHorizontal size={11} />
-            <span>Edit in Builder</span>
+            <span>Edit in Studio</span>
           </button>
         </div>
       )}
@@ -1002,7 +1002,7 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                       onSubmit={(data) => submitFormToSandbox(embeddedForm, data)}
                     />
                   ) : (
-                    <p className="text-xs text-zinc-500">Link a Form in Site Builder to embed live intake here.</p>
+                    <p className="text-xs text-zinc-500">Link a Form in Site Studio to embed live intake here.</p>
                   )}
                 </div>
               </div>
@@ -1053,7 +1053,7 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                   className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <SlidersHorizontal size={12} />
-                  <span>Edit in Builder</span>
+                  <span>Edit in Studio</span>
                 </button>
               </div>
 
@@ -1074,7 +1074,7 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                 <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
                   <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
                   <span>
-                    Ready in draft state. Open <strong>Edit in Builder</strong> to drag widgets onto this page.
+                    Ready in draft state. Open <strong>Edit in Studio</strong> to drag widgets onto this page.
                   </span>
                 </div>
               )}

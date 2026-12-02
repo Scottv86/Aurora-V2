@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Target, Plus, Trash2, Save, RefreshCw, Layers, Database, 
-  Sliders, Palette, Sparkles, Code, AlertTriangle
+  Sliders, Palette, Sparkles, Code, AlertTriangle, Globe, Link2
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../UI/Primitives';
-import { KpiCard } from '../../UI/KpiCard';
-import { KpiDefinition, KpiFilterCondition, KpiThresholdRule, KpiEvaluationResult } from '../../../types/kpi';
+import { KpiCardView } from '../../UI/KpiCardView';
+import { KpiDefinition, KpiFilterCondition, KpiThresholdRule, KpiEvaluationResult, KpiCardVariant, KpiUsageReference } from '../../../types/kpi';
 import { KpiService } from '../../../services/kpiService';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { cn } from '../../../lib/utils';
@@ -82,20 +82,49 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     { id: '2', condition: 'lt', value: 50, color: 'rose', label: 'Critical' }
   ]);
 
-  // Formatting Options
+  // Formatting & Embed Options
   const [format, setFormat] = useState<KpiDefinition['format']>(initialKpi?.format || 'number');
   const [currencyCode, setCurrencyCode] = useState(initialKpi?.formatOptions?.currencyCode || 'USD');
   const [decimalPrecision, setDecimalPrecision] = useState<number>(initialKpi?.formatOptions?.decimalPrecision ?? 0);
   const [prefix, setPrefix] = useState(initialKpi?.formatOptions?.prefix || '');
   const [suffix, setSuffix] = useState(initialKpi?.formatOptions?.suffix || '');
   const [compactNotation, setCompactNotation] = useState(initialKpi?.formatOptions?.compactNotation || false);
+  const [defaultVariant, setDefaultVariant] = useState<KpiCardVariant>(
+    initialKpi?.defaultVariant || initialKpi?.formatOptions?.defaultVariant || 'standard'
+  );
+  const [allowExternalEmbed, setAllowExternalEmbed] = useState<boolean>(
+    initialKpi?.allowExternalEmbed ?? initialKpi?.formatOptions?.allowExternalEmbed ?? false
+  );
+  const [certified, setCertified] = useState<boolean>(
+    initialKpi?.certified ?? initialKpi?.formatOptions?.certified ?? false
+  );
+  const [ownerName, setOwnerName] = useState<string>(
+    initialKpi?.ownerName || initialKpi?.formatOptions?.ownerName || ''
+  );
+  const [allowedRolesText, setAllowedRolesText] = useState<string>(
+    (initialKpi?.allowedRoles || initialKpi?.formatOptions?.allowedRoles || []).join(', ')
+  );
 
-  // Live Preview State
+  // Live Preview & Governance State
+  const [previewVariant, setPreviewVariant] = useState<KpiCardVariant>(
+    initialKpi?.defaultVariant || initialKpi?.formatOptions?.defaultVariant || 'standard'
+  );
+  const [usages, setUsages] = useState<KpiUsageReference[]>([]);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [previewResult, setPreviewResult] = useState<KpiEvaluationResult | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+
+  // Load downstream usages when editing an existing metric
+  useEffect(() => {
+    if (!initialKpi?.id || draftMode) return;
+    let active = true;
+    KpiService.getUsages(tenantId, initialKpi.id).then((list) => {
+      if (active) setUsages(list);
+    });
+    return () => { active = false; };
+  }, [initialKpi?.id, tenantId, draftMode]);
 
   // Available Modules
   const availableModules = useMemo(() => {
@@ -141,18 +170,29 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       decimalPrecision,
       prefix,
       suffix,
-      compactNotation
+      compactNotation,
+      defaultVariant,
+      allowExternalEmbed,
+      certified,
+      ownerName: ownerName.trim() || undefined,
+      allowedRoles: allowedRolesText.split(',').map((r) => r.trim()).filter(Boolean)
     },
+    defaultVariant,
+    allowExternalEmbed,
+    certified,
+    ownerName: ownerName.trim() || undefined,
+    allowedRoles: allowedRolesText.split(',').map((r) => r.trim()).filter(Boolean),
     trendDirection,
     targetValue: targetValue !== undefined && !isNaN(targetValue) ? Number(targetValue) : null,
     thresholds,
     timeHorizon,
-    isGlobal: false,
+    isGlobal: true,
     status
   }), [
     initialKpi, tenantId, name, slug, description, category, iconName,
     sourceType, moduleId, selectedModule, aggregateType, aggregateField, filters,
     format, currencyCode, decimalPrecision, prefix, suffix, compactNotation,
+    defaultVariant, allowExternalEmbed, certified, ownerName, allowedRolesText,
     trendDirection, targetValue, thresholds, timeHorizon, status
   ]);
 
@@ -275,7 +315,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       {/* Unified Google-Style Studio Top Header */}
       <BuilderTopBar
         compact={draftMode}
-        builderName={draftMode ? '' : 'Metric Builder'}
+        builderName={draftMode ? '' : 'Metric Studio'}
         builderIcon={draftMode ? undefined : Target}
         onClose={draftMode ? undefined : requestClose}
         isDirty={!draftMode && isDirty}
@@ -357,7 +397,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                       {[
                         { id: 'module_record', label: 'Module Records', desc: 'Aggregate data from standard or custom objects', icon: Layers },
                         { id: 'service_desk', label: 'Service Desk & Wrap-Ups', desc: 'Outcomes, topics, FCR, handle time & CSAT', icon: (LucideIcons as any).Headset || Layers },
-                        { id: 'saved_query', label: 'Saved Query', desc: 'Virtual dataset from Query Builder', icon: Database },
+                        { id: 'saved_query', label: 'Saved Query', desc: 'Virtual dataset from Query Studio', icon: Database },
                         { id: 'formula', label: 'Custom Formula', desc: 'Math across multiple metrics', icon: Code }
                       ].map(st => {
                         const Icon = st.icon;
@@ -820,6 +860,91 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                     </div>
                   </div>
 
+                  {/* Default Embed Variant & External Portal Safety */}
+                  <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
+                    <div className="space-y-2">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Default Embed Variant</label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(['standard', 'hero', 'compact', 'minimal', 'strip', 'pill'] as KpiCardVariant[]).map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => {
+                              setDefaultVariant(v);
+                              setPreviewVariant(v);
+                            }}
+                            className={cn(
+                              "px-2.5 py-2 rounded-xl border text-xs font-semibold capitalize transition-all cursor-pointer",
+                              defaultVariant === v
+                                ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                                : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/40"
+                            )}
+                          >
+                            {v}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-3 p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowExternalEmbed}
+                        onChange={(e) => setAllowExternalEmbed(e.target.checked)}
+                        className="mt-0.5 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                          <Globe size={13} className="text-indigo-500" />
+                          <span>Allow External Sites &amp; Client Portal Embeds</span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          When enabled, this metric can be embedded on public Sites, Client Portals, and external iframes.
+                        </p>
+                      </div>
+                    </label>
+
+                    <label className="flex items-start gap-3 p-3.5 rounded-xl border border-emerald-200/70 dark:border-emerald-500/20 bg-emerald-50/40 dark:bg-emerald-500/5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={certified}
+                        onChange={(e) => setCertified(e.target.checked)}
+                        className="mt-0.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                          Certified Enterprise Metric
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Displays a verified shield badge on cards so teams trust this definition as a single source of truth.
+                        </p>
+                      </div>
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Metric Owner / Steward</label>
+                        <input
+                          type="text"
+                          value={ownerName}
+                          onChange={(e) => setOwnerName(e.target.value)}
+                          placeholder="e.g. Finance Ops, RevOps"
+                          className="w-full px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Allowed Roles (blank = All)</label>
+                        <input
+                          type="text"
+                          value={allowedRolesText}
+                          onChange={(e) => setAllowedRolesText(e.target.value)}
+                          placeholder="e.g. finance, executive"
+                          className="w-full px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                 </div>
               )}
 
@@ -832,7 +957,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                       <span>Drive Automated Workflows with this Metric</span>
                     </div>
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                      You can use this KPI inside Aurora’s <strong>Automation Builder</strong> and <strong>Workflow Builder</strong>.
+                      You can use this KPI inside Aurora’s <strong>Automation Studio</strong> and <strong>Workflow Studio</strong>.
                     </p>
                   </div>
 
@@ -885,26 +1010,72 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                 </button>
               </div>
 
-              {/* Standard Card Preview */}
-              <div className="space-y-2">
-                <span className="text-[10px] font-semibold text-zinc-500 uppercase">Dashboard & Custom Page Widget:</span>
-                <KpiCard
-                  kpiDefinition={currentDraft as KpiDefinition}
-                  evaluationResult={previewResult || undefined}
-                  interactive={false}
-                />
+              {/* Variant Switcher — Uses the exact canonical KpiCardView component */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold text-zinc-500 uppercase">Surface Preview Variant</span>
+                  <span className="text-[10px] font-medium text-indigo-500">Live Canonical Component</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/80">
+                  {(['standard', 'hero', 'compact', 'minimal', 'strip', 'pill'] as KpiCardVariant[]).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setPreviewVariant(v)}
+                      className={cn(
+                        "px-2 py-1 rounded-lg text-[10px] font-bold capitalize transition-all cursor-pointer",
+                        previewVariant === v
+                          ? "bg-white dark:bg-zinc-950 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                          : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                      )}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <div className={cn(
+                  "pt-1",
+                  (previewVariant === 'pill' || previewVariant === 'strip') && "flex items-center justify-center py-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-950/40"
+                )}>
+                  <KpiCardView
+                    kpi={currentDraft as KpiDefinition}
+                    result={previewResult || undefined}
+                    variant={previewVariant}
+                    interactive={false}
+                    evaluating={isEvaluating}
+                    showRefresh={false}
+                  />
+                </div>
               </div>
 
-              {/* Minimal Pill Preview */}
-              <div className="space-y-2">
-                <span className="text-[10px] font-semibold text-zinc-500 uppercase">Compact Ribbon & Header Chip:</span>
-                <KpiCard
-                  kpiDefinition={currentDraft as KpiDefinition}
-                  evaluationResult={previewResult || undefined}
-                  variant="minimal"
-                  interactive={false}
-                />
-              </div>
+              {/* Active Downstream Usages */}
+              {initialKpi?.id && (
+                <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/80 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                      <Link2 size={13} className="text-indigo-500" />
+                      Embedded Surfaces
+                    </span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                      {usages.length}
+                    </span>
+                  </div>
+                  {usages.length === 0 ? (
+                    <p className="text-[11px] text-zinc-400">Not embedded yet. Add it from Module Studio, Page Builder, or any Ribbon.</p>
+                  ) : (
+                    <div className="space-y-1 max-h-28 overflow-y-auto">
+                      {usages.map((u, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 py-0.5">
+                          <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">{u.entityName}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 uppercase tracking-wider shrink-0">
+                            {u.surface.replace('_', ' ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Evaluation Metrics Breakdown */}
               <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/80 space-y-2.5 text-xs">
@@ -957,7 +1128,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       onBackdropClick={requestClose}
       onEscape={showUnsavedModal ? undefined : requestClose}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Metric Builder..."
+      loaderLabel="Loading Metric Studio..."
       loaderIcon={Target}
     >
       {studioContent}

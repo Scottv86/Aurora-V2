@@ -79,7 +79,7 @@ export const WorkflowsLibraryPage: React.FC = () => {
         version: 1
       } as unknown as WorkflowEntity);
       setIsBuilderOpen(true);
-      toast.info('Loaded workflow draft from Solution Builder');
+      toast.info('Loaded workflow draft from Solution Studio');
     }
   }, [location.state]);
 
@@ -270,7 +270,7 @@ export const WorkflowsLibraryPage: React.FC = () => {
           setSelectedWorkflow(null);
         }}
         title={selectedWorkflow ? selectedWorkflow.name : 'New Workflow'}
-        builderName="Workflow Builder"
+        builderName="Workflow Studio"
         builderIcon={GitBranch}
         backLabel="Back to Workflows"
         builderContext={{ mode: 'global' }}

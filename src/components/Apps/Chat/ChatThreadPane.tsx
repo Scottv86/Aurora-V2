@@ -4,9 +4,10 @@ import { motion } from 'motion/react';
 import { useChat } from '../../../context/ChatContext';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ChatComposer } from './ChatComposer';
+import { ChatTypingIndicator } from './ChatTypingIndicator';
 
 export const ChatThreadPane: React.FC = () => {
-  const { threadParentMessage, threadReplies, openThread } = useChat();
+  const { activeChannel, threadParentMessage, threadReplies, openThread } = useChat();
 
   if (!threadParentMessage) return null;
 
@@ -70,8 +71,18 @@ export const ChatThreadPane: React.FC = () => {
         </div>
       </div>
 
+      {/* Thread Typing Indicator */}
+      {activeChannel && (
+        <ChatTypingIndicator
+          channelId={activeChannel.id}
+          parentMessageId={threadParentMessage.id}
+          className="bg-zinc-100/90 dark:bg-zinc-900"
+        />
+      )}
+
       {/* Thread Reply Composer */}
       <ChatComposer
+        channelId={activeChannel?.id}
         placeholder="Reply in thread..."
         parentMessageId={threadParentMessage.id}
         autoFocus={true}

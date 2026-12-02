@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
+import {
+  useParams,
+  useNavigate,
+  Link,
+  useLocation } from 'react-router-dom';
 import * as Icons from 'lucide-react';
 import { 
-  Layout, Database, Cpu, ShieldCheck, Globe, Workflow, 
-  Loader2, SlidersHorizontal
+  Layout,
+  Database,
+  Cpu,
+  ShieldCheck,
+  Globe,
+  Workflow,
+  SlidersHorizontal,
 } from 'lucide-react';
 import ReactGridLayout from 'react-grid-layout';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -21,15 +30,21 @@ import { builderCache } from '../../utils/builderCache';
 import { motion } from 'motion/react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, Legend } from 'recharts';
 import { FormRenderer } from '../../components/Builders/FormBuilder/FormRenderer';
+import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
+import { KpiRibbon } from '../../components/UI/KpiRibbon';
+import { GlobalMetricEmbedConfig } from '../../types/kpi';
 import { QueueRenderer } from '../../components/Builders/QueueBuilder/QueueRenderer';
 import { SearchRenderer } from '../../components/Search/SearchRenderer';
 import { Table, Column } from '../../components/UI/Table';
 import { isUserAuthorizedForModule } from '../../utils/fieldSecurity';
 import { createFormulaContext } from '../../lib/formulaEngine';
+import { PageLoader } from '../../components/UI/PageLoader';
 
 export const getWidgetDefaultDimensions = (type: string) => {
   switch (type) {
     case 'stats-grid': return { w: 12, h: 2, minW: 6, minH: 2 };
+    case 'global-metric': return { w: 3, h: 3, minW: 2, minH: 2 };
+    case 'global-metric-strip': return { w: 12, h: 3, minW: 4, minH: 2 };
     case 'active-workflows': return { w: 6, h: 5, minW: 4, minH: 3 };
     case 'work-queue':
     case 'queue': return { w: 12, h: 6, minW: 6, minH: 4 };
@@ -226,7 +241,7 @@ export const WorkspacePageView = () => {
                 navigate(`${targetUrl}?returnUrl=${encodeURIComponent(currentPath)}`, { state: { returnUrl: currentPath } });
               }}
               className="flex items-center justify-center w-7.5 h-7.5 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none"
-              title="Configure Page in Builder"
+              title="Configure Page in Studio"
             >
               <SlidersHorizontal size={14} className="text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
             </button>
@@ -291,6 +306,7 @@ export const WorkspacePageView = () => {
 
 // --- WIDGET RENDERER CONTROLLER ---
 const WidgetRenderer = React.memo(({ widget, tenant, session }: { widget: any, tenant: any, session: any }) => {
+  const navigate = useNavigate();
   const statsCacheKey = `stats_${tenant?.id || 'default'}`;
   const defaultStats = { activeRecords: 12, totalRecords: 48, aiAutomations: 128, health: '99.9%' };
   const [stats, setStats] = useState<any>(() => builderCache.get(statsCacheKey) || defaultStats);
@@ -439,6 +455,73 @@ const WidgetRenderer = React.memo(({ widget, tenant, session }: { widget: any, t
 
     case 'chart':
       return <ChartWidget widget={widget} tenant={tenant} session={session} />;
+
+    case 'global-metric': {
+      const metricConfig: GlobalMetricEmbedConfig = widget.properties?.metricConfig || {
+        kpiId: widget.properties?.kpiId || '',
+        variant: widget.properties?.variant || 'standard'
+      };
+      return (
+        <div className="h-full w-full">
+          <GlobalMetricEmbed
+            config={metricConfig}
+            onDrillDown={(kpi) => {
+              const targetModId = kpi.sourceConfig?.moduleId;
+              if (targetModId) navigate(`/module/${targetModId}`);
+            }}
+          />
+        </div>
+      );
+    }
+
+    case 'global-metric-strip': {
+      const metrics: GlobalMetricEmbedConfig[] = Array.isArray(widget.properties?.metrics)
+        ? widget.properties.metrics
+        : [];
+      const layoutMode = widget.properties?.layoutMode || 'grid';
+      if (layoutMode === 'ribbon') {
+        return (
+          <KpiRibbon
+            metrics={metrics}
+            variant="strip"
+            onDrillDown={(kpi) => {
+              const targetModId = kpi.sourceConfig?.moduleId;
+              if (targetModId) navigate(`/module/${targetModId}`);
+            }}
+          />
+        );
+      }
+      const cols = Math.min(4, Math.max(1, metrics.length || 3));
+      return (
+        <div
+          className={cn(
+            'grid gap-4 h-full w-full',
+            cols === 1
+              ? 'grid-cols-1'
+              : cols === 2
+              ? 'grid-cols-1 sm:grid-cols-2'
+              : cols === 3
+              ? 'grid-cols-1 sm:grid-cols-3'
+              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+          )}
+        >
+          {metrics.length > 0 ? (
+            metrics.map((cfg, idx) => (
+              <GlobalMetricEmbed
+                key={`${cfg.kpiId || 'm'}_${idx}`}
+                config={{ ...cfg, variant: cfg.variant || 'compact' }}
+                onDrillDown={(kpi) => {
+                  const targetModId = kpi.sourceConfig?.moduleId;
+                  if (targetModId) navigate(`/module/${targetModId}`);
+                }}
+              />
+            ))
+          ) : (
+            <GlobalMetricEmbed config={{ kpiId: '', variant: 'compact' }} />
+          )}
+        </div>
+      );
+    }
 
     case 'report':
       return <ReportWidgetEmbed widget={widget} tenant={tenant} session={session} />;
@@ -1037,7 +1120,6 @@ const ModuleTableWidget: React.FC<{ widget: any, tenant: any, session: any }> = 
         filterScopeId={moduleId || widget.id}
         enableSavedViews={false}
         enableGrouping={false}
-        enableAskAurora={false}
         enableChartToggle={false}
         enableSelection={false}
         enableSpreadsheetMode={false}
@@ -1168,7 +1250,7 @@ const ModuleCreatorWidget: React.FC<{ widget: any, tenant: any, session: any }> 
               const val = formData[field.name] || '';
               return (
                 <div key={field.id} className={cn("space-y-1.5 relative", field.colSpan === 12 ? "col-span-2" : "col-span-1")}>
-                  <label className="font-bold text-zinc-500 uppercase tracking-wider">{field.label} {field.required && <span className="text-red-500">*</span>}</label>
+                  <label className="font-medium text-zinc-500">{field.label} {field.required && <span className="text-red-500">*</span>}</label>
                   
                   {field.type === 'checkbox' ? (
                     <div className="flex items-center gap-2 py-1">
@@ -1286,9 +1368,7 @@ const ChartWidget: React.FC<{ widget: any, tenant: any, session: any }> = ({ wid
       {!moduleId ? (
         <p className="text-xs text-zinc-400 italic">No module selected for chart. Please configure in settings.</p>
       ) : loading && chartData.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center min-h-0">
-          <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
-        </div>
+        <PageLoader variant="compact" label="Loading chart..." className="flex-1 py-4" />
       ) : chartData.length === 0 ? (
         <p className="text-xs text-zinc-400 italic py-10 text-center">No record data found to display.</p>
       ) : (
@@ -1739,7 +1819,13 @@ export const ReportWidgetEmbed: React.FC<{ widget: any, tenant: any, session: an
                 </div>
 
                 <div className="flex-1 w-full flex items-center justify-center min-h-0 pt-4 text-xs">
-                  {sourcesLoading ? null : aggData.length === 0 ? (
+                  {w.type === 'global_metric' ? (
+                    <div className="w-full h-full">
+                      <GlobalMetricEmbed
+                        config={w.properties?.metricConfig || { kpiId: '', variant: 'compact' }}
+                      />
+                    </div>
+                  ) : sourcesLoading ? null : aggData.length === 0 ? (
                     <span className="text-[10px] text-zinc-400 italic">No dataset rows found.</span>
                   ) : w.type === 'kpi' ? (
                     <div className="text-center">

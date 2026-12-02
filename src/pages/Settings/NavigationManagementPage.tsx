@@ -511,7 +511,7 @@ export const NavigationManagementPage = () => {
           <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
             <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)}>Cancel</Button>
             <Button type="submit" className="gap-1.5">
-              <Edit3 size={14} /> Create & Open Builder
+              <Edit3 size={14} /> Create & Open Studio
             </Button>
           </div>
         </form>

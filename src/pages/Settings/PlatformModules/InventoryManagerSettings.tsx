@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Boxes, 
-  Search, 
-  Package, 
-  Loader2, 
-  Plus, 
+import {
+  Boxes,
+  Search,
+  Package,
+  Plus,
   AlertTriangle,
   ArrowUpDown,
   Warehouse,
   History,
   TrendingDown,
-  TrendingUp
+  TrendingUp,
 } from 'lucide-react';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -19,6 +18,7 @@ import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Se
 import { Modal } from '../../../components/UI/TabsAndModal';
 import { Button, Input } from '../../../components/UI/Primitives';
 import { toast } from 'sonner';
+import { PageLoader } from '../../../components/UI/PageLoader';
 
 interface StockAllocation {
   locationId: string;
@@ -382,10 +382,7 @@ export const InventoryManagerSettings = () => {
         {(selectedTab === 'ALL' || selectedTab === 'LOW_STOCK') && (
           <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Loader2 className="animate-spin mb-2" size={32} />
-                <p className="text-sm">Loading perpetual stock status...</p>
-              </div>
+              <PageLoader variant="compact" label="Loading perpetual stock status..." className="py-24" />
             ) : filteredItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
                 <Boxes size={48} className="mb-4 opacity-20" />
@@ -486,10 +483,7 @@ export const InventoryManagerSettings = () => {
         {selectedTab === 'MOVEMENTS' && (
           <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
             {movementsLoading ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Loader2 className="animate-spin mb-2" size={32} />
-                <p className="text-sm">Loading inventory movements ledger...</p>
-              </div>
+              <PageLoader variant="compact" label="Loading inventory movements ledger..." className="py-24" />
             ) : filteredMovements.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
                 <History size={48} className="mb-4 opacity-20" />
@@ -583,7 +577,7 @@ export const InventoryManagerSettings = () => {
         >
           <form onSubmit={handleExecuteAdjustment} className="space-y-4 py-2 text-left">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Catalog Item</label>
+              <label className="text-xs font-medium text-zinc-500">Catalog Item</label>
               <select
                 value={adjustFormData.catalogItemId}
                 onChange={e => {
@@ -606,7 +600,7 @@ export const InventoryManagerSettings = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Adjustment Movement Type</label>
+                <label className="text-xs font-medium text-zinc-500">Adjustment Movement Type</label>
                 <select
                   value={adjustFormData.movementType}
                   onChange={e => setAdjustFormData({ ...adjustFormData, movementType: e.target.value as any })}
@@ -621,7 +615,7 @@ export const InventoryManagerSettings = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Storage Location</label>
+                <label className="text-xs font-medium text-zinc-500">Storage Location</label>
                 <select
                   value={adjustFormData.locationId}
                   onChange={e => setAdjustFormData({ ...adjustFormData, locationId: e.target.value })}

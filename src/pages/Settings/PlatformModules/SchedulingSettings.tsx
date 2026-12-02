@@ -27,6 +27,14 @@ import {
 } from 'lucide-react';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Settings/SettingsSubNavLayout';
 import { Button, Input } from '../../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+  AURORA_MODAL_DANGER_BTN,
+} from '../../../components/UI/AuroraModal';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
 import { usePlatform } from '../../../context/PlatformContext';
@@ -891,7 +899,7 @@ export const SchedulingSettings = () => {
                 </Button>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                In Site Builder (<a href="/workspace/settings/site-builder" className="text-indigo-500 underline">SiteBuilderPage.tsx</a>), add the <code>custom_form</code> or <code>booking-slot-picker</code> widget to let public visitors book instantly.
+                In Site Studio (<a href="/workspace/settings/site-builder" className="text-indigo-500 underline">SiteBuilderPage.tsx</a>), add the <code>custom_form</code> or <code>booking-slot-picker</code> widget to let public visitors book instantly.
               </p>
               <pre className="p-3 bg-zinc-900 text-zinc-300 font-mono text-xs rounded-xl overflow-x-auto border border-zinc-800">
 {`<!-- Site Builder Public Booking Widget -->
@@ -921,7 +929,7 @@ export const SchedulingSettings = () => {
                 </Button>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                In Form Builder, add a field of type <code>booking_slot</code>. It queries available slots and creates an atomic hold during form filling.
+                In Form Studio, add a field of type <code>booking_slot</code>. It queries available slots and creates an atomic hold during form filling.
               </p>
             </div>
           </div>
@@ -1104,390 +1112,370 @@ export const SchedulingSettings = () => {
       </div>
 
       {/* CREATE NEW POLICY MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <Sliders size={16} className="text-indigo-500" />
-                New Booking Policy
-              </h3>
-              <button 
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 text-xs font-bold"
-              >
-                ✕
-              </button>
+      <AuroraModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="New Booking Policy"
+          icon={<Sliders size={18} />}
+          tone="indigo"
+          onClose={() => setIsCreateModalOpen(false)}
+        />
+
+        <form onSubmit={handleCreateConfig} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Policy Title</label>
+              <Input
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. 1-on-1 Strategy Session, Beach House Stay"
+                className="h-9 text-xs"
+                required
+              />
             </div>
 
-            <form onSubmit={handleCreateConfig} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Policy Title</label>
-                <Input
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. 1-on-1 Strategy Session, Beach House Stay"
-                  className="h-9 text-xs"
-                  required
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Booking Archetype</label>
+              <select
+                value={newArchetype}
+                onChange={(e) => setNewArchetype(e.target.value as BookingArchetype)}
+                className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+              >
+                <option value="APPOINTMENT">Time-Slot Appointment (1:1 Consultations, meetings)</option>
+                <option value="RENTAL">Nightly Stay / Rental (Airbnb, rooms, equipment)</option>
+                <option value="FIELD_SERVICE">Field Service Dispatch (On-site callouts, van jobs)</option>
+                <option value="CAPACITY">Group Capacity Session (Workshops, tours)</option>
+              </select>
+            </div>
 
+            {newArchetype === 'APPOINTMENT' || newArchetype === 'FIELD_SERVICE' ? (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Booking Archetype</label>
-                <select
-                  value={newArchetype}
-                  onChange={(e) => setNewArchetype(e.target.value as BookingArchetype)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                >
-                  <option value="APPOINTMENT">Time-Slot Appointment (1:1 Consultations, meetings)</option>
-                  <option value="RENTAL">Nightly Stay / Rental (Airbnb, rooms, equipment)</option>
-                  <option value="FIELD_SERVICE">Field Service Dispatch (On-site callouts, van jobs)</option>
-                  <option value="CAPACITY">Group Capacity Session (Workshops, tours)</option>
-                </select>
-              </div>
-
-              {newArchetype === 'APPOINTMENT' || newArchetype === 'FIELD_SERVICE' ? (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Slot Duration (Minutes)</label>
-                  <Input
-                    type="number"
-                    value={newDuration}
-                    onChange={(e) => setNewDuration(e.target.value)}
-                    className="h-9 text-xs"
-                  />
-                </div>
-              ) : newArchetype === 'RENTAL' ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Min Nights</label>
-                    <Input
-                      type="number"
-                      value={newMinNights}
-                      onChange={(e) => setNewMinNights(e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Turnover Buffer (Days)</label>
-                    <Input
-                      type="number"
-                      value={newTurnoverBuffer}
-                      onChange={(e) => setNewTurnoverBuffer(e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Base Price (USD, optional)</label>
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Slot Duration (Minutes)</label>
                 <Input
                   type="number"
-                  value={newPrice}
-                  onChange={(e) => setNewPrice(e.target.value)}
-                  placeholder="0 for free"
+                  value={newDuration}
+                  onChange={(e) => setNewDuration(e.target.value)}
                   className="h-9 text-xs"
                 />
               </div>
-
-              <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="submit" 
-                  size="sm" 
-                  className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
-                >
-                  Create Policy
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-      {/* REGISTER RESOURCE MODAL */}
-      {isRegisterResourceOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <Users size={16} className="text-indigo-500" />
-                Register Bookable Resource
-              </h3>
-              <button 
-                onClick={() => setIsRegisterResourceOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 text-xs font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleRegisterResourceSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Source</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'workforce', label: 'Workforce Member' },
-                    { id: 'module', label: 'Module Record' },
-                    { id: 'custom', label: 'Custom / Asset' }
-                  ].map(tab => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        const newSource = tab.id as any;
-                        setResSourceType(newSource);
-                        if (newSource === 'workforce') {
-                          setResType('STAFF');
-                          const firstMember = members[0];
-                          if (firstMember) {
-                            setSelectedMemberId(firstMember.id);
-                            setResName(firstMember.name || firstMember.email);
-                          }
-                        } else if (newSource === 'module') {
-                          setResType('PROPERTY');
-                          const firstMod = modules[0];
-                          if (firstMod) {
-                            setSelectedModuleId(firstMod.id);
-                            setResName(`${firstMod.name} Item`);
-                          }
-                        }
-                      }}
-                      className={cn(
-                        "py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center",
-                        resSourceType === tab.id
-                          ? "bg-indigo-600 border-indigo-600 text-white"
-                          : "bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400"
-                      )}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {resSourceType === 'workforce' && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Workforce Member</label>
-                  <select
-                    value={selectedMemberId}
-                    onChange={(e) => {
-                      setSelectedMemberId(e.target.value);
-                      const m = members.find(mem => mem.id === e.target.value);
-                      if (m) setResName(m.name || m.email);
-                    }}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                  >
-                    {members.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.name || m.email} ({m.role || 'Member'})
-                      </option>
-                    ))}
-                    {members.length === 0 && (
-                      <option value="">No tenant members found</option>
-                    )}
-                  </select>
-                </div>
-              )}
-
-              {resSourceType === 'module' && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Target Module</label>
-                  <select
-                    value={selectedModuleId}
-                    onChange={(e) => {
-                      setSelectedModuleId(e.target.value);
-                      const mod = modules.find(m => m.id === e.target.value);
-                      if (mod) setResName(`${mod.name} Resource`);
-                    }}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                  >
-                    {modules.map(mod => (
-                      <option key={mod.id} value={mod.id}>
-                        {mod.name} ({mod.schedulingRole || 'Standard Module'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Name</label>
-                <Input
-                  value={resName}
-                  onChange={(e) => setResName(e.target.value)}
-                  placeholder="e.g. John Doe, Ocean View Villa 101, Boardroom 4"
-                  className="h-9 text-xs"
-                  required
-                />
-              </div>
-
+            ) : newArchetype === 'RENTAL' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Type</label>
-                  <select
-                    value={resType}
-                    onChange={(e) => setResType(e.target.value as ResourceType)}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                  >
-                    <option value="STAFF">Staff / Specialist</option>
-                    <option value="PROPERTY">Property / Unit</option>
-                    <option value="EQUIPMENT">Equipment / Vehicle</option>
-                    <option value="SPACE">Facility / Space</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Capacity</label>
+                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Min Nights</label>
                   <Input
                     type="number"
-                    value={resCapacity}
-                    onChange={(e) => setResCapacity(Number(e.target.value))}
-                    min={1}
+                    value={newMinNights}
+                    onChange={(e) => setNewMinNights(e.target.value)}
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Turnover Buffer (Days)</label>
+                  <Input
+                    type="number"
+                    value={newTurnoverBuffer}
+                    onChange={(e) => setNewTurnoverBuffer(e.target.value)}
                     className="h-9 text-xs"
                   />
                 </div>
               </div>
+            ) : null}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Location / Base Address</label>
-                <Input
-                  value={resLocation}
-                  onChange={(e) => setResLocation(e.target.value)}
-                  placeholder="e.g. Headquarters / Remote, Level 3 Suite B"
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Skills / Tags (Comma separated)</label>
-                <Input
-                  value={resSkills}
-                  onChange={(e) => setResSkills(e.target.value)}
-                  placeholder="e.g. HVAC, Electrical, Advisory"
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => setIsRegisterResourceOpen(false)}
-                  className="text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="submit" 
-                  size="sm" 
-                  className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
-                >
-                  Register to Resource Pool
-                </Button>
-              </div>
-            </form>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Base Price (USD, optional)</label>
+              <Input
+                type="number"
+                value={newPrice}
+                onChange={(e) => setNewPrice(e.target.value)}
+                placeholder="0 for free"
+                className="h-9 text-xs"
+              />
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* ADD BLACKOUT DATE MODAL */}
-      {isBlackoutModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <Clock size={16} className="text-rose-500" />
-                Add Blackout / Maintenance Period
-              </h3>
-              <button 
-                onClick={() => setIsBlackoutModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 text-xs font-bold"
-              >
-                ✕
-              </button>
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              Create Policy
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
+
+      {/* REGISTER RESOURCE MODAL */}
+      <AuroraModal
+        isOpen={isRegisterResourceOpen}
+        onClose={() => setIsRegisterResourceOpen(false)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Register Bookable Resource"
+          icon={<Users size={18} />}
+          tone="indigo"
+          onClose={() => setIsRegisterResourceOpen(false)}
+        />
+
+        <form onSubmit={handleRegisterResourceSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Source</label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'workforce', label: 'Workforce Member' },
+                  { id: 'module', label: 'Module Record' },
+                  { id: 'custom', label: 'Custom / Asset' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      const newSource = tab.id as any;
+                      setResSourceType(newSource);
+                      if (newSource === 'workforce') {
+                        setResType('STAFF');
+                        const firstMember = members[0];
+                        if (firstMember) {
+                          setSelectedMemberId(firstMember.id);
+                          setResName(firstMember.name || firstMember.email);
+                        }
+                      } else if (newSource === 'module') {
+                        setResType('PROPERTY');
+                        const firstMod = modules[0];
+                        if (firstMod) {
+                          setSelectedModuleId(firstMod.id);
+                          setResName(`${firstMod.name} Item`);
+                        }
+                      }
+                    }}
+                    className={cn(
+                      "py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center",
+                      resSourceType === tab.id
+                        ? "bg-indigo-600 border-indigo-600 text-white"
+                        : "bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400"
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <form onSubmit={handleSaveBlackoutSubmit} className="space-y-4">
+            {resSourceType === 'workforce' && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Applies To Resource</label>
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Workforce Member</label>
                 <select
-                  value={blackoutResourceId}
-                  onChange={(e) => setBlackoutResourceId(e.target.value)}
+                  value={selectedMemberId}
+                  onChange={(e) => {
+                    setSelectedMemberId(e.target.value);
+                    const m = members.find(mem => mem.id === e.target.value);
+                    if (m) setResName(m.name || m.email);
+                  }}
                   className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
                 >
-                  <option value="">All Resources (Global Tenant Blackout)</option>
-                  {resources.map(r => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.type})
+                  {members.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.name || m.email} ({m.role || 'Member'})
+                    </option>
+                  ))}
+                  {members.length === 0 && (
+                    <option value="">No tenant members found</option>
+                  )}
+                </select>
+              </div>
+            )}
+
+            {resSourceType === 'module' && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Target Module</label>
+                <select
+                  value={selectedModuleId}
+                  onChange={(e) => {
+                    setSelectedModuleId(e.target.value);
+                    const mod = modules.find(m => m.id === e.target.value);
+                    if (mod) setResName(`${mod.name} Resource`);
+                  }}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                >
+                  {modules.map(mod => (
+                    <option key={mod.id} value={mod.id}>
+                      {mod.name} ({mod.schedulingRole || 'Standard Module'})
                     </option>
                   ))}
                 </select>
               </div>
+            )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Start Date</label>
-                  <input
-                    type="date"
-                    value={blackoutStart}
-                    onChange={(e) => setBlackoutStart(e.target.value)}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">End Date</label>
-                  <input
-                    type="date"
-                    value={blackoutEnd}
-                    onChange={(e) => setBlackoutEnd(e.target.value)}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
-                    required
-                  />
-                </div>
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Name</label>
+              <Input
+                value={resName}
+                onChange={(e) => setResName(e.target.value)}
+                placeholder="e.g. John Doe, Ocean View Villa 101, Boardroom 4"
+                className="h-9 text-xs"
+                required
+              />
+            </div>
 
+            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Reason / Description</label>
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Type</label>
+                <select
+                  value={resType}
+                  onChange={(e) => setResType(e.target.value as ResourceType)}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                >
+                  <option value="STAFF">Staff / Specialist</option>
+                  <option value="PROPERTY">Property / Unit</option>
+                  <option value="EQUIPMENT">Equipment / Vehicle</option>
+                  <option value="SPACE">Facility / Space</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Capacity</label>
                 <Input
-                  value={blackoutReason}
-                  onChange={(e) => setBlackoutReason(e.target.value)}
-                  placeholder="e.g. Roof maintenance, Public Holiday closure, Deep clean"
+                  type="number"
+                  value={resCapacity}
+                  onChange={(e) => setResCapacity(Number(e.target.value))}
+                  min={1}
                   className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Location / Base Address</label>
+              <Input
+                value={resLocation}
+                onChange={(e) => setResLocation(e.target.value)}
+                placeholder="e.g. Headquarters / Remote, Level 3 Suite B"
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Skills / Tags (Comma separated)</label>
+              <Input
+                value={resSkills}
+                onChange={(e) => setResSkills(e.target.value)}
+                placeholder="e.g. HVAC, Electrical, Advisory"
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsRegisterResourceOpen(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              Register to Resource Pool
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
+
+      {/* ADD BLACKOUT DATE MODAL */}
+      <AuroraModal
+        isOpen={isBlackoutModalOpen}
+        onClose={() => setIsBlackoutModalOpen(false)}
+        className="max-w-lg max-h-[90vh]"
+      >
+        <AuroraModalHeader
+          title="Add Blackout / Maintenance Period"
+          icon={<Clock size={18} />}
+          tone="rose"
+          onClose={() => setIsBlackoutModalOpen(false)}
+        />
+
+        <form onSubmit={handleSaveBlackoutSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Applies To Resource</label>
+              <select
+                value={blackoutResourceId}
+                onChange={(e) => setBlackoutResourceId(e.target.value)}
+                className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+              >
+                <option value="">All Resources (Global Tenant Blackout)</option>
+                {resources.map(r => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.type})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Start Date</label>
+                <input
+                  type="date"
+                  value={blackoutStart}
+                  onChange={(e) => setBlackoutStart(e.target.value)}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
                   required
                 />
               </div>
-
-              <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => setIsBlackoutModalOpen(false)}
-                  className="text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="submit" 
-                  size="sm" 
-                  className="text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white"
-                >
-                  Add Blackout Rule
-                </Button>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">End Date</label>
+                <input
+                  type="date"
+                  value={blackoutEnd}
+                  onChange={(e) => setBlackoutEnd(e.target.value)}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  required
+                />
               </div>
-            </form>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Reason / Description</label>
+              <Input
+                value={blackoutReason}
+                onChange={(e) => setBlackoutReason(e.target.value)}
+                placeholder="e.g. Roof maintenance, Public Holiday closure, Deep clean"
+                className="h-9 text-xs"
+                required
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsBlackoutModalOpen(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={AURORA_MODAL_DANGER_BTN}
+            >
+              Add Blackout Rule
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </SettingsSubNavLayout>
   );
 };

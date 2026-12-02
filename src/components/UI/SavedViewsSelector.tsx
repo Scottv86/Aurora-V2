@@ -1,6 +1,12 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from './AuroraModal';
 import { 
   Bookmark, ChevronDown, Check, Plus, Trash2, Edit2, 
   Share2, Star, Search, X, Layers
@@ -330,10 +336,10 @@ export const SavedViewsSelector: React.FC<SavedViewsSelectorProps> = ({
         type="button"
         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
         className={cn(
-          "inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg border text-xs font-medium transition-all shadow-2xs select-none cursor-pointer",
+          "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors select-none cursor-pointer",
           activeView
-            ? "bg-white dark:bg-zinc-800 border-indigo-300 dark:border-indigo-700/60 text-zinc-900 dark:text-zinc-100 font-semibold"
-            : "bg-white dark:bg-zinc-800/80 border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 hover:border-zinc-300 dark:hover:border-zinc-700"
+            ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+            : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
         )}
       >
         <Bookmark size={13} className={activeView ? "text-indigo-600 dark:text-indigo-400 fill-indigo-600/20" : "text-zinc-400"} />
@@ -585,151 +591,124 @@ export const SavedViewsSelector: React.FC<SavedViewsSelectorProps> = ({
       )}
 
       {/* Save / Edit View Modal */}
-      {isSaveModalOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !isSaving && setIsSaveModalOpen(false)}
-            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
-          />
+      <AuroraModal
+        isOpen={isSaveModalOpen}
+        onClose={() => !isSaving && setIsSaveModalOpen(false)}
+        closeOnBackdropClick={!isSaving}
+        className="max-w-md"
+      >
+        <AuroraModalHeader
+          title={editingView ? 'Edit Saved View' : 'Save Custom Filter View'}
+          subtitle="Persist your active filter configuration for instant reuse."
+          icon={<Bookmark size={18} />}
+          tone="indigo"
+          onClose={() => setIsSaveModalOpen(false)}
+          closeDisabled={isSaving}
+        />
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 flex flex-col gap-4 text-xs z-10"
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-zinc-150 dark:border-zinc-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-                  <Bookmark size={16} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
-                    {editingView ? 'Edit Saved View' : 'Save Custom Filter View'}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    Persist your active filter configuration for instant reuse.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsSaveModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg"
-              >
-                <X size={16} />
-              </button>
+        {/* Form */}
+        <form onSubmit={handleSaveViewSubmit} className="flex flex-col flex-1 min-h-0 text-xs">
+          <div className="p-6 flex flex-col gap-3.5 overflow-y-auto">
+            <div>
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1 block">
+                View Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                autoFocus
+                required
+                placeholder="e.g. High Value Deals, Urgent Open"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+              />
             </div>
 
-            {/* Form */}
-            <form onSubmit={handleSaveViewSubmit} className="flex flex-col gap-3.5">
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-1 block">
-                  View Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  required
-                  placeholder="e.g. High Value Deals, Urgent Open"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1 block">
+                Description (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Filtered by deals above $100k"
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
 
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-1 block">
-                  Description (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Filtered by deals above $100k"
-                  value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                />
+            {/* Active Filter Summary Preview */}
+            <div className="p-3 bg-zinc-100/90 dark:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-700/80 rounded-2xl flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <span>Included Filters</span>
+                <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+                  Match: {activeFilterState.matchType.toUpperCase()}
+                </span>
               </div>
-
-              {/* Active Filter Summary Preview */}
-              <div className="p-3 bg-zinc-100/90 dark:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-700/80 rounded-2xl flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  <span>Included Filters</span>
-                  <span className="text-indigo-600 dark:text-indigo-400 font-bold">
-                    Match: {activeFilterState.matchType.toUpperCase()}
+              <div className="flex flex-wrap gap-1.5">
+                {activeFilterState.clauses.map(c => (
+                  <span
+                    key={c.id}
+                    className="px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-750 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 shadow-2xs"
+                  >
+                    {resolveClauseDisplay(c)}
                   </span>
+                ))}
+                {activeFilterState.clauses.length === 0 && (
+                  <span className="text-zinc-400 italic text-[11px]">No active filter clauses (All records)</span>
+                )}
+              </div>
+            </div>
+
+            {/* Checkbox Options */}
+            <div className="flex flex-col gap-2 pt-1">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={formIsShared}
+                  onChange={(e) => setFormIsShared(e.target.checked)}
+                  className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <div className="flex flex-col">
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">Share with team</span>
+                  <span className="text-[10px] text-zinc-400">Visible to all workspace members in this tenant</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeFilterState.clauses.map(c => (
-                    <span
-                      key={c.id}
-                      className="px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-750 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 shadow-2xs"
-                    >
-                      {resolveClauseDisplay(c)}
-                    </span>
-                  ))}
-                  {activeFilterState.clauses.length === 0 && (
-                    <span className="text-zinc-400 italic text-[11px]">No active filter clauses (All records)</span>
-                  )}
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={formIsDefault}
+                  onChange={(e) => setFormIsDefault(e.target.checked)}
+                  className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <div className="flex flex-col">
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">Set as default view</span>
+                  <span className="text-[10px] text-zinc-400">Automatically applied when opening this module or queue</span>
                 </div>
-              </div>
+              </label>
+            </div>
+          </div>
 
-              {/* Checkbox Options */}
-              <div className="flex flex-col gap-2 pt-1">
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={formIsShared}
-                    onChange={(e) => setFormIsShared(e.target.checked)}
-                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">Share with team</span>
-                    <span className="text-[10px] text-zinc-400">Visible to all workspace members in this tenant</span>
-                  </div>
-                </label>
-
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={formIsDefault}
-                    onChange={(e) => setFormIsDefault(e.target.checked)}
-                    className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">Set as default view</span>
-                    <span className="text-[10px] text-zinc-400">Automatically applied when opening this module or queue</span>
-                  </div>
-                </label>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-2.5 pt-3 border-t border-zinc-150 dark:border-zinc-800 mt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsSaveModalOpen(false)}
-                  disabled={isSaving}
-                  className="flex-1 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-bold transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving || !formName.trim()}
-                  className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-colors shadow-md disabled:opacity-50"
-                >
-                  {isSaving ? 'Saving...' : editingView ? 'Update View' : 'Save View'}
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </div>,
-        document.body
-      )}
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setIsSaveModalOpen(false)}
+              disabled={isSaving}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving || !formName.trim()}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {isSaving ? 'Saving...' : editingView ? 'Update View' : 'Save View'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
   );
 };

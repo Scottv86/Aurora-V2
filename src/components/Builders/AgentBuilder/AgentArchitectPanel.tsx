@@ -254,7 +254,7 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
           {/* Identity & Role */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
                 Agent Name
               </label>
               <input
@@ -265,7 +265,7 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
                 Role Title
               </label>
               <input
@@ -278,7 +278,7 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
               Description
             </label>
             <input
@@ -334,7 +334,7 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
           {/* System Instructions / Prompt */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 System Instructions & Behavioral Directives
               </label>
               <span className="text-[10px] text-zinc-400">
@@ -353,7 +353,7 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
           {/* Few-Shot Examples */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 Few-Shot Training Examples ({blueprint.fewShotExamples.length})
               </label>
               <button

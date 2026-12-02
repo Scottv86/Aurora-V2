@@ -9,6 +9,12 @@ export interface UseRecordSelectionReturn<T> {
   toggleRecord: (id: string | number) => void;
   selectRecord: (id: string | number) => void;
   deselectRecord: (id: string | number) => void;
+  selectRange: (
+    anchorId: string | number,
+    targetId: string | number,
+    orderedIds?: (string | number)[],
+    additive?: boolean
+  ) => void;
   selectAll: () => void;
   clearSelection: () => void;
   setSelectedIds: React.Dispatch<React.SetStateAction<(string | number)[]>>;
@@ -50,6 +56,35 @@ export function useRecordSelection<T extends { id?: string | number }>(
     setSelectedIds(prev => prev.filter(x => x !== id));
   }, []);
 
+  const selectRange = useCallback((
+    anchorId: string | number,
+    targetId: string | number,
+    orderedIds?: (string | number)[],
+    additive = false
+  ) => {
+    const ids = orderedIds ?? records
+      .map(r => getId(r))
+      .filter((id): id is string | number => id !== undefined);
+    const anchorIdx = ids.indexOf(anchorId);
+    const targetIdx = ids.indexOf(targetId);
+
+    if (anchorIdx === -1 || targetIdx === -1) {
+      setSelectedIds(prev => (additive ? (prev.includes(targetId) ? prev : [...prev, targetId]) : [targetId]));
+      return;
+    }
+
+    const start = Math.min(anchorIdx, targetIdx);
+    const end = Math.max(anchorIdx, targetIdx);
+    const rangeIds = ids.slice(start, end + 1);
+
+    setSelectedIds(prev => {
+      if (!additive) return rangeIds;
+      const merged = new Set(prev);
+      rangeIds.forEach(id => merged.add(id));
+      return Array.from(merged);
+    });
+  }, [records, getId]);
+
   const selectAll = useCallback(() => {
     setSelectedIds(
       records
@@ -75,6 +110,7 @@ export function useRecordSelection<T extends { id?: string | number }>(
     toggleRecord,
     selectRecord,
     deselectRecord,
+    selectRange,
     selectAll,
     clearSelection,
     setSelectedIds,

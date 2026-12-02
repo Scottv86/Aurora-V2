@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  StickyNote, 
-  Bell, 
-  Plus, 
-  Pin, 
-  CheckCircle2, 
-  Circle, 
-  Clock, 
+import {
+  StickyNote,
+  Bell,
+  Plus,
+  Pin,
+  CheckCircle2,
+  Circle,
+  Clock,
   Trash2,
-  Loader2
 } from 'lucide-react';
 import { UniversalNote } from '../../types/notes';
 import { UniversalReminder } from '../../types/reminders';
@@ -19,6 +18,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { UserAvatarWithPresence } from '../Common/UserPresenceBadge';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
+import { AuroraSpinner } from '../UI/Primitives';
 export { RecordNotesRemindersDrawer } from './RecordNotesRemindersDrawer';
 
 interface RecordNotesRemindersTabProps {
@@ -296,7 +296,7 @@ export const RecordNotesRemindersTab: React.FC<RecordNotesRemindersTabProps> = (
             {/* Notes List */}
             {loading ? (
               <div className="py-8 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
-                <Loader2 size={13} className="animate-spin text-amber-500" />
+                <AuroraSpinner size={13} className="text-amber-500" />
                 <span>Loading notes...</span>
               </div>
             ) : notes.length === 0 ? (

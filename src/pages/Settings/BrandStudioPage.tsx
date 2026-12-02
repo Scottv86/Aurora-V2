@@ -1,24 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  useParams,
+  useNavigate,
+  useLocation } from 'react-router-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
-  Palette, 
-  Sparkles, 
-  Image as ImageIcon, 
-  Type, 
-  MessageSquare, 
-  Mail, 
-  ArrowLeft, 
-  Save, 
-  Eye, 
-  Wand2, 
-  Globe, 
+  Palette,
+  Sparkles,
+  Image as ImageIcon,
+  Type,
+  MessageSquare,
+  Mail,
+  ArrowLeft,
+  Save,
+  Eye,
+  Wand2,
+  Globe,
   Star,
   FileText,
   BarChart3,
-  Loader2
 } from 'lucide-react';
 import { Button, Input } from '../../components/UI/Primitives';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
 import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
 import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
@@ -183,7 +193,7 @@ export const BrandStudioPage: React.FC = () => {
   if (kitsLoading || !brand) {
     return (
       <BuilderOverlayShell isOpen={isVisible} onBackdropClick={handleBack} onEscape={handleBack} onExitComplete={handleExitComplete}>
-        <BuilderLoader label="Loading Brand Builder..." icon={Palette} />
+        <BuilderLoader label="Loading Brand Studio..." icon={Palette} />
       </BuilderOverlayShell>
     );
   }
@@ -232,14 +242,14 @@ export const BrandStudioPage: React.FC = () => {
       onBackdropClick={handleBack}
       onEscape={handleBack}
       onExitComplete={handleExitComplete}
-      loaderLabel="Loading Brand Builder..."
+      loaderLabel="Loading Brand Studio..."
       loaderIcon={Palette}
       isLoading={kitsLoading || !brand}
     >
     <div className="h-full w-full flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 select-none">
       {/* Unified Google-Style Full-Screen Studio Header */}
       <BuilderTopBar
-        builderName="Brand Builder"
+        builderName="Brand Studio"
         builderIconNode={
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center border border-zinc-200 dark:border-zinc-700 shadow-xs shrink-0"
@@ -1091,57 +1101,50 @@ export const BrandStudioPage: React.FC = () => {
       </div>
 
       {/* Modal: AI Palette & Tone Generator */}
-      <AnimatePresence>
-        {showAiModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 dark:bg-black/70 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 shadow-2xl space-y-6 text-zinc-900 dark:text-zinc-100"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/20">
-                  <Wand2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">AI Brand Generator</h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Generate an entire design system, color palette, and tone from a prompt.
-                  </p>
-                </div>
-              </div>
+      <AuroraModal
+        isOpen={showAiModal}
+        onClose={() => setShowAiModal(false)}
+        className="max-w-md max-h-[88vh]"
+      >
+        <AuroraModalHeader
+          title="AI Brand Generator"
+          subtitle="Generate an entire design system, color palette, and tone from a prompt."
+          icon={<Wand2 size={18} />}
+          tone="indigo"
+          onClose={() => setShowAiModal(false)}
+        />
 
-              <div>
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1.5">
-                  Describe your brand or industry vibe
-                </label>
-                <textarea
-                  placeholder="e.g. A cutting-edge fintech platform for modern startups with a bold, trustworthy, futuristic aesthetic."
-                  value={aiPrompt}
-                  onChange={e => setAiPrompt(e.target.value)}
-                  rows={4}
-                  className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
-                  autoFocus
-                />
-              </div>
+        <div className="p-6 flex-1 overflow-y-auto">
+          <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1.5">
+            Describe your brand or industry vibe
+          </label>
+          <textarea
+            placeholder="e.g. A cutting-edge fintech platform for modern startups with a bold, trustworthy, futuristic aesthetic."
+            value={aiPrompt}
+            onChange={e => setAiPrompt(e.target.value)}
+            rows={4}
+            className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
+            autoFocus
+          />
+        </div>
 
-              <div className="flex items-center justify-end gap-3">
-                <Button variant="ghost" onClick={() => setShowAiModal(false)} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">
-                  Cancel
-                </Button>
-                <Button 
-                  onClick={handleGenerateAI}
-                  loading={isGeneratingAI}
-                  className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white"
-                >
-                  <Sparkles className="w-4 h-4" /> Generate Design System
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setShowAiModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <Button
+            onClick={handleGenerateAI}
+            loading={isGeneratingAI}
+            className={AURORA_MODAL_PRIMARY_BTN}
+          >
+            <Sparkles className="w-4 h-4" /> Generate Design System
+          </Button>
+        </AuroraModalFooter>
+      </AuroraModal>
 
       {/* Modal: Vector Logo & App Mark Studio */}
       {brand && (

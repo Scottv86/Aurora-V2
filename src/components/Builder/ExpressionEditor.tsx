@@ -358,7 +358,7 @@ export const ExpressionEditor: React.FC<ExpressionEditorProps> = ({
     <div className="flex flex-col w-full relative text-left">
       {title && (
         <div className="flex justify-between items-center px-1 mb-1.5">
-          <label className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">{title}</label>
+          <label className="text-xs font-medium text-zinc-400 dark:text-zinc-500">{title}</label>
           {!compact && (
             <div className="flex items-center gap-2">
               <span className="text-[8px] text-zinc-400 dark:text-zinc-500 italic">Auto-validating</span>

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '../config';
-import { ChatChannel, ChatMessage, ChatUser, ChatReaction, UserPresenceStatus } from '../types/chat';
+import { ChatChannel, ChatMessage, ChatUser, ChatReaction, UserPresenceStatus, TypingUser, TypingEventPayload } from '../types/chat';
 import { ChatService } from '../services/chatService';
 import { useAuth } from '../hooks/useAuth';
 import { usePlatform } from '../hooks/usePlatform';
@@ -21,7 +21,9 @@ interface ChatContextType {
   openThread: (message: ChatMessage | null) => void;
   users: ChatUser[];
   userPresence: Record<string, ChatUser>;
-  typingUsers: string[]; // for active channel
+  typingUsers: string[]; // for active channel (backward-compatible names)
+  typingByChannel: Record<string, TypingUser[]>;
+  getTypingUsers: (channelId: string, parentMessageId?: string) => TypingUser[];
   unreadTotal: number;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
@@ -33,7 +35,7 @@ interface ChatContextType {
   togglePin: (messageId: string) => Promise<void>;
   createChannel: (params: { name: string; description?: string; topic?: string; type: 'public' | 'private' | 'direct'; memberIds?: string[]; dmRecipient?: ChatUser }) => Promise<ChatChannel | null>;
   updateUserStatus: (presence: UserPresenceStatus, emoji?: string, text?: string) => Promise<void>;
-  setTyping: (isTyping: boolean) => void;
+  setTyping: (isTyping: boolean, options?: { channelId?: string; parentMessageId?: string }) => void;
   isInfoOpen: boolean;
   setIsInfoOpen: (open: boolean) => void;
   isCallingOpen: boolean;
@@ -42,6 +44,13 @@ interface ChatContextType {
   isMessagesLoading: boolean;
   refreshChannels: () => Promise<void>;
 }
+
+const TYPING_HEARTBEAT_MS = 2000;
+const TYPING_IDLE_STOP_MS = 3000;
+const TYPING_REMOTE_STALE_MS = 5000;
+
+const getTypingScopeKey = (channelId: string, parentMessageId?: string) =>
+  parentMessageId ? `${channelId}:${parentMessageId}` : channelId;
 
 export const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
@@ -67,7 +76,7 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
   const [threadReplies, setThreadReplies] = useState<ChatMessage[]>([]);
   const [users, setUsers] = useState<ChatUser[]>([]);
   const [userPresence, setUserPresence] = useState<Record<string, ChatUser>>({});
-  const [typingMap, setTypingMap] = useState<Record<string, { [userId: string]: string }>>({}); // channelId -> { userId: userName }
+  const [typingMap, setTypingMap] = useState<Record<string, Record<string, TypingUser>>>({}); // scopeKey -> { userId: TypingUser }
   const [searchQuery, setSearchQuery] = useState('');
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isCallingOpen, setIsCallingOpen] = useState(false);
@@ -75,7 +84,14 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
   const [isMessagesLoading, setIsMessagesLoading] = useState(true);
 
   const socketRef = useRef<Socket | null>(null);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const remoteTypingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const localTypingStateRef = useRef<Map<string, {
+    lastEmitAt: number;
+    stopTimer: ReturnType<typeof setTimeout>;
+    tenantId: string;
+    channelId: string;
+    parentMessageId?: string;
+  }>>(new Map());
   const channelsRef = useRef<ChatChannel[]>([]);
   channelsRef.current = channels;
   const usersRef = useRef<ChatUser[]>([]);
@@ -215,6 +231,25 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
       const isFromMe = newMsg.senderId === currentUserIdRef.current;
       const isCurrentActive = activeChannelRef.current?.id === newMsg.channelId;
 
+      // Immediately clear sender's typing indicator for this channel/thread
+      const msgScopeKey = getTypingScopeKey(newMsg.channelId, newMsg.parentMessageId);
+      const timerKey = `${msgScopeKey}::${newMsg.senderId}`;
+      const existingTimer = remoteTypingTimersRef.current.get(timerKey);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        remoteTypingTimersRef.current.delete(timerKey);
+      }
+      setTypingMap(prev => {
+        if (!prev[msgScopeKey]?.[newMsg.senderId]) return prev;
+        const nextScope = { ...prev[msgScopeKey] };
+        delete nextScope[newMsg.senderId];
+        if (Object.keys(nextScope).length === 0) {
+          const { [msgScopeKey]: _, ...rest } = prev;
+          return rest;
+        }
+        return { ...prev, [msgScopeKey]: nextScope };
+      });
+
       // Play sound and show toast notification if message is from another user
       if (!isFromMe) {
         playChatNotificationSound();
@@ -323,18 +358,70 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
       });
     });
 
-    // User typing
-    socket.on('chat:user_typing', (data: { channelId: string; userId: string; userName: string; isTyping: boolean }) => {
+    // User typing (channel & thread scoped, with receiver-side stale TTL fallback)
+    socket.on('chat:user_typing', (data: TypingEventPayload) => {
+      if (!data?.channelId || !data?.userId) return;
       if (data.userId === currentUserIdRef.current) return;
-      setTypingMap(prev => {
-        const channelTypers = { ...(prev[data.channelId] || {}) };
-        if (data.isTyping) {
-          channelTypers[data.userId] = data.userName;
-        } else {
-          delete channelTypers[data.userId];
-        }
-        return { ...prev, [data.channelId]: channelTypers };
-      });
+
+      const scopeKey = getTypingScopeKey(data.channelId, data.parentMessageId);
+      const timerKey = `${scopeKey}::${data.userId}`;
+      const existingTimer = remoteTypingTimersRef.current.get(timerKey);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        remoteTypingTimersRef.current.delete(timerKey);
+      }
+
+      if (data.isTyping) {
+        const matchedUser = usersRef.current.find(u => u.id === data.userId);
+        const resolvedAvatar = data.avatarUrl || matchedUser?.avatarUrl;
+
+        setTypingMap(prev => ({
+          ...prev,
+          [scopeKey]: {
+            ...(prev[scopeKey] || {}),
+            [data.userId]: {
+              userId: data.userId,
+              userName: data.userName || matchedUser?.name || 'Team Member',
+              avatarUrl: resolvedAvatar,
+              startedAt: Date.now()
+            }
+          }
+        }));
+
+        const staleTimer = setTimeout(() => {
+          remoteTypingTimersRef.current.delete(timerKey);
+          setTypingMap(prev => {
+            if (!prev[scopeKey]?.[data.userId]) return prev;
+            const nextScope = { ...prev[scopeKey] };
+            delete nextScope[data.userId];
+            if (Object.keys(nextScope).length === 0) {
+              const { [scopeKey]: _, ...rest } = prev;
+              return rest;
+            }
+            return { ...prev, [scopeKey]: nextScope };
+          });
+        }, TYPING_REMOTE_STALE_MS);
+
+        remoteTypingTimersRef.current.set(timerKey, staleTimer);
+      } else {
+        setTypingMap(prev => {
+          if (!prev[scopeKey]?.[data.userId]) return prev;
+          const nextScope = { ...prev[scopeKey] };
+          delete nextScope[data.userId];
+          if (Object.keys(nextScope).length === 0) {
+            const { [scopeKey]: _, ...rest } = prev;
+            return rest;
+          }
+          return { ...prev, [scopeKey]: nextScope };
+        });
+      }
+    });
+
+    // Clear stale typing indicators on socket disconnect
+    socket.on('disconnect', () => {
+      remoteTypingTimersRef.current.forEach(t => clearTimeout(t));
+      remoteTypingTimersRef.current.clear();
+      setTypingMap({});
     });
 
     // Presence update
@@ -357,6 +444,27 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
     });
 
     return () => {
+      // Clear all remote typing timers
+      remoteTypingTimersRef.current.forEach(t => clearTimeout(t));
+      remoteTypingTimersRef.current.clear();
+
+      // Emit stop for any active local typing scopes before disconnecting
+      localTypingStateRef.current.forEach((state) => {
+        clearTimeout(state.stopTimer);
+        if (socket.connected) {
+          socket.emit('chat:typing', {
+            tenantId: state.tenantId,
+            channelId: state.channelId,
+            parentMessageId: state.parentMessageId,
+            userId: currentUserIdRef.current,
+            userName: currentUserName,
+            avatarUrl: currentUserAvatar,
+            isTyping: false
+          });
+        }
+      });
+      localTypingStateRef.current.clear();
+
       socket.removeAllListeners();
       if (socket.connected) {
         socket.disconnect();
@@ -592,41 +700,89 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
     toast.success('Status updated');
   }, [token, tenant?.id]);
 
-  // Typing indicator
-  const setTyping = useCallback((isTyping: boolean) => {
-    if (!socketRef.current || !activeChannel || !tenant?.id) return;
+  // Throttled typing indicator emitter (supports channel & thread scoping)
+  const setTyping = useCallback((isTyping: boolean, options?: { channelId?: string; parentMessageId?: string }) => {
+    const targetChannelId = options?.channelId || activeChannelRef.current?.id;
+    const parentMessageId = options?.parentMessageId;
+    if (!socketRef.current || !targetChannelId || !tenant?.id) return;
 
-    socketRef.current.emit('chat:typing', {
-      tenantId: tenant.id,
-      channelId: activeChannel.id,
-      userId: currentUserId,
-      userName: currentUserName,
-      isTyping
-    });
+    const scopeKey = getTypingScopeKey(targetChannelId, parentMessageId);
+    const existing = localTypingStateRef.current.get(scopeKey);
 
-    if (typingTimeoutRef.current) {
-      clearTimeout(typingTimeoutRef.current);
-    }
+    const emitTyping = (typing: boolean) => {
+      socketRef.current?.emit('chat:typing', {
+        tenantId: tenant.id,
+        channelId: targetChannelId,
+        parentMessageId,
+        userId: currentUserId,
+        userName: currentUserName,
+        avatarUrl: currentUserAvatar,
+        isTyping: typing
+      });
+    };
 
     if (isTyping) {
-      typingTimeoutRef.current = setTimeout(() => {
-        socketRef.current?.emit('chat:typing', {
-          tenantId: tenant.id,
-          channelId: activeChannel.id,
-          userId: currentUserId,
-          userName: currentUserName,
-          isTyping: false
-        });
-      }, 3000);
-    }
-  }, [activeChannel, currentUserId, currentUserName, tenant?.id]);
+      const now = Date.now();
+      const shouldEmitNow = !existing || (now - existing.lastEmitAt) >= TYPING_HEARTBEAT_MS;
 
-  // Active channel typing users
+      if (existing) {
+        clearTimeout(existing.stopTimer);
+      }
+
+      if (shouldEmitNow) {
+        emitTyping(true);
+      }
+
+      const stopTimer = setTimeout(() => {
+        localTypingStateRef.current.delete(scopeKey);
+        emitTyping(false);
+      }, TYPING_IDLE_STOP_MS);
+
+      localTypingStateRef.current.set(scopeKey, {
+        lastEmitAt: shouldEmitNow ? now : (existing?.lastEmitAt ?? now),
+        stopTimer,
+        tenantId: tenant.id,
+        channelId: targetChannelId,
+        parentMessageId
+      });
+    } else {
+      if (existing) {
+        clearTimeout(existing.stopTimer);
+        localTypingStateRef.current.delete(scopeKey);
+        emitTyping(false);
+      }
+    }
+  }, [currentUserId, currentUserName, currentUserAvatar, tenant?.id]);
+
+  // Helper to get typing users for any channel or thread
+  const getTypingUsers = useCallback((channelId: string, parentMessageId?: string): TypingUser[] => {
+    if (!channelId) return [];
+    const scopeKey = getTypingScopeKey(channelId, parentMessageId);
+    const map = typingMap[scopeKey];
+    return map ? Object.values(map).sort((a, b) => a.startedAt - b.startedAt) : [];
+  }, [typingMap]);
+
+  // Main-channel typing users keyed by channelId (for sidebar, pills, and docked roster)
+  const typingByChannel = useMemo(() => {
+    const result: Record<string, TypingUser[]> = {};
+    Object.entries(typingMap).forEach(([scopeKey, usersMap]) => {
+      // Only include main-channel scopes (thread scopes contain ':')
+      if (!scopeKey.includes(':')) {
+        const list = Object.values(usersMap).sort((a, b) => a.startedAt - b.startedAt);
+        if (list.length > 0) {
+          result[scopeKey] = list;
+        }
+      }
+    });
+    return result;
+  }, [typingMap]);
+
+  // Active channel typing users (backward-compatible string array)
   const typingUsers = useMemo(() => {
     if (!activeChannel) return [];
-    const map = typingMap[activeChannel.id] || {};
-    return Object.values(map);
-  }, [activeChannel, typingMap]);
+    const list = typingByChannel[activeChannel.id] || [];
+    return list.map(u => u.userName);
+  }, [activeChannel, typingByChannel]);
 
   // Total unread count across all channels
   const unreadTotal = useMemo(() => {
@@ -647,6 +803,8 @@ const ChatProviderInner: React.FC<{ children: React.ReactNode }> = ({ children }
         users,
         userPresence,
         typingUsers,
+        typingByChannel,
+        getTypingUsers,
         unreadTotal,
         searchQuery,
         setSearchQuery,

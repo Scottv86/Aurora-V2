@@ -3,16 +3,21 @@ import {
   Folder, 
   FolderPlus, 
   Check, 
-  X, 
   ChevronRight, 
   HardDrive, 
   Building2,
   FileText
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { DriveItem, DriveType } from '../../types/drive';
 import { DriveService } from '../../services/driveService';
 import { cn } from '../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 interface DrivePickerModalProps {
   isOpen: boolean;
@@ -45,10 +50,7 @@ export const DrivePickerModal = ({
     }
   }, [isOpen, initialDriveType, initialFolderId]);
 
-  if (!isOpen) return null;
-
-
-  const currentFolderItems = DriveService.getChildren(currentFolderId, selectedDriveType);
+  const currentFolderItems = isOpen ? DriveService.getChildren(currentFolderId, selectedDriveType) : [];
   const folders = currentFolderItems.filter(item => item.type === 'FOLDER');
 
   // Breadcrumbs path computation
@@ -83,32 +85,14 @@ export const DrivePickerModal = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
-          className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-        >
-          {/* Header */}
-          <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl border border-indigo-500/20">
-                <Folder size={20} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">{title}</h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">Choose where to store your document or record</p>
-              </div>
-            </div>
-            <button 
-              onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
+    <AuroraModal isOpen={isOpen} onClose={onClose} className="max-w-xl max-h-[85vh]">
+      <AuroraModalHeader
+        title={title}
+        subtitle="Choose where to store your document or record"
+        icon={<Folder size={18} />}
+        tone="indigo"
+        onClose={onClose}
+      />
 
           {/* Drive Type Selection Tabs */}
           <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-100/30 dark:bg-zinc-950/40">
@@ -234,32 +218,33 @@ export const DrivePickerModal = ({
           </div>
 
           {/* Footer */}
-          <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
-            <div className="flex items-center gap-2 text-xs text-zinc-500">
-              <FileText size={14} className="text-indigo-500" />
-              <span>Target: <strong className="text-zinc-900 dark:text-white">{currentFolderName}</strong></span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  onSelectFolder(selectedDriveType, currentFolderId, currentFolderName);
-                  onClose();
-                }}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 shadow-lg shadow-indigo-500/20 transition-all"
-              >
-                <Check size={14} />
-                {confirmLabel}
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
-  );
-};
+          <AuroraModalFooter
+            left={
+              <div className="flex items-center gap-2 text-xs text-zinc-500 truncate">
+                <FileText size={14} className="text-indigo-500 shrink-0" />
+                <span className="truncate">Target: <strong className="text-zinc-900 dark:text-white">{currentFolderName}</strong></span>
+              </div>
+            }
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectFolder(selectedDriveType, currentFolderId, currentFolderName);
+                onClose();
+              }}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <Check size={14} />
+              {confirmLabel}
+            </button>
+          </AuroraModalFooter>
+        </AuroraModal>
+      );
+    };

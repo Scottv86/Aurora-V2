@@ -2,6 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
+import {
   Plus,
   Minus,
   Trash2,
@@ -607,7 +614,7 @@ const SortableCanvasField: React.FC<SortableCanvasFieldProps> = ({
         </div>
       ) : (
         <div className="flex flex-col space-y-1.5">
-          <label className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+          <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
             <span className="truncate">{fObj.labelOverride || fieldDef?.label || fObj.id}</span>
             {(fObj.required || fieldDef?.required) && (
               <span className="text-rose-500 font-bold">*</span>
@@ -2644,7 +2651,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                     </div>
                       {/* Form Purpose / Usage Selector Cards */}
                       <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+                        <label className="text-xs font-medium text-zinc-500 block">
                           What is this form used for?
                         </label>
                         <div className="space-y-1.5">
@@ -3168,7 +3175,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                         <div className="grid grid-cols-3 gap-2 pt-1">
                           <div>
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase block mb-1">
+                            <label className="text-xs font-medium text-zinc-400 block mb-1">
                               Ref Prefix
                             </label>
                             <input
@@ -3188,7 +3195,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase block mb-1">
+                            <label className="text-xs font-medium text-zinc-400 block mb-1">
                               Next #
                             </label>
                             <input
@@ -3207,7 +3214,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-bold text-zinc-400 uppercase block mb-1">
+                            <label className="text-xs font-medium text-zinc-400 block mb-1">
                               Suffix
                             </label>
                             <input
@@ -4800,7 +4807,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                   <div className="space-y-4">
                     <div>
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                      <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                         Step Title
                       </label>
                       <input
@@ -4821,7 +4828,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                     <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                        <label className="text-xs font-medium text-zinc-500">
                           Conditional Skip Logic
                         </label>
                         <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
@@ -4997,7 +5004,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                         <>
                       {/* Label / Content */}
                       <div>
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                        <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                           {isVisual
                             ? selectedPlacement.type === 'heading'
                               ? 'Heading Text'
@@ -5088,7 +5095,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           {isRepeater && (
                             <>
                               <div>
-                                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                                <label className="text-xs font-medium text-zinc-500 block mb-1">
                                   "Add Row" Button Label
                                 </label>
                                 <input
@@ -5106,7 +5113,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                               <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                                  <label className="text-xs font-medium text-zinc-500 block mb-1">
                                     Min Rows
                                   </label>
                                   <input
@@ -5122,7 +5129,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                                  <label className="text-xs font-medium text-zinc-500 block mb-1">
                                     Max Rows (0 = ∞)
                                   </label>
                                   <input
@@ -5145,7 +5152,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           {/* Included Sub-Fields / Columns Manager */}
                           <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70 space-y-2.5">
                             <div className="flex items-center justify-between">
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                              <label className="text-xs font-medium text-zinc-500">
                                 {isRepeater ? 'Repeater Columns' : 'Fields Inside Group'} (
                                 {containerChildFields.length})
                               </label>
@@ -5326,7 +5333,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {selectedCustomField && !isContainer && (
                         <div className="space-y-3 p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800">
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                            <label className="text-xs font-medium text-zinc-500 block mb-1">
                               Input Data Type
                             </label>
                             <select
@@ -5358,7 +5365,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                             selectedCustomField.type === 'radio' ||
                             selectedCustomField.type === 'multiselect') && (
                             <div>
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                              <label className="text-xs font-medium text-zinc-500 block mb-1">
                                 Dropdown Options (One per line)
                               </label>
                               <textarea
@@ -5395,7 +5402,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {!isVisual && (
                         <>
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                            <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                               Placeholder Text
                             </label>
                             <input
@@ -5412,7 +5419,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           </div>
 
                           <div>
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                            <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                               Helper / Guidance Text
                             </label>
                             <input
@@ -5433,7 +5440,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {/* Spacer / Alert Visual Settings */}
                       {isVisual && selectedPlacement.type === 'spacer' && (
                         <div>
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                          <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                             Spacer Height
                           </label>
                           <select
@@ -5455,7 +5462,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                       {isVisual && selectedPlacement.type === 'alert' && (
                         <div>
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                          <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                             Alert Callout Style
                           </label>
                           <select
@@ -5477,7 +5484,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                       {/* 12-Col Grid Width */}
                       <div>
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                        <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                           Grid Column Width (12-Col)
                         </label>
                         <div className="grid grid-cols-5 gap-1.5">
@@ -5518,7 +5525,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {/* Move into Field Group / Repeater (when a loose field is selected) */}
                       {availableContainersOnStep.length > 0 && (
                         <div>
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                          <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                             Move Field into Group / Repeater
                           </label>
                           <select
@@ -5547,7 +5554,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {/* Move to Step */}
                       {activeForm.isMultistep && activeForm.steps.length > 1 && (
                         <div>
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1.5">
+                          <label className="text-xs font-medium text-zinc-500 block mb-1.5">
                             Wizard Step Assignment
                           </label>
                           <select
@@ -5667,7 +5674,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {!isVisual && (
                         <div className="space-y-3 pt-1">
                           <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                            <label className="text-xs font-medium text-zinc-500">
                               Default Value & Context Prefill
                             </label>
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">
@@ -5772,7 +5779,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                       {/* Conditional Visibility & Formula Buttons */}
                       <div className="space-y-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+                        <label className="text-xs font-medium text-zinc-500 block">
                           Logic & Calculations
                         </label>
 
@@ -5838,7 +5845,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {/* Validation Constraints */}
                       {!isVisual && (
                         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+                          <label className="text-xs font-medium text-zinc-500 block">
                             Validation Rules
                           </label>
                           <div>
@@ -6035,72 +6042,42 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
         />
       )}
 
-      {/* Manage Module Forms Modal (Premium Aurora Animated Portal Modal) */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <AnimatePresence>
-            {showFormsManagerModal && isModuleEmbedded && externalForms && (
-              <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                  onClick={() => setShowFormsManagerModal(false)}
-                  className="absolute inset-0 bg-black/60 backdrop-blur-md"
-                />
+      {/* Manage Module Forms Modal */}
+      <AuroraModal
+        isOpen={Boolean(showFormsManagerModal && isModuleEmbedded && externalForms)}
+        onClose={() => setShowFormsManagerModal(false)}
+        className="max-w-2xl max-h-[84vh]"
+      >
+        <AuroraModalHeader
+          title={`Module Forms — ${resolvedModuleName}`}
+          subtitle="Switch the active form in the builder, create a new form, or clone existing forms"
+          badge={
+            externalForms
+              ? `${externalForms.length} ${externalForms.length === 1 ? 'form' : 'forms'}`
+              : undefined
+          }
+          icon={<Layers size={18} />}
+          tone="indigo"
+          actions={
+            <button
+              type="button"
+              onClick={() => {
+                handleCreateNewModuleForm();
+                setShowFormsManagerModal(false);
+              }}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              <Plus size={14} className="shrink-0" />
+              <span>New Form</span>
+            </button>
+          }
+          onClose={() => setShowFormsManagerModal(false)}
+        />
 
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.94, y: 16 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 16 }}
-                  transition={{ type: 'spring', damping: 26, stiffness: 340 }}
-                  className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[84vh] z-10 ring-1 ring-black/5 dark:ring-white/10"
-                >
-                  {/* Premium Modal Header */}
-                  <div className="px-6 py-4 bg-gradient-to-b from-zinc-50/90 to-white dark:from-zinc-900/90 dark:to-[#151518] border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-4 shrink-0">
-                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 shadow-inner">
-                        <Layers size={18} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-                            Module Forms — {resolvedModuleName}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[10px] font-bold shrink-0 whitespace-nowrap">
-                            {externalForms.length} {externalForms.length === 1 ? 'form' : 'forms'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-                          Switch the active form in the builder, create a new form, or clone existing forms
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleCreateNewModuleForm();
-                          setShowFormsManagerModal(false);
-                        }}
-                        className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
-                      >
-                        <Plus size={14} className="shrink-0" />
-                        <span>New Form</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowFormsManagerModal(false)}
-                        className="w-9 h-9 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Search & Purpose Filter Bar */}
-                  <div className="px-6 py-3.5 bg-zinc-50/70 dark:bg-zinc-950/40 border-b border-zinc-100 dark:border-zinc-800/80 space-y-2.5 shrink-0">
+        {externalForms && (
+          <>
+            {/* Search & Purpose Filter Bar */}
+            <div className="px-6 py-3.5 bg-zinc-50/70 dark:bg-zinc-950/40 border-b border-zinc-100 dark:border-zinc-800/80 space-y-2.5 shrink-0">
                     <div className="relative">
                       <Search
                         size={14}
@@ -6323,23 +6300,21 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       })}
                   </div>
 
-                  {/* Modal Footer */}
-                  <div className="px-6 py-3 bg-zinc-50/80 dark:bg-zinc-900/60 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
-                    <span>Click any form card to load it into the canvas</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowFormsManagerModal(false)}
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
-                    >
-                      Close
-                    </button>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>,
-          document.body
+          </>
         )}
+
+        <AuroraModalFooter
+          left={<span className="text-[11px] text-zinc-400">Click any form card to load it into the canvas</span>}
+        >
+          <button
+            type="button"
+            onClick={() => setShowFormsManagerModal(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Close
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
     </div>
   );
 };

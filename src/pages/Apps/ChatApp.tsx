@@ -13,6 +13,7 @@ import { ChatProvider, useChat } from '../../context/ChatContext';
 import { ChatSidebar } from '../../components/Apps/Chat/ChatSidebar';
 import { ChatMessageList } from '../../components/Apps/Chat/ChatMessageList';
 import { ChatComposer } from '../../components/Apps/Chat/ChatComposer';
+import { ChatTypingIndicator } from '../../components/Apps/Chat/ChatTypingIndicator';
 import { ChatThreadPane } from '../../components/Apps/Chat/ChatThreadPane';
 import { ChatDetailsPane } from '../../components/Apps/Chat/ChatDetailsPane';
 import { NewConversationModal } from '../../components/Apps/Chat/NewConversationModal';
@@ -139,8 +140,15 @@ const ChatAppContent: React.FC = () => {
           {/* Main Message Stream */}
           <ChatMessageList channel={activeChannel} messages={messages} />
 
+          {/* Realtime Typing Indicator Bar */}
+          <ChatTypingIndicator
+            channelId={activeChannel.id}
+            innerClassName="max-w-4xl mx-auto w-full"
+          />
+
           {/* Message Input Composer */}
           <ChatComposer 
+            channelId={activeChannel.id}
             placeholder={
               activeChannel.type === 'direct'
                 ? `Message ${activeChannel.dmRecipient?.name || activeChannel.name}...`

@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import {
+  useNavigate } from 'react-router-dom';
 import { 
-  Rss, 
-  Search, 
-  ArrowUpDown, 
-  RefreshCw, 
-  Layers, 
-  Users, 
-  Loader2, 
+  Rss,
+  Search,
+  ArrowUpDown,
+  RefreshCw,
+  Layers,
+  Users,
   Clock,
   Eye,
-  EyeOff
+  EyeOff,
 } from 'lucide-react';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -19,6 +19,8 @@ import { API_BASE_URL } from '../../config';
 import { getSharedSocket } from '../../lib/socketClient';
 import { ActivityEventCard, ActivityEvent } from '../../components/Platform/ActivityEventCard';
 import { cn } from '../../lib/utils';
+import { PageLoader } from '../../components/UI/PageLoader';
+import { AuroraSpinner } from '../../components/UI/Primitives';
 
 export const FeedApp: React.FC = () => {
   const navigate = useNavigate();
@@ -278,10 +280,7 @@ export const FeedApp: React.FC = () => {
       <div className="flex-1 overflow-y-auto px-6 lg:px-12 py-6 custom-scrollbar">
         <div className="max-w-4xl mx-auto space-y-3">
           {loading ? (
-            <div className="py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
-              <Loader2 size={28} className="animate-spin text-red-500" />
-              <p className="text-xs font-medium">Aggregating workspace events...</p>
-            </div>
+            <PageLoader variant="compact" label="Aggregating workspace events..." className="py-24" />
           ) : events.length > 0 ? (
             <>
               <div className="space-y-3">
@@ -306,7 +305,7 @@ export const FeedApp: React.FC = () => {
                   >
                     {loadingMore ? (
                       <>
-                        <Loader2 size={13} className="animate-spin" />
+                        <AuroraSpinner size={13} />
                         <span>Loading more...</span>
                       </>
                     ) : (

@@ -26,12 +26,12 @@ import { SidebarItem } from '../Navigation/SidebarItem';
 import { Navbar } from '../Navigation/Navbar';
 import { Login } from '../Auth/Login';
 import { TopMegaMenu } from '../Navigation/TopMegaMenu';
-import { MenuSection, MenuItem } from '../../types/menu';
+import { WorkspaceSidebarMenu } from '../Navigation/WorkspaceSidebarMenu';
+import { MenuItem } from '../../types/menu';
 import { AnimatePresence, motion } from 'motion/react';
 import { Breadcrumbs } from '../Navigation/Breadcrumbs';
 import { GlobalDrawers } from '../Navigation/GlobalDrawers';
 import { PageLoader } from '../UI/PageLoader';
-import { TransitionBar } from '../UI/TransitionBar';
 import { ConnectionErrorPage } from '../Error/ConnectionErrorPage';
 import { DockedCalculatorPanel } from '../Calculator/DockedCalculatorPanel';
 import { SideDockedServiceDeskPanel } from '../ServiceDesk/SideDockedServiceDeskPanel';
@@ -40,164 +40,6 @@ import { SideDockedAppPanel } from '../WorkspaceApps/SideDockedAppPanel';
 import { BottomDockedAppsBar } from '../WorkspaceApps/BottomDockedAppsBar';
 import { AppViewSwitcher } from '../WorkspaceApps/AppViewSwitcher';
 import { getWorkspaceAppById, getWorkspaceAppByPath } from '../../config/workspaceAppViews';
-
-
-const SidebarItemRenderer = ({ 
-  item, 
-  collapsed, 
-  active, 
-  expandedItems,
-  onToggleExpand,
-  isActive,
-  depth = 0
-}: { 
-  item: MenuItem, 
-  collapsed: boolean, 
-  active: boolean,
-  expandedItems: Record<string, boolean>,
-  onToggleExpand: (id: string) => void,
-  isActive: (path: string) => boolean,
-  depth?: number
-}) => {
-  const IconComponent = (LucideIcons as any)[item.iconName] || LucideIcons.Box;
-
-  // Subtitle styling in sidebar
-  if ((item as any).isSubtitle) {
-    if (collapsed) {
-      return null;
-    }
-    return (
-      <div 
-        className={cn(
-          "text-[10px] font-extrabold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-3 pt-4 pb-1 select-none",
-          depth > 0 ? "pl-9" : ""
-        )}
-      >
-        {item.label}
-      </div>
-    );
-  }
-
-  const { inboxUnreadCount } = usePlatform();
-  const hasChildren = item.children && item.children.length > 0;
-  const isInboxItem = item.to?.includes('/apps/inbox') || item.to?.includes('/inbox') || item.id === 'inbox' || item.label?.toLowerCase() === 'inbox';
-  const displayBadge = isInboxItem && inboxUnreadCount > 0 ? `${inboxUnreadCount}` : (item as any).badge;
-
-  return (
-    <div className="relative space-y-0.5">
-      <div className="flex items-center gap-1">
-        <div className="flex-1 min-w-0">
-          <SidebarItem 
-            icon={IconComponent} 
-            label={item.label} 
-            to={item.to} 
-            badge={displayBadge}
-            active={active} 
-            collapsed={collapsed}
-            className={cn(!item.isVisible && "opacity-50 grayscale")}
-            nested={depth > 0}
-            hasChildren={hasChildren}
-            isExpanded={expandedItems[item.id]}
-            onToggleExpand={() => onToggleExpand(item.id)}
-            disableTooltip
-          />
-        </div>
-      </div>
-
-      {hasChildren && expandedItems[item.id] && !collapsed && (
-        <div className="space-y-0.5 mt-0.5">
-          {item.children!.map((child: MenuItem) => (
-            child.isVisible !== false && (
-              <SidebarItemRenderer
-                key={child.id}
-                item={child}
-                collapsed={collapsed}
-                active={child.to ? isActive(child.to) : false}
-                expandedItems={expandedItems}
-                onToggleExpand={onToggleExpand}
-                isActive={isActive}
-                depth={depth + 1}
-              />
-            )
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const SidebarSectionRenderer = ({ 
-  section, 
-  collapsed, 
-  isActive, 
-  expandedItems,
-  onToggleExpand,
-  isSectionCollapsed,
-  onToggleSectionCollapse
-}: { 
-  section: MenuSection, 
-  collapsed: boolean,
-  isActive: (path: string) => boolean,
-  expandedItems: Record<string, boolean>,
-  onToggleExpand: (id: string) => void,
-  isSectionCollapsed: boolean,
-  onToggleSectionCollapse: (id: string) => void
-}) => {
-  const visibleItems = section.items?.filter(item => item.isVisible !== false) || [];
-  if (visibleItems.length === 0) return null;
-  const sectionKey = section.id || section.title;
-
-  return (
-    <div className={cn("space-y-0.5", collapsed && "space-y-0")}>
-      {!collapsed && (
-        <div className="flex items-center group/section">
-          <button
-            type="button"
-            onClick={() => onToggleSectionCollapse(sectionKey)}
-            className="flex items-center justify-between w-full px-2.5 py-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors group/header select-none text-left cursor-pointer"
-          >
-            <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-colors truncate">
-              {section.title}
-            </span>
-            <ChevronDown 
-              size={12} 
-              className={cn(
-                "text-zinc-400 dark:text-zinc-500 group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-transform duration-200 shrink-0",
-                isSectionCollapsed ? "-rotate-90" : "rotate-0"
-              )} 
-            />
-          </button>
-        </div>
-      )}
-
-      <AnimatePresence initial={false}>
-        {(!isSectionCollapsed || collapsed) && (
-          <motion.nav 
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-            className={cn("space-y-0.5", !collapsed && "overflow-hidden")}
-          >
-            {visibleItems.map((item) => (
-              <SidebarItemRenderer 
-                key={item.id} 
-                item={item} 
-                collapsed={collapsed} 
-                active={item.to ? isActive(item.to) : false}
-                expandedItems={expandedItems}
-                onToggleExpand={onToggleExpand}
-                isActive={isActive}
-                depth={0}
-              />
-            ))}
-          </motion.nav>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-};
-
 
 
 export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fullBleed?: boolean }) => {
@@ -590,9 +432,17 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
     return null;
   };
 
-  const SETTINGS_NAV_GROUPS = [
+  type SettingsNavItem = {
+    id?: string;
+    label: string;
+    icon: any;
+    to?: string;
+    children?: SettingsNavItem[];
+  };
+
+  const SETTINGS_NAV_GROUPS: { category: string; icon: any; items: SettingsNavItem[] }[] = [
     {
-      category: 'General & Security',
+      category: 'General',
       icon: LucideIcons.ShieldCheck,
       items: [
         { label: 'Overview', icon: LayoutDashboard, to: '/workspace/settings' },
@@ -605,39 +455,36 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       ]
     },
     {
-      category: 'Build & Customize',
+      category: 'Build',
       icon: Layout,
       items: [
         { label: 'Solutions', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/solutions' },
-        { label: 'Brands', icon: Palette, to: '/workspace/settings/brand-builder' },
-        { label: 'Modules', icon: Layers, to: '/workspace/settings/platform-modules' },
-        { label: 'Lists', icon: LucideIcons.ListTodo, to: '/workspace/settings/platform-modules/global-lists' },
-        { label: 'Queries', icon: LucideIcons.Database, to: '/workspace/settings/platform-modules/queries-library' },
-        { label: 'Searches', icon: LucideIcons.Search, to: '/workspace/settings/platform-modules/searches-library' },
-        { label: 'Metrics', icon: LucideIcons.Target, to: '/workspace/settings/platform-modules/kpi-management' },
-        { label: 'Rules', icon: LucideIcons.ShieldCheck, to: '/workspace/settings/platform-modules/validations-library' },
-        { label: 'Roles', icon: LucideIcons.Shield, to: '/workspace/settings/platform-modules/roles-library' },
-        { label: 'Integrations', icon: LucideIcons.Plug, to: '/workspace/settings/platform-modules/integration-management' },
-        { label: 'Workflows', icon: LucideIcons.GitBranch, to: '/workspace/settings/platform-modules/workflows-library' },
-        { label: 'Automations', icon: LucideIcons.Zap, to: '/workspace/settings/platform-modules/automation-management' },
-        { label: 'Queues', icon: LucideIcons.ListOrdered, to: '/workspace/settings/platform-modules/queues-management' },
-        { label: 'Agents', icon: LucideIcons.Bot, to: '/workspace/settings/platform-modules/agents' },
-        { label: 'Forms', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/forms-library' },
-        { label: 'Pages', icon: Layout, to: '/workspace/settings/pages' },
-        { label: 'Menus', icon: Compass, to: '/workspace/settings/navigation' },
-        { label: 'Sites', icon: LucideIcons.Globe, to: '/workspace/settings/platform-modules/sites' },
-        { label: 'Content', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/document-generation' },
-        { label: 'Reports', icon: LucideIcons.BarChart2, to: '/workspace/settings/platform-modules/report-management' },
-      ]
-    },
-
-    {
-      category: 'Develop',
-      icon: LucideIcons.Code2,
-      items: [
-        { label: 'Data Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
-        { label: 'API Management', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
-        { label: 'Testing', icon: LucideIcons.FlaskConical, to: '/workspace/settings/testing' },
+        {
+          id: 'settings-studios',
+          label: 'Studios',
+          icon: LucideIcons.Blocks,
+          children: [
+            { label: 'Brands', icon: Palette, to: '/workspace/settings/brand-builder' },
+            { label: 'Modules', icon: Layers, to: '/workspace/settings/platform-modules' },
+            { label: 'Lists', icon: LucideIcons.ListTodo, to: '/workspace/settings/platform-modules/global-lists' },
+            { label: 'Queries', icon: LucideIcons.Database, to: '/workspace/settings/platform-modules/queries-library' },
+            { label: 'Searches', icon: LucideIcons.Search, to: '/workspace/settings/platform-modules/searches-library' },
+            { label: 'Metrics', icon: LucideIcons.Target, to: '/workspace/settings/platform-modules/kpi-management' },
+            { label: 'Rules', icon: LucideIcons.ShieldCheck, to: '/workspace/settings/platform-modules/validations-library' },
+            { label: 'Roles', icon: LucideIcons.Shield, to: '/workspace/settings/platform-modules/roles-library' },
+            { label: 'Integrations', icon: LucideIcons.Plug, to: '/workspace/settings/platform-modules/integration-management' },
+            { label: 'Workflows', icon: LucideIcons.GitBranch, to: '/workspace/settings/platform-modules/workflows-library' },
+            { label: 'Automations', icon: LucideIcons.Zap, to: '/workspace/settings/platform-modules/automation-management' },
+            { label: 'Queues', icon: LucideIcons.ListOrdered, to: '/workspace/settings/platform-modules/queues-management' },
+            { label: 'Agents', icon: LucideIcons.Bot, to: '/workspace/settings/platform-modules/agents' },
+            { label: 'Forms', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/forms-library' },
+            { label: 'Pages', icon: Layout, to: '/workspace/settings/pages' },
+            { label: 'Menus', icon: Compass, to: '/workspace/settings/navigation' },
+            { label: 'Sites', icon: LucideIcons.Globe, to: '/workspace/settings/platform-modules/sites' },
+            { label: 'Content', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/document-generation' },
+            { label: 'Reports', icon: LucideIcons.BarChart2, to: '/workspace/settings/platform-modules/report-management' },
+          ]
+        },
       ]
     },
 
@@ -645,27 +492,29 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       category: 'Configure',
       icon: LucideIcons.Sliders,
       items: [
-        { label: 'Bookings & Scheduling', icon: LucideIcons.CalendarClock, to: '/workspace/settings/platform-modules/scheduling' },
+        { label: 'Bookings', icon: LucideIcons.CalendarClock, to: '/workspace/settings/platform-modules/scheduling' },
         { label: 'Service Desk', icon: LucideIcons.Headset, to: '/workspace/settings/platform-modules/service-desk' },
         { label: 'Triage', icon: LucideIcons.ListFilter, to: '/workspace/settings/platform-modules/work-distribution' },
         { label: 'Transactions', icon: LucideIcons.ArrowLeftRight, to: '/workspace/settings/platform-modules/transactions' },
-        { label: 'Payment Gateways & Hardware', icon: LucideIcons.CreditCard, to: '/workspace/settings/platform-modules/payment-gateways' },
+        { label: 'Payments', icon: LucideIcons.CreditCard, to: '/workspace/settings/platform-modules/payment-gateways' },
         { label: 'Accounting', icon: LucideIcons.Banknote, to: '/workspace/settings/platform-modules/financial-management' },
-        { label: 'Point of Sale & Terminals', icon: LucideIcons.Store, to: '/workspace/settings/platform-modules/payment-gateways?tab=pos' },
-        { label: 'Pricing Catalog', icon: LucideIcons.Tag, to: '/workspace/settings/platform-modules/pricing-catalog' },
-        { label: 'Inventory Manager', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/inventory-manager' },
+        { label: 'Point of Sale', icon: LucideIcons.Store, to: '/workspace/settings/platform-modules/payment-gateways?tab=pos' },
+        { label: 'Pricing', icon: LucideIcons.Tag, to: '/workspace/settings/platform-modules/pricing-catalog' },
+        { label: 'Inventory', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/inventory-manager' },
         { label: 'Directory', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/people-organisations' },
+        { label: 'Knowledge', icon: LucideIcons.BookOpen, to: '/workspace/settings/platform-modules/knowledge-base' },
+        { label: 'Records', icon: LucideIcons.Archive, to: '/workspace/settings/platform-modules/records-management' },
       ]
     },
     {
-      category: 'Analytics & Content',
-      icon: LucideIcons.BarChart2,
+      category: 'Developer',
+      icon: LucideIcons.Code2,
       items: [
-        { label: 'Knowledge Base', icon: LucideIcons.BookOpen, to: '/workspace/settings/platform-modules/knowledge-base' },
-        { label: 'Records Management', icon: LucideIcons.Archive, to: '/workspace/settings/platform-modules/records-management' },
+        { label: 'Data Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
+        { label: 'API Management', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
+        { label: 'Testing', icon: LucideIcons.FlaskConical, to: '/workspace/settings/testing' },
       ]
     }
-
   ];
 
 
@@ -673,13 +522,29 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
     if (!settingsSearchQuery) return SETTINGS_NAV_GROUPS;
     const query = settingsSearchQuery.toLowerCase();
     
-    return SETTINGS_NAV_GROUPS.map(group => ({
-      ...group,
-      items: group.items.filter(item => 
-        item.label.toLowerCase().includes(query) ||
-        group.category.toLowerCase().includes(query)
-      )
-    })).filter(group => group.items.length > 0);
+    return SETTINGS_NAV_GROUPS.map(group => {
+      const categoryMatches = group.category.toLowerCase().includes(query);
+      const items = group.items.reduce<SettingsNavItem[]>((acc, item) => {
+        const labelMatches = item.label.toLowerCase().includes(query);
+        if (item.children && item.children.length > 0) {
+          if (categoryMatches || labelMatches) {
+            acc.push(item);
+          } else {
+            const matchedChildren = item.children.filter(child =>
+              child.label.toLowerCase().includes(query)
+            );
+            if (matchedChildren.length > 0) {
+              acc.push({ ...item, children: matchedChildren });
+            }
+          }
+        } else if (categoryMatches || labelMatches) {
+          acc.push(item);
+        }
+        return acc;
+      }, []);
+
+      return { ...group, items };
+    }).filter(group => group.items.length > 0);
   }, [settingsSearchQuery]);
 
   const rawLayoutStyle = tenant?.branding?.layout_style || 'sidebar';
@@ -791,7 +656,6 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 font-sans selection:bg-indigo-500/30 relative overflow-hidden">
-      <TransitionBar />
       <AnimatePresence>
         {isSettingsMode && (
           <motion.div 
@@ -952,21 +816,15 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                 )}
 
                 {!isAdminPath && !isSettingsMode && resolvedConfig && (
-                  <div className={cn(collapsed ? "space-y-0.5" : "space-y-3.5")}>
-                    {resolvedConfig.sections.map((section) => (
-                      <SidebarSectionRenderer 
-                        key={section.id}
-                        section={section}
-                        collapsed={collapsed}
-                        isActive={isActive}
-                        expandedItems={expandedItems}
-                        onToggleExpand={toggleExpand}
-                        isSectionCollapsed={!!collapsedSections[section.id || section.title]}
-                        onToggleSectionCollapse={toggleSectionCollapse}
-                      />
-                    ))}
-
-                    {resolvedConfig.sections.length === 0 && (
+                  <WorkspaceSidebarMenu
+                    sections={resolvedConfig.sections}
+                    collapsed={collapsed}
+                    isActive={isActive}
+                    expandedItems={expandedItems}
+                    onToggleExpand={toggleExpand}
+                    collapsedSections={collapsedSections}
+                    onToggleSectionCollapse={toggleSectionCollapse}
+                    emptyState={
                       <div className={cn("text-center", collapsed ? "px-1 py-4" : "px-4 py-6 space-y-4")}>
                         {isTenantAdmin ? (
                           collapsed ? (
@@ -990,7 +848,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                                 onClick={() => navigateWithReturn('/workspace/settings/navigation/builder')}
                                 className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition-all shadow-sm"
                               >
-                                Open Builder
+                                Open Studio
                               </button>
                             </div>
                           )
@@ -1015,19 +873,12 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                           )
                         )}
                       </div>
-                    )}
-                  </div>
+                    }
+                  />
                 )}
 
                 {!isAdminPath && isSettingsMode && (
                   <div className={cn(isSidebarExpanded ? "space-y-6" : "space-y-1")}>
-                    {isSidebarExpanded && (
-                      <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-[0.2em] px-3 flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-pulse" />
-                        Settings Suite
-                      </div>
-                    )}
-
                     <div className={cn(isSidebarExpanded ? "space-y-6" : "space-y-1")}>
                       {filteredSettingsGroups.map((group) => {
                         const isGroupCollapsed = !settingsSearchQuery && !!collapsedSections[`settings_${group.category}`];
@@ -1060,17 +911,54 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                                   transition={{ duration: 0.2, ease: "easeInOut" }}
                                   className={cn("space-y-0.5", isSidebarExpanded && "overflow-hidden")}
                                 >
-                                  {group.items.map((item, idx) => (
-                                    <SidebarItem
-                                      key={`${item.to}-${item.label}-${idx}`}
-                                      icon={item.icon}
-                                      label={item.label}
-                                      to={item.to}
-                                      active={isActive(item.to)}
-                                      collapsed={collapsed}
-                                      disableTooltip
-                                    />
-                                  ))}
+                                  {group.items.map((item, idx) => {
+                                    const hasChildren = !!(item.children && item.children.length > 0);
+                                    const itemKey = item.id || `${group.category}-${item.label}-${idx}`;
+                                    const hasActiveChild = hasChildren && item.children!.some(child => child.to ? isActive(child.to) : false);
+                                    const isItemExpanded = hasChildren && (Boolean(settingsSearchQuery) || (expandedItems[itemKey] ?? hasActiveChild));
+
+                                    return (
+                                      <div key={`${item.to || itemKey}-${idx}`} className="space-y-0.5">
+                                        <SidebarItem
+                                          icon={item.icon}
+                                          label={item.label}
+                                          to={item.to}
+                                          active={item.to ? isActive(item.to) : (hasActiveChild && !isItemExpanded)}
+                                          collapsed={collapsed}
+                                          hasChildren={hasChildren}
+                                          isExpanded={isItemExpanded}
+                                          onToggleExpand={hasChildren ? () => setExpandedItems(prev => ({ ...prev, [itemKey]: !isItemExpanded })) : undefined}
+                                          disableTooltip
+                                        />
+                                        {hasChildren && (
+                                          <AnimatePresence initial={false}>
+                                            {isItemExpanded && !collapsed && (
+                                              <motion.div
+                                                initial={{ height: 0, opacity: 0 }}
+                                                animate={{ height: "auto", opacity: 1 }}
+                                                exit={{ height: 0, opacity: 0 }}
+                                                transition={{ duration: 0.2, ease: "easeInOut" }}
+                                                className="space-y-0.5 overflow-hidden"
+                                              >
+                                                {item.children!.map((child, childIdx) => (
+                                                  <SidebarItem
+                                                    key={`${child.to}-${child.label}-${childIdx}`}
+                                                    icon={child.icon}
+                                                    label={child.label}
+                                                    to={child.to}
+                                                    active={child.to ? isActive(child.to) : false}
+                                                    collapsed={collapsed}
+                                                    nested
+                                                    disableTooltip
+                                                  />
+                                                ))}
+                                              </motion.div>
+                                            )}
+                                          </AnimatePresence>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
                                 </motion.nav>
                               )}
                             </AnimatePresence>
@@ -1124,7 +1012,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                       <div className="w-full">
                         <SidebarItem
                           icon={SlidersHorizontal}
-                          label="Navigation Builder"
+                          label="Menu Studio"
                           onClick={() => navigateWithReturn('/workspace/settings/navigation/builder')}
                           collapsed={collapsed}
                           disableTooltip

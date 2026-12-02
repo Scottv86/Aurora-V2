@@ -135,7 +135,7 @@ export const AURORA_APPS: AppItem[] = [
   },
   {
     id: 'query-builder',
-    label: 'Query Builder',
+    label: 'Query Studio',
     iconName: 'Database',
     description: 'Visual query authoring studio for reusable multi-table datasets',
     color: 'text-purple-500',

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { Button } from '../../../components/UI/Primitives';
+import { Button, AuroraSpinner } from '../../../components/UI/Primitives';
 import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
 import { BuilderLibraryGrid, BuilderLibraryCard } from '../../../components/Builders/Common/BuilderLibraryCard';
 import { 
@@ -946,7 +946,7 @@ export const GlobalListsSettings = () => {
         isOpen={Boolean(selectedListId)}
         onBackdropClick={handleBackClick}
         onEscape={showUnsavedConfirm ? undefined : handleBackClick}
-        loaderLabel="Loading List Builder..."
+        loaderLabel="Loading List Studio..."
         loaderIcon={ListTodo}
       >
       <div className="w-full h-full bg-zinc-50 dark:bg-zinc-950 flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100">
@@ -958,7 +958,7 @@ export const GlobalListsSettings = () => {
             </div>
 
             <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-              List Builder
+              List Studio
             </span>
             <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
@@ -1055,7 +1055,7 @@ export const GlobalListsSettings = () => {
               title="Save all changes to this list"
             >
               {isSaving ? (
-                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-0.5" />
+                <AuroraSpinner className="w-3.5 h-3.5 mr-0.5 text-white" />
               ) : (
                 <Save size={13} className={cn(isDirty || draftList?.isNewDraft ? "text-white" : "text-zinc-400")} />
               )}

@@ -447,7 +447,7 @@ export const WorkspaceCommandPalette: React.FC<WorkspaceCommandPaletteProps> = (
     if (isDeveloper || platformUser?.role === 'TENANT_ADMIN') {
       items.push({
         id: 'act:settings',
-        title: 'Open Workspace Builder & Settings',
+        title: 'Open Workspace Studio & Settings',
         subtitle: 'Configure modules, workflows, automations, roles, and pages',
         badge: 'Admin',
         category: 'actions',

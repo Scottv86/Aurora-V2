@@ -445,7 +445,7 @@ model Party {
   partyType              PartyType              @map("party_type")
   partyCode              String?                @map("party_code")
   displayName            String?                @map("display_name")
-  status                 EntityStatus           @default(ACTIVE)
+  status                 String                 @default("ACTIVE")
   email                  String?                @map("email")
   secondaryEmail         String?                @map("secondary_email")
   phone                  String?                @map("phone")
@@ -473,6 +473,7 @@ model Party {
   tenant                 Tenant                 @relation(fields: [tenantId], references: [id])
   sourceRelationships    PartyRelationship[]    @relation("SourceParty")
   targetRelationships    PartyRelationship[]    @relation("TargetParty")
+  statusHistory          PartyStatusHistory[]
   person                 Person?
   invoices               Invoice[]
   bills                  Bill[]
@@ -550,6 +551,24 @@ model PartyRelationship {
   @@index([sourcePartyId])
   @@index([targetPartyId])
   @@map("party_relationships")
+}
+
+model PartyStatusHistory {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  partyId         String   @map("party_id")
+  fromStatus      String?  @map("from_status")
+  toStatus        String   @map("to_status")
+  reason          String?  @db.Text @map("reason")
+  changedByUserId String?  @map("changed_by_user_id")
+  changedByName   String?  @map("changed_by_name")
+  effectiveAt     DateTime @default(now()) @map("effective_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  party           Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, partyId, createdAt])
+  @@index([partyId])
+  @@map("party_status_history")
 }
 
 model MemberSuccession {

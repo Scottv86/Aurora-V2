@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import * as LucideIcons from 'lucide-react';
 import {
@@ -7,7 +6,6 @@ import {
   PanelRight,
   LayoutGrid,
   Maximize2,
-  X,
   Check,
   ArrowRight
 } from 'lucide-react';
@@ -19,6 +17,13 @@ import {
   setAppRememberedMode
 } from '../../config/workspaceAppViews';
 import { cn } from '../../lib/utils';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../UI/AuroraModal';
 
 export const WorkspaceAppLaunchModal: React.FC = () => {
   const navigate = useNavigate();
@@ -73,9 +78,7 @@ export const WorkspaceAppLaunchModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [launchModalAppId, app, selectedMode]);
 
-  if (!launchModalAppId || !app) return null;
-
-  const AppIcon = (LucideIcons as any)[app.iconName] || LayoutGrid;
+  const AppIcon = app ? ((LucideIcons as any)[app.iconName] || LayoutGrid) : LayoutGrid;
 
   const modes: {
     id: WorkspaceAppDisplayMode;
@@ -85,7 +88,7 @@ export const WorkspaceAppLaunchModal: React.FC = () => {
     hotkey: string;
     icon: any;
     preview: React.ReactNode;
-  }[] = [
+  }[] = app ? [
     {
       id: 'bottom_dock',
       title: app.modeCopy?.bottom_dock?.title || 'Bottom Dock',
@@ -195,60 +198,33 @@ export const WorkspaceAppLaunchModal: React.FC = () => {
         </div>
       )
     }
-  ];
+  ] : [];
 
   const modeLabelMap: Record<WorkspaceAppDisplayMode, string> = {
-    bottom_dock: modes[0].title,
-    side_dock: modes[1].title,
-    in_app: modes[2].title,
-    fullscreen: modes[3].title
+    bottom_dock: modes[0]?.title || 'Bottom Dock',
+    side_dock: modes[1]?.title || 'Dock to Side Pane',
+    in_app: modes[2]?.title || 'In Workspace App',
+    fullscreen: modes[3]?.title || 'Full Screen'
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={closeAppLaunchModal}
-          className="fixed inset-0 bg-zinc-950/70 backdrop-blur-md transition-all"
-        />
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-          className="relative z-10 w-full max-w-4xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden font-sans"
-        >
-          {/* Header */}
-          <div className="px-6 py-4 bg-zinc-50/70 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shadow-xs', app.accentColor)}>
-                <AppIcon size={19} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white tracking-tight">
-                  Launch {app.label}
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {app.subtitle}
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={closeAppLaunchModal}
-              className="p-2 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
-              title="Close (Esc)"
-            >
-              <X size={18} />
-            </button>
-          </div>
+    <AuroraModal
+      isOpen={Boolean(launchModalAppId && app)}
+      onClose={closeAppLaunchModal}
+      className="max-w-4xl max-h-[90vh] font-sans"
+    >
+      {app && (
+        <>
+          <AuroraModalHeader
+            title={`Launch ${app.label}`}
+            subtitle={app.subtitle}
+            icon={<AppIcon size={18} />}
+            tone="indigo"
+            onClose={closeAppLaunchModal}
+          />
 
           {/* Body: 4 Mode Selection Cards */}
-          <div className="p-6 space-y-4">
+          <div className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {modes.map((mode) => {
                 const Icon = mode.icon;
@@ -343,24 +319,26 @@ export const WorkspaceAppLaunchModal: React.FC = () => {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <AuroraModalFooter>
             <button
+              type="button"
               onClick={closeAppLaunchModal}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              className={AURORA_MODAL_CANCEL_BTN}
             >
               Cancel
             </button>
 
             <button
+              type="button"
               onClick={() => handleLaunch(selectedMode)}
-              className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+              className={AURORA_MODAL_PRIMARY_BTN}
             >
               <span>Launch {modeLabelMap[selectedMode]}</span>
               <ArrowRight size={14} />
             </button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          </AuroraModalFooter>
+        </>
+      )}
+    </AuroraModal>
   );
 };

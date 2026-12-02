@@ -1,24 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  createPortal } from 'react-dom';
+import { motion,
+  AnimatePresence } from 'motion/react';
 import { 
   Files,
-  X, 
-  Search, 
-  UploadCloud, 
-  FileText, 
-  Image as ImageIcon, 
-  FileCode, 
-  Download, 
-  Lock, 
-  Unlock, 
-  Sparkles, 
-  MessageSquare, 
-  Send, 
-  Loader2, 
-  ShieldAlert, 
-  ShieldCheck, 
-  Plus, 
+  X,
+  Search,
+  UploadCloud,
+  FileText,
+  Image as ImageIcon,
+  FileCode,
+  Download,
+  Lock,
+  Unlock,
+  Sparkles,
+  MessageSquare,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Plus,
   ExternalLink,
   Layers,
   Trash2,
@@ -37,7 +38,7 @@ import {
   CalendarCheck,
   CheckSquare,
   Square,
-  Info
+  Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
@@ -53,6 +54,8 @@ import { DocumentBatchActionBar } from './DocumentBatchActionBar';
 import { DocumentConvertToRecordModal } from './DocumentConvertToRecordModal';
 import { DocumentObligationsModal } from './DocumentObligationsModal';
 import { DocumentMetadataInspector } from './DocumentMetadataInspector';
+import { PageLoader } from '../UI/PageLoader';
+import { AuroraSpinner } from '../UI/Primitives';
 
 interface RecordDocumentsDrawerProps {
   isOpen: boolean;
@@ -523,7 +526,7 @@ export const RecordDocumentsDrawer: React.FC<RecordDocumentsDrawerProps> = ({
                 disabled={isUploading}
                 className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
               >
-                {isUploading ? <Loader2 size={13} className="animate-spin" /> : <Plus size={14} />}
+                {isUploading ? <AuroraSpinner size={13} /> : <Plus size={14} />}
                 <span>{isUploading ? (uploadProgressText || 'Uploading...') : 'Add Files'}</span>
               </button>
 
@@ -592,10 +595,7 @@ export const RecordDocumentsDrawer: React.FC<RecordDocumentsDrawerProps> = ({
               {/* Scrollable File Cards */}
               <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {loading ? (
-                  <div className="h-48 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                    <Loader2 size={20} className="animate-spin text-indigo-500" />
-                    <p className="text-xs">Loading files...</p>
-                  </div>
+                  <PageLoader variant="compact" label="Loading files..." className="h-48 py-0" />
                 ) : filteredDocs.length === 0 ? (
                   <div className="h-56 flex flex-col items-center justify-center text-center p-4 text-zinc-400 space-y-2">
                     <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400">
@@ -768,13 +768,8 @@ export const RecordDocumentsDrawer: React.FC<RecordDocumentsDrawerProps> = ({
 
                   {/* Skeleton Canvas Viewport */}
                   <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center border border-indigo-500/20 shadow-xs">
-                      <Loader2 size={22} className="animate-spin text-indigo-500" />
-                    </div>
+                    <PageLoader variant="compact" label="Loading file preview..." className="py-2" />
                     <div>
-                      <h4 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                        Loading file preview...
-                      </h4>
                       <p className="text-xs text-zinc-400 mt-0.5">
                         Connecting to secure file vault
                       </p>
@@ -1264,7 +1259,7 @@ export const RecordDocumentsDrawer: React.FC<RecordDocumentsDrawerProps> = ({
                           )}
                           {copilotLoading && (
                             <div className="flex items-center gap-2 text-xs text-indigo-500 bg-indigo-50 dark:bg-indigo-950/30 p-2.5 rounded-xl w-fit">
-                              <Loader2 size={13} className="animate-spin" />
+                              <AuroraSpinner size={13} />
                               <span>Analyzing file contents...</span>
                             </div>
                           )}
