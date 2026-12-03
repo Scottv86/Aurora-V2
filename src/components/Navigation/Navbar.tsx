@@ -12,17 +12,14 @@ import {
   Bell,
   User as UserIcon,
   LogOut,
-  Settings as SettingsIcon,
   ChevronDown,
+  Check,
   MessageSquare,
   LayoutGrid,
   Trash2,
   ShieldCheck,
   StickyNote,
   Calculator,
-  Plane,
-  Clock,
-  FileText,
   Briefcase,
 } from 'lucide-react';
 import { QuickCalculatorModal } from '../Calculator/QuickCalculatorModal';
@@ -95,6 +92,7 @@ export const Navbar = () => {
   }
   const isAurora = location.pathname.startsWith('/workspace/aurora-vibe');
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showPresencePicker, setShowPresencePicker] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [accountModalInitialTab, setAccountModalInitialTab] = useState<string>('hr-overview');
@@ -113,6 +111,7 @@ export const Navbar = () => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setShowUserMenu(false);
+        setShowPresencePicker(false);
       }
       if (envMenuRef.current && !envMenuRef.current.contains(event.target as Node)) {
         setShowEnvMenu(false);
@@ -352,7 +351,12 @@ export const Navbar = () => {
 
         <div className="flex items-center gap-3 relative shrink-0" ref={menuRef}>
           <button 
-            onClick={() => setShowUserMenu(!showUserMenu)}
+            onClick={() => {
+              setShowUserMenu((prev) => {
+                if (prev) setShowPresencePicker(false);
+                return !prev;
+              });
+            }}
             className={cn(
               "flex items-center gap-2 p-1 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all relative",
               showUserMenu && "bg-zinc-100 dark:bg-zinc-800"
@@ -378,266 +382,254 @@ export const Navbar = () => {
             <ChevronDown size={14} className={cn("text-zinc-400 transition-transform duration-200", showUserMenu && "rotate-180")} />
           </button>
 
-          {/* User Dropdown Menu */}
-          {showUserMenu && (
-            <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl shadow-black/10 dark:shadow-black/40 overflow-hidden py-1 z-[60] animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">{displayName}</p>
-                  <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded uppercase tracking-tight shrink-0">
-                    {platformUser?.position || platformUser?.role?.replace(/_/g, ' ') || 'User'}
-                  </span>
+          {/* User Dropdown Menu (Google Account Style) */}
+          {showUserMenu && (() => {
+            const presenceOptions = [
+              { id: 'AVAILABLE' as const, label: 'Available', dot: 'bg-emerald-500' },
+              { id: 'AWAY_TWIN' as const, label: 'Away — Twin Active', dot: 'bg-amber-500' },
+              { id: 'NIGHT_SHIFT' as const, label: 'Night Shift', dot: 'bg-purple-500' },
+              { id: 'OFFLINE' as const, label: 'Twin Off', dot: 'bg-zinc-400' },
+            ];
+            const currentPresence = presenceOptions.find((p) => p.id === presenceStatus) || presenceOptions[0];
+            const roleLabel = (platformUser?.position || platformUser?.role?.replace(/_/g, ' ') || '')
+              .toLowerCase()
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+            const queueReady = isQueueActive && !isQueuePaused && presenceStatus === 'AVAILABLE';
+
+            return (
+              <div className="absolute right-0 top-full mt-2 w-72 bg-[#f8f9fa] dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xl shadow-black/10 dark:shadow-black/40 p-2 space-y-1.5 z-[60] animate-in fade-in slide-in-from-top-2 duration-150">
+                {/* Identity Card */}
+                <div className="bg-white dark:bg-zinc-950/60 rounded-xl px-3.5 py-3 border border-zinc-200/60 dark:border-zinc-800/80">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center overflow-hidden shrink-0">
+                      {avatarUrl ? (
+                        <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+                      ) : (
+                        <UserIcon size={18} className="text-zinc-500 dark:text-zinc-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
+                        {displayName}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                        {user?.email}
+                      </p>
+                      {roleLabel && (
+                        <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+                          {roleLabel}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <LicenseGate>
+                    <button
+                      type="button"
+                      onClick={() => openAccountWithTab('profile')}
+                      className="mt-3 w-full py-1.5 px-3 rounded-full border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-colors"
+                    >
+                      Manage account
+                    </button>
+                  </LicenseGate>
                 </div>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{user?.email}</p>
-              </div>
-              
-              {/* Presence Status Selector (Teams Style) */}
-              <div className="p-1 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/20 dark:bg-zinc-950/20 space-y-0.5">
-                <div className="px-3 py-1 flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase text-zinc-400 tracking-wider">Digital Twin</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPresenceStatus(presenceStatus === 'OFFLINE' ? 'AVAILABLE' : 'OFFLINE');
-                    }}
-                    className={cn(
-                      "text-[9px] font-bold px-2 py-0.5 rounded-full transition-all flex items-center gap-1",
-                      presenceStatus !== 'OFFLINE'
-                        ? "bg-indigo-500 text-white shadow-sm shadow-indigo-500/20"
-                        : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500"
+
+                {/* Status & Queue Card */}
+                <div className="bg-white dark:bg-zinc-950/60 rounded-xl border border-zinc-200/60 dark:border-zinc-800/80 overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                  {/* Collapsible Presence Picker */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowPresencePicker((prev) => !prev);
+                      }}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5 font-medium">
+                        <span className={cn("w-2 h-2 rounded-full shrink-0", currentPresence.dot)} />
+                        {currentPresence.label}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        className={cn(
+                          "text-zinc-400 transition-transform duration-150",
+                          showPresencePicker && "rotate-180"
+                        )}
+                      />
+                    </button>
+
+                    {showPresencePicker && (
+                      <div className="px-1.5 pb-1.5 pt-0.5 space-y-0.5 bg-zinc-50/70 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800/80">
+                        {presenceOptions.map((option) => {
+                          const isSelected = presenceStatus === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPresenceStatus(option.id);
+                                setShowPresencePicker(false);
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors",
+                                isSelected
+                                  ? "bg-zinc-200/70 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium"
+                                  : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-zinc-100"
+                              )}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <span className={cn("w-2 h-2 rounded-full shrink-0", option.dot)} />
+                                {option.label}
+                              </span>
+                              {isSelected && <Check size={13} className="text-zinc-600 dark:text-zinc-300" />}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
-                  >
-                    {presenceStatus !== 'OFFLINE' ? 'ENABLED' : 'DISABLED'}
-                  </button>
-                </div>
+                  </div>
 
-                <button
-                  onClick={() => { setPresenceStatus('AVAILABLE'); setShowUserMenu(false); }}
-                  className={cn(
-                    "w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium rounded-lg transition-colors",
-                    presenceStatus === 'AVAILABLE' ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold" : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    Available
-                  </div>
-                  {presenceStatus === 'AVAILABLE' && <span className="text-[9px] font-bold">Active</span>}
-                </button>
-                <button
-                  onClick={() => { setPresenceStatus('AWAY_TWIN'); setShowUserMenu(false); }}
-                  className={cn(
-                    "w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium rounded-lg transition-colors",
-                    presenceStatus === 'AWAY_TWIN' ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold" : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 flex items-center justify-center text-white">
-                      <Sparkles size={6} />
-                    </span>
-                    Away — Twin Active
-                  </div>
-                  {presenceStatus === 'AWAY_TWIN' && <span className="text-[9px] font-bold">Active</span>}
-                </button>
-                <button
-                  onClick={() => { setPresenceStatus('NIGHT_SHIFT'); setShowUserMenu(false); }}
-                  className={cn(
-                    "w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium rounded-lg transition-colors",
-                    presenceStatus === 'NIGHT_SHIFT' ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold" : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-purple-600" />
-                    Night Shift Mode
-                  </div>
-                  {presenceStatus === 'NIGHT_SHIFT' && <span className="text-[9px] font-bold">Active</span>}
-                </button>
-                <button
-                  onClick={() => { setPresenceStatus('OFFLINE'); setShowUserMenu(false); }}
-                  className={cn(
-                    "w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium rounded-lg transition-colors",
-                    presenceStatus === 'OFFLINE' ? "bg-zinc-500/10 text-zinc-500 font-bold" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-zinc-400" />
-                    Twin Disabled (Off)
-                  </div>
-                  {presenceStatus === 'OFFLINE' && <span className="text-[9px] font-bold">Off</span>}
-                </button>
-
-                {/* Unified Service Desk Queue Readiness Toggle */}
-                <div className="pt-1 mt-1 border-t border-zinc-100 dark:border-zinc-800/80 px-2 pb-1">
+                  {/* Service Desk Queue Readiness */}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleQueuePaused();
                     }}
-                    className={cn(
-                      "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors",
-                      activeVoiceCall
-                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
-                        : activeWrapUpSessionId
-                        ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300"
-                        : isQueueActive
-                        ? "bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300"
-                        : "bg-zinc-100/80 dark:bg-zinc-800/70 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400"
-                    )}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors"
                   >
-                    <span className="flex items-center gap-1.5">
+                    <span className="font-medium">
+                      {activeVoiceCall
+                        ? "Service Desk · On call"
+                        : activeWrapUpSessionId
+                        ? "Service Desk · Wrapping up"
+                        : "Service Desk Queue"}
+                    </span>
+                    {activeVoiceCall || activeWrapUpSessionId ? (
+                      <span className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span
+                          className={cn(
+                            "w-1.5 h-1.5 rounded-full",
+                            activeVoiceCall ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+                          )}
+                        />
+                        {activeVoiceCall ? "Live" : "Wrap-up"}
+                      </span>
+                    ) : (
                       <span
                         className={cn(
-                          "w-1.5 h-1.5 rounded-full",
-                          activeVoiceCall
-                            ? "bg-indigo-600 animate-ping"
-                            : activeWrapUpSessionId
-                            ? "bg-amber-500"
-                            : isQueueActive
-                            ? "bg-emerald-500"
-                            : "bg-zinc-400"
+                          "w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0",
+                          queueReady
+                            ? "bg-indigo-600 justify-end"
+                            : "bg-zinc-200 dark:bg-zinc-700 justify-start"
                         )}
-                      />
-                      {activeVoiceCall
-                        ? "Service Desk: On Call"
-                        : activeWrapUpSessionId
-                        ? "Service Desk: Wrapping Up"
-                        : isQueueActive
-                        ? "Service Desk Queue: Active"
-                        : "Service Desk Queue: Paused"}
-                    </span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider opacity-75">
-                      {isQueuePaused || presenceStatus !== 'AVAILABLE' ? 'Resume' : 'Pause'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Digital Twin Studio & Handover Links */}
-              <div className="p-1 border-b border-zinc-100 dark:border-zinc-800">
-                <button 
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-colors group"
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    setIsSettingsOpen(true);
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    <Sparkles size={14} className="text-indigo-500 group-hover:rotate-12 transition-transform" />
-                    Aurora Twin Studio
-                  </div>
-                  <span className="text-[9px] bg-indigo-500/10 text-indigo-500 px-1.5 py-0.5 rounded font-extrabold uppercase">
-                    Config
-                  </span>
-                </button>
-
-                <button 
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-lg transition-colors group"
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    setIsHandoverOpen(true);
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    <Sun size={14} className="text-amber-500" />
-                    Morning Handover Digest
-                  </div>
-                  {pendingDraftsCount > 0 && (
-                    <span className="text-[10px] bg-amber-500 text-white px-1.5 py-0.2 rounded-full font-bold">
-                      {pendingDraftsCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              {/* Workforce & HR Hub */}
-              <div className="p-1 border-b border-zinc-100 dark:border-zinc-800">
-                <button
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-colors group"
-                  onClick={() => openAccountWithTab('hr-overview')}
-                >
-                  <div className="flex items-center gap-2">
-                    <Briefcase size={14} className="text-indigo-500 group-hover:scale-110 transition-transform" />
-                    My Workplace & HR Hub
-                  </div>
-                  <span className="text-[9px] bg-indigo-500/10 text-indigo-500 px-1.5 py-0.5 rounded font-extrabold uppercase">
-                    Hub
-                  </span>
-                </button>
-
-                {/* Quick Action Chips */}
-                <div className="grid grid-cols-3 gap-1 px-1 pt-1 pb-1">
-                  <button
-                    onClick={() => openAccountWithTab('hr-leave')}
-                    className="flex flex-col items-center justify-center p-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-zinc-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 text-[10px] font-medium transition-colors border border-zinc-200/60 dark:border-zinc-700/60"
-                  >
-                    <Plane size={12} className="mb-0.5 text-indigo-500" />
-                    Leave
-                  </button>
-                  <button
-                    onClick={() => openAccountWithTab('hr-timesheet')}
-                    className="flex flex-col items-center justify-center p-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/60 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 text-[10px] font-medium transition-colors border border-zinc-200/60 dark:border-zinc-700/60"
-                  >
-                    <Clock size={12} className="mb-0.5 text-purple-500" />
-                    Hours
-                  </button>
-                  <button
-                    onClick={() => openAccountWithTab('hr-requests')}
-                    className="flex flex-col items-center justify-center p-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 text-[10px] font-medium transition-colors border border-zinc-200/60 dark:border-zinc-700/60"
-                  >
-                    <FileText size={12} className="mb-0.5 text-emerald-500" />
-                    Claims
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-1">
-                <button 
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-white/5 rounded-lg transition-colors group"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleTheme();
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    {theme === 'light' ? (
-                      <Sun size={14} className="text-zinc-400 group-hover:text-indigo-500 transition-colors" />
-                    ) : (
-                      <Moon size={14} className="text-zinc-400 group-hover:text-indigo-500 transition-colors" />
+                      >
+                        <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
+                      </span>
                     )}
-                    Appearance
-                  </div>
-                  <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
-                    {theme}
-                  </span>
-                </button>
-                <LicenseGate>
-                  <button 
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-white/5 rounded-lg transition-colors group"
-                    onClick={() => openAccountWithTab('profile')}
-                  >
-                    <SettingsIcon size={14} className="text-zinc-400 group-hover:text-indigo-500 transition-colors" />
-                    Account Settings
                   </button>
-                </LicenseGate>
-              </div>
+                </div>
 
-              <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-1" />
+                {/* Workspace Links Card */}
+                <div className="bg-white dark:bg-zinc-950/60 rounded-xl border border-zinc-200/60 dark:border-zinc-800/80 p-1">
+                  <button
+                    type="button"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/5 rounded-lg transition-colors"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      setIsSettingsOpen(true);
+                    }}
+                  >
+                    <Sparkles size={15} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
+                    Twin Studio
+                  </button>
 
-              <div className="p-1">
-                <button 
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    logout();
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors group"
-                >
-                  <LogOut size={14} className="text-red-500 group-hover:scale-110 transition-transform" />
-                  Log Out
-                </button>
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/5 rounded-lg transition-colors"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      setIsHandoverOpen(true);
+                    }}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Sun size={15} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
+                      Morning Handover
+                    </span>
+                    {pendingDraftsCount > 0 && (
+                      <span className="text-[10px] font-semibold bg-indigo-600 text-white px-1.5 py-0.5 rounded-full leading-none">
+                        {pendingDraftsCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/5 rounded-lg transition-colors"
+                    onClick={() => openAccountWithTab('hr-overview')}
+                  >
+                    <Briefcase size={15} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
+                    Workplace & HR
+                  </button>
+                </div>
+
+                {/* Quiet Footer Bar */}
+                <div className="flex items-center justify-between pt-0.5 px-1">
+                  <div
+                    className="inline-flex items-center bg-zinc-200/70 dark:bg-zinc-800 p-0.5 rounded-full"
+                    role="group"
+                    aria-label="Appearance"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (theme !== 'light') toggleTheme();
+                      }}
+                      className={cn(
+                        "p-1.5 rounded-full transition-colors",
+                        theme === 'light'
+                          ? "bg-white text-zinc-800 shadow-sm"
+                          : "text-zinc-500 hover:text-zinc-300"
+                      )}
+                      title="Light mode"
+                    >
+                      <Sun size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (theme !== 'dark') toggleTheme();
+                      }}
+                      className={cn(
+                        "p-1.5 rounded-full transition-colors",
+                        theme === 'dark'
+                          ? "bg-zinc-700 text-zinc-100 shadow-sm"
+                          : "text-zinc-500 hover:text-zinc-700"
+                      )}
+                      title="Dark mode"
+                    >
+                      <Moon size={12} />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      logout();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                  >
+                    <LogOut size={13} className="text-zinc-500 dark:text-zinc-400" />
+                    Sign out
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </header>

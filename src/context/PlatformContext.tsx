@@ -7,8 +7,7 @@ import { MenuConfig } from '../types/menu';
 import { systemDefaultMenuConfig } from '../config/menuDefaults';
 import { toast } from 'sonner';
 import { slugify } from '../lib/utils';
-import { EmailNotificationToast } from '../components/Apps/Inbox/EmailNotificationToast';
-import { playChimeSound, playEmailNotificationSound } from '../lib/audioNotification';
+import { playChimeSound } from '../lib/audioNotification';
 import {
   WorkspaceAppDisplayMode,
   getWorkspaceAppById,
@@ -1307,8 +1306,6 @@ export const PlatformProvider = ({ children }: { children: ReactNode }) => {
   }).length, [notifications, isDevUser]);
 
   const [inboxUnreadCount, setInboxUnreadCount] = useState<number>(0);
-  const lastInboxAccountSyncRef = useRef<number>(0);
-
   const refreshInboxUnreadCount = useCallback(async () => {
     if (!tenant?.id || (typeof document !== 'undefined' && document.hidden)) return;
     const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
@@ -1320,69 +1317,13 @@ export const PlatformProvider = ({ children }: { children: ReactNode }) => {
     };
 
     try {
-      // 1. Only trigger heavy remote account IMAP/OAuth sync at most once every 3 minutes in background
-      const now = Date.now();
-      if (now - lastInboxAccountSyncRef.current > 180000) {
-        lastInboxAccountSyncRef.current = now;
-        const accsRes = await fetch(`${API_BASE_URL}/api/inbox/accounts`, {
-          headers
-        });
-        if (accsRes.ok) {
-          const accsData = await accsRes.json();
-          const accounts = accsData.accounts || [];
-          for (const acc of accounts) {
-            if (acc.status === 'CONNECTED' && acc.type === 'PERSONAL') {
-              const syncRes = await fetch(`${API_BASE_URL}/api/inbox/accounts/${acc.id}/sync`, {
-                method: 'POST',
-                headers
-              });
-              if (syncRes.ok) {
-                const syncData = await syncRes.json();
-                if (syncData.newThreads && syncData.newThreads.length > 0) {
-                  playEmailNotificationSound();
-                  syncData.newThreads.forEach((nt: any) => {
-                    toast.custom((t) => (
-                      <EmailNotificationToast
-                        toastId={t}
-                        payload={nt}
-                        onOpenThread={(id) => {
-                          window.location.href = `/workspace/apps/inbox?threadId=${id}`;
-                        }}
-                        onMarkRead={async (id) => {
-                          await fetch(`${API_BASE_URL}/api/inbox/threads/${id}/actions`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json', ...headers },
-                            body: JSON.stringify({ action: 'markRead', value: true })
-                          });
-                          refreshInboxUnreadCount();
-                        }}
-                        onArchive={async (id) => {
-                          await fetch(`${API_BASE_URL}/api/inbox/threads/${id}/actions`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json', ...headers },
-                            body: JSON.stringify({ action: 'archive', value: true })
-                          });
-                          refreshInboxUnreadCount();
-                        }}
-                      />
-                    ), { duration: 8000 });
-                  });
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 2. Compute unread count
-      const res = await fetch(`${API_BASE_URL}/api/inbox/threads?folder=inbox`, {
+      // Lightweight count-only query (background IMAP sync is handled server-side by runBackgroundInboxPoller)
+      const res = await fetch(`${API_BASE_URL}/api/inbox/unread-count`, {
         headers
       });
       if (res.ok) {
         const data = await res.json();
-        const threads = data.threads || [];
-        const unread = threads.filter((t: any) => !t.isRead && t.folder === 'inbox').length;
-        setInboxUnreadCount(unread);
+        setInboxUnreadCount(typeof data.unreadCount === 'number' ? data.unreadCount : 0);
       }
     } catch (_) {}
   }, [tenant?.id, session?.access_token]);

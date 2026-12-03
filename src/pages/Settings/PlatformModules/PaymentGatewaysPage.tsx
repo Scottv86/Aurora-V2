@@ -1,54 +1,99 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CreditCard, SlidersHorizontal } from 'lucide-react';
 import { usePlatform } from '../../../hooks/usePlatform';
-import { PaymentGatewaysTab } from '../../../components/Platform/Payments/PaymentGatewaysTab';
-import { ArrowLeft } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { PageHeader } from '../../../components/UI/PageHeader';
-import { Button } from '../../../components/UI/Primitives';
+import {
+  PaymentGatewaysTab,
+  PaymentGatewaysTabKey,
+} from '../../../components/Platform/Payments/PaymentGatewaysTab';
+import {
+  SettingsSubNavLayout,
+  SettingsSubNavItem,
+} from '../../../components/Settings/SettingsSubNavLayout';
+import { CONFIGURE_SECONDARY_BTN } from '../../../components/Settings/ConfigurePrimitives';
+import { PageLoader } from '../../../components/UI/PageLoader';
+
+const resolveTabFromParam = (param: string | null): PaymentGatewaysTabKey => {
+  if (param === 'gateways' || param === 'accounts') return 'GATEWAYS';
+  return 'CHANNELS';
+};
 
 export const PaymentGatewaysPage: React.FC = () => {
   const { tenant } = usePlatform();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [activeTab, setActiveTab] = useState<PaymentGatewaysTabKey>(() =>
+    resolveTabFromParam(searchParams.get('tab'))
+  );
+  const [connectionsCount, setConnectionsCount] = useState<number>(0);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'gateways' || tabParam === 'accounts') {
+      setActiveTab('GATEWAYS');
+    } else if (tabParam === 'pos' || tabParam === 'channels') {
+      setActiveTab('CHANNELS');
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (next: string) => {
+    const tabKey: PaymentGatewaysTabKey = next === 'GATEWAYS' ? 'GATEWAYS' : 'CHANNELS';
+    setActiveTab(tabKey);
+    setSearchParams(tabKey === 'GATEWAYS' ? { tab: 'gateways' } : { tab: 'channels' });
+  };
 
   if (!tenant?.id) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8 bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-500 dark:text-zinc-400 text-sm">
-        Loading workspace context...
+      <div className="flex-1 min-h-[calc(100vh-4rem)] bg-zinc-50/40 dark:bg-zinc-950 flex flex-col">
+        <PageLoader variant="panel" label="Loading workspace context..." />
       </div>
     );
   }
 
-  return (
-    <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
-      {/* Standardized Header */}
-      <PageHeader
-        title={
-          <div className="flex items-center gap-2.5">
-            <span>Payment Gateways & Hardware Terminals</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 uppercase font-bold">
-              Universal Acquirer Hub
-            </span>
-          </div>
-        }
-        description="Configure third-party payment gateways, bank merchant accounts, EFTPOS card readers, and webhooks across POS, Invoices, and Online Portals."
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => navigate('/workspace/settings/platform-modules/transactions')}
-              className="h-9 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              <span>View Transactions Ledger</span>
-            </Button>
-          </div>
-        }
-      />
+  const subNavItems: SettingsSubNavItem[] = [
+    {
+      id: 'CHANNELS',
+      label: 'Sales Channels & POS',
+      icon: SlidersHorizontal,
+    },
+    {
+      id: 'GATEWAYS',
+      label: 'Connected Gateways & Terminals',
+      icon: CreditCard,
+      badge: connectionsCount,
+    },
+  ];
 
-      {/* Main Content */}
-      <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10">
-        <PaymentGatewaysTab tenantId={tenant.id} />
-      </div>
-    </div>
+  return (
+    <SettingsSubNavLayout
+      title="Payments & Point of Sale"
+      description="Configure third-party payment gateways, bank merchant accounts, EFTPOS card readers, and webhooks across POS, invoices, and online portals."
+      icon={CreditCard}
+      sectionTitle="Payments & POS"
+      items={subNavItems}
+      activeId={activeTab}
+      onTabChange={handleTabChange}
+      actions={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/workspace/settings/platform-modules/transactions')}
+            className={CONFIGURE_SECONDARY_BTN}
+          >
+            <ArrowLeft size={13} />
+            <span>Transactions ledger</span>
+          </button>
+        </div>
+      }
+    >
+      <PaymentGatewaysTab
+        tenantId={tenant.id}
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        onConnectionsCountChange={setConnectionsCount}
+      />
+    </SettingsSubNavLayout>
   );
 };
 

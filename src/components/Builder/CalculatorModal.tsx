@@ -1826,8 +1826,18 @@ export const CalculatorModal = ({
                             value={variableSearch}
                             onChange={(e) => setVariableSearch(e.target.value)}
                             placeholder="Search variables..."
-                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-[10px] font-medium focus:outline-none focus:border-indigo-500/50 transition-all shadow-sm"
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-8 py-2 text-[10px] font-medium focus:outline-none focus:border-indigo-500/50 transition-all shadow-sm"
                           />
+                          {variableSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setVariableSearch('')}
+                              aria-label="Clear search"
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
                         </div>
                         
                         <div className="flex gap-1 overflow-x-auto no-scrollbar pb-1">
@@ -2469,26 +2479,42 @@ export const CalculatorModal = ({
                                 value={findText}
                                 onChange={(e) => setFindText(e.target.value)}
                                 placeholder="Find..."
-                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-8 pr-20 py-1.5 text-[10px] focus:outline-none focus:border-indigo-500 transition-all"
+                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-8 pr-28 py-1.5 text-[10px] focus:outline-none focus:border-indigo-500 transition-all"
                               />
-                              {findMatches.length > 0 && (
-                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded text-[8px] font-black text-zinc-400 select-none">
-                                  <span>{currentMatchIndex + 1} of {findMatches.length}</span>
-                                  <div className="w-px h-2 bg-zinc-100 dark:bg-zinc-800 mx-0.5" />
-                                  <div className="flex items-center">
-                                    <button 
-                                      onClick={() => setCurrentMatchIndex(prev => (prev - 1 + findMatches.length) % findMatches.length)}
-                                      className="p-0.5 hover:text-indigo-500 transition-colors"
+                              {(findText || findMatches.length > 0) && (
+                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                  {findMatches.length > 0 && (
+                                    <div className="flex items-center gap-1.5 px-2 py-0.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded text-[8px] font-black text-zinc-400 select-none">
+                                      <span>{currentMatchIndex + 1} of {findMatches.length}</span>
+                                      <div className="w-px h-2 bg-zinc-100 dark:bg-zinc-800 mx-0.5" />
+                                      <div className="flex items-center">
+                                        <button 
+                                          type="button"
+                                          onClick={() => setCurrentMatchIndex(prev => (prev - 1 + findMatches.length) % findMatches.length)}
+                                          className="p-0.5 hover:text-indigo-500 transition-colors"
+                                        >
+                                          <ChevronDown size={10} className="rotate-180" />
+                                        </button>
+                                        <button 
+                                          type="button"
+                                          onClick={() => setCurrentMatchIndex(prev => (prev + 1) % findMatches.length)}
+                                          className="p-0.5 hover:text-indigo-500 transition-colors"
+                                        >
+                                          <ChevronDown size={10} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {findText && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setFindText('')}
+                                      aria-label="Clear search"
+                                      className="p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                     >
-                                      <ChevronDown size={10} className="rotate-180" />
+                                      <X size={12} />
                                     </button>
-                                    <button 
-                                      onClick={() => setCurrentMatchIndex(prev => (prev + 1) % findMatches.length)}
-                                      className="p-0.5 hover:text-indigo-500 transition-colors"
-                                    >
-                                      <ChevronDown size={10} />
-                                    </button>
-                                  </div>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -3145,8 +3171,18 @@ export const CalculatorModal = ({
                               value={docsSearch}
                               onChange={(e) => setDocsSearch(e.target.value)}
                               placeholder="Search for functions or syntax..."
-                              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl pl-12 pr-4 py-3 text-sm font-medium focus:outline-none focus:border-indigo-500 transition-all shadow-sm"
+                              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl pl-12 pr-9 py-3 text-sm font-medium focus:outline-none focus:border-indigo-500 transition-all shadow-sm"
                             />
+                            {docsSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setDocsSearch('')}
+                                aria-label="Clear search"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <X size={14} />
+                              </button>
+                            )}
                           </div>
                           <button 
                             onClick={() => setShowDocs(false)}

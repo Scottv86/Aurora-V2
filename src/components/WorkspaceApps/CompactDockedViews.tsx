@@ -15,6 +15,7 @@ import {
   ExternalLink,
   StickyNote,
   Bell,
+  X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -199,8 +200,18 @@ export const CompactNotesView: React.FC<CompactDockedViewProps> = ({ compactLeve
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search notes..."
-            className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md outline-none focus:ring-1 focus:ring-blue-500 text-zinc-900 dark:text-zinc-100"
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md outline-none focus:ring-1 focus:ring-blue-500 text-zinc-900 dark:text-zinc-100"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
         <button
           onClick={() => setCreating((v) => !v)}
@@ -586,8 +597,18 @@ export const CompactInboxView: React.FC<CompactDockedViewProps> = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search mail..."
-            className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md outline-none focus:ring-1 focus:ring-blue-500"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 

@@ -10,7 +10,8 @@ import {
   Paperclip, 
   CheckSquare, 
   Square, 
-  Layers
+  Layers,
+  X
 } from 'lucide-react';
 import { EmailThread, InboxFolder, AdvancedSearchFilters } from '../../../types/inbox';
 import { cn } from '../../../lib/utils';
@@ -330,24 +331,48 @@ export const InboxThreadList: React.FC<InboxThreadListProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[10px] font-semibold text-zinc-500 block mb-1">From (Sender)</label>
-                <input
-                  type="text"
-                  placeholder="sender@domain.com"
-                  value={advFilters.from || ''}
-                  onChange={(e) => setAdvFilters(prev => ({ ...prev, from: e.target.value }))}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="sender@domain.com"
+                    value={advFilters.from || ''}
+                    onChange={(e) => setAdvFilters(prev => ({ ...prev, from: e.target.value }))}
+                    className="w-full pl-2.5 pr-7 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+                  />
+                  {advFilters.from && (
+                    <button
+                      type="button"
+                      onClick={() => setAdvFilters(prev => ({ ...prev, from: '' }))}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>
                 <label className="text-[10px] font-semibold text-zinc-500 block mb-1">Subject Contains</label>
-                <input
-                  type="text"
-                  placeholder="Invoice, Urgent, etc."
-                  value={advFilters.subject || ''}
-                  onChange={(e) => setAdvFilters(prev => ({ ...prev, subject: e.target.value }))}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Invoice, Urgent, etc."
+                    value={advFilters.subject || ''}
+                    onChange={(e) => setAdvFilters(prev => ({ ...prev, subject: e.target.value }))}
+                    className="w-full pl-2.5 pr-7 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+                  />
+                  {advFilters.subject && (
+                    <button
+                      type="button"
+                      onClick={() => setAdvFilters(prev => ({ ...prev, subject: '' }))}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

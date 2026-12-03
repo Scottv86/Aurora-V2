@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Zap, Plus, Globe, Shield } from 'lucide-react';
+import { Search, Zap, Plus, Globe, Shield, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AuroraSpinner } from '../UI/Primitives';
 import {
@@ -101,8 +101,18 @@ export const ConnectorModal: React.FC<ConnectorModalProps> = ({
                   placeholder="Search connectors..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 transition-colors"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
             </div>
 

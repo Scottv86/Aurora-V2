@@ -219,12 +219,17 @@ export async function logRecordActivity(params: RecordActivityInput) {
     } = params;
 
     // Resolve actor if partial
-    let actor: ActivityActor = providedActor || {
-      id: actorId,
-      name: 'System',
-      email: '',
-      type: actorId === 'system' ? 'SYSTEM' : 'USER'
-    };
+    const stripDataUri = (url?: string | null) =>
+      url && !url.startsWith('data:') ? url : undefined;
+
+    let actor: ActivityActor = providedActor
+      ? { ...providedActor, avatarUrl: stripDataUri(providedActor.avatarUrl) }
+      : {
+          id: actorId,
+          name: 'System',
+          email: '',
+          type: actorId === 'system' ? 'SYSTEM' : 'USER'
+        };
 
     if ((!providedActor || !providedActor.name || providedActor.name === 'System') && actorId && actorId !== 'system') {
       try {
@@ -242,7 +247,7 @@ export async function logRecordActivity(params: RecordActivityInput) {
             id: member.id,
             name: `${member.firstName || ''} ${member.familyName || ''}`.trim() || member.workEmail || 'Tenant Member',
             email: member.workEmail || member.personalEmail || '',
-            avatarUrl: member.avatarUrl,
+            avatarUrl: stripDataUri(member.avatarUrl),
             role: member.roleId,
             type: member.isSynthetic ? 'AI_AGENT' : 'USER'
           };

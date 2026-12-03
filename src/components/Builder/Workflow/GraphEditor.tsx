@@ -1360,6 +1360,11 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     [edges, selectedEdgeId, activeDropTarget, handleOpenInsertPicker, handleSelectEdge]
   );
 
+  // Track the last hydrated/synced graph serialization so initial normalization & auto-layout
+  // never falsely trigger parent onChange / dirty state.
+  const lastSyncedGraphJsonRef = React.useRef<string | null>(null);
+  const isHydratingGraphRef = React.useRef<boolean>(true);
+
   // Sync changes back to parent
   React.useEffect(() => {
     const updatedWorkflow: Workflow = {
@@ -1396,19 +1401,25 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
         };
       })
     };
-    
-    // Avoid circular updates by comparing serialized content
+
     const currentSerialized = JSON.stringify(updatedWorkflow);
-    const previousSerialized = JSON.stringify(workflow);
-    
-    if (currentSerialized !== previousSerialized) {
+    if (isHydratingGraphRef.current || lastSyncedGraphJsonRef.current === null) {
+      lastSyncedGraphJsonRef.current = currentSerialized;
+      isHydratingGraphRef.current = false;
+      return;
+    }
+
+    if (currentSerialized !== lastSyncedGraphJsonRef.current) {
+      lastSyncedGraphJsonRef.current = currentSerialized;
       onChange(updatedWorkflow);
     }
-  }, [nodes, edges, onChange, workflow]);
+  }, [nodes, edges, onChange, workflow?.id, workflow?.name]);
 
   // Re-initialize and auto-layout when switching workflows
   React.useEffect(() => {
     if (workflow) {
+      isHydratingGraphRef.current = true;
+      lastSyncedGraphJsonRef.current = null;
       const laidOut = buildGraphFromWorkflow(workflow);
       setNodes(laidOut.nodes as any);
       setEdges(laidOut.edges as any);
@@ -1448,8 +1459,18 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                 placeholder="Search nodes..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-2.5 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors placeholder-zinc-400"
+                className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-8 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors placeholder-zinc-400"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <CloseIcon size={13} />
+                </button>
+              )}
             </div>
             <button
               type="button"

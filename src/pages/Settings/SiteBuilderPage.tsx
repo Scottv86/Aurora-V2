@@ -229,20 +229,34 @@ export const SiteBuilderPage: React.FC = () => {
   const [navLinkStyle, setNavLinkStyle] = useState<SiteThemeConfig['navLinkStyle']>('underline');
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const isInitializedRef = React.useRef(false);
 
-  // Track site modifications
-  useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
-    }
-  }, [
+  // Track site modifications via baseline snapshot (immune to StrictMode & async hydration)
+  const serializedSiteState = useMemo(() => JSON.stringify({
+    name, description, category, type, domain, status, access,
+    accentColor, logoUrl, headerTitle, footerText, headerLayout,
+    pages, navItems, metaTitle, metaDescription, ogImageUrl, noIndex, canonicalUrl,
+    fontFamily, borderRadius, fontScale, headScripts, bodyScripts, customCss,
+    navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig
+  }), [
     name, description, category, type, domain, status, access,
     accentColor, logoUrl, headerTitle, footerText, headerLayout,
     pages, navItems, metaTitle, metaDescription, ogImageUrl, noIndex, canonicalUrl,
     fontFamily, borderRadius, fontScale, headScripts, bodyScripts, customCss,
     navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig
   ]);
+  const baselineSiteSnapshotRef = React.useRef<string | null>(null);
+  const pendingSiteBaselineRef = React.useRef<boolean>(true);
+
+  useEffect(() => {
+    if (loading) return;
+    if (pendingSiteBaselineRef.current || baselineSiteSnapshotRef.current === null) {
+      baselineSiteSnapshotRef.current = serializedSiteState;
+      pendingSiteBaselineRef.current = false;
+      setIsDirty(false);
+      return;
+    }
+    setIsDirty(serializedSiteState !== baselineSiteSnapshotRef.current);
+  }, [serializedSiteState, loading]);
 
   const handleApplyPresetTheme = (preset: PresetTheme) => {
     setAccentColor(preset.accentColor);
@@ -625,10 +639,8 @@ export const SiteBuilderPage: React.FC = () => {
           console.warn('Failed to load saved searches for site builder:', searchErr);
         }
 
-        setTimeout(() => {
-          isInitializedRef.current = true;
-          setIsDirty(false);
-        }, 150);
+        pendingSiteBaselineRef.current = true;
+        setIsDirty(false);
 
       } catch (err: any) {
         toast.error(err.message || 'Failed to load site details.');
@@ -1320,12 +1332,15 @@ export const SiteBuilderPage: React.FC = () => {
       if (isNew) {
         updated = await SiteService.createSite(updatedData);
         setSite(updated);
+        baselineSiteSnapshotRef.current = serializedSiteState;
+        pendingSiteBaselineRef.current = true;
         setIsDirty(false);
         toast.success(`Multi-page site "${name}" created and saved successfully!`);
         navigate(`/workspace/settings/builder/site/${updated.id}`, { replace: true });
       } else {
         updated = await SiteService.updateSite(site.id, updatedData);
         setSite(updated);
+        baselineSiteSnapshotRef.current = serializedSiteState;
         setIsDirty(false);
         toast.success(`Multi-page site "${name}" saved successfully!`);
       }
@@ -3511,8 +3526,18 @@ export const SiteBuilderPage: React.FC = () => {
                               placeholder="Search articles..."
                               value={kbQuery}
                               onChange={e => setKbQuery(e.target.value)}
-                              className="w-full pl-9 pr-3 py-2 bg-zinc-950/60 border border-zinc-800 rounded-xl text-xs"
+                              className="w-full pl-9 pr-8 py-2 bg-zinc-950/60 border border-zinc-800 rounded-xl text-xs"
                             />
+                            {kbQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setKbQuery('')}
+                                aria-label="Clear search"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

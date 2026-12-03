@@ -408,8 +408,18 @@ export const SavedViewsSelector: React.FC<SavedViewsSelectorProps> = ({
                 placeholder="Search saved views..."
                 value={searchView}
                 onChange={(e) => setSearchView(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl pl-7 pr-2.5 py-1 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl pl-7 pr-7 py-1 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
               />
+              {searchView && (
+                <button
+                  type="button"
+                  onClick={() => setSearchView('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           )}
 

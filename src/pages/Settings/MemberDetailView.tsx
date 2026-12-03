@@ -2,10 +2,16 @@ import React, { useState, useMemo } from 'react';
 import {
   useParams,
   useNavigate,
-  useSearchParams } from 'react-router-dom';
+  useSearchParams,
+  useLocation,
+} from 'react-router-dom';
 import { useRegisterActiveEntity } from '../../context/ActiveEntityContext';
-import { motion } from 'motion/react';
-import { 
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  LayoutGrid,
   User,
   Users,
   Shield,
@@ -48,8 +54,20 @@ import { useUsers } from '../../hooks/useUsers';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { generateTrainingQuestions, compileAgentDirectives, generateAgentAvatar } from '../../services/aiService';
-import { Button, Input, Select, Badge, cn, AuroraSpinner } from '../../components/UI/Primitives';
-import { Tabs, Modal } from '../../components/UI/TabsAndModal';
+import { Badge, cn, AuroraSpinner } from '../../components/UI/Primitives';
+import { Modal } from '../../components/UI/TabsAndModal';
+import {
+  SettingsSubNavLayout,
+  SettingsSubNavGroup,
+} from '../../components/Settings/SettingsSubNavLayout';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../../components/Settings/ConfigurePrimitives';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { PermissionsTab } from '../../components/Settings/Workforce/PermissionsTab';
 import { AvatarUpload } from '../../components/Common/AvatarUpload';
@@ -97,7 +115,9 @@ const AppleLogo = ({ className = "w-4 h-4" }: { className?: string }) => (
 export const MemberDetailView = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const navState = (location.state as { backTo?: string; backLabel?: string } | null) || null;
   const { member, loading, updateMember, deleteMember } = useMember(id);
   const { refreshBilling, setBreadcrumbOverride, tenant } = usePlatform();
   const { user: authUser, session: authSession } = useAuth();
@@ -519,12 +539,19 @@ export const MemberDetailView = () => {
     setShowDeleteModal(true);
   };
 
+  const defaultBackTo = member?.isSynthetic
+    ? '/workspace/settings/platform-modules/workforce-management?tab=agents'
+    : '/workspace/settings/platform-modules/workforce-management?tab=people';
+  const defaultBackLabel = member?.isSynthetic ? 'Back to Digital Coworkers' : 'Back to People';
+  const backTo = navState?.backTo || defaultBackTo;
+  const backLabel = navState?.backLabel || defaultBackLabel;
+
   const handleConfirmDelete = async () => {
     if (!member) return;
     setIsDeleting(true);
     try {
       await deleteMember();
-      navigate('/workspace/settings/workforce');
+      navigate(defaultBackTo);
     } finally {
       setIsDeleting(false);
       setShowDeleteModal(false);
@@ -537,7 +564,7 @@ export const MemberDetailView = () => {
     try {
       const cloned = await cloneMember(id);
       if (cloned) {
-        navigate(`/workspace/settings/workforce/member/${cloned.id}`);
+        navigate(`/workspace/settings/platform-modules/workforce-management/member/${cloned.id}`);
       }
     } finally {
       setIsCloning(false);
@@ -565,220 +592,408 @@ export const MemberDetailView = () => {
 
   if (!member) {
     return (
-      <div className="p-8 text-center bg-red-500/5 border border-red-500/10 rounded-2xl">
-        <p className="text-red-500 font-medium">Member not found.</p>
-        <Button variant="ghost" className="mt-4" onClick={() => navigate('/workspace/settings/workforce')}>
-          Back to Workforce
-        </Button>
+      <div className="px-6 lg:px-8 pt-6 pb-14">
+        <div className={cn(CONFIGURE_CARD, 'p-10 text-center space-y-3 max-w-lg mx-auto')}>
+          <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200/70 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Profile not found</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            This person or digital coworker could not be found or has been removed.
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              className={CONFIGURE_SECONDARY_BTN}
+              onClick={() => navigate(backTo)}
+            >
+              <ArrowLeft size={14} />
+              {backLabel}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
+  const subNavGroups: SettingsSubNavGroup[] = member.isSynthetic
+    ? [
+        {
+          id: 'agent-profile',
+          title: 'Digital coworker',
+          items: [
+            { id: 'overview', label: 'Overview', icon: LayoutGrid },
+            { id: 'configuration', label: 'AI configuration', icon: Sparkles },
+            {
+              id: 'mailboxes',
+              label: 'Mailboxes',
+              icon: Mail,
+              badge: memberAccounts.length > 0 ? memberAccounts.length : undefined,
+            },
+          ],
+        },
+        {
+          id: 'governance',
+          title: 'Access & governance',
+          items: [
+            { id: 'permissions', label: 'Permissions', icon: Shield },
+            { id: 'ai-access', label: 'AI access', icon: Sliders },
+            { id: 'activity', label: 'Activity', icon: Activity },
+          ],
+        },
+      ]
+    : [
+        {
+          id: 'profile',
+          title: 'Profile',
+          items: [
+            { id: 'overview', label: 'Overview', icon: LayoutGrid },
+            { id: 'personal', label: 'Personal info', icon: Contact },
+            { id: 'employment', label: 'Job & placement', icon: Briefcase },
+            {
+              id: 'professional',
+              label: 'Skills & credentials',
+              icon: GraduationCap,
+              badge: skills.length > 0 ? skills.length : undefined,
+            },
+          ],
+        },
+        {
+          id: 'hr',
+          title: 'HR & operations',
+          items: [
+            {
+              id: 'contracts',
+              label: 'Contracts & pay',
+              icon: Receipt,
+              badge: hrData.contracts.length > 0 ? hrData.contracts.length : undefined,
+            },
+            { id: 'leave', label: 'Time off & hours', icon: Clock },
+            {
+              id: 'mailboxes',
+              label: 'Mailboxes',
+              icon: Mail,
+              badge: memberAccounts.length > 0 ? memberAccounts.length : undefined,
+            },
+          ],
+        },
+        {
+          id: 'governance',
+          title: 'Access & governance',
+          items: [
+            { id: 'permissions', label: 'Permissions', icon: Shield },
+            { id: 'ai-access', label: 'AI access', icon: Sliders },
+            { id: 'activity', label: 'Activity', icon: Activity },
+          ],
+        },
+      ];
+
   return (
-    <div className="flex flex-col w-full px-6 lg:px-12 py-10 space-y-8">
+    <>
+      <SettingsSubNavLayout
+        title={fullName || 'Profile'}
+        description={
+          member.isSynthetic
+            ? 'Configure digital coworker identity, AI directives, mailboxes, and access controls.'
+            : 'Manage profile details, job placement, contracts, time off, and access permissions.'
+        }
+        icon={member.isSynthetic ? Bot : User}
+        sidebarWidthClass="w-64"
+        groups={subNavGroups}
+        activeId={activeTab}
+        onTabChange={setActiveTab}
+        backAction={{
+          label: backLabel,
+          onClick: () => navigate(backTo),
+        }}
+        sidebarHeader={
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <AvatarUpload
+                currentUrl={avatarUrl}
+                onUpload={async (url) => {
+                  setAvatarUrl(url);
+                  await updateMember({ avatarUrl: url });
+                }}
+                name={fullName}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-white truncate leading-snug">
+                  {fullName}
+                </h2>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border',
+                      member.isSynthetic
+                        ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-500/25'
+                        : 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200/70 dark:border-blue-500/25'
+                    )}
+                  >
+                    {member.isSynthetic ? <Bot size={10} /> : <User size={10} />}
+                    {member.isSynthetic ? 'Digital coworker' : 'Person'}
+                  </span>
+                  {isContractor && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-700/80">
+                      Contractor
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-      {/* Profile Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-2">
-        <div className="flex items-center gap-6">
-          <AvatarUpload 
-            currentUrl={avatarUrl}
-            onUpload={async (url) => {
-              setAvatarUrl(url);
-              await updateMember({ avatarUrl: url });
-            }}
-            name={fullName}
-          />
-          <div className="space-y-4">
-             <div className="flex items-center gap-3">
-               <h1 className="text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">{fullName}</h1>
-               <UserPresenceBadge status={(member as any).status || (member as any).presenceStatus || 'AVAILABLE'} showLabel={true} />
-                <Badge variant={member.isSynthetic ? "purple" : "blue"}>
-                  {member.isSynthetic ? "AI Agent" : "Person"}
-                </Badge>
-             </div>
-             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-zinc-500 font-medium">
-                <span className="flex items-center gap-2 text-sm italic">
-                  <Mail size={14} /> {member.email}
+            <div className="space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400 px-0.5">
+              <div className="flex items-center gap-1.5">
+                <UserPresenceBadge
+                  status={(member as any).status || (member as any).presenceStatus || 'AVAILABLE'}
+                  showLabel={true}
+                />
+              </div>
+              <div className="flex items-center gap-1.5 truncate" title={member.email}>
+                <Mail size={11} className="text-zinc-400 dark:text-zinc-500 shrink-0" />
+                <span className="truncate">{member.email}</span>
+              </div>
+              <div className="flex items-center gap-1.5 tabular-nums">
+                <Calendar size={11} className="text-zinc-400 dark:text-zinc-500 shrink-0" />
+                <span>
+                  Joined {new Date(member.createdAt).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })}
                 </span>
-                <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                  <Shield size={12} /> ID: {member.id.substring(0, 12)}
-                </span>
-                <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                  <Calendar size={12} /> Joined: {new Date(member.createdAt).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })}
-                </span>
-                {isContractor && <Badge variant="zinc" className="uppercase tracking-widest text-[8px]">Contractor</Badge>}
-             </div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button 
-            variant="ghost" 
-            onClick={handleClone} 
-            disabled={isCloning}
-            className="gap-2 px-5"
-          >
-            {isCloning ? (
-              <AuroraSpinner className="h-4 w-4 text-zinc-500" />
-            ) : (
-              <Copy size={16} />
-            )}
-            Clone
-          </Button>
-          <Button 
-            variant={status === 'Active' ? 'secondary' : 'primary'}
-            onClick={handleToggleStatus}
-            disabled={isTogglingStatus}
-            className="gap-2 px-5 font-bold"
-          >
-            {isTogglingStatus ? (
-              <AuroraSpinner className="h-4 w-4 text-zinc-500" />
-            ) : status === 'Active' ? (
-              <UserX size={16} />
-            ) : (
-              <UserCheck size={16} />
-            )}
-            {status === 'Active' ? 'Deactivate' : 'Activate'}
-          </Button>
-          <Button variant="danger" onClick={handleDelete} className="gap-2 px-5 font-bold">
-            <Trash2 size={16} />
-            Delete
-          </Button>
-          <Button onClick={handleSave} disabled={isSaving} className="gap-2 px-6 font-bold">
-            {isSaving ? <AuroraSpinner className="h-4 w-4 text-white" /> : <Save size={16} />}
-            Save
-          </Button>
-        </div>
-      </div>
-
-      {/* Tabs Layout */}
-      <div className="space-y-6">
-        <Tabs 
-          tabs={member.isSynthetic ? [
-            { id: 'overview', label: 'Overview', icon: User },
-            { id: 'configuration', label: 'AI Settings', icon: Sparkles },
-            { id: 'mailboxes', label: 'Mailboxes', icon: Mail },
-            { id: 'permissions', label: 'Permissions', icon: Shield },
-            { id: 'ai-access', label: 'AI Access', icon: Sliders },
-            { id: 'activity', label: 'Activity', icon: Activity } 
-          ] : [
-            { id: 'overview', label: 'Overview', icon: User },
-            { id: 'personal', label: 'Personal', icon: Shield },
-            { id: 'employment', label: 'Job', icon: Briefcase },
-            { id: 'professional', label: 'Skills', icon: Sparkles },
-            { id: 'contracts', label: 'Contracts', icon: Receipt },
-            { id: 'leave', label: 'Time Off', icon: Clock },
-            { id: 'mailboxes', label: 'Mailboxes', icon: Mail },
-            { id: 'permissions', label: 'Permissions', icon: Shield },
-            { id: 'ai-access', label: 'AI Access', icon: Sliders },
-            { id: 'activity', label: 'Activity', icon: Activity } 
-          ]}
-          activeTab={activeTab}
-          onChange={setActiveTab}
-        />
-
-        <div className="min-h-[400px]">
+        }
+        actions={
+          <div className="flex items-center flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleClone}
+              disabled={isCloning}
+              className={CONFIGURE_SECONDARY_BTN}
+            >
+              {isCloning ? (
+                <AuroraSpinner className="h-3.5 w-3.5 text-zinc-500" />
+              ) : (
+                <Copy size={13} />
+              )}
+              Clone
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleStatus}
+              disabled={isTogglingStatus}
+              className={status === 'Active' ? CONFIGURE_SECONDARY_BTN : CONFIGURE_PRIMARY_BTN}
+            >
+              {isTogglingStatus ? (
+                <AuroraSpinner className="h-3.5 w-3.5 text-zinc-500" />
+              ) : status === 'Active' ? (
+                <UserX size={13} />
+              ) : (
+                <UserCheck size={13} />
+              )}
+              {status === 'Active' ? 'Deactivate' : 'Activate'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="h-8 px-3.5 rounded-full bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 border border-rose-200/80 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Trash2 size={13} />
+              Delete
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className={CONFIGURE_PRIMARY_BTN}
+            >
+              {isSaving ? <AuroraSpinner className="h-3.5 w-3.5 text-white" /> : <Save size={13} />}
+              Save changes
+            </button>
+          </div>
+        }
+      >
+        <div className="w-full min-h-[400px]">
           {activeTab === 'overview' && (
-            <div className="space-y-6">
-               <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-8 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-4">
-                     <h3 className="text-lg font-bold flex items-center gap-2">
-                        <Shield size={18} className="text-blue-500" /> General Info
-                     </h3>
-                     <Badge 
-                       variant={status === 'Active' ? 'blue' : 'zinc'} 
-                       className={cn(
-                         "border-none px-3",
-                         status === 'Active' ? "bg-blue-500/10 text-blue-600" : "bg-zinc-500/10 text-zinc-600"
-                       )}
-                     >
-                       {status}
-                     </Badge>
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8">
+            <div className="space-y-5">
+               <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                  <ConfigureCardHeader
+                    icon={<Shield size={16} />}
+                    tone="blue"
+                    title="General info"
+                    description="Core security role, seat allocation, and workspace status."
+                    actions={
+                      <Badge
+                        variant={status === 'Active' ? 'blue' : 'zinc'}
+                        className={cn(
+                          "border-none px-2.5 text-[11px] font-medium",
+                          status === 'Active'
+                            ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                        )}
+                      >
+                        {status}
+                      </Badge>
+                    }
+                    className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                  />
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-zinc-400">Security Role</label>
-                        <p className="text-sm text-zinc-900 dark:text-zinc-100 font-bold">{member.role}</p>
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Security role</label>
+                        <p className="text-sm text-zinc-900 dark:text-zinc-100 font-semibold">{member.role}</p>
                      </div>
                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-zinc-400">Position</label>
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Position</label>
                         {member.positionNumber ? (
-                          <div className="flex items-center gap-2">
-                            <Badge variant="blue" className="font-mono text-[10px]">{member.positionNumber}</Badge>
-                            <p className="text-sm text-zinc-900 dark:text-zinc-100 font-bold">{member.position}</p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="blue" className="font-mono text-[11px] tabular-nums">{member.positionNumber}</Badge>
+                            <p className="text-sm text-zinc-900 dark:text-zinc-100 font-semibold">{member.position}</p>
                           </div>
                         ) : (
-                          <p className="text-zinc-400 italic text-sm">Unassigned</p>
+                          <p className="text-zinc-400 dark:text-zinc-500 text-xs">Unassigned</p>
                         )}
                      </div>
                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-zinc-400">Work Arrangement</label>
-                        <p className="text-sm text-zinc-900 dark:text-zinc-100 font-bold">{workArrangements || 'Not Specified'}</p>
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Work arrangement</label>
+                        <p className="text-sm text-zinc-900 dark:text-zinc-100 font-semibold">{workArrangements || 'Not specified'}</p>
                      </div>
                      <div className="space-y-1">
-                         <label className="text-xs font-medium text-zinc-400">License Seat</label>
+                         <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">License seat</label>
                          <Badge variant="zinc" className={cn(
-                           "font-black border-none text-[10px]",
-                           licenceType === 'Developer' ? "text-indigo-500 bg-indigo-500/10" : 
-                           licenceType === 'AI Agent' || licenceType === 'AI Agent Seat' ? "text-teal-500 bg-teal-500/10" :
-                           "text-zinc-500 bg-zinc-500/10"
+                           "font-medium border-none text-[11px]",
+                           licenceType === 'Developer' ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15" : 
+                           licenceType === 'AI Agent' || licenceType === 'AI Agent Seat' ? "text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/15" :
+                           "text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800"
                          )}>{licenceType}</Badge>
                      </div>
                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-zinc-400">Status</label>
-                        <Badge variant={status === 'Active' ? 'green' : 'zinc'} className="font-black text-[10px]">
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Status</label>
+                        <Badge variant={status === 'Active' ? 'green' : 'zinc'} className="font-medium text-[11px]">
                            {status}
                         </Badge>
                      </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-6 border-t border-zinc-100 dark:border-zinc-800">
-                    <Button variant="ghost" size="sm" className="text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-indigo-600 px-0" onClick={() => setActiveTab('activity')}>
-                       <Activity size={14} className="mr-2" /> View Activity Log
-                    </Button>
-                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Last Modified: {new Date(member.updatedAt).toLocaleTimeString()}</p>
+                  <div className="flex items-center justify-between pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      className={CONFIGURE_SECONDARY_BTN}
+                      onClick={() => setActiveTab('activity')}
+                    >
+                      <Activity size={13} /> View activity log
+                    </button>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      Last modified: {new Date(member.updatedAt).toLocaleTimeString()}
+                    </p>
                   </div>
                </div>
 
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-6 shadow-sm">
-                     <h3 className="font-bold flex items-center gap-2 text-zinc-900 dark:text-white pb-3 border-b border-zinc-100 dark:border-zinc-800">
-                        <Network size={18} className="text-purple-500" /> Team
-                     </h3>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                     <ConfigureCardHeader
+                       icon={<Network size={16} />}
+                       tone="violet"
+                       title="Team"
+                       description="Primary organizational unit assignment."
+                       className="pb-3 border-b border-zinc-200/80 dark:border-zinc-800"
+                     />
                      <div className="flex flex-wrap gap-2">
                         {member.team !== "Unassigned" ? (
-                          <div className="w-full px-5 py-4 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-2xl flex items-center gap-4 hover:border-indigo-500/20 transition-colors">
-                            <div className="h-10 w-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 shadow-sm shadow-indigo-500/10">
-                              <Zap size={20} />
+                          <button
+                            type="button"
+                            disabled={!member.teamId}
+                            onClick={() => member.teamId && navigate(`/workspace/settings/platform-modules/workforce-management/teams/${member.teamId}`)}
+                            className={cn(
+                              "w-full px-4 py-3.5 bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 rounded-lg flex items-center justify-between gap-3 text-left transition-colors",
+                              member.teamId && "hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:bg-indigo-50/30 dark:hover:bg-indigo-500/5 cursor-pointer group"
+                            )}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                                <Zap size={16} />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-none mb-1">Assigned team</p>
+                                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate block">{member.team}</span>
+                              </div>
                             </div>
-                            <div>
-                              <p className="text-[10px] uppercase font-black text-zinc-400 leading-none mb-1.5 tracking-widest">Assigned Team</p>
-                              <span className="text-lg font-black text-zinc-800 dark:text-zinc-200 tracking-tight">{member.team}</span>
-                            </div>
-                          </div>
+                            {member.teamId && (
+                              <ArrowRight size={14} className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                            )}
+                          </button>
                         ) : (
-                          <p className="text-sm text-zinc-500 italic py-4 text-center w-full">No team allocation found for this member Profile.</p>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 py-4 text-center w-full">No team allocation found for this member profile.</p>
                         )}
                      </div>
                   </div>
 
-                  {!member.isSynthetic && (
-                    <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-6 shadow-sm">
-                       <h3 className="font-bold flex items-center gap-2 text-zinc-900 dark:text-white pb-3 border-b border-zinc-100 dark:border-zinc-800">
-                          <Mail size={18} className="text-emerald-500" /> Work Contact
-                       </h3>
-                       <div className="grid grid-cols-1 gap-6">
-                          <div>
-                             <label className="text-xs font-medium text-zinc-400 block mb-1.5">Email</label>
-                             <div className="flex items-center gap-3 text-lg font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
-                                <Mail size={18} className="text-zinc-400" />
-                                {member.email}
+                  {member.isSynthetic ? (
+                    <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                      <ConfigureCardHeader
+                        icon={<Cpu size={16} />}
+                        tone="indigo"
+                        title="AI runtime"
+                        description="Model engine, creativity, and connected knowledge."
+                        actions={
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('configuration')}
+                            className={CONFIGURE_SECONDARY_BTN}
+                          >
+                            Configure
+                            <ArrowRight size={12} />
+                          </button>
+                        }
+                        className="pb-3 border-b border-zinc-200/80 dark:border-zinc-800"
+                      />
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800">
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Model</span>
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 block truncate">
+                            {modelType || 'Default'}
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800">
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Knowledge sources</span>
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 block tabular-nums">
+                            {member.agentConfig?.kbSources?.length || 0} connected
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800">
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Creativity</span>
+                          <span className="font-semibold text-violet-600 dark:text-violet-400 mt-0.5 block font-mono tabular-nums">
+                            {(temperature * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/70 dark:border-zinc-800">
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Humor</span>
+                          <span className="font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5 block font-mono tabular-nums">
+                            {Math.round(aiHumour * 100)}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                       <ConfigureCardHeader
+                         icon={<Mail size={16} />}
+                         tone="emerald"
+                         title="Work contact"
+                         description="Primary workspace communication channels."
+                         className="pb-3 border-b border-zinc-200/80 dark:border-zinc-800"
+                       />
+                       <div className="grid grid-cols-1 gap-4">
+                          <div className="space-y-1">
+                             <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Email</label>
+                             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                                <Mail size={15} className="text-zinc-400 dark:text-zinc-500 shrink-0" />
+                                <span className="truncate">{member.email}</span>
                              </div>
                           </div>
-                          {phoneNumbers[1] && (
-                            <div>
-                               <label className="text-xs font-medium text-zinc-400 block mb-1.5">Primary Contact</label>
-                               <div className="flex items-center gap-3 text-lg font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
-                                  <Phone size={18} className="text-zinc-400" />
+                          {phoneNumbers[0]?.number && (
+                            <div className="space-y-1">
+                               <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Primary contact</label>
+                               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                                  <Phone size={15} className="text-zinc-400 dark:text-zinc-500 shrink-0" />
                                   {phoneNumbers[0].number}
                                </div>
                             </div>
@@ -791,441 +1006,694 @@ export const MemberDetailView = () => {
           )}
 
           {activeTab === 'personal' && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-8 shadow-sm">
-                     <h3 className="text-lg font-black flex items-center gap-3 text-zinc-900 dark:text-white pb-3 border-b border-zinc-100 dark:border-zinc-800">
-                       <Contact size={20} className="text-blue-500" /> Personal Details
-                     </h3>
-                     <div className="grid grid-cols-1 gap-6">
-                        <Input label="First Name" value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="e.g. John" />
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                           <Input label="Other / Middle Names" value={otherName} onChange={e => setOtherName(e.target.value)} placeholder="e.g. Robert" />
-                           <Input label="Family Name" value={familyName} onChange={e => setFamilyName(e.target.value)} placeholder="e.g. Smith" />
-                        </div>
-                     </div>
-                  </div>
-
-                  <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-8 shadow-sm">
-                     <h3 className="text-lg font-black flex items-center gap-3 text-zinc-900 dark:text-white pb-3 border-b border-zinc-100 dark:border-zinc-800">
-                       <Globe size={20} className="text-purple-500" /> Background
-                     </h3>
-                     <div className="grid grid-cols-1 gap-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                           <Select 
-                             label="Gender" 
-                             value={gender} 
-                             onChange={e => setGender(e.target.value)}
-                             options={[
-                               { label: 'Not Specified', value: '' },
-                               { label: 'Male', value: 'Male' },
-                               { label: 'Female', value: 'Female' },
-                               { label: 'Non-binary', value: 'Non-binary' },
-                               { label: 'Other', value: 'Other' }
-                             ]} 
-                           />
-                           <Input label="Nationality" value={nationality} onChange={e => setNationality(e.target.value)} placeholder="e.g. Australian" />
-                        </div>
-                        <Input label="Date of Birth" type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} />
-                     </div>
-                  </div>
-                </div>
-
-                <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-10 space-y-10 shadow-sm overflow-hidden relative">
-                   <div className="absolute top-0 right-0 w-32 h-32 -mr-8 -mt-8 bg-red-500/5 rounded-full" />
-                   <h3 className="text-xl font-black flex items-center gap-3 text-zinc-900 dark:text-white pb-4 border-b border-zinc-100 dark:border-zinc-800 relative">
-                     <MapPin size={24} className="text-red-500" /> Personal Contact Info
-                   </h3>
-                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-                      <div className="space-y-6">
-                         <Input label="Personal Email" value={personalEmail} onChange={e => setPersonalEmail(e.target.value)} placeholder="john.doe@example.com" />
-                         <div className="space-y-2">
-                            <label className="text-xs font-medium text-zinc-400">Home Address</label>
-                            <textarea 
-                              className="w-full h-32 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-shadow hover:shadow-md"
-                              value={homeAddress}
-                              onChange={e => setHomeAddress(e.target.value)}
-                              placeholder="Mailing address..."
-                            />
-                         </div>
-                      </div>
-                      <div className="space-y-6">
-                         <div className="flex items-center justify-between mb-2">
-                            <label className="text-xs font-medium text-zinc-400 flex items-center gap-2">
-                               <Phone size={14} className="text-zinc-600" /> Phone Numbers
-                            </label>
-                            <Button variant="ghost" size="sm" className="h-8 px-3 text-[10px] font-black uppercase tracking-widest text-zinc-500 border border-zinc-200 dark:border-zinc-800" onClick={() => setPhoneNumbers([...phoneNumbers, { label: 'Mobile', number: '' }])}>
-                               <Plus size={14} className="mr-2" /> Add Phone Number
-                            </Button>
-                         </div>
-                         <div className="space-y-3">
-                            {phoneNumbers.map((phone, idx) => (
-                              <div key={idx} className="flex gap-3 group">
-                                <select 
-                                  className="w-32 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 text-xs font-bold uppercase tracking-tight"
-                                  value={phone.label}
-                                  onChange={e => {
-                                    const next = [...phoneNumbers];
-                                    next[idx].label = e.target.value;
-                                    setPhoneNumbers(next);
-                                  }}
-                                >
-                                  <option>Mobile</option>
-                                  <option>Work</option>
-                                  <option>Home</option>
-                                  <option>Satellite</option>
-                                </select>
-                                <Input 
-                                  className="h-11 font-mono tracking-wider"
-                                  value={phone.number}
-                                  onChange={e => {
-                                    const next = [...phoneNumbers];
-                                    next[idx].number = e.target.value;
-                                    setPhoneNumbers(next);
-                                  }}
-                                />
-                                <button className="p-2 text-zinc-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" onClick={() => setPhoneNumbers(phoneNumbers.filter((_, i) => i !== idx))}>
-                                  <X size={18} />
-                                </button>
-                              </div>
-                            ))}
-                            {phoneNumbers.length === 0 && <p className="text-sm font-medium text-zinc-400 italic text-center py-6 bg-zinc-50 dark:bg-black/10 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800">No phone numbers added yet.</p>}
-                         </div>
-                      </div>
-                   </div>
-                </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'employment' && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-                 <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-10 shadow-sm relative overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-6">
-                       <h3 className="text-xl font-bold flex items-center gap-3">
-                          <Briefcase size={24} className="text-orange-500" /> Job Details
-                       </h3>
-                       <Badge variant="blue" className="bg-orange-500/10 text-orange-600 border-none px-4 py-1 font-black text-[10px] tracking-widest shadow-sm shadow-orange-500/10">STATUS</Badge>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
-                      <Input label="Start Date" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
-                      <Input label="End Date" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
-                      <Select 
-                           label="Assignment Status" 
-                           value={status}
-                           onChange={(e) => setStatus(e.target.value as any)}
-                           options={[
-                             { label: 'Active', value: 'Active' },
-                             { label: 'Inactive / Suspended', value: 'Inactive' },
-                             { label: 'Pending / Onboarding', value: 'Pending' }
-                           ]}
-                         />
-                      <Select 
-                         label="Work Arrangement" 
-                         value={workArrangements}
-                         onChange={e => setWorkArrangements(e.target.value)}
-                         options={[
-                           { label: 'Not Specified', value: '' },
-                           { label: 'Office Based', value: 'Office Based' },
-                           { label: 'Remote / WFH', value: 'Work From Home' },
-                           { label: 'Hybrid', value: 'Hybrid' },
-                           { label: 'Field Based', value: 'Field Based' }
-                         ]}
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                  <ConfigureCardHeader
+                    icon={<Contact size={16} />}
+                    tone="blue"
+                    title="Personal details"
+                    description="Legal name and preferred name details."
+                    className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                  />
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">First name</label>
+                      <input
+                        type="text"
+                        className={CONFIGURE_INPUT}
+                        value={firstName}
+                        onChange={e => setFirstName(e.target.value)}
+                        placeholder="e.g. John"
                       />
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 pt-10 border-t border-zinc-100 dark:border-zinc-800">
-                       <Select 
-                         label="Role" 
-                         value={role} 
-                         onChange={(e) => setRole(e.target.value)}
-                         options={[
-                           { label: 'Standard Member', value: 'Standard' },
-                           { label: 'Team Lead', value: 'Lead' },
-                           { label: 'Organization Admin', value: 'Admin' }
-                         ]}
-                       />
-                       <Select 
-                         label="Team" 
-                         value={teamId}
-                         onChange={(e) => setTeamId(e.target.value)}
-                         options={[{ label: 'None', value: '' }, ...teams.map(t => ({ label: t.name, value: t.id }))]}
-                       />
-                       <Select 
-                         label="Position" 
-                         value={positionId}
-                         onChange={(e) => setPositionId(e.target.value)}
-                         options={[{ label: 'Unassigned', value: '' }, ...positions.map(p => ({ label: `${p.title} (${p.positionNumber})`, value: p.id }))]}
-                       />
-                       <Select 
-                         label="License Seat" 
-                         value={licenceType}
-                         onChange={e => setLicenceType(e.target.value)}
-                         options={[
-                           { label: 'Standard Seat', value: 'Standard' },
-                           { label: 'Developer Seat', value: 'Developer' },
-                         ]}
-                       />
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12 pt-10 border-t border-zinc-100 dark:border-zinc-800">
-                       <Input label="Work Email" value={workEmail} onChange={e => setWorkEmail(e.target.value)} placeholder="e.g. system@org.ai" />
-                       <Input label="Emergency Contact" value={emergencyContact} onChange={e => setEmergencyContact(e.target.value)} placeholder="Name and Phone Number" />
-                    </div>
-                    
-                    <div className="pt-10 border-t border-zinc-100 dark:border-zinc-800">
-                      <div className="flex items-center justify-between mb-6">
-                        <label className="text-xs font-medium text-zinc-400">Digital Signature</label>
-                        <Badge variant="zinc" className="text-[10px] font-bold">DIGITALLY SECURED</Badge>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Other / middle names</label>
+                        <input
+                          type="text"
+                          className={CONFIGURE_INPUT}
+                          value={otherName}
+                          onChange={e => setOtherName(e.target.value)}
+                          placeholder="e.g. Robert"
+                        />
                       </div>
-                      <SignaturePad 
-                        initialSignature={signature}
-                        onSave={setSignature}
-                      />
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Family name</label>
+                        <input
+                          type="text"
+                          className={CONFIGURE_INPUT}
+                          value={familyName}
+                          onChange={e => setFamilyName(e.target.value)}
+                          placeholder="e.g. Smith"
+                        />
+                      </div>
                     </div>
-                 </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'professional' && (
-            <div className="space-y-6">
-                <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-8 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-4">
-                     <h3 className="text-lg font-bold flex items-center gap-2">
-                        <GraduationCap size={18} className="text-blue-500" /> Education & Certifications
-                     </h3>
-                     <Button variant="ghost" size="sm" className="h-8 px-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500" onClick={() => setEducation([...education, { institution: '', degree: '', fieldOfStudy: '' }])}>
-                       <Plus size={14} className="mr-2" /> Add Education
-                     </Button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                     <div className="space-y-6">
-                        <h4 className="text-xs font-black uppercase tracking-widest text-zinc-400 border-l-2 border-blue-500 pl-3">Education</h4>
-                        <div className="space-y-4">
-                           {education.map((edu, idx) => (
-                             <div key={idx} className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 relative group transition-all hover:bg-white dark:hover:bg-zinc-900 hover:shadow-lg">
-                                <button className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-red-500 transition-opacity" onClick={() => setEducation(education.filter((_, i) => i !== idx))}>
-                                  <X size={18} />
-                                </button>
-                                <div className="space-y-4">
-                                   <Input label="Institution" value={edu.institution} onChange={e => {
-                                     const next = [...education];
-                                     next[idx].institution = e.target.value;
-                                     setEducation(next);
-                                   }} />
-                                   <div className="grid grid-cols-2 gap-4">
-                                      <Input label="Degree / Qualification" value={edu.degree} onChange={e => {
-                                        const next = [...education];
-                                        next[idx].degree = e.target.value;
-                                        setEducation(next);
-                                      }} />
-                                      <Input label="Field of Study" value={edu.fieldOfStudy} onChange={e => {
-                                        const next = [...education];
-                                        next[idx].fieldOfStudy = e.target.value;
-                                        setEducation(next);
-                                      }} />
-                                   </div>
-                                </div>
-                             </div>
-                           ))}
-                           {education.length === 0 && <p className="text-sm text-zinc-400 italic text-center py-12 bg-zinc-50 dark:bg-zinc-800/30 rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800">No education records found.</p>}
-                        </div>
-                     </div>
-
-                     <div className="space-y-6">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-black uppercase tracking-widest text-zinc-400 border-l-2 border-orange-500 pl-3">Certifications</h4>
-                          <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => setCertifications([...certifications, { name: '', issuer: '' }])}>
-                             <Plus size={12} className="mr-1" /> Add Cert
-                          </Button>
-                        </div>
-                        <div className="space-y-4">
-                           {certifications.map((cert, idx) => (
-                             <div key={idx} className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 relative group transition-all hover:bg-white dark:hover:bg-zinc-900 hover:shadow-lg">
-                                <button className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 p-1 text-zinc-400 hover:text-red-500 transition-opacity" onClick={() => setCertifications(certifications.filter((_, i) => i !== idx))}>
-                                   <X size={18} />
-                                </button>
-                                <div className="space-y-4">
-                                   <Input label="Credential Name" value={cert.name} onChange={e => {
-                                      const next = [...certifications];
-                                      next[idx].name = e.target.value;
-                                      setCertifications(next);
-                                   }} />
-                                   <Input label="Issuing Authority" value={cert.issuer} onChange={e => {
-                                      const next = [...certifications];
-                                      next[idx].issuer = e.target.value;
-                                      setCertifications(next);
-                                   }} />
-                                </div>
-                             </div>
-                           ))}
-                           {certifications.length === 0 && <p className="text-sm text-zinc-400 italic text-center py-12 bg-zinc-50 dark:bg-zinc-800/30 rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800">No certifications recorded.</p>}
-                        </div>
-                     </div>
-                  </div>
-
-                  <div className="p-10 bg-zinc-50 dark:bg-white/5 dark:backdrop-blur-xl rounded-3xl border border-zinc-200 dark:border-zinc-800 space-y-8 mt-12 relative overflow-hidden shadow-sm">
-                     <div className="absolute top-0 right-0 w-64 h-64 -mr-16 -mt-16 bg-yellow-500/5 rounded-full" />
-                     <div className="flex items-center justify-between relative">
-                        <h3 className="text-xl font-black flex items-center gap-3">
-                          <Zap size={24} className="text-yellow-500" /> Skills & Expertise
-                        </h3>
-                        <div className="flex items-center gap-4">
-                           <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{skills.length} Skills Added</span>
-                           <Button variant="primary" size="sm" className="bg-zinc-900 dark:bg-white dark:text-black font-black text-[10px] tracking-widest px-6" onClick={() => setSkills([...skills, { name: '', proficiencyLevel: 'Intermediate' }])}>
-                             <Plus size={16} className="mr-2" /> Add Skill
-                           </Button>
-                        </div>
-                     </div>
-                     <div className="flex flex-wrap gap-4 relative">
-                        {skills.map((skill, idx) => (
-                          <div key={idx} className="flex items-center gap-4 bg-white dark:bg-white/5 dark:backdrop-blur-md px-6 py-3 rounded-2xl shadow-sm border border-zinc-200 dark:border-zinc-700 group hover:border-indigo-500/50 hover:shadow-indigo-500/5 transition-all">
-                            <input 
-                               className="bg-transparent text-sm font-black focus:outline-none w-36 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-300"
-                               value={skill.name}
-                               placeholder="Skill Name"
-                               onChange={e => {
-                                 const next = [...skills];
-                                 next[idx].name = e.target.value;
-                                 setSkills(next);
-                               }}
-                            />
-                            <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-                            <select 
-                               className="bg-zinc-100 dark:bg-zinc-800 text-[10px] font-black uppercase rounded-lg px-3 py-1 tracking-widest cursor-pointer"
-                               value={skill.proficiencyLevel}
-                               onChange={e => {
-                                 const next = [...skills];
-                                 next[idx].proficiencyLevel = e.target.value;
-                                 setSkills(next);
-                               }}
-                            >
-                              <option>Beginner</option>
-                              <option>Intermediate</option>
-                              <option>Advanced</option>
-                              <option>Expert</option>
-                            </select>
-                            <button onClick={() => setSkills(skills.filter((_, i) => i !== idx))} className="text-zinc-300 hover:text-red-500 ml-2 transition-colors">
-                               <X size={16} />
-                            </button>
-                          </div>
-                        ))}
-                        {skills.length === 0 && <p className="text-sm font-medium text-zinc-400 italic text-center w-full py-8">No skills added yet.</p>}
-                     </div>
                   </div>
                 </div>
+
+                <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                  <ConfigureCardHeader
+                    icon={<Globe size={16} />}
+                    tone="violet"
+                    title="Background"
+                    description="Demographic and date of birth records."
+                    className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                  />
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Gender</label>
+                        <select
+                          className={CONFIGURE_SELECT}
+                          value={gender}
+                          onChange={e => setGender(e.target.value)}
+                        >
+                          <option value="">Not specified</option>
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Non-binary">Non-binary</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Nationality</label>
+                        <input
+                          type="text"
+                          className={CONFIGURE_INPUT}
+                          value={nationality}
+                          onChange={e => setNationality(e.target.value)}
+                          placeholder="e.g. Australian"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Date of birth</label>
+                      <input
+                        type="date"
+                        className={cn(CONFIGURE_INPUT, 'tabular-nums')}
+                        value={dateOfBirth}
+                        onChange={e => setDateOfBirth(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<MapPin size={16} />}
+                  tone="rose"
+                  title="Personal contact info"
+                  description="Private email, mailing address, and phone numbers."
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Personal email</label>
+                      <input
+                        type="email"
+                        className={CONFIGURE_INPUT}
+                        value={personalEmail}
+                        onChange={e => setPersonalEmail(e.target.value)}
+                        placeholder="john.doe@example.com"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Home address</label>
+                      <textarea
+                        className="w-full h-28 px-3 py-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors resize-none leading-relaxed"
+                        value={homeAddress}
+                        onChange={e => setHomeAddress(e.target.value)}
+                        placeholder="Mailing address..."
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
+                        <Phone size={13} className="text-zinc-400 dark:text-zinc-500" /> Phone numbers
+                      </label>
+                      <button
+                        type="button"
+                        className={CONFIGURE_SECONDARY_BTN}
+                        onClick={() => setPhoneNumbers([...phoneNumbers, { label: 'Mobile', number: '' }])}
+                      >
+                        <Plus size={13} /> Add phone
+                      </button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {phoneNumbers.map((phone, idx) => (
+                        <div key={idx} className="flex items-center gap-2 group">
+                          <select
+                            className={cn(CONFIGURE_SELECT, 'w-32 shrink-0')}
+                            value={phone.label}
+                            onChange={e => {
+                              const next = [...phoneNumbers];
+                              next[idx].label = e.target.value;
+                              setPhoneNumbers(next);
+                            }}
+                          >
+                            <option>Mobile</option>
+                            <option>Work</option>
+                            <option>Home</option>
+                            <option>Satellite</option>
+                          </select>
+                          <input
+                            type="text"
+                            className={cn(CONFIGURE_INPUT, 'font-mono tabular-nums')}
+                            value={phone.number}
+                            placeholder="+61 400 000 000"
+                            onChange={e => {
+                              const next = [...phoneNumbers];
+                              next[idx].number = e.target.value;
+                              setPhoneNumbers(next);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="h-9 w-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                            onClick={() => setPhoneNumbers(phoneNumbers.filter((_, i) => i !== idx))}
+                            title="Remove phone number"
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                      ))}
+                      {phoneNumbers.length === 0 && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                          No phone numbers added yet.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-           {activeTab === 'contracts' && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-                <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-10 space-y-10 shadow-sm relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-64 h-64 -mr-16 -mt-16 bg-zinc-500/5 rounded-full" />
-                  <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-8 relative">
-                    <div>
-                      <h3 className="text-2xl font-black flex items-center gap-3">
-                        <Receipt size={28} className="text-zinc-400" /> Contracts
-                      </h3>
-                      <p className="text-[10px] text-zinc-500 mt-2 uppercase tracking-[0.2em] font-black">View and manage employment contracts.</p>
-                    </div>
-                    <Button 
-                      variant="primary" 
-                      size="sm" 
-                      className="gap-3 bg-zinc-900 border-none hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 font-black text-[10px] tracking-widest px-8 shadow-xl"
-                      onClick={() => setShowContractModal(true)}
+          {activeTab === 'employment' && (
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Briefcase size={16} />}
+                  tone="amber"
+                  title="Job details"
+                  description="Tenure dates, assignment status, organizational placement, and digital signature."
+                  actions={
+                    <Badge
+                      variant={status === 'Active' ? 'green' : 'zinc'}
+                      className="text-[11px] font-medium"
                     >
-                      <Plus size={16} /> Add Contract
-                    </Button>
+                      {status}
+                    </Badge>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Start date</label>
+                    <input
+                      type="date"
+                      className={cn(CONFIGURE_INPUT, 'tabular-nums')}
+                      value={startDate}
+                      onChange={e => setStartDate(e.target.value)}
+                    />
                   </div>
-                  
-                  {hrData.contracts.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-24 bg-zinc-50/50 dark:bg-black/20 rounded-[2.5rem] border border-dashed border-zinc-200 dark:border-zinc-800 relative">
-                      <div className="h-24 w-24 rounded-[2rem] bg-white dark:bg-zinc-800 shadow-2xl flex items-center justify-center text-zinc-400 mb-8 rotate-3 transition-transform hover:rotate-0">
-                        <FileBadge size={48} />
-                      </div>
-                      <p className="text-lg font-black text-zinc-900 dark:text-zinc-100 mb-2">No Contracts Found</p>
-                      <p className="text-[10px] text-zinc-500 uppercase tracking-[0.15em] font-black max-w-[320px] text-center leading-relaxed">Add a contract to confirm this member's employment details.</p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {hrData.contracts.map((c: any) => {
-                        const rem = c.remuneration?.[0];
-                        return (
-                          <div key={c.id} className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/20 space-y-4">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-base text-zinc-900 dark:text-white">{c.type} Contract</span>
-                              <Badge variant={c.status === 'Active' ? 'green' : 'zinc'} className="text-[10px] uppercase font-bold">
-                                {c.status}
-                              </Badge>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4 text-xs">
-                              <div>
-                                <span className="text-zinc-400 block text-[10px] uppercase tracking-wider font-bold">Start Date</span>
-                                <span className="font-semibold">{new Date(c.startDate).toLocaleDateString()}</span>
-                              </div>
-                              <div>
-                                <span className="text-zinc-400 block text-[10px] uppercase tracking-wider font-bold">End Date</span>
-                                <span className="font-semibold">{c.endDate ? new Date(c.endDate).toLocaleDateString() : 'Ongoing'}</span>
-                              </div>
-                            </div>
-                            {rem && (
-                              <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between">
-                                <span className="text-[10px] uppercase tracking-wider font-bold text-zinc-400">Remuneration</span>
-                                <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                                  ${Number(rem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} {rem.currency}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">End date</label>
+                    <input
+                      type="date"
+                      className={cn(CONFIGURE_INPUT, 'tabular-nums')}
+                      value={endDate}
+                      onChange={e => setEndDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Assignment status</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as any)}
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive / Suspended</option>
+                      <option value="Pending">Pending / Onboarding</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Work arrangement</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={workArrangements}
+                      onChange={e => setWorkArrangements(e.target.value)}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="Office Based">Office based</option>
+                      <option value="Work From Home">Remote / WFH</option>
+                      <option value="Hybrid">Hybrid</option>
+                      <option value="Field Based">Field based</option>
+                    </select>
+                  </div>
                 </div>
 
-                {(() => {
-                  const activeContract = hrData.contracts.find((c: any) => c.status === 'Active') || hrData.contracts[0];
-                  const primaryRem = activeContract?.remuneration?.[0];
-                  return (
-                    <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-10 space-y-10 shadow-sm">
-                      <div className="flex items-center justify-between pb-8 border-b border-zinc-100 dark:border-zinc-800">
-                        <h3 className="font-black flex items-center gap-3 text-xl">
-                          <Briefcase size={24} className="text-emerald-500" /> Salary & Pay
-                        </h3>
-                        <Badge variant="zinc" className={cn("font-black text-[10px] tracking-widest px-4 py-1", primaryRem ? "text-emerald-500 border-emerald-500/20 bg-emerald-50/50 dark:bg-emerald-500/5" : "text-zinc-400")}>
-                          {activeContract?.status || 'NOT SET'}
-                        </Badge>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-16">
-                        <div className="space-y-4">
-                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-emerald-500 pl-4">Base Salary</label>
-                          <div className="flex items-baseline gap-4 mt-4">
-                            <span className="text-5xl font-black text-zinc-900 dark:text-white tracking-tighter">
-                              {primaryRem ? `$${Number(primaryRem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '$0.00'}
-                            </span>
-                            <Badge className="bg-zinc-100 text-zinc-400 dark:bg-zinc-800 border-none font-black text-[10px] tracking-widest">
-                              {primaryRem?.currency || 'AUD'}
-                            </Badge>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-5 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Role</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                    >
+                      <option value="Standard">Standard Member</option>
+                      <option value="Lead">Team Lead</option>
+                      <option value="Admin">Organization Admin</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Team</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={teamId}
+                      onChange={(e) => setTeamId(e.target.value)}
+                    >
+                      <option value="">None</option>
+                      {teams.map(t => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Position</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={positionId}
+                      onChange={(e) => setPositionId(e.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {positions.map(p => (
+                        <option key={p.id} value={p.id}>{`${p.title} (${p.positionNumber})`}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">License seat</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={licenceType}
+                      onChange={e => setLicenceType(e.target.value)}
+                    >
+                      <option value="Standard">Standard Seat</option>
+                      <option value="Developer">Developer Seat</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Work email</label>
+                    <input
+                      type="email"
+                      className={CONFIGURE_INPUT}
+                      value={workEmail}
+                      onChange={e => setWorkEmail(e.target.value)}
+                      placeholder="e.g. system@org.ai"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Emergency contact</label>
+                    <input
+                      type="text"
+                      className={CONFIGURE_INPUT}
+                      value={emergencyContact}
+                      onChange={e => setEmergencyContact(e.target.value)}
+                      placeholder="Name and phone number"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-5 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Digital signature</label>
+                    <Badge variant="zinc" className="text-[11px] font-medium">Digitally secured</Badge>
+                  </div>
+                  <SignaturePad
+                    initialSignature={signature}
+                    onSave={setSignature}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'professional' && (
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<GraduationCap size={16} />}
+                  tone="blue"
+                  title="Education & certifications"
+                  description="Academic history and professional credentials."
+                  actions={
+                    <button
+                      type="button"
+                      className={CONFIGURE_SECONDARY_BTN}
+                      onClick={() => setEducation([...education, { institution: '', degree: '', fieldOfStudy: '' }])}
+                    >
+                      <Plus size={13} /> Add education
+                    </button>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Education</h4>
+                      <span className="text-xs text-zinc-400 dark:text-zinc-500 tabular-nums">{education.length}</span>
+                    </div>
+                    <div className="space-y-3">
+                      {education.map((edu, idx) => (
+                        <div key={idx} className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 relative group space-y-3">
+                          <button
+                            type="button"
+                            className="absolute top-3 right-3 p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            onClick={() => setEducation(education.filter((_, i) => i !== idx))}
+                            title="Remove education"
+                          >
+                            <X size={15} />
+                          </button>
+                          <div className="space-y-1.5 pr-7">
+                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Institution</label>
+                            <input
+                              type="text"
+                              className={CONFIGURE_INPUT}
+                              value={edu.institution}
+                              placeholder="University or school"
+                              onChange={e => {
+                                const next = [...education];
+                                next[idx].institution = e.target.value;
+                                setEducation(next);
+                              }}
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Degree / qualification</label>
+                              <input
+                                type="text"
+                                className={CONFIGURE_INPUT}
+                                value={edu.degree}
+                                placeholder="e.g. BSc"
+                                onChange={e => {
+                                  const next = [...education];
+                                  next[idx].degree = e.target.value;
+                                  setEducation(next);
+                                }}
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Field of study</label>
+                              <input
+                                type="text"
+                                className={CONFIGURE_INPUT}
+                                value={edu.fieldOfStudy}
+                                placeholder="e.g. Computer Science"
+                                onChange={e => {
+                                  const next = [...education];
+                                  next[idx].fieldOfStudy = e.target.value;
+                                  setEducation(next);
+                                }}
+                              />
+                            </div>
                           </div>
                         </div>
-                        <div className="space-y-4">
-                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-indigo-500 pl-4">Contract Type</label>
-                          <p className="text-sm font-black text-zinc-700 dark:text-zinc-300 mt-6 uppercase tracking-widest">
-                            {activeContract?.type || 'Not set'}
-                          </p>
+                      ))}
+                      {education.length === 0 && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-8 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                          No education records found.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Certifications</h4>
+                      <button
+                        type="button"
+                        className={CONFIGURE_SECONDARY_BTN}
+                        onClick={() => setCertifications([...certifications, { name: '', issuer: '' }])}
+                      >
+                        <Plus size={13} /> Add cert
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {certifications.map((cert, idx) => (
+                        <div key={idx} className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 relative group space-y-3">
+                          <button
+                            type="button"
+                            className="absolute top-3 right-3 p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            onClick={() => setCertifications(certifications.filter((_, i) => i !== idx))}
+                            title="Remove certification"
+                          >
+                            <X size={15} />
+                          </button>
+                          <div className="space-y-1.5 pr-7">
+                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Credential name</label>
+                            <input
+                              type="text"
+                              className={CONFIGURE_INPUT}
+                              value={cert.name}
+                              placeholder="e.g. AWS Solutions Architect"
+                              onChange={e => {
+                                const next = [...certifications];
+                                next[idx].name = e.target.value;
+                                setCertifications(next);
+                              }}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Issuing authority</label>
+                            <input
+                              type="text"
+                              className={CONFIGURE_INPUT}
+                              value={cert.issuer}
+                              placeholder="e.g. Amazon Web Services"
+                              onChange={e => {
+                                const next = [...certifications];
+                                next[idx].issuer = e.target.value;
+                                setCertifications(next);
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div className="space-y-4">
-                          <label className="text-xs font-medium text-zinc-400 block border-l-4 border-purple-500 pl-4">Effective Date</label>
-                          <p className="text-sm font-black text-zinc-800 dark:text-zinc-200 mt-6 tracking-tight">
-                            {activeContract?.startDate ? new Date(activeContract.startDate).toLocaleDateString() : 'Initial pay details not set.'}
-                          </p>
+                      ))}
+                      {certifications.length === 0 && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-8 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                          No certifications recorded.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                <ConfigureCardHeader
+                  icon={<Zap size={16} />}
+                  tone="amber"
+                  title="Skills & expertise"
+                  description="Core competencies and proficiency levels."
+                  actions={
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        {skills.length} {skills.length === 1 ? 'skill' : 'skills'}
+                      </span>
+                      <button
+                        type="button"
+                        className={CONFIGURE_PRIMARY_BTN}
+                        onClick={() => setSkills([...skills, { name: '', proficiencyLevel: 'Intermediate' }])}
+                      >
+                        <Plus size={13} /> Add skill
+                      </button>
+                    </div>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
+                <div className="flex flex-wrap gap-2.5">
+                  {skills.map((skill, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 bg-zinc-50/80 dark:bg-zinc-950/60 px-3 py-1.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 transition-colors"
+                    >
+                      <input
+                        className="bg-transparent text-xs font-medium focus:outline-none w-32 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                        value={skill.name}
+                        placeholder="Skill name"
+                        onChange={e => {
+                          const next = [...skills];
+                          next[idx].name = e.target.value;
+                          setSkills(next);
+                        }}
+                      />
+                      <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
+                      <select
+                        className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 text-xs font-medium rounded-md px-2 py-0.5 cursor-pointer focus:outline-none focus:border-indigo-500"
+                        value={skill.proficiencyLevel}
+                        onChange={e => {
+                          const next = [...skills];
+                          next[idx].proficiencyLevel = e.target.value;
+                          setSkills(next);
+                        }}
+                      >
+                        <option>Beginner</option>
+                        <option>Intermediate</option>
+                        <option>Advanced</option>
+                        <option>Expert</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setSkills(skills.filter((_, i) => i !== idx))}
+                        className="text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                        title="Remove skill"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  {skills.length === 0 && (
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center w-full py-6 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                      No skills added yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'contracts' && (
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Receipt size={16} />}
+                  tone="zinc"
+                  title="Contracts"
+                  description="View and manage employment contracts."
+                  actions={
+                    <button
+                      type="button"
+                      className={CONFIGURE_PRIMARY_BTN}
+                      onClick={() => setShowContractModal(true)}
+                    >
+                      <Plus size={13} /> Add contract
+                    </button>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
+
+                {hrData.contracts.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                    <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-3">
+                      <FileBadge size={20} />
+                    </div>
+                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">No contracts found</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs text-center">
+                      Add a contract to confirm this member's employment details.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {hrData.contracts.map((c: any) => {
+                      const rem = c.remuneration?.[0];
+                      return (
+                        <div key={c.id} className="p-4 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/50 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-zinc-900 dark:text-white">{c.type} Contract</span>
+                            <Badge variant={c.status === 'Active' ? 'green' : 'zinc'} className="text-[11px] font-medium">
+                              {c.status}
+                            </Badge>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="space-y-0.5">
+                              <span className="text-zinc-500 dark:text-zinc-400 block font-medium">Start date</span>
+                              <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                                {new Date(c.startDate).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <div className="space-y-0.5">
+                              <span className="text-zinc-500 dark:text-zinc-400 block font-medium">End date</span>
+                              <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                                {c.endDate ? new Date(c.endDate).toLocaleDateString() : 'Ongoing'}
+                              </span>
+                            </div>
+                          </div>
+                          {rem && (
+                            <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 flex items-baseline justify-between">
+                              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Remuneration</span>
+                              <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                ${Number(rem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} {rem.currency}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {(() => {
+                const activeContract = hrData.contracts.find((c: any) => c.status === 'Active') || hrData.contracts[0];
+                const primaryRem = activeContract?.remuneration?.[0];
+                return (
+                  <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                    <ConfigureCardHeader
+                      icon={<Briefcase size={16} />}
+                      tone="emerald"
+                      title="Salary & pay"
+                      description="Active remuneration package and effective dates."
+                      actions={
+                        <Badge
+                          variant={primaryRem ? 'green' : 'zinc'}
+                          className="text-[11px] font-medium"
+                        >
+                          {activeContract?.status || 'Not set'}
+                        </Badge>
+                      }
+                      className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                    />
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                      <div className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Base salary</label>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-2xl font-semibold text-zinc-900 dark:text-white tracking-tight tabular-nums">
+                            {primaryRem ? `$${Number(primaryRem.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '$0.00'}
+                          </span>
+                          <Badge variant="zinc" className="text-[11px] font-medium">
+                            {primaryRem?.currency || 'AUD'}
+                          </Badge>
                         </div>
                       </div>
+                      <div className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Contract type</label>
+                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 pt-1">
+                          {activeContract?.type || 'Not set'}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Effective date</label>
+                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 pt-1 tabular-nums">
+                          {activeContract?.startDate ? new Date(activeContract.startDate).toLocaleDateString() : 'Initial pay details not set.'}
+                        </p>
+                      </div>
                     </div>
-                  );
-                })()}
-            </motion.div>
+                  </div>
+                );
+              })()}
+            </div>
           )}
 
           {activeTab === 'leave' && (() => {
@@ -1240,464 +1708,502 @@ export const MemberDetailView = () => {
             const overtimeHrs = (overtimeBal?.accrued ?? 0).toFixed(1);
 
             return (
-              <div className="space-y-8">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                    {[
-                      { label: 'Annual Leave', balance: `${annualDays} Days`, color: 'blue' },
-                      { label: 'Sick Leave', balance: `${sickDays} Days`, color: 'red' },
-                      { label: 'Unpaid Leave', balance: `${unpaidDays} Days`, color: 'zinc' },
-                      { label: 'Banked Overtime', balance: `${overtimeHrs} Hrs`, color: 'green' }
-                    ].map((l, i) => (
-                      <div key={i} className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-8 shadow-sm relative overflow-hidden group hover:scale-[1.03] transition-all hover:shadow-xl">
-                        <div className={cn(
-                          "absolute top-0 right-0 w-32 h-32 -mr-12 -mt-12 rounded-full opacity-5 group-hover:opacity-15 transition-opacity",
-                          l.color === 'blue' ? 'bg-blue-500' : 
-                          l.color === 'red' ? 'bg-red-500' : 
-                          l.color === 'green' ? 'bg-emerald-500' : 'bg-zinc-500'
-                        )} />
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-2">{l.label}</p>
-                        <p className="text-4xl font-black text-zinc-900 dark:text-white tracking-tighter">{l.balance}</p>
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {[
+                    { label: 'Annual leave', value: annualDays, unit: 'Days', tone: 'blue' as const },
+                    { label: 'Sick leave', value: sickDays, unit: 'Days', tone: 'rose' as const },
+                    { label: 'Unpaid leave', value: unpaidDays, unit: 'Days', tone: 'zinc' as const },
+                    { label: 'Banked overtime', value: overtimeHrs, unit: 'Hrs', tone: 'emerald' as const },
+                  ].map((l, i) => (
+                    <div key={i} className={cn(CONFIGURE_CARD, 'p-4 space-y-2')}>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{l.label}</p>
+                        <span
+                          className={cn(
+                            'w-2 h-2 rounded-full',
+                            l.tone === 'blue' ? 'bg-blue-500' :
+                            l.tone === 'rose' ? 'bg-rose-500' :
+                            l.tone === 'emerald' ? 'bg-emerald-500' : 'bg-zinc-400'
+                          )}
+                        />
                       </div>
-                    ))}
-                  </div>
-
-                  {/* Recent Leave Requests */}
-                  {hrData.leaveRequests.length > 0 && (
-                    <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-3xl p-8 space-y-4">
-                      <h4 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                        <Calendar size={16} className="text-indigo-500" /> Recent Leave Requests
-                      </h4>
-                      <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {hrData.leaveRequests.map((req: any) => (
-                          <div key={req.id} className="py-3 flex items-center justify-between text-xs">
-                            <div className="space-y-0.5">
-                              <span className="font-bold text-zinc-900 dark:text-white">{req.type}</span>
-                              <span className="text-zinc-500 block">
-                                {new Date(req.startDate).toLocaleDateString()} - {new Date(req.endDate).toLocaleDateString()}
-                                {req.reason && ` • "${req.reason}"`}
-                              </span>
-                            </div>
-                            <Badge variant={req.status === 'Approved' ? 'green' : req.status === 'Pending' ? 'amber' : 'red'} className="text-[10px]">
-                              {req.status}
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
+                      <p className="text-2xl font-semibold text-zinc-900 dark:text-white tracking-tight tabular-nums">
+                        {l.value}{' '}
+                        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{l.unit}</span>
+                      </p>
                     </div>
-                  )}
+                  ))}
+                </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-                    <div className="lg:col-span-3">
-                      <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] p-10 space-y-10 shadow-sm relative overflow-hidden">
-                        <div className="absolute bottom-0 right-0 w-64 h-64 -mr-16 -mb-16 bg-orange-500/5 rounded-full" />
-                        <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-8 relative">
-                          <div className="flex items-center gap-6">
-                            <div className="h-16 w-16 rounded-3xl bg-orange-500/10 flex items-center justify-center text-orange-500 shadow-lg shadow-orange-500/10">
-                              <Clock size={32} />
-                            </div>
-                            <div>
-                              <h3 className="font-black text-2xl tracking-tighter">Time Tracking</h3>
-                              <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] mt-2">Monitor active shifts and availability.</p>
-                            </div>
+                {/* Recent Leave Requests */}
+                {hrData.leaveRequests.length > 0 && (
+                  <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                    <ConfigureCardHeader
+                      icon={<Calendar size={16} />}
+                      tone="indigo"
+                      title="Recent leave requests"
+                      className="pb-3 border-b border-zinc-200/80 dark:border-zinc-800"
+                    />
+                    <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                      {hrData.leaveRequests.map((req: any) => (
+                        <div key={req.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4 text-xs">
+                          <div className="space-y-0.5 min-w-0">
+                            <span className="font-semibold text-zinc-900 dark:text-white block">{req.type}</span>
+                            <span className="text-zinc-500 dark:text-zinc-400 block tabular-nums">
+                              {new Date(req.startDate).toLocaleDateString()} – {new Date(req.endDate).toLocaleDateString()}
+                              {req.reason && ` • "${req.reason}"`}
+                            </span>
                           </div>
-                          <div className="flex items-center gap-4">
-                            <Button 
-                              variant="primary" 
-                              size="sm" 
-                              className="bg-orange-600 hover:bg-orange-700 font-black px-10 border-none shadow-2xl shadow-orange-500/30 text-[10px] tracking-widest h-11"
-                              onClick={() => setShowLeaveModal(true)}
-                            >
-                              Request Time Off
-                            </Button>
-                          </div>
+                          <Badge variant={req.status === 'Approved' ? 'green' : req.status === 'Pending' ? 'amber' : 'red'} className="text-[11px] font-medium shrink-0">
+                            {req.status}
+                          </Badge>
                         </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                        <div className="space-y-6 relative">
-                          <div className="flex items-center justify-between text-[10px] font-black text-zinc-400 uppercase tracking-[0.15em] px-6">
-                            <span>Pay Period</span>
-                            <span>Total Hours</span>
-                            <span>Status</span>
-                          </div>
-                          {hrData.timesheets.length > 0 ? (
-                            hrData.timesheets.map((ts: any) => (
-                              <div key={ts.id} className="p-8 flex items-center justify-between bg-zinc-50 dark:bg-black/20 rounded-3xl border border-zinc-100 dark:border-zinc-800 group hover:border-orange-500/30 transition-all hover:bg-white dark:hover:bg-zinc-900 hover:shadow-xl">
-                                <div className="flex flex-col gap-2">
-                                  <span className="text-lg font-black tracking-tight">
-                                    {new Date(ts.periodStart).toLocaleDateString()} - {new Date(ts.periodEnd).toLocaleDateString()}
-                                  </span>
-                                  <span className="text-[10px] text-zinc-400 font-black uppercase tracking-widest border-l-2 border-orange-500 pl-3">Logged Timesheet</span>
-                                </div>
-                                <div className="text-center">
-                                  <span className="text-4xl font-black tracking-tighter text-zinc-900 dark:text-zinc-100">
-                                    {ts.entries?.reduce((acc: number, e: any) => acc + (Number(e.hours) || 0), 0) || 0}
-                                  </span>
-                                  <span className="text-sm font-black text-zinc-400 ml-2">HRS</span>
-                                </div>
-                                <Badge className="bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 border-none px-6 py-2 font-black text-[10px] tracking-[0.1em] shadow-sm uppercase">
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
+                  <div className="lg:col-span-3">
+                    <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                      <ConfigureCardHeader
+                        icon={<Clock size={16} />}
+                        tone="amber"
+                        title="Time tracking"
+                        description="Monitor active shifts, logged timesheets, and availability."
+                        actions={
+                          <button
+                            type="button"
+                            className={CONFIGURE_PRIMARY_BTN}
+                            onClick={() => setShowLeaveModal(true)}
+                          >
+                            Request time off
+                          </button>
+                        }
+                        className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                      />
+
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-400 px-4">
+                          <span>Pay period</span>
+                          <span className="text-center">Total hours</span>
+                          <span className="text-right">Status</span>
+                        </div>
+                        {hrData.timesheets.length > 0 ? (
+                          hrData.timesheets.map((ts: any) => (
+                            <div key={ts.id} className="p-4 grid grid-cols-3 items-center bg-zinc-50/70 dark:bg-zinc-950/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
+                              <div className="space-y-0.5">
+                                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 block tabular-nums">
+                                  {new Date(ts.periodStart).toLocaleDateString()} – {new Date(ts.periodEnd).toLocaleDateString()}
+                                </span>
+                                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Logged timesheet</span>
+                              </div>
+                              <div className="text-center tabular-nums">
+                                <span className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                                  {ts.entries?.reduce((acc: number, e: any) => acc + (Number(e.hours) || 0), 0) || 0}
+                                </span>
+                                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 ml-1">hrs</span>
+                              </div>
+                              <div className="flex justify-end">
+                                <Badge variant="amber" className="text-[11px] font-medium">
                                   {ts.status}
                                 </Badge>
                               </div>
-                            ))
-                          ) : (
-                            <div className="p-8 flex items-center justify-between bg-zinc-50 dark:bg-black/20 rounded-3xl border border-zinc-100 dark:border-zinc-800 group hover:border-orange-500/30 transition-all hover:bg-white dark:hover:bg-zinc-900 hover:shadow-xl">
-                              <div className="flex flex-col gap-2">
-                                <span className="text-lg font-black tracking-tight">Current Pay Period</span>
-                                <span className="text-[10px] text-zinc-400 font-black uppercase tracking-widest border-l-2 border-orange-500 pl-3">Active</span>
-                              </div>
-                              <div className="text-center">
-                                <span className="text-4xl font-black tracking-tighter text-zinc-900 dark:text-zinc-100">76.0</span>
-                                <span className="text-sm font-black text-zinc-400 ml-2">HRS</span>
-                              </div>
-                              <Badge className="bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 border-none px-6 py-2 font-black text-[10px] tracking-[0.1em] shadow-sm">SCHEDULED</Badge>
                             </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-1">
-                      <div className="bg-indigo-600 rounded-[2.5rem] p-10 text-white relative overflow-hidden shadow-[0_20px_50px_rgba(79,70,229,0.3)] h-full flex flex-col justify-between group">
-                          <Zap size={140} className="absolute -right-8 -bottom-8 text-white/10 rotate-12 transition-transform group-hover:rotate-0 duration-700" />
-                          <div className="relative">
-                            <h4 className="font-black text-3xl mb-4 tracking-tighter leading-none">Plan Your Time Off</h4>
-                            <p className="text-indigo-100/90 text-[11px] font-bold leading-relaxed uppercase tracking-wider">Submit a request for future leave or time away.</p>
+                          ))
+                        ) : (
+                          <div className="p-4 grid grid-cols-3 items-center bg-zinc-50/70 dark:bg-zinc-950/50 rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+                            <div className="space-y-0.5">
+                              <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 block">Current pay period</span>
+                              <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Active</span>
+                            </div>
+                            <div className="text-center tabular-nums">
+                              <span className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">76.0</span>
+                              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 ml-1">hrs</span>
+                            </div>
+                            <div className="flex justify-end">
+                              <Badge variant="amber" className="text-[11px] font-medium">Scheduled</Badge>
+                            </div>
                           </div>
-                          <Button variant="secondary" className="w-full font-black py-8 bg-white text-indigo-600 hover:bg-indigo-50 border-none shadow-2xl text-[10px] uppercase tracking-[0.2em] relative" onClick={() => setShowLeaveModal(true)}>
-                            Request Leave
-                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
+
+                  <div className="lg:col-span-1">
+                    <div className={cn(CONFIGURE_CARD, 'p-5 h-full flex flex-col justify-between gap-5 bg-indigo-50/50 dark:bg-indigo-500/10 border-indigo-200/70 dark:border-indigo-500/25')}>
+                      <div className="space-y-3">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                          <Zap size={16} />
+                        </div>
+                        <div className="space-y-1">
+                          <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">Plan your time off</h4>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                            Submit a request for future leave or time away.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={cn(CONFIGURE_PRIMARY_BTN, 'w-full')}
+                        onClick={() => setShowLeaveModal(true)}
+                      >
+                        Request leave
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             );
           })()}
 
           {activeTab === 'configuration' && (
-            <div className="space-y-8">
-                <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] overflow-hidden shadow-sm relative">
-                   <div className="absolute top-0 right-0 w-64 h-64 -mr-16 -mt-16 bg-zinc-500/5 rounded-full" />
-                   <div className="px-10 py-8 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 flex items-center justify-between relative">
-                      <div className="space-y-2">
-                         <h3 className="font-black flex items-center gap-3 text-2xl tracking-tighter">
-                           <Settings size={28} className="text-zinc-400" /> Agent Controls 
-                         </h3>
-                         <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Configure how this AI Agent operates.</p>
-                      </div>
-                      <Badge variant="zinc" className="bg-zinc-100 dark:bg-zinc-800 border-none px-4 py-1 font-black text-[10px] tracking-widest text-zinc-500 uppercase">System-Level</Badge>
-                   </div>
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Settings size={16} />}
+                  tone="zinc"
+                  title="Agent controls"
+                  description="Configure security role, organizational placement, and AI runtime behavior."
+                  actions={
+                    <Badge variant="zinc" className="text-[11px] font-medium">System-level</Badge>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
 
-                   <div className="p-10 space-y-12 relative">
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
-                         <Select 
-                           label="Security Role" 
-                           value={role} 
-                           onChange={(e) => setRole(e.target.value)}
-                           options={[
-                             { label: 'Standard Coworker', value: 'Standard' },
-                             { label: 'Team Lead', value: 'Lead' },
-                             { label: 'Organization Admin', value: 'Admin' }
-                           ]}
-                         />
-                         <Select 
-                           label="Team" 
-                           value={teamId}
-                           onChange={(e) => setTeamId(e.target.value)}
-                           options={[
-                             { label: 'None', value: '' },
-                             ...teams.map(t => ({ label: t.name, value: t.id }))
-                           ]}
-                         />
-                        <Select 
-                          label="Position" 
-                          value={positionId}
-                          onChange={(e) => setPositionId(e.target.value)}
-                          options={[
-                            { label: 'Unassigned', value: '' },
-                            ...positions.map(p => ({ label: `${p.title} (${p.positionNumber})`, value: p.id }))
-                          ]}
-                        />
-                        <Select 
-                           label="Status" 
-                           value={status}
-                           onChange={(e) => setStatus(e.target.value as any)}
-                           options={[
-                             { label: 'Active', value: 'Active' },
-                             { label: 'Inactive / Suspended', value: 'Inactive' },
-                             { label: 'Closed', value: 'Offline' }
-                           ]}
-                        />
-                      </div>
-
-                      {member.isSynthetic && (
-                         <div className="pt-12 border-t border-zinc-100 dark:border-zinc-800 space-y-12 relative">
-                            <div className="absolute -top-1 px-4 bg-white dark:bg-zinc-900 text-purple-600 font-black text-[10px] uppercase tracking-[0.2em] -mt-1 transform -translate-y-1/2">
-                               <span className="flex items-center gap-3"><Cpu size={16} /> Synthetic Intelligence Configuration</span>
-                            </div>
-                            
-                            {(() => {
-                              const isSystemAgent = member?.isSynthetic && member?.agentConfig?.classification === 'SYSTEM';
-                              return (
-                                <>
-                                  {isSystemAgent ? (
-                                    <div className="p-4 rounded-2xl border border-indigo-100 bg-indigo-50/50 dark:border-indigo-500/10 dark:bg-indigo-500/5 text-indigo-700 dark:text-indigo-400 text-xs font-medium leading-relaxed">
-                                      <strong>System-Managed Agent:</strong> This AI agent is built-in and managed by the platform. Directives and configuration are locked and cannot be edited.
-                                    </div>
-                                  ) : (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-left">
-                                      <div className="p-6 rounded-[2rem] border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/40 dark:bg-white/[0.02] flex items-center justify-between gap-4">
-                                        <div className="space-y-1">
-                                          <p className="text-xs font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-                                            <BookOpen size={14} className="text-zinc-500" /> Connected Knowledge Bases
-                                          </p>
-                                          <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                            {member.agentConfig?.kbSources && member.agentConfig.kbSources.length > 0 ? (
-                                              member.agentConfig.kbSources.map((kbId: string) => {
-                                                const art = kbArticles.find(a => a.id === kbId);
-                                                return (
-                                                  <span key={kbId} className="text-[9px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md dark:bg-indigo-500/10 dark:text-indigo-400">
-                                                    {art?.title || 'Knowledge Source'}
-                                                  </span>
-                                                );
-                                              })
-                                            ) : (
-                                              <span className="text-[10px] text-zinc-500">No knowledge sources connected.</span>
-                                            )}
-                                          </div>
-                                        </div>
-                                        <Button variant="secondary" size="sm" onClick={handleStartRetrain} className="font-bold gap-2 shrink-0">
-                                          <Cpu size={14} /> Retrain Agent
-                                        </Button>
-                                      </div>
-
-                                      {/* Avatar Generator */}
-                                      <div className="p-6 rounded-[2rem] border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/40 dark:bg-white/[0.02] flex items-center justify-between gap-4">
-                                        <div className="flex-1 space-y-1">
-                                          <p className="text-xs font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-                                            <Sparkles size={14} className="text-zinc-500" /> Generate Agent Avatar
-                                          </p>
-                                          <div className="flex gap-2 mt-1.5">
-                                            <Input 
-                                              placeholder="e.g. cute green bot vector icon" 
-                                              value={avatarPrompt}
-                                              onChange={e => setAvatarPrompt(e.target.value)}
-                                              className="h-9 text-xs"
-                                            />
-                                            <Button 
-                                              variant="secondary" 
-                                              size="sm" 
-                                              onClick={handleGenerateAvatar} 
-                                              loading={generatingAvatar} 
-                                              disabled={!avatarPrompt.trim()}
-                                              className="h-9 px-4 text-xs font-bold gap-1 shadow-sm shrink-0"
-                                            >
-                                              <Sparkles size={12} /> Generate
-                                            </Button>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-                                     <div className="lg:col-span-1 space-y-8">
-                                        <Select 
-                                          label="AI Model" 
-                                          value={modelType}
-                                          onChange={(e) => setModelType(e.target.value)}
-                                          disabled={isSystemAgent}
-                                          options={[
-                                            { label: 'OpenClaw Sweeper (Vision)', value: 'OpenClaw Sweeper' },
-                                            { label: 'Gemini 2.0 Flash (Fast)', value: 'Gemini 2.0 Flash' },
-                                            { label: 'Gemini 1.5 Pro (Reasoning)', value: 'Gemini 1.5 Pro' },
-                                            { label: 'Claude 3.5 Sonnet (Logic)', value: 'Claude 3.5 Sonnet' }
-                                          ]}
-                                        />
-                                       <div className="space-y-6 pt-4">
-                                          <div className="space-y-4">
-                                             <div className="flex items-center justify-between">
-                                                <label className="text-xs font-medium text-zinc-400">Creativity</label>
-                                                <span className="text-xs font-mono font-black text-purple-600">{(temperature * 100).toFixed(0)}%</span>
-                                             </div>
-                                             <input 
-                                               type="range" 
-                                               min="0" 
-                                               max="1" 
-                                               step="0.1" 
-                                               disabled={isSystemAgent}
-                                               className="w-full h-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-purple-600 disabled:opacity-50"
-                                               value={temperature}
-                                               onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                                             />
-                                          </div>
-
-                                          <div className="space-y-4">
-                                             <div className="flex items-center justify-between">
-                                                <label className="text-xs font-medium text-zinc-400 flex items-center gap-2">
-                                                   <Smile size={14} /> Humor
-                                                </label>
-                                                <span className="text-xs font-mono font-black text-indigo-600">{Math.round(aiHumour * 100)}%</span>
-                                             </div>
-                                             <input 
-                                               type="range" 
-                                               min="0" 
-                                               max="1" 
-                                               step="0.1" 
-                                               disabled={isSystemAgent}
-                                               className="w-full h-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-indigo-600 disabled:opacity-50"
-                                               value={aiHumour}
-                                               onChange={(e) => setAiHumour(parseFloat(e.target.value))}
-                                             />
-                                          </div>
-                                       </div>
-                                     </div>
-
-                                     <div className="lg:col-span-2 space-y-4 text-left">
-                                        <label className="text-xs font-medium text-zinc-400 flex items-center justify-between">
-                                           <span>System Instructions</span>
-                                           <Sparkles size={14} className="text-purple-400 opacity-50" />
-                                        </label>
-                                        <textarea 
-                                          className="w-full h-64 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-8 text-sm resize-none focus:ring-2 focus:ring-purple-500 outline-none font-medium leading-relaxed shadow-inner disabled:opacity-75"
-                                          placeholder="Give the agent specific instructions on how to behave..."
-                                          value={systemPrompt}
-                                          disabled={isSystemAgent}
-                                          onChange={(e) => setSystemPrompt(e.target.value)}
-                                        />
-                                     </div>
-                                  </div>
-                                </>
-                              );
-                            })()}
-                         </div>
-                      )}
-                   </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Security role</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                    >
+                      <option value="Standard">Standard Coworker</option>
+                      <option value="Lead">Team Lead</option>
+                      <option value="Admin">Organization Admin</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Team</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={teamId}
+                      onChange={(e) => setTeamId(e.target.value)}
+                    >
+                      <option value="">None</option>
+                      {teams.map(t => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Position</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={positionId}
+                      onChange={(e) => setPositionId(e.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {positions.map(p => (
+                        <option key={p.id} value={p.id}>{`${p.title} (${p.positionNumber})`}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Status</label>
+                    <select
+                      className={CONFIGURE_SELECT}
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as any)}
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive / Suspended</option>
+                      <option value="Offline">Closed</option>
+                    </select>
+                  </div>
                 </div>
+
+                {member.isSynthetic && (
+                  <div className="pt-5 border-t border-zinc-200/80 dark:border-zinc-800 space-y-5">
+                    <ConfigureCardHeader
+                      icon={<Cpu size={16} />}
+                      tone="violet"
+                      title="Synthetic intelligence configuration"
+                      description="Model selection, knowledge sources, personality sliders, and system instructions."
+                    />
+
+                    {(() => {
+                      const isSystemAgent = member?.isSynthetic && member?.agentConfig?.classification === 'SYSTEM';
+                      return (
+                        <>
+                          {isSystemAgent ? (
+                            <div className="p-4 rounded-lg border border-indigo-200/80 dark:border-indigo-500/25 bg-indigo-50/60 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-medium leading-relaxed">
+                              <strong>System-managed agent:</strong> This AI agent is built-in and managed by the platform. Directives and configuration are locked and cannot be edited.
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                              <div className="p-4 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 flex items-center justify-between gap-4">
+                                <div className="space-y-1.5 min-w-0">
+                                  <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                                    <BookOpen size={14} className="text-zinc-400 dark:text-zinc-500" /> Connected knowledge bases
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {member.agentConfig?.kbSources && member.agentConfig.kbSources.length > 0 ? (
+                                      member.agentConfig.kbSources.map((kbId: string) => {
+                                        const art = kbArticles.find(a => a.id === kbId);
+                                        return (
+                                          <span key={kbId} className="text-[11px] font-medium bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md dark:bg-indigo-500/15 dark:text-indigo-300">
+                                            {art?.title || 'Knowledge Source'}
+                                          </span>
+                                        );
+                                      })
+                                    ) : (
+                                      <span className="text-xs text-zinc-500 dark:text-zinc-400">No knowledge sources connected.</span>
+                                    )}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handleStartRetrain}
+                                  className={cn(CONFIGURE_SECONDARY_BTN, 'shrink-0')}
+                                >
+                                  <Cpu size={13} /> Retrain agent
+                                </button>
+                              </div>
+
+                              {/* Avatar Generator */}
+                              <div className="p-4 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 flex items-center justify-between gap-4">
+                                <div className="flex-1 space-y-2">
+                                  <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                                    <Sparkles size={14} className="text-zinc-400 dark:text-zinc-500" /> Generate agent avatar
+                                  </p>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      placeholder="e.g. cute green bot vector icon"
+                                      value={avatarPrompt}
+                                      onChange={e => setAvatarPrompt(e.target.value)}
+                                      className={CONFIGURE_INPUT}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={handleGenerateAvatar}
+                                      disabled={generatingAvatar || !avatarPrompt.trim()}
+                                      className={cn(CONFIGURE_SECONDARY_BTN, 'shrink-0')}
+                                    >
+                                      {generatingAvatar ? (
+                                        <AuroraSpinner className="h-3.5 w-3.5 text-zinc-500" />
+                                      ) : (
+                                        <Sparkles size={13} />
+                                      )}
+                                      Generate
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                            <div className="lg:col-span-1 space-y-5">
+                              <div className="space-y-1.5">
+                                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">AI model</label>
+                                <select
+                                  className={CONFIGURE_SELECT}
+                                  value={modelType}
+                                  onChange={(e) => setModelType(e.target.value)}
+                                  disabled={isSystemAgent}
+                                >
+                                  <option value="OpenClaw Sweeper">OpenClaw Sweeper (Vision)</option>
+                                  <option value="Gemini 2.0 Flash">Gemini 2.0 Flash (Fast)</option>
+                                  <option value="Gemini 1.5 Pro">Gemini 1.5 Pro (Reasoning)</option>
+                                  <option value="Claude 3.5 Sonnet">Claude 3.5 Sonnet (Logic)</option>
+                                </select>
+                              </div>
+                              <div className="space-y-4 pt-1">
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Creativity</label>
+                                    <span className="text-xs font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
+                                      {(temperature * 100).toFixed(0)}%
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="1"
+                                    step="0.1"
+                                    disabled={isSystemAgent}
+                                    className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-indigo-600 disabled:opacity-50"
+                                    value={temperature}
+                                    onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                                  />
+                                </div>
+
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
+                                      <Smile size={13} className="text-zinc-400 dark:text-zinc-500" /> Humor
+                                    </label>
+                                    <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                                      {Math.round(aiHumour * 100)}%
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="1"
+                                    step="0.1"
+                                    disabled={isSystemAgent}
+                                    className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-indigo-600 disabled:opacity-50"
+                                    value={aiHumour}
+                                    onChange={(e) => setAiHumour(parseFloat(e.target.value))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="lg:col-span-2 space-y-1.5 text-left">
+                              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center justify-between">
+                                <span>System instructions</span>
+                                <Sparkles size={13} className="text-violet-500 dark:text-violet-400" />
+                              </label>
+                              <textarea
+                                className="w-full h-56 px-3.5 py-3 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors resize-none leading-relaxed disabled:opacity-60"
+                                placeholder="Give the agent specific instructions on how to behave..."
+                                value={systemPrompt}
+                                disabled={isSystemAgent}
+                                onChange={(e) => setSystemPrompt(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {activeTab === 'mailboxes' && (
-            <div className="space-y-6">
-              {/* Header & Quick Action */}
-              <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 space-y-6 shadow-sm">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800 pb-5">
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-bold flex items-center gap-2">
-                      <Mail size={18} className="text-indigo-500" /> Connected Mailboxes & Inboxes
-                    </h3>
-                    <p className="text-xs text-zinc-500">
-                      Personal mailboxes connected by this user, along with shared department mailboxes they have permission to access.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => navigate('/workspace/settings/email-connections')}
-                      className="text-xs gap-1.5"
-                    >
-                      <Globe size={14} /> Open All Connections Hub
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setIsAccountModalOpen(true)}
-                      className="text-xs gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
-                    >
-                      <Plus size={14} /> Connect Mailbox
-                    </Button>
-                  </div>
-                </div>
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Mail size={16} />}
+                  tone="indigo"
+                  title="Connected mailboxes & inboxes"
+                  description="Personal mailboxes connected by this user, along with shared department mailboxes they can access."
+                  actions={
+                    <div className="flex items-center flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/workspace/settings/email-connections')}
+                        className={CONFIGURE_SECONDARY_BTN}
+                      >
+                        <Globe size={13} /> All connections
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsAccountModalOpen(true)}
+                        className={CONFIGURE_PRIMARY_BTN}
+                      >
+                        <Plus size={13} /> Connect mailbox
+                      </button>
+                    </div>
+                  }
+                  className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800"
+                />
 
                 {loadingAccounts ? (
                   <PageLoader variant="compact" label="Loading connected mailboxes..." className="py-12" />
                 ) : memberAccounts.length === 0 ? (
-                  <div className="py-10 text-center space-y-3 bg-zinc-50 dark:bg-zinc-800/30 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-700">
-                    <div className="w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-600 flex items-center justify-center mx-auto">
-                      <Mail size={20} />
+                  <div className="py-10 text-center space-y-3 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                    <div className="w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+                      <Mail size={18} />
                     </div>
                     <div className="space-y-1">
-                      <h4 className="font-semibold text-sm text-zinc-800 dark:text-zinc-200">No Mailboxes Connected</h4>
-                      <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                      <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">No mailboxes connected</h4>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
                         This member does not have any active personal or delegated shared mailboxes connected yet.
                       </p>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={() => setIsAccountModalOpen(true)}
-                      className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                      className={CONFIGURE_PRIMARY_BTN}
                     >
-                      <Plus size={14} className="mr-1" /> Connect Mailbox for {fullName}
-                    </Button>
+                      <Plus size={13} /> Connect mailbox for {fullName}
+                    </button>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {memberAccounts.map((acc) => {
                       const isTesting = testingAccId === acc.id;
                       const isSyncing = syncingAccId === acc.id;
                       return (
                         <div
                           key={acc.id}
-                          className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/20 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
+                          className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/50 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             {acc.provider.toLowerCase() === 'gmail' || acc.email.includes('gmail.com') ? (
-                              <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shadow-sm shrink-0 p-2">
-                                <GmailLogo className="w-5 h-5" />
+                              <div className="w-9 h-9 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center shrink-0 p-2">
+                                <GmailLogo className="w-4 h-4" />
                               </div>
                             ) : acc.provider.toLowerCase() === 'outlook' || acc.email.includes('outlook.com') || acc.email.includes('office365.com') ? (
-                              <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shadow-sm shrink-0 p-2">
+                              <div className="w-9 h-9 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center shrink-0 p-2">
                                 <MicrosoftLogo className="w-4 h-4" />
                               </div>
                             ) : acc.provider.toLowerCase() === 'yahoo' || acc.email.includes('yahoo.com') ? (
-                              <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/50 flex items-center justify-center shadow-sm shrink-0 p-2">
-                                <YahooLogo className="w-5 h-5" />
+                              <div className="w-9 h-9 rounded-lg bg-violet-50 dark:bg-violet-500/15 border border-violet-200/70 dark:border-violet-500/25 flex items-center justify-center shrink-0 p-2">
+                                <YahooLogo className="w-4 h-4" />
                               </div>
                             ) : acc.provider.toLowerCase() === 'icloud' || acc.email.includes('icloud.com') ? (
-                              <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shadow-sm shrink-0 p-2 text-zinc-900 dark:text-white">
+                              <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center shrink-0 p-2 text-zinc-900 dark:text-white">
                                 <AppleLogo className="w-4 h-4" />
                               </div>
                             ) : acc.type === 'SHARED' ? (
-                              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 flex items-center justify-center shadow-sm shrink-0 text-emerald-600 dark:text-emerald-400">
-                                <Users size={18} />
+                              <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
+                                <Users size={16} />
                               </div>
                             ) : (
                               <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white shadow-sm shrink-0"
+                                className="w-9 h-9 rounded-lg flex items-center justify-center font-semibold text-white shrink-0"
                                 style={{ backgroundColor: acc.color || '#4F46E5' }}
                               >
-                                <Mail size={18} />
+                                <Mail size={16} />
                               </div>
                             )}
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-bold text-sm text-zinc-900 dark:text-white">
+                                <span className="font-semibold text-sm text-zinc-900 dark:text-white truncate">
                                   {acc.name}
                                 </span>
-                                <Badge variant={acc.type === 'SHARED' ? 'purple' : 'zinc'} className="text-[10px] uppercase">
-                                  {acc.type === 'SHARED' ? 'Shared Delegated' : 'Personal User'}
+                                <Badge variant={acc.type === 'SHARED' ? 'purple' : 'zinc'} className="text-[11px] font-medium">
+                                  {acc.type === 'SHARED' ? 'Shared delegated' : 'Personal user'}
                                 </Badge>
-                                <Badge variant={acc.status === 'CONNECTED' ? 'green' : 'amber'} className="text-[10px]">
+                                <Badge variant={acc.status === 'CONNECTED' ? 'green' : 'amber'} className="text-[11px] font-medium">
                                   {acc.status}
                                 </Badge>
                               </div>
-                              <div className="flex items-center gap-3 text-xs text-zinc-500 flex-wrap font-mono">
+                              <div className="flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 flex-wrap font-mono tabular-nums">
                                 <span>{acc.email}</span>
                                 <span>•</span>
                                 <span>Provider: {acc.provider.toUpperCase()}</span>
                                 <span>•</span>
                                 <span>
-                                  Last Sync: {acc.lastSyncedAt ? new Date(acc.lastSyncedAt).toLocaleTimeString() : 'Never'}
+                                  Last sync: {acc.lastSyncedAt ? new Date(acc.lastSyncedAt).toLocaleTimeString() : 'Never'}
                                 </span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 self-end sm:self-center">
-                            <Button
-                              variant="secondary"
-                              size="sm"
+                          <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                            <button
+                              type="button"
                               onClick={async () => {
                                 setTestingAccId(acc.id);
                                 try {
@@ -1711,13 +2217,12 @@ export const MemberDetailView = () => {
                                 }
                               }}
                               disabled={isTesting}
-                              className="text-xs"
+                              className={CONFIGURE_SECONDARY_BTN}
                             >
                               {isTesting ? 'Testing...' : 'Test'}
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              size="sm"
+                            </button>
+                            <button
+                              type="button"
                               onClick={async () => {
                                 setSyncingAccId(acc.id);
                                 try {
@@ -1731,14 +2236,13 @@ export const MemberDetailView = () => {
                                 }
                               }}
                               disabled={isSyncing}
-                              className="text-xs"
+                              className={CONFIGURE_SECONDARY_BTN}
                             >
-                              <RefreshCw size={12} className={cn('mr-1', isSyncing && 'animate-spin')} />
+                              <RefreshCw size={12} className={cn(isSyncing && 'animate-spin')} />
                               {isSyncing ? 'Syncing...' : 'Sync'}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
+                            </button>
+                            <button
+                              type="button"
                               onClick={async () => {
                                 if (confirm(`Disconnect ${acc.email} from ${fullName}?`)) {
                                   await InboxService.deleteAccount(acc.id, tenant?.id);
@@ -1746,11 +2250,11 @@ export const MemberDetailView = () => {
                                   await loadMemberAccounts();
                                 }
                               }}
-                              className="text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                              className="h-8 w-8 rounded-full flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
                               title="Disconnect / Revoke access"
                             >
                               <Trash2 size={14} />
-                            </Button>
+                            </button>
                           </div>
                         </div>
                       );
@@ -1764,7 +2268,7 @@ export const MemberDetailView = () => {
           {activeTab === 'permissions' && (
             <PermissionsTab 
               memberId={member.id}
-              assignedGroups={member.permissionGroups || []}
+              assignedGroups={(member.permissionGroups || []) as any}
               onUpdate={(groupIds) => updateMember({ permissionGroups: groupIds })}
             />
           )}
@@ -1781,18 +2285,20 @@ export const MemberDetailView = () => {
           )}
 
           {activeTab === 'activity' && (
-            <div className="bg-white dark:bg-zinc-900/40 dark:backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-2xl p-12 text-center space-y-4">
-               <div className="h-16 w-16 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto text-zinc-400">
-                  <Activity size={32} />
-               </div>
-               <div className="space-y-1">
-                  <h3 className="font-bold">No activity yet</h3>
-                  <p className="text-sm text-zinc-500">Activity and event logs for this {member.isSynthetic ? 'agent' : 'person'} will appear here as they interact with the platform.</p>
-               </div>
+            <div className={cn(CONFIGURE_CARD, 'p-10 text-center space-y-3')}>
+              <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg flex items-center justify-center mx-auto text-zinc-500 dark:text-zinc-400">
+                <Activity size={18} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">No activity yet</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                  Activity and event logs for this {member.isSynthetic ? 'agent' : 'person'} will appear here as they interact with the platform.
+                </p>
+              </div>
             </div>
           )}
         </div>
-      </div>
+      </SettingsSubNavLayout>
 
       <DeleteConfirmationModal 
         isOpen={showDeleteModal}
@@ -1834,17 +2340,17 @@ export const MemberDetailView = () => {
         title={`Retrain Agent: ${firstName}`}
         size="lg"
       >
-        <div className="space-y-6 py-2">
+        <div className="space-y-5 py-1">
           {/* Step indicators */}
-          <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
-            <div className="flex items-center gap-6">
-              <span className={`text-xs font-bold ${retrainStep === 'knowledge' ? 'text-indigo-600' : 'text-zinc-400'}`}>
-                1. Knowledge Connect
+          <div className="flex items-center justify-between pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+            <div className="flex items-center gap-5 flex-wrap">
+              <span className={cn('text-xs font-medium', retrainStep === 'knowledge' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-zinc-500 dark:text-zinc-400')}>
+                1. Knowledge connect
               </span>
-              <span className={`text-xs font-bold ${retrainStep === 'interview' ? 'text-indigo-600' : 'text-zinc-400'}`}>
-                2. Training Interview
+              <span className={cn('text-xs font-medium', retrainStep === 'interview' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-zinc-500 dark:text-zinc-400')}>
+                2. Training interview
               </span>
-              <span className={`text-xs font-bold ${retrainStep === 'compile' ? 'text-indigo-600' : 'text-zinc-400'}`}>
+              <span className={cn('text-xs font-medium', retrainStep === 'compile' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-zinc-500 dark:text-zinc-400')}>
                 3. Compilation
               </span>
             </div>
@@ -1852,18 +2358,21 @@ export const MemberDetailView = () => {
 
           <div className="min-h-[300px]">
             {retrainStep === 'knowledge' && (
-              <div className="space-y-4">
-                <p className="text-xs text-zinc-500">
+              <div className="space-y-3">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Select which Knowledge Base documents this agent should consult to operate.
                 </p>
-                <div className="space-y-2 max-h-[250px] overflow-y-auto pr-2">
+                <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
                   {kbArticles.length === 0 ? (
-                    <p className="text-xs text-zinc-400 text-center py-8">No articles found. Add some in the Knowledge Base module first.</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-8 bg-zinc-50/70 dark:bg-zinc-950/40 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                      No articles found. Add some in the Knowledge Base module first.
+                    </p>
                   ) : (
                     kbArticles.map(art => {
                       const isSelected = retrainKbIds.includes(art.id);
                       return (
                         <button
+                          type="button"
                           key={art.id}
                           onClick={() => {
                             const newIds = isSelected 
@@ -1872,20 +2381,22 @@ export const MemberDetailView = () => {
                             setRetrainKbIds(newIds);
                           }}
                           className={cn(
-                            "w-full p-4 rounded-xl border text-left flex items-start justify-between transition-all border-zinc-200 dark:border-zinc-800 hover:border-zinc-300",
-                            isSelected ? "border-indigo-600 bg-indigo-50/20 dark:bg-indigo-500/10" : "border-zinc-200 dark:border-zinc-800"
+                            'w-full p-3.5 rounded-lg border text-left flex items-start justify-between transition-colors cursor-pointer',
+                            isSelected
+                              ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/10'
+                              : 'border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700'
                           )}
                         >
-                          <div className="text-left">
-                            <span className="text-[9px] font-black uppercase text-indigo-600 bg-indigo-50 dark:text-indigo-400 dark:bg-indigo-500/10 px-1.5 py-0.5 rounded mr-2">
+                          <div className="text-left min-w-0">
+                            <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 dark:text-indigo-300 dark:bg-indigo-500/15 px-2 py-0.5 rounded-md mr-2">
                               {art.category}
                             </span>
-                            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{art.title}</span>
-                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-1 leading-relaxed">{art.content}</p>
+                            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{art.title}</span>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-1 leading-relaxed">{art.content}</p>
                           </div>
                           <div className={cn(
-                            "h-5 w-5 rounded-md border flex items-center justify-center shrink-0 ml-4",
-                            isSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-zinc-300 dark:border-zinc-700"
+                            'h-5 w-5 rounded-md border flex items-center justify-center shrink-0 ml-4',
+                            isSelected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-zinc-300 dark:border-zinc-700'
                           )}>
                             {isSelected && <Check size={12} />}
                           </div>
@@ -1898,19 +2409,19 @@ export const MemberDetailView = () => {
             )}
 
             {retrainStep === 'interview' && (
-              <div className="space-y-4">
-                <p className="text-xs text-zinc-500">
+              <div className="space-y-3">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Answer the AI-generated questions to program your agent's behavior.
                 </p>
                 {loadingRetrainQuestions ? (
                   <PageLoader variant="compact" label="AI is generating questions..." className="py-16" />
                 ) : (
-                  <div className="space-y-4 max-h-[280px] overflow-y-auto pr-2">
+                  <div className="space-y-4 max-h-[280px] overflow-y-auto pr-1">
                     {retrainQuestions.map((q, idx) => (
                       <div key={idx} className="space-y-1.5 text-left">
-                        <label className="text-xs font-bold text-zinc-700 dark:text-zinc-350">{q}</label>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">{q}</label>
                         <textarea
-                          className="w-full h-20 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none font-medium leading-relaxed"
+                          className="w-full h-20 px-3 py-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors resize-none leading-relaxed"
                           value={retrainAnswers[idx] || ''}
                           onChange={(e) => {
                             const newAnswers = [...retrainAnswers];
@@ -1926,17 +2437,17 @@ export const MemberDetailView = () => {
             )}
 
             {retrainStep === 'compile' && (
-              <div className="space-y-4">
-                <p className="text-xs text-zinc-500">
+              <div className="space-y-3">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Review the system instructions compiled by Gemini.
                 </p>
                 {loadingRetrainCompile ? (
                   <PageLoader variant="compact" label="Compiling directives..." className="py-16" />
                 ) : (
-                  <div className="space-y-2 text-left">
-                    <label className="text-xs font-medium text-zinc-400">Directives</label>
+                  <div className="space-y-1.5 text-left">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Directives</label>
                     <textarea
-                      className="w-full h-48 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none font-medium leading-relaxed shadow-inner"
+                      className="w-full h-48 px-3.5 py-3 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors resize-none leading-relaxed"
                       value={compiledRetrainPrompt}
                       onChange={(e) => setCompiledRetrainPrompt(e.target.value)}
                     />
@@ -1946,9 +2457,10 @@ export const MemberDetailView = () => {
             )}
           </div>
 
-          <div className="flex justify-between items-center pt-4 border-t border-zinc-100 dark:border-zinc-800">
-            <Button
-              variant="ghost"
+          <div className="flex justify-between items-center pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
+            <button
+              type="button"
+              className={CONFIGURE_SECONDARY_BTN}
               onClick={() => {
                 if (retrainStep === 'interview') setRetrainStep('knowledge');
                 else if (retrainStep === 'compile') setRetrainStep('interview');
@@ -1957,15 +2469,19 @@ export const MemberDetailView = () => {
               disabled={isSaving}
             >
               {retrainStep === 'knowledge' ? 'Cancel' : 'Back'}
-            </Button>
+            </button>
 
-            <Button
-              variant="primary"
+            <button
+              type="button"
+              className={CONFIGURE_PRIMARY_BTN}
               onClick={retrainStep === 'compile' ? handleConfirmRetrain : handleNextRetrain}
-              loading={isSaving || loadingRetrainQuestions || loadingRetrainCompile}
+              disabled={isSaving || loadingRetrainQuestions || loadingRetrainCompile}
             >
+              {(isSaving || loadingRetrainQuestions || loadingRetrainCompile) && (
+                <AuroraSpinner className="h-3.5 w-3.5 text-white" />
+              )}
               {retrainStep === 'compile' ? 'Deploy & Save' : 'Continue'}
-            </Button>
+            </button>
           </div>
         </div>
       </Modal>
@@ -1979,6 +2495,6 @@ export const MemberDetailView = () => {
           await loadMemberAccounts();
         }}
       />
-    </div>
+    </>
   );
 };

@@ -1,305 +1,842 @@
-import { useMemo, useRef, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import * as d3 from 'd3';
-import { usePositions } from '../../../hooks/usePositions';
-import { Briefcase, Users, ZoomIn, ZoomOut, Maximize, Search, User, Cpu } from 'lucide-react';
-import { Badge } from '../../UI/Primitives';
-import { motion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  MiniMap,
+  useReactFlow,
+  useViewport,
+  PanOnScrollMode,
+  type Node,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import {
+  Search,
+  X,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Minimize2,
+  Map as MapIcon,
+  Crosshair,
+  ChevronRight,
+  ChevronLeft,
+  Download,
+  GitFork,
+  Network,
+  LayoutGrid,
+  ArrowDownUp,
+  ArrowLeftRight,
+  Lock,
+  Unlock,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Briefcase,
+  Users,
+  Cpu,
+  FileSpreadsheet,
+  FileImage,
+  FileCode2,
+  RefreshCw,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { cn } from '../../../lib/utils';
 import { PageLoader } from '../../UI/PageLoader';
+import { useOrgGraph } from '../../../hooks/useOrgGraph';
+import {
+  buildOrgLayout,
+  NODE_DIMS,
+  wouldCreateCycle,
+  type EntityFilter,
+  type OrgLens,
+  type OrgOrientation,
+  type SlotFilter,
+} from './OrgVisualizer/orgLayout';
+import {
+  MemberNode,
+  OrgRootNode,
+  PositionNode,
+  SectionHeaderNode,
+  TeamNode,
+} from './OrgVisualizer/OrgNodes';
+import { OrgEdge } from './OrgVisualizer/OrgEdge';
+import { OrgLeftPanel } from './OrgVisualizer/OrgLeftPanel';
+import { OrgInspectorPanel } from './OrgVisualizer/OrgInspectorPanel';
+import { exportOrgCsv, exportOrgPng, exportOrgSvg } from './OrgVisualizer/orgExport';
 
-interface TreeNode {
-  x: number;
-  y: number;
-  [key: string]: any;
-}
+const nodeTypes = {
+  orgRootNode: OrgRootNode,
+  sectionHeaderNode: SectionHeaderNode,
+  positionNode: PositionNode,
+  teamNode: TeamNode,
+  memberNode: MemberNode,
+};
 
-const NODE_WIDTH = 220;
-const NODE_HEIGHT = 120;
-const HORIZONTAL_SPACING = 280;
-const VERTICAL_SPACING = 180;
+const edgeTypes = {
+  orgEdge: OrgEdge,
+};
 
-const VIRTUAL_ROOT_ID = 'virtual-root';
+const OrgVisualizerInner: React.FC = () => {
+  const {
+    graph,
+    loading,
+    refetch,
+    reparentPosition,
+    createSubordinatePosition,
+    assignMember,
+  } = useOrgGraph();
 
-export const OrgVisualizer = () => {
-  const navigate = useNavigate();
-  const { positions, loading } = usePositions();
-  const svgRef = useRef<SVGSVGElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [zoomLevel, setZoomLevel] = useState(1);
+  const reactFlow = useReactFlow();
+  const { zoom } = useViewport();
+
+  // Studio state
+  const [lens, setLens] = useState<OrgLens>('reporting');
+  const [orientation, setOrientation] = useState<OrgOrientation>('TB');
+  const [showTeamNodes, setShowTeamNodes] = useState(true);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [focusedPositionId, setFocusedPositionId] = useState<string | null>(null);
+  const [activeTeamFilterId, setActiveTeamFilterId] = useState<string | null>(null);
+  const [entityFilter, setEntityFilter] = useState<EntityFilter>('all');
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>('all');
+  const [editMode, setEditMode] = useState(false);
+
+  // Panels & UI overlays
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [showMiniMap, setShowMiniMap] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  // 1. Process data into hierarchy
-  const hierarchyData = useMemo(() => {
-    if (!positions || positions.length === 0) return null;
+  // Drag-to-reparent state
+  const [dropTargetNodeId, setDropTargetNodeId] = useState<string | null>(null);
+  const hasCenteredOnceRef = useRef(false);
 
-    try {
-      const validIds = new Set(positions.map(p => p.id));
-      
-      // Identify nodes that have no parent or an invalid parentId
-      const roots = positions.filter(p => !p.parentId || !validIds.has(p.parentId));
-      
-      const cleanPositions = positions.map(p => ({
-        ...p,
-        parentId: p.parentId && validIds.has(p.parentId) ? p.parentId : null
-      }));
+  const handleToggleCollapse = useCallback((nodeId: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
+      return next;
+    });
+  }, []);
 
-      let dataToStratify = [...cleanPositions];
+  const handleSelectNode = useCallback((nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    setRightOpen(true);
+  }, []);
 
-      if (roots.length > 1) {
-        // Multiple roots: Inject a virtual root
-        dataToStratify.push({
-          id: VIRTUAL_ROOT_ID,
-          title: 'Organization',
-          positionNumber: 'ROOT',
-          parentId: null,
-          occupants: [],
-          occupantCount: 0,
-          createdAt: new Date().toISOString()
-        } as any);
+  const handleAddSubordinate = useCallback((positionId: string) => {
+    setSelectedNodeId(`pos:${positionId}`);
+    setRightOpen(true);
+  }, []);
 
-        // Point all real roots to the virtual root
-        dataToStratify = dataToStratify.map(p => 
-          roots.some(r => r.id === p.id) ? { ...p, parentId: VIRTUAL_ROOT_ID } : p
-        );
-      } else if (roots.length === 1) {
-        // Real root identified
-      } else {
-        return null; // Should not happen with valid data
-      }
+  // Build deterministic Dagre layout
+  const { nodes, edges } = useMemo(() => {
+    if (!graph) return { nodes: [], edges: [] };
+    return buildOrgLayout({
+      graph,
+      lens,
+      orientation,
+      showTeamNodes,
+      collapsedIds,
+      focusedPositionId,
+      activeTeamFilterId,
+      entityFilter,
+      slotFilter,
+      selectedNodeId,
+      dropTargetNodeId,
+      editMode,
+      onToggleCollapse: handleToggleCollapse,
+      onAddSubordinate: handleAddSubordinate,
+      onSelectNode: handleSelectNode,
+    });
+  }, [
+    graph,
+    lens,
+    orientation,
+    showTeamNodes,
+    collapsedIds,
+    focusedPositionId,
+    activeTeamFilterId,
+    entityFilter,
+    slotFilter,
+    selectedNodeId,
+    dropTargetNodeId,
+    editMode,
+    handleToggleCollapse,
+    handleAddSubordinate,
+    handleSelectNode,
+  ]);
 
-      const stratify = d3.stratify()
-        .id((d: any) => d.id)
-        .parentId((d: any) => d.parentId);
-
-      const root = stratify(dataToStratify);
-      
-      const treeLayout = d3.tree()
-        .nodeSize([VERTICAL_SPACING, HORIZONTAL_SPACING]);
-        
-      return treeLayout(root) as unknown as TreeNode;
-    } catch (err) {
-      console.error('Org Visualizer Stratification Error:', err);
-      return null;
-    }
-  }, [positions]);
-
-  // 3. Zoom / Pan Support
-  useEffect(() => {
-    if (!svgRef.current || !hierarchyData) return;
-    
-    const svg = d3.select(svgRef.current);
-    const zoom = d3.zoom()
-      .scaleExtent([0.1, 2])
-      .on('zoom', (event: any) => {
-        d3.select(svgRef.current).select('g.transform-layer')
-          .attr('transform', event.transform);
-        setZoomLevel(event.transform.k);
+  const fitCanvas = useCallback(
+    (duration = 280) => {
+      requestAnimationFrame(() => {
+        reactFlow.fitView({ padding: 0.16, maxZoom: 1, minZoom: 0.25, duration });
       });
+    },
+    [reactFlow]
+  );
 
-    svg.call(zoom);
-    
-    // Initial centering - adjust based on layout
-    const { width, height } = containerRef.current?.getBoundingClientRect() || { width: 1000, height: 600 };
-    svg.call(zoom.transform, d3.zoomIdentity.translate(width / 4, height / 2).scale(0.8));
-    
-  }, [hierarchyData]);
+  // Fit on first load and whenever lens / orientation / focus changes
+  useEffect(() => {
+    if (!graph || nodes.length === 0) return;
+    if (!hasCenteredOnceRef.current) {
+      hasCenteredOnceRef.current = true;
+      fitCanvas(0);
+    }
+  }, [graph, nodes.length, fitCanvas]);
 
-  if (loading) {
+  useEffect(() => {
+    if (hasCenteredOnceRef.current && nodes.length > 0) {
+      fitCanvas(240);
+    }
+  }, [lens, orientation, showTeamNodes, focusedPositionId, fitCanvas]);
+
+  // Escape exits fullscreen
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullscreen]);
+
+  // Jump-to-node helper
+  const jumpToNode = useCallback(
+    (nodeId: string, switchLens?: OrgLens) => {
+      if (switchLens && switchLens !== lens) {
+        setLens(switchLens);
+      }
+      setSelectedNodeId(nodeId);
+      setRightOpen(true);
+      setSearchOpen(false);
+
+      setTimeout(() => {
+        const target = reactFlow.getNode(nodeId);
+        if (target) {
+          const w =
+            target.type === 'teamNode'
+              ? NODE_DIMS.team.width
+              : target.type === 'memberNode'
+                ? NODE_DIMS.member.width
+                : NODE_DIMS.position.width;
+          const h =
+            target.type === 'teamNode'
+              ? NODE_DIMS.team.height
+              : target.type === 'memberNode'
+                ? NODE_DIMS.member.height
+                : NODE_DIMS.position.height;
+          reactFlow.setCenter(target.position.x + w / 2, target.position.y + h / 2, {
+            zoom: 0.95,
+            duration: 320,
+          });
+        }
+      }, switchLens && switchLens !== lens ? 120 : 20);
+    },
+    [lens, reactFlow]
+  );
+
+  // Search results across positions, occupants, and teams
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q || !graph) return [];
+
+    const results: {
+      id: string;
+      label: string;
+      sublabel: string;
+      kind: 'position' | 'team' | 'member';
+      targetLens: OrgLens;
+    }[] = [];
+
+    graph.positions.forEach((p) => {
+      const occMatch = p.occupants.find((o) => o.name.toLowerCase().includes(q));
+      if (
+        p.title.toLowerCase().includes(q) ||
+        p.positionNumber.toLowerCase().includes(q) ||
+        occMatch
+      ) {
+        results.push({
+          id: `pos:${p.id}`,
+          label: p.title,
+          sublabel: occMatch ? `${p.positionNumber} · ${occMatch.name}` : p.positionNumber,
+          kind: 'position',
+          targetLens: lens === 'teams' ? 'reporting' : lens,
+        });
+      }
+    });
+
+    graph.teams.forEach((t) => {
+      if (t.name.toLowerCase().includes(q)) {
+        results.push({
+          id: `team:${t.id}`,
+          label: t.name,
+          sublabel: `Team · ${t.totalCount} members`,
+          kind: 'team',
+          targetLens: lens === 'reporting' && !showTeamNodes ? 'teams' : lens,
+        });
+      }
+    });
+
+    return results.slice(0, 10);
+  }, [searchQuery, graph, lens, showTeamNodes]);
+
+  // Drag-to-reparent handlers (Edit Mode only)
+  const findOverlappingPositionTarget = useCallback(
+    (draggedNode: Node): string | null => {
+      if (!graph || !draggedNode.id.startsWith('pos:')) return null;
+      const draggedPosId = draggedNode.id.slice(4);
+      const dragCenterX = draggedNode.position.x + NODE_DIMS.position.width / 2;
+      const dragCenterY = draggedNode.position.y + NODE_DIMS.position.height / 2;
+
+      let best: { id: string; dist: number } | null = null;
+      for (const n of nodes) {
+        if (n.type !== 'positionNode' || n.id === draggedNode.id) continue;
+        const targetPosId = n.id.slice(4);
+        if (wouldCreateCycle(draggedPosId, targetPosId, graph.positions)) continue;
+
+        const cx = n.position.x + NODE_DIMS.position.width / 2;
+        const cy = n.position.y + NODE_DIMS.position.height / 2;
+        const dx = Math.abs(dragCenterX - cx);
+        const dy = Math.abs(dragCenterY - cy);
+        if (dx < NODE_DIMS.position.width * 0.65 && dy < NODE_DIMS.position.height * 0.75) {
+          const dist = Math.hypot(dx, dy);
+          if (!best || dist < best.dist) best = { id: n.id, dist };
+        }
+      }
+      return best?.id ?? null;
+    },
+    [graph, nodes]
+  );
+
+  const onNodeDrag = useCallback(
+    (_event: any, node: Node) => {
+      if (!editMode || node.type !== 'positionNode') return;
+      setDropTargetNodeId(findOverlappingPositionTarget(node));
+    },
+    [editMode, findOverlappingPositionTarget]
+  );
+
+  const onNodeDragStop = useCallback(
+    async (_event: any, node: Node) => {
+      if (!editMode || node.type !== 'positionNode') return;
+      const targetId = findOverlappingPositionTarget(node);
+      setDropTargetNodeId(null);
+      if (targetId && targetId.startsWith('pos:')) {
+        const draggedPosId = node.id.slice(4);
+        const newParentId = targetId.slice(4);
+        const currentPos = graph?.positions.find((p) => p.id === draggedPosId);
+        if (currentPos && currentPos.parentId !== newParentId) {
+          await reparentPosition(draggedPosId, newParentId);
+        }
+      }
+    },
+    [editMode, findOverlappingPositionTarget, graph, reparentPosition]
+  );
+
+  // Depth expand / collapse controls
+  const collapseToLevel2 = useCallback(() => {
+    if (!graph) return;
+    if (lens === 'teams') {
+      setCollapsedIds(new Set(graph.teams.map((t) => `team:${t.id}`)));
+      return;
+    }
+    const toCollapse = new Set<string>();
+    graph.positions.forEach((p) => {
+      if (p.depth >= 1 && p.directReportCount > 0) {
+        toCollapse.add(`pos:${p.id}`);
+      }
+    });
+    setCollapsedIds(toCollapse);
+  }, [graph, lens]);
+
+  const expandAll = useCallback(() => {
+    setCollapsedIds(new Set());
+  }, []);
+
+  if (loading && !graph) {
     return (
-      <PageLoader variant="panel" label="Loading Chart..." className="h-[600px] rounded-3xl border border-zinc-200 dark:border-zinc-800" />
+      <PageLoader
+        variant="panel"
+        label="Loading organization structure..."
+        className="h-full w-full"
+      />
     );
   }
 
-  if (!hierarchyData) {
+  if (!graph) {
     return (
-      <div className="flex h-[600px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-zinc-200 bg-white/50 dark:border-zinc-800 dark:bg-zinc-900/50">
-        <Briefcase size={48} className="mb-4 text-zinc-200" />
-        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">No Structure Found</h3>
-        <p className="text-zinc-500 max-w-sm text-center mt-2 text-sm leading-relaxed">
-          Assign positions and reporting lines to see your organization chart.
-        </p>
+      <div className="flex h-full w-full flex-col items-center justify-center bg-zinc-50/70 dark:bg-zinc-950 px-6 text-center space-y-3">
+        <div className="h-12 w-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-500">
+          <Briefcase size={22} />
+        </div>
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          Unable to load organization graph
+        </h3>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-500 cursor-pointer"
+        >
+          <RefreshCw size={13} /> Retry
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="relative h-[700px] w-full overflow-hidden rounded-3xl border border-zinc-200 bg-zinc-50/50 dark:border-zinc-800 dark:bg-zinc-900/40 dark:backdrop-blur-xl shadow-inner" ref={containerRef}>
-      {/* Search & Controls Overlay */}
-      <div className="absolute left-6 top-6 z-10 flex flex-col gap-3">
-        <div className="relative group">
-          <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-blue-500 transition-colors" />
-          <input 
-            type="text" 
-            placeholder="Search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-11 w-64 rounded-2xl border border-zinc-200 bg-white/90 pl-10 pr-4 text-sm shadow-2xl shadow-zinc-200/50 backdrop-blur-md outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-zinc-800 dark:bg-zinc-900/90 dark:shadow-none"
-          />
+    <div
+      className={cn(
+        'flex w-full h-full flex-1 overflow-hidden bg-zinc-50 dark:bg-zinc-950',
+        isFullscreen && 'fixed inset-0 z-50'
+      )}
+    >
+      {/* Left Directory & Filter Panel */}
+      {leftOpen && (
+        <OrgLeftPanel
+          graph={graph}
+          activeTeamFilterId={activeTeamFilterId}
+          onSelectTeamFilter={setActiveTeamFilterId}
+          entityFilter={entityFilter}
+          onEntityFilterChange={setEntityFilter}
+          slotFilter={slotFilter}
+          onSlotFilterChange={setSlotFilter}
+          onFocusTeamNode={(teamId) => {
+            if (lens !== 'reporting' || showTeamNodes) {
+              jumpToNode(`team:${teamId}`);
+            }
+          }}
+          onAssignMember={assignMember}
+          onCollapse={() => setLeftOpen(false)}
+        />
+      )}
+
+      {/* Center Studio Column */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Top Studio Toolbar (aligned h-11 with Workflow Studio) */}
+        <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-2 shrink-0">
+          {/* Left group: Expand left panel + View Lens Switcher */}
+          <div className="flex items-center gap-2 min-w-0">
+            {!leftOpen && (
+              <button
+                type="button"
+                onClick={() => setLeftOpen(true)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/80 transition-colors shrink-0 cursor-pointer"
+                title="Show org directory"
+              >
+                <ChevronRight size={13} />
+                <span className="hidden xl:inline">Directory</span>
+              </button>
+            )}
+
+            {/* Rigid 3-Lens Segmented Control */}
+            <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg shrink-0">
+              {(
+                [
+                  { id: 'reporting' as OrgLens, label: 'Reporting', icon: GitFork },
+                  { id: 'teams' as OrgLens, label: 'Teams', icon: Network },
+                  { id: 'matrix' as OrgLens, label: 'Matrix', icon: LayoutGrid },
+                ] as const
+              ).map((tab) => {
+                const active = lens === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setLens(tab.id);
+                      setFocusedPositionId(null);
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer',
+                      active
+                        ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    )}
+                  >
+                    <tab.icon size={12} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Focused Subtree Pill */}
+            {focusedPositionId && (
+              <button
+                type="button"
+                onClick={() => setFocusedPositionId(null)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 cursor-pointer shrink-0"
+              >
+                <span>Subtree Focus</span>
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          {/* Center Search with Jump-to-Node */}
+          <div className="relative w-44 sm:w-56 lg:w-64 shrink-0">
+            <Search
+              size={13}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              placeholder="Jump to position, staff, team..."
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              className="w-full h-7 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-zinc-900 rounded-lg pl-8 pr-7 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
+
+            {searchOpen && searchQuery.trim() && (
+              <div className="absolute left-0 right-0 top-9 z-40 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg p-1.5 max-h-64 overflow-y-auto">
+                {searchResults.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-zinc-400 text-center">No matches found</div>
+                ) : (
+                  searchResults.map((r) => (
+                    <button
+                      key={`${r.kind}-${r.id}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        jumpToNode(r.id, r.targetLens);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                          {r.label}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 truncate">{r.sublabel}</div>
+                      </div>
+                      <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 shrink-0">
+                        {r.kind}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right Action Group */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Inline Team Nodes Toggle (Reporting Lens) */}
+            {lens === 'reporting' && (
+              <button
+                type="button"
+                onClick={() => setShowTeamNodes((v) => !v)}
+                title={
+                  showTeamNodes
+                    ? 'Hide inline Team nodes (pure reporting lines)'
+                    : 'Show Teams as inline structural nodes'
+                }
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer',
+                  showTeamNodes
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                )}
+              >
+                <Network size={12} />
+                <span className="hidden xl:inline">Team Nodes</span>
+              </button>
+            )}
+
+            {/* Orientation Toggle */}
+            <button
+              type="button"
+              onClick={() => setOrientation((o) => (o === 'TB' ? 'LR' : 'TB'))}
+              title={
+                orientation === 'TB'
+                  ? 'Switch to Left-to-Right layout'
+                  : 'Switch to Top-Down layout'
+              }
+              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              {orientation === 'TB' ? <ArrowDownUp size={13} /> : <ArrowLeftRight size={13} />}
+            </button>
+
+            {/* Expand / Collapse Depth */}
+            <button
+              type="button"
+              onClick={collapsedIds.size > 0 ? expandAll : collapseToLevel2}
+              title={collapsedIds.size > 0 ? 'Expand all branches' : 'Collapse to Level 2'}
+              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              {collapsedIds.size > 0 ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+            </button>
+
+            {/* Edit Mode Toggle (Drag-to-Reparent guard) */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !editMode;
+                setEditMode(next);
+                if (next) {
+                  toast.info('Edit Mode enabled: drag a position onto another to reparent it');
+                }
+              }}
+              title={
+                editMode
+                  ? 'Lock canvas (disable drag-to-reparent)'
+                  : 'Unlock Edit Mode to drag-to-reparent positions'
+              }
+              className={cn(
+                'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer',
+                editMode
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+              )}
+            >
+              {editMode ? <Unlock size={12} /> : <Lock size={12} />}
+              <span className="hidden xl:inline">{editMode ? 'Editing' : 'Edit'}</span>
+            </button>
+
+            {/* Export Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowExportMenu((v) => !v)}
+                title="Export org chart"
+                className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <Download size={13} />
+              </button>
+              {showExportMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setShowExportMenu(false)}
+                  />
+                  <div className="absolute right-0 top-9 z-40 w-44 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg p-1.5 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setShowExportMenu(false);
+                        await exportOrgPng(nodes, edges, graph.organization.name);
+                        toast.success('Exported PNG org chart');
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <FileImage size={13} className="text-indigo-500" /> Export PNG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowExportMenu(false);
+                        exportOrgSvg(nodes, edges, graph.organization.name);
+                        toast.success('Exported SVG org chart');
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <FileCode2 size={13} className="text-violet-500" /> Export SVG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowExportMenu(false);
+                        exportOrgCsv(graph);
+                        toast.success('Exported CSV org roster');
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <FileSpreadsheet size={13} className="text-emerald-500" /> Export CSV Roster
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Re-center */}
+            <button
+              type="button"
+              onClick={() => fitCanvas(260)}
+              title="Fit org chart to view"
+              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <Crosshair size={13} className="text-indigo-500" />
+            </button>
+
+            {/* Fullscreen */}
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((f) => !f)}
+              title={isFullscreen ? 'Exit fullscreen' : 'Expand fullscreen'}
+              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+
+            {/* Expand Right Inspector */}
+            {!rightOpen && (
+              <button
+                type="button"
+                onClick={() => setRightOpen(true)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/80 transition-colors shrink-0 cursor-pointer"
+                title="Show inspector"
+              >
+                <ChevronLeft size={13} />
+                <span className="hidden xl:inline">Inspector</span>
+              </button>
+            )}
+          </div>
         </div>
-        
-        <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-zinc-200 bg-white/90 shadow-2xl shadow-zinc-200/50 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/90 dark:shadow-none w-max">
-          <button className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-600 dark:text-zinc-400 transition-colors" onClick={() => {
-            const svg = d3.select(svgRef.current!);
-            svg.transition().call(d3.zoom().scaleBy, 1.3);
-          }}>
-            <ZoomIn size={18} />
-          </button>
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-1" />
-          <button className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-600 dark:text-zinc-400 transition-colors" onClick={() => {
-            const svg = d3.select(svgRef.current!);
-            svg.transition().call(d3.zoom().scaleBy, 0.7);
-          }}>
-            <ZoomOut size={18} />
-          </button>
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-1" />
-          <button className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-600 dark:text-zinc-400 transition-colors" onClick={() => {
-             const { width, height } = containerRef.current?.getBoundingClientRect() || { width: 1000, height: 600 };
-             d3.select(svgRef.current!).transition().call(d3.zoom().transform, d3.zoomIdentity.translate(width / 4, height / 2).scale(0.8));
-          }}>
-            <Maximize size={18} />
-          </button>
-          <div className="px-3 py-1 font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-            {Math.round(zoomLevel * 100)}%
+
+        {/* Rigid Dot-Grid ReactFlow Canvas */}
+        <div className="flex-1 relative min-h-0 bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] aurora-org-flow">
+          <style>{`
+            .aurora-org-flow {
+              --org-edge-stroke: #cbd5e1;
+            }
+            .dark .aurora-org-flow {
+              --org-edge-stroke: #3f3f46;
+            }
+            .aurora-org-flow .react-flow__node:not(.dragging) {
+              transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+            }
+          `}</style>
+
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
+            onPaneClick={() => setSelectedNodeId(null)}
+            nodesDraggable={editMode}
+            nodesConnectable={false}
+            elementsSelectable={true}
+            panOnScroll={true}
+            panOnScrollMode={PanOnScrollMode.Free}
+            minZoom={0.15}
+            maxZoom={1.75}
+            proOptions={{ hideAttribution: true }}
+          >
+            {showMiniMap && (
+              <MiniMap
+                position="bottom-right"
+                pannable
+                zoomable
+                className="!bg-white/95 dark:!bg-zinc-900/95 !border !border-zinc-200/90 dark:!border-zinc-800 !rounded-xl !shadow-sm !m-4"
+                maskColor="rgba(99, 102, 241, 0.08)"
+                nodeColor={(n) => {
+                  if (n.type === 'orgRootNode') return '#4f46e5';
+                  if (n.type === 'teamNode') return '#10b981';
+                  if (n.type === 'memberNode') return '#0ea5e9';
+                  if ((n.data as any)?.position?.occupantCount === 0) return '#f59e0b';
+                  return '#6366f1';
+                }}
+              />
+            )}
+          </ReactFlow>
+
+          {/* Bottom-Left Floating Zoom & Summary Dock (Workflow Studio parity) */}
+          <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2">
+            <div className="flex items-center gap-0.5 p-1 rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 shadow-xs backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => reactFlow.zoomOut({ duration: 180 })}
+                title="Zoom out"
+                className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <ZoomOut size={14} />
+              </button>
+              <span className="px-2 font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 tabular-nums min-w-[44px] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => reactFlow.zoomIn({ duration: 180 })}
+                title="Zoom in"
+                className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <ZoomIn size={14} />
+              </button>
+              <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => setShowMiniMap((v) => !v)}
+                title={showMiniMap ? 'Hide MiniMap' : 'Show MiniMap'}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors cursor-pointer',
+                  showMiniMap
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                )}
+              >
+                <MapIcon size={14} />
+              </button>
+            </div>
+
+            {/* Compact Live KPI Legend Pill */}
+            <div className="hidden md:flex items-center gap-3 px-3.5 py-2 rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 shadow-xs backdrop-blur-sm text-[11px] font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <Users size={12} className="text-indigo-500" />
+                <strong className="text-zinc-900 dark:text-zinc-100">{graph.summary.humans}</strong> People
+              </span>
+              <span className="h-3 w-px bg-zinc-200 dark:bg-zinc-800" />
+              <span className="inline-flex items-center gap-1.5">
+                <Cpu size={12} className="text-violet-500" />
+                <strong className="text-zinc-900 dark:text-zinc-100">{graph.summary.aiAgents}</strong> Agents
+              </span>
+              <span className="h-3 w-px bg-zinc-200 dark:bg-zinc-800" />
+              <span className="inline-flex items-center gap-1.5">
+                <Network size={12} className="text-emerald-500" />
+                <strong className="text-zinc-900 dark:text-zinc-100">{graph.summary.totalTeams}</strong> Teams
+              </span>
+              {graph.summary.vacantPositions > 0 && (
+                <>
+                  <span className="h-3 w-px bg-zinc-200 dark:bg-zinc-800" />
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                    {graph.summary.vacantPositions} Vacant
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* SVG Canvas */}
-      <svg ref={svgRef} className="h-full w-full cursor-grab active:cursor-grabbing">
-        <defs>
-          <filter id="nodeShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur in="SourceAlpha" stdDeviation="3" />
-            <feOffset dx="0" dy="4" result="offsetblur" />
-            <feComponentTransfer>
-              <feFuncA type="linear" slope="0.1" />
-            </feComponentTransfer>
-            <feMerge>
-              <feMergeNode />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        
-        <g className="transform-layer">
-          {/* Links */}
-          {(hierarchyData as any).links()
-            .filter((link: any) => link.source.data.id !== VIRTUAL_ROOT_ID)
-            .map((link: any, i: number) => {
-              const start = link.source as TreeNode;
-              const end = link.target as TreeNode;
-              
-              // Cubic Bezier for smooth flow
-              const pathData = d3.linkHorizontal()
-                .x((d: any) => d.y)
-                .y((d: any) => d.x)
-                ({ source: start, target: end });
-
-              return (
-                <path
-                  key={`link-${i}`}
-                  d={pathData || ''}
-                  fill="none"
-                  stroke="#cbd5e1"
-                  strokeWidth={2}
-                  className="transition-all dark:stroke-zinc-800 opacity-60"
-                />
-              );
-            })}
-
-          {/* Nodes */}
-          {(hierarchyData as any).descendants()
-            .filter((node: any) => node.data.id !== VIRTUAL_ROOT_ID)
-            .map((node: any) => (
-              <g key={`node-${node.data.id}`} transform={`translate(${node.y}, ${node.x})`}>
-              <foreignObject 
-                x={-NODE_WIDTH / 2} 
-                y={-NODE_HEIGHT / 2} 
-                width={NODE_WIDTH} 
-                height={NODE_HEIGHT}
-                className="overflow-visible"
-              >
-                <motion.div 
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  whileHover={{ y: -6, scale: 1.05 }}
-                  onClick={() => navigate(`/workspace/settings/workforce/positions/${node.data.id}`)}
-                  className={`flex flex-col h-full rounded-2xl border bg-white p-3 shadow-xl transition-all cursor-pointer dark:bg-zinc-900 ${
-                    searchQuery && (node.data.title.toLowerCase().includes(searchQuery.toLowerCase()) || node.data.positionNumber.toLowerCase().includes(searchQuery.toLowerCase()))
-                      ? 'border-blue-500 ring-4 ring-blue-500/20' 
-                      : 'border-zinc-200 dark:border-zinc-800'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <Badge variant="blue" className="text-[10px] py-0 px-2 font-mono ring-1 ring-blue-500/10 tracking-tight">{node.data.positionNumber}</Badge>
-                    <div className="flex items-center gap-1.5 p-1 rounded-full bg-zinc-50 dark:bg-zinc-800/50 pr-2 border border-zinc-100 dark:border-zinc-700/50">
-                       <div className={`flex h-5 w-5 items-center justify-center rounded-full text-[8px] font-bold ${
-                         node.data.occupants?.[0]?.isSynthetic ? 'bg-purple-500 text-white' : 'bg-blue-600 text-white'
-                       }`}>
-                         {node.data.occupants?.[0]?.isSynthetic ? <Cpu size={10} /> : <User size={10} />}
-                       </div>
-                       <span className="text-[8px] font-bold text-zinc-500 uppercase tracking-tighter">
-                         {node.data.occupantCount > 0 ? (node.data.occupants?.[0]?.isSynthetic ? 'Agent' : 'Member') : 'Vacant'}
-                       </span>
-                    </div>
-                  </div>
-                  
-                  <h4 className="mt-2 text-xs font-bold text-zinc-900 line-clamp-1 dark:text-zinc-100 leading-tight">
-                    {node.data.title}
-                  </h4>
-
-                  {/* Occupant Name Section */}
-                  <div className="mt-2 flex flex-col gap-1 flex-1">
-                    {node.data.occupantCount > 0 ? (
-                      <div className="flex flex-col">
-                        <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200 truncate">
-                          {node.data.occupants?.[0]?.name}
-                        </span>
-                        {node.data.occupantCount > 1 && (
-                          <span className="text-[9px] text-zinc-400 font-medium italic">
-                            + {node.data.occupantCount - 1} members
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-[10px] italic text-zinc-400 font-medium">Vacant</span>
-                    )}
-                  </div>
-                  
-                  <div className="mt-auto flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800/50">
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-zinc-400">
-                      <Users size={10} />
-                      {node.data.occupantCount}
-                    </div>
-                    {node.children && (
-                      <div className="flex items-center gap-0.5 text-[10px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-500/10 px-2 rounded-lg py-0.5">
-                        {node.children.length} {node.children.length === 1 ? 'report' : 'reports'}
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              </foreignObject>
-            </g>
-          ))}
-        </g>
-      </svg>
-      
-      {/* Legend / Status bar */}
-      <div className="absolute bottom-6 left-6 flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white/90 px-5 py-2.5 text-[10px] font-bold text-zinc-500 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400 shadow-xl shadow-zinc-200/50 dark:shadow-none uppercase tracking-widest">
-        <div className="flex items-center gap-2">
-          <div className="h-2.5 w-2.5 rounded-full bg-blue-600" />
-          <span>People</span>
-        </div>
-        <div className="h-3 w-px bg-zinc-200 dark:bg-zinc-800 mx-1" />
-        <div className="flex items-center gap-2">
-          <div className="h-2.5 w-2.5 rounded-full bg-purple-500" />
-          <span>AI Agents</span>
-        </div>
-        <div className="h-3 w-px bg-zinc-200 dark:bg-zinc-800 mx-1" />
-        <div className="flex items-center gap-2 text-zinc-900 dark:text-white">
-          Total Positions: <span className="text-blue-600">{positions.length}</span>
-        </div>
-      </div>
+      {/* Right Contextual Inspector / Executive Summary Panel */}
+      {rightOpen && (
+        <OrgInspectorPanel
+          graph={graph}
+          selectedNodeId={selectedNodeId}
+          focusedPositionId={focusedPositionId}
+          onClearSelection={() => setSelectedNodeId(null)}
+          onFocusSubtree={(posId) => setFocusedPositionId(posId)}
+          onSelectNode={(nodeId) => jumpToNode(nodeId)}
+          onReparentPosition={reparentPosition}
+          onCreateSubordinate={createSubordinatePosition}
+          onAssignMember={assignMember}
+          onCollapse={() => setRightOpen(false)}
+        />
+      )}
     </div>
   );
 };
 
+export const OrgVisualizer: React.FC = () => (
+  <ReactFlowProvider>
+    <OrgVisualizerInner />
+  </ReactFlowProvider>
+);

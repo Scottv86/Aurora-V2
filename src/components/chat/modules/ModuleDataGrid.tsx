@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Table, Search, ArrowUpDown, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Table, Search, ArrowUpDown, Download, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface ColumnDef {
@@ -100,8 +100,21 @@ export const ModuleDataGrid: React.FC<ModuleDataGridProps> = ({
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-36 rounded-md border border-slate-700 bg-slate-950 pl-8 pr-2.5 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              className="w-36 rounded-md border border-slate-700 bg-slate-950 pl-8 pr-7 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setCurrentPage(1);
+                }}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <button

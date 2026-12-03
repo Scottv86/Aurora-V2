@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import { Input } from '../../UI/Primitives';
 import { Search, Sparkles } from 'lucide-react';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  ConfigureCardHeader,
+} from '../ConfigurePrimitives';
+import { cn } from '../../../lib/utils';
 
 interface MetadataSettingsProps {
   tenant: any;
@@ -10,7 +15,9 @@ interface MetadataSettingsProps {
 export const MetadataSettings = ({ tenant, onUpdate }: MetadataSettingsProps) => {
   const [metadata, setMetadata] = useState({
     siteTitle: tenant?.metadata?.siteTitle || 'Aurora Workspace',
-    metaDescription: tenant?.metadata?.metaDescription || 'The unified platform for human and agent collaboration.',
+    metaDescription:
+      tenant?.metadata?.metaDescription ||
+      'The unified platform for human and agent collaboration.',
     socialImage: tenant?.metadata?.socialImage || '',
   });
 
@@ -22,50 +29,77 @@ export const MetadataSettings = ({ tenant, onUpdate }: MetadataSettingsProps) =>
         siteTitle: metadata.siteTitle,
         metaDescription: metadata.metaDescription,
         socialImage: metadata.socialImage,
-      }
+      },
     });
   };
 
   return (
-    <form id="org-settings-form" onSubmit={handleSubmit} className="w-full space-y-6">
-      <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-zinc-200/80 dark:border-white/5 rounded-3xl p-6 lg:p-8 shadow-xl shadow-black/5 dark:shadow-none space-y-8">
-        <div>
-          <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider font-mono">SEO & Social Sharing Preview</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Control search engine index titles, meta descriptions, and social media card previews.</p>
-        </div>
+    <form id="org-settings-form" onSubmit={handleSubmit} className="w-full space-y-5">
+      <div className={cn(CONFIGURE_CARD, 'p-5 lg:p-6 space-y-6')}>
+        <ConfigureCardHeader
+          icon={<Search size={15} />}
+          tone="violet"
+          title="SEO & Social Sharing Preview"
+          description="Control search engine index titles, meta descriptions, and social media card previews."
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="space-y-6">
-            <Input 
-              label="Site Title" 
-              placeholder="e.g. Acme Corp Portal" 
-              value={metadata.siteTitle}
-              onChange={(e) => setMetadata(prev => ({ ...prev, siteTitle: e.target.value }))}
-              icon={<Search size={18} />}
-            />
-            
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Meta Description</label>
-              <textarea 
-                className="flex min-h-[100px] w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 transition-all placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-zinc-800 dark:bg-white/5 dark:backdrop-blur-md dark:text-zinc-100 dark:placeholder:text-zinc-600 outline-none"
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Site Title
+              </label>
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                />
+                <input
+                  type="text"
+                  placeholder="e.g. Acme Corp Portal"
+                  value={metadata.siteTitle}
+                  onChange={(e) => setMetadata((prev) => ({ ...prev, siteTitle: e.target.value }))}
+                  className={cn(CONFIGURE_INPUT, 'pl-9')}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Meta Description
+              </label>
+              <textarea
+                className={cn(CONFIGURE_INPUT, 'h-auto min-h-[104px] py-2.5 resize-y leading-relaxed')}
                 placeholder="A brief description of your organization..."
                 value={metadata.metaDescription}
-                onChange={(e) => setMetadata(prev => ({ ...prev, metaDescription: e.target.value }))}
+                onChange={(e) =>
+                  setMetadata((prev) => ({ ...prev, metaDescription: e.target.value }))
+                }
               />
             </div>
           </div>
 
-          <div className="space-y-4">
-            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Social Share Card Preview</label>
-            <div className="p-1 rounded-3xl bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-white/5">
-              <div className="aspect-video rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col">
-                <div className="flex-1 bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center">
-                  <Sparkles className="text-white/30 animate-pulse" size={48} />
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Social Share Card Preview
+            </label>
+            <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800">
+              <div className="aspect-video rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 overflow-hidden flex flex-col">
+                <div className="flex-1 bg-indigo-50/70 dark:bg-indigo-500/10 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                    <Sparkles size={18} />
+                  </div>
                 </div>
-                <div className="p-5 space-y-1.5">
-                  <p className="text-sm font-bold text-zinc-900 dark:text-white">{metadata.siteTitle}</p>
-                  <p className="text-xs text-zinc-500 line-clamp-2">{metadata.metaDescription}</p>
-                  <p className="text-[10px] text-zinc-400 font-mono italic">aurora.app/portal</p>
+                <div className="p-4 space-y-1">
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                    {metadata.siteTitle}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                    {metadata.metaDescription}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-mono pt-0.5">
+                    aurora.app/portal
+                  </p>
                 </div>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Plus, Lock, Link2, Sparkles } from 'lucide-react';
+import { Search, Plus, Lock, Link2, Sparkles, X } from 'lucide-react';
 import {
   SOLUTION_COMPONENT_CATALOG,
   SOLUTION_COMPONENT_COLUMNS,
@@ -152,8 +152,18 @@ export const AddSolutionComponentModal: React.FC<AddSolutionComponentModalProps>
                   : 'Search shared Platform Core modules (Directory, Pricing Catalog, Global Lists...)'
               }
               autoFocus
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
 

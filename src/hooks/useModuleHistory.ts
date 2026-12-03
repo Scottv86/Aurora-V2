@@ -71,9 +71,11 @@ export const useModuleHistory = ({
 }: UseModuleHistoryProps) => {
   const [history, setHistory] = useState<ModuleHistorySnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const [isModified, setIsModified] = useState<boolean>(false);
   const isRestoringRef = useRef<boolean>(false);
   const historyRef = useRef<ModuleHistorySnapshot[]>([]);
   const historyIndexRef = useRef<number>(-1);
+  const savedSnapshotJsonRef = useRef<string | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hasInitializedRef = useRef<boolean>(false);
 
@@ -149,9 +151,48 @@ export const useModuleHistory = ({
       setHistoryIndex(0);
       historyRef.current = [initialSnapshot];
       historyIndexRef.current = 0;
+      savedSnapshotJsonRef.current = JSON.stringify(initialSnapshot);
+      setIsModified(false);
       hasInitializedRef.current = true;
     }
   }, [isLoading, getCurrentSnapshot]);
+
+  // Mark current state as the saved baseline (resets dirty flag without clearing undo stack)
+  const markSaved = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    const currentSnap = getCurrentSnapshot();
+    savedSnapshotJsonRef.current = JSON.stringify(currentSnap);
+    setIsModified(false);
+  }, [getCurrentSnapshot]);
+
+  // Apply background hydration (e.g. async automations load) into the initial baseline
+  // without pushing a history entry or marking the module dirty.
+  const hydrateBaselineAutomations = useCallback((automations: any[]) => {
+    isRestoringRef.current = true;
+    const cloned = JSON.parse(JSON.stringify(automations || []));
+    setLocalAutomations(cloned);
+    if (historyRef.current.length > 0) {
+      const updatedHistory = historyRef.current.map((snap, idx) =>
+        idx === 0 ? { ...snap, localAutomations: JSON.parse(JSON.stringify(cloned)) } : snap
+      );
+      historyRef.current = updatedHistory;
+      setHistory(updatedHistory);
+    }
+    if (savedSnapshotJsonRef.current) {
+      try {
+        const parsed = JSON.parse(savedSnapshotJsonRef.current);
+        parsed.localAutomations = JSON.parse(JSON.stringify(cloned));
+        savedSnapshotJsonRef.current = JSON.stringify(parsed);
+      } catch {
+        // ignore parse errors
+      }
+    }
+    setTimeout(() => {
+      isRestoringRef.current = false;
+    }, 60);
+  }, [setLocalAutomations]);
 
   // Track state changes and debounce history commits
   useEffect(() => {
@@ -169,6 +210,11 @@ export const useModuleHistory = ({
       const currentHistory = historyRef.current;
 
       const serializedCurrent = JSON.stringify(currentSnap);
+      setIsModified(
+        savedSnapshotJsonRef.current !== null &&
+        serializedCurrent !== savedSnapshotJsonRef.current
+      );
+
       const serializedHead = currentIdx >= 0 && currentHistory[currentIdx]
         ? JSON.stringify(currentHistory[currentIdx])
         : null;
@@ -228,6 +274,10 @@ export const useModuleHistory = ({
       if (targetSnapshot) {
         setHistoryIndex(targetIdx);
         historyIndexRef.current = targetIdx;
+        setIsModified(
+          savedSnapshotJsonRef.current !== null &&
+          JSON.stringify(targetSnapshot) !== savedSnapshotJsonRef.current
+        );
         applySnapshot(targetSnapshot);
         toast.info('Undo applied', { duration: 1500 });
       }
@@ -248,6 +298,10 @@ export const useModuleHistory = ({
       if (targetSnapshot) {
         setHistoryIndex(targetIdx);
         historyIndexRef.current = targetIdx;
+        setIsModified(
+          savedSnapshotJsonRef.current !== null &&
+          JSON.stringify(targetSnapshot) !== savedSnapshotJsonRef.current
+        );
         applySnapshot(targetSnapshot);
         toast.info('Redo applied', { duration: 1500 });
       }
@@ -262,6 +316,9 @@ export const useModuleHistory = ({
     redo,
     canUndo,
     canRedo,
+    isModified,
+    markSaved,
+    hydrateBaselineAutomations,
     historyIndex,
     historyLength: history.length,
     isRestoring: isRestoringRef.current

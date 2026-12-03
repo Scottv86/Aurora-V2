@@ -705,9 +705,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
     return internalForm;
   }, [isModuleEmbedded, externalForms, activeFormId, internalForm, propModuleId]);
 
-  const isInitializedRef = React.useRef(false);
-
-  // Sync when initialForm prop changes in standalone mode
+  // Sync when initialForm prop changes in standalone mode (keyed by id so parent re-renders don't wipe edits)
   useEffect(() => {
     if (!isModuleEmbedded && initialForm) {
       const norm = normalizeFormSchema(
@@ -717,20 +715,14 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
       setInternalForm(norm);
       setCurrentStepId(norm.steps[0]?.id || 'step-1');
     }
-    const timer = setTimeout(() => {
-      isInitializedRef.current = true;
-      onDirtyChange?.(false);
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [initialForm, isModuleEmbedded, propModuleId, builderContext.parentModuleId]);
+    onDirtyChange?.(false);
+  }, [initialForm?.id, isModuleEmbedded, propModuleId, builderContext.parentModuleId]);
 
   // Unified updater for the active form
   const updateActiveForm = (
     updater: (prev: CanonicalFormDefinition) => CanonicalFormDefinition
   ) => {
-    if (isInitializedRef.current) {
-      onDirtyChange?.(true);
-    }
+    onDirtyChange?.(true);
     if (isModuleEmbedded && onFormsChange) {
       onFormsChange((prevForms) =>
         prevForms.map((rawF) => {
@@ -2405,8 +2397,18 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       value={submissionSearch}
                       onChange={(e) => setSubmissionSearch(e.target.value)}
                       placeholder="Filter by ref, user, or email..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none"
                     />
+                    {submissionSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSubmissionSearch('')}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -3898,8 +3900,18 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                     value={paletteSearch}
                     onChange={(e) => setPaletteSearch(e.target.value)}
                     placeholder="Search fields..."
-                    className="w-full h-7 pl-8 pr-2.5 text-xs bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg focus:bg-white dark:focus:bg-zinc-900 focus:border-indigo-500 focus:outline-none transition-colors"
+                    className="w-full h-7 pl-8 pr-7 text-xs bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg focus:bg-white dark:focus:bg-zinc-900 focus:border-indigo-500 focus:outline-none transition-colors"
                   />
+                  {paletteSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setPaletteSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
                 </div>
                 {paletteSection === 'module' && (
                   <button
@@ -6088,8 +6100,18 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                         value={formsModalSearch}
                         onChange={(e) => setFormsModalSearch(e.target.value)}
                         placeholder="Search module forms by name or description..."
-                        className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                        className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
                       />
+                      {formsModalSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setFormsModalSearch('')}
+                          aria-label="Clear search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">

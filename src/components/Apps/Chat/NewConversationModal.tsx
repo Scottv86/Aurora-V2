@@ -279,9 +279,19 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
                   placeholder="Search by name or email..."
                   value={searchMember}
                   onChange={(e) => setSearchMember(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-8 py-2 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   autoFocus
                 />
+                {searchMember && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchMember('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               <div className="max-h-52 overflow-y-auto custom-scrollbar space-y-1 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1 bg-zinc-50/50 dark:bg-zinc-950">

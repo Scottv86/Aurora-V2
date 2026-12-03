@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   ArrowLeft, 
   Bot, 
@@ -18,7 +18,6 @@ import { AgentKnowledgePanel } from './AgentKnowledgePanel';
 import { AgentArchitectPanel } from './AgentArchitectPanel';
 import { AgentSandboxStudio } from './AgentSandboxStudio';
 import { ImportAgentModal } from '../../Modals/ImportAgentModal';
-import { usePlatform } from '../../../hooks/usePlatform';
 import { useUsers } from '../../../hooks/useUsers';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -47,7 +46,6 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const returnUrl = (location.state as any)?.returnUrl || searchParams.get('returnUrl');
-  const { setIsBuilderFullscreen } = usePlatform();
   const { provisionAgent } = useUsers();
 
   const [blueprint, setBlueprint] = useState<AgentBlueprint>(
@@ -61,14 +59,6 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-
-  useEffect(() => {
-    if (draftMode) return;
-    setIsBuilderFullscreen(true);
-    return () => {
-      setIsBuilderFullscreen(false);
-    };
-  }, [setIsBuilderFullscreen, draftMode]);
 
   const handleUpdateBlueprint = (delta: Partial<AgentBlueprint>) => {
     setIsDirty(true);
@@ -92,6 +82,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
       }
       localStorage.setItem(`agent_draft_${blueprint.id}`, JSON.stringify(blueprint));
       setIsDirty(false);
+      onDirtyChange?.(false);
       toast.success(`Agent "${blueprint.name}" draft saved`);
     } catch (err: any) {
       toast.error('Failed to save draft');
@@ -143,6 +134,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
 
       handleUpdateBlueprint({ status: 'ACTIVE' });
       setIsDirty(false);
+      onDirtyChange?.(false);
       toast.success(`Digital Coworker "${blueprint.name}" deployed to Workforce!`);
       if (onDeploySuccess) {
         onDeploySuccess({ ...blueprint, status: 'ACTIVE' });

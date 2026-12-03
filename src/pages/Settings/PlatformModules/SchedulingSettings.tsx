@@ -23,10 +23,18 @@ import {
   ChevronRight,
   ExternalLink,
   Copy,
-  Info
+  Info,
+  X
 } from 'lucide-react';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Settings/SettingsSubNavLayout';
-import { Button, Input } from '../../../components/UI/Primitives';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../../../components/Settings/ConfigurePrimitives';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -200,6 +208,51 @@ const INITIAL_BLACKOUTS: BlackoutDate[] = [
     reason: 'Scheduled Roof & Deck Maintenance'
   }
 ];
+
+const formatArchetypeLabel = (archetype: string): string => {
+  switch (archetype) {
+    case 'APPOINTMENT':
+      return 'Appointment';
+    case 'RENTAL':
+      return 'Rental';
+    case 'FIELD_SERVICE':
+      return 'Field service';
+    case 'CAPACITY':
+      return 'Capacity';
+    default:
+      return archetype.replace('_', ' ');
+  }
+};
+
+const archetypeBadgeClass = (archetype: string): string => {
+  switch (archetype) {
+    case 'APPOINTMENT':
+      return 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-200/70 dark:border-indigo-500/25';
+    case 'RENTAL':
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200/70 dark:border-amber-500/25';
+    case 'FIELD_SERVICE':
+      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200/70 dark:border-rose-500/25';
+    case 'CAPACITY':
+      return 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200/70 dark:border-violet-500/25';
+    default:
+      return 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-zinc-700/80';
+  }
+};
+
+const formatResourceType = (type: string): string => {
+  switch (type) {
+    case 'STAFF':
+      return 'Staff';
+    case 'PROPERTY':
+      return 'Property';
+    case 'EQUIPMENT':
+      return 'Equipment';
+    case 'SPACE':
+      return 'Space';
+    default:
+      return type;
+  }
+};
 
 export const SchedulingSettings = () => {
   const { tenant, members, modules } = usePlatform();
@@ -424,64 +477,63 @@ export const SchedulingSettings = () => {
       onTabChange={setActiveTab}
       actions={
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
             onClick={() => setActiveTab('simulator')}
-            className="text-xs font-bold"
+            className={CONFIGURE_SECONDARY_BTN}
           >
-            <Play size={13} className="mr-1 text-emerald-500 fill-emerald-500" />
-            Open Simulator
-          </Button>
-          <Button
-            size="sm"
+            <Play size={12} className="text-emerald-600 dark:text-emerald-400 fill-emerald-600 dark:fill-emerald-400" />
+            Open simulator
+          </button>
+          <button
+            type="button"
             onClick={() => setIsCreateModalOpen(true)}
-            className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+            className={CONFIGURE_PRIMARY_BTN}
           >
-            <Plus size={14} className="mr-1" />
-            New Booking Policy
-          </Button>
+            <Plus size={14} />
+            New booking policy
+          </button>
         </div>
       }
     >
-      <div className="p-6 max-w-6xl mx-auto space-y-6">
+      <div className="w-full space-y-6">
 
         {/* 1. OVERVIEW & HEALTH TAB */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {/* Top Metrics Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Active Policies</span>
-                <p className="text-2xl font-black text-zinc-900 dark:text-white mt-1">{configs.length}</p>
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-indigo-500 font-semibold">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Active policies</span>
+                <p className="text-2xl font-semibold tabular-nums text-zinc-900 dark:text-white mt-1.5">{configs.length}</p>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium">
                   <Sliders size={13} />
                   <span>Across 4 archetypes</span>
                 </div>
               </div>
 
-              <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Bookable Resources</span>
-                <p className="text-2xl font-black text-zinc-900 dark:text-white mt-1">{resources.length}</p>
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-emerald-500 font-semibold">
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Bookable resources</span>
+                <p className="text-2xl font-semibold tabular-nums text-zinc-900 dark:text-white mt-1.5">{resources.length}</p>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                   <Users size={13} />
                   <span>Staff, properties, spaces</span>
                 </div>
               </div>
 
-              <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Live Active Holds</span>
-                <p className="text-2xl font-black text-amber-500 mt-1">3</p>
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold">
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Live active holds</span>
+                <p className="text-2xl font-semibold tabular-nums text-amber-600 dark:text-amber-400 mt-1.5">3</p>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium">
                   <Clock size={13} />
-                  <span>10m checkout lock window</span>
+                  <span className="tabular-nums">10m checkout lock window</span>
                 </div>
               </div>
 
-              <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Integrations Connected</span>
-                <p className="text-2xl font-black text-purple-500 mt-1">4</p>
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-purple-600 dark:text-purple-400 font-semibold">
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Integrations connected</span>
+                <p className="text-2xl font-semibold tabular-nums text-violet-600 dark:text-violet-400 mt-1.5">4</p>
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400 font-medium">
                   <Sparkles size={13} />
                   <span>Sites, Forms, Finance, Queues</span>
                 </div>
@@ -489,47 +541,49 @@ export const SchedulingSettings = () => {
             </div>
 
             {/* Supported Archetypes Guide Banner */}
-            <div className="p-6 bg-gradient-to-r from-indigo-900/40 via-purple-900/30 to-zinc-900/50 border border-indigo-500/20 rounded-3xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Sparkles size={18} className="text-indigo-400" />
-                    Unified Archetype Capability
-                  </h3>
-                  <p className="text-xs text-zinc-300 mt-1 max-w-2xl">
-                    Aurora’s scheduling engine abstracts all booking models into a universal resource and availability pipeline.
-                    Easily manage everything from simple 30-minute meetings to multi-night property stays and mobile technician dispatch.
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Sparkles size={15} />}
+                tone="indigo"
+                title="Unified archetype capability"
+                description="Aurora’s scheduling engine abstracts all booking models into a universal resource and availability pipeline. Manage everything from 30-minute meetings to multi-night property stays and mobile technician dispatch."
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                <div className="p-3.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    <Clock size={14} /> Time-slot appointments
+                  </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    1:1 meetings, consulting, and health consultations with buffer intervals.
                   </p>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-                <div className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-400">
-                    <Clock size={14} /> Time-Slot Appointments
+                <div className="p-3.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    <Building2 size={14} /> Nightly rentals & stays
                   </div>
-                  <p className="text-[11px] text-zinc-400">1:1 meetings, consulting, health consultations with buffer intervals.</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Vacation properties, rooms, and car hire with check-in/out and turnover days.
+                  </p>
                 </div>
 
-                <div className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
-                    <Building2 size={14} /> Nightly Rentals / Stays
+                <div className="p-3.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    <Wrench size={14} /> Field service dispatch
                   </div>
-                  <p className="text-[11px] text-zinc-400">Airbnb properties, rooms, car hire with check-in/out and turnover days.</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Technician travel windows, skills matching, and automatic queue routing.
+                  </p>
                 </div>
 
-                <div className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-rose-400">
-                    <Wrench size={14} /> Field Service Dispatch
+                <div className="p-3.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400">
+                    <Users size={14} /> Group capacity sessions
                   </div>
-                  <p className="text-[11px] text-zinc-400">Technician travel windows, skills matching, and automatic queue routing.</p>
-                </div>
-
-                <div className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-purple-400">
-                    <Users size={14} /> Group Capacity Sessions
-                  </div>
-                  <p className="text-[11px] text-zinc-400">Workshops, classes, and tours with strict maximum attendee seat limits.</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Workshops, classes, and tours with strict maximum attendee seat limits.
+                  </p>
                 </div>
               </div>
             </div>
@@ -537,43 +591,52 @@ export const SchedulingSettings = () => {
             {/* Quick List of Active Configurations */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500">Active Booking Policies</h4>
-                <Button variant="ghost" size="sm" onClick={() => setActiveTab('configs')} className="text-xs font-semibold">
-                  View All &rarr;
-                </Button>
+                <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">Active booking policies</h4>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('configs')}
+                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  View all
+                  <ChevronRight size={13} />
+                </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {configs.slice(0, 4).map(cfg => (
-                  <div key={cfg.id} className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm hover:border-indigo-500/50 transition-all flex flex-col justify-between">
+                  <div
+                    key={cfg.id}
+                    className={cn(
+                      CONFIGURE_CARD,
+                      'p-4 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between'
+                    )}
+                  >
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center justify-between mb-2.5 gap-2">
                         <span className={cn(
-                          "px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide",
-                          cfg.archetype === 'APPOINTMENT' && "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50",
-                          cfg.archetype === 'RENTAL' && "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/50 dark:border-amber-800/50",
-                          cfg.archetype === 'FIELD_SERVICE' && "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-800/50",
-                          cfg.archetype === 'CAPACITY' && "bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/50"
+                          'px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                          archetypeBadgeClass(cfg.archetype)
                         )}>
-                          {cfg.archetype.replace('_', ' ')}
+                          {formatArchetypeLabel(cfg.archetype)}
                         </span>
                         {cfg.basePrice ? (
-                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                             ${cfg.basePrice} {cfg.currency}
                           </span>
                         ) : (
-                          <span className="text-[11px] font-bold text-zinc-400">Free / Custom Quote</span>
+                          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Free / custom quote</span>
                         )}
                       </div>
-                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white">{cfg.title}</h4>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">{cfg.description}</p>
+                      <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">{cfg.title}</h4>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{cfg.description}</p>
                     </div>
 
-                    <div className="pt-4 mt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-                      <span>{cfg.resourceIds.length} Resource(s) assigned</span>
-                      <button 
+                    <div className="pt-3 mt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                      <span className="tabular-nums">{cfg.resourceIds.length} resource{cfg.resourceIds.length === 1 ? '' : 's'} assigned</span>
+                      <button
+                        type="button"
                         onClick={() => { setSimConfigId(cfg.id); setActiveTab('simulator'); }}
-                        className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-1"
+                        className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
                       >
                         Simulate <ChevronRight size={12} />
                       </button>
@@ -588,74 +651,82 @@ export const SchedulingSettings = () => {
         {/* 2. BOOKING CONFIGURATIONS TAB */}
         {activeTab === 'configs' && (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="relative w-full sm:w-72">
-                <Search size={14} className="absolute left-3 top-3 text-zinc-400" />
-                <Input
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search booking policies..."
-                  className="pl-9 h-9 text-xs"
+                  className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {['ALL', 'APPOINTMENT', 'RENTAL', 'FIELD_SERVICE', 'CAPACITY'].map(type => (
                   <button
                     key={type}
+                    type="button"
                     onClick={() => setSelectedArchetypeFilter(type)}
                     className={cn(
-                      "px-3 py-1.5 rounded-xl text-xs font-bold transition-all",
+                      'h-8 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
                       selectedArchetypeFilter === type
-                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-                        : "bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50"
+                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/70'
                     )}
                   >
-                    {type === 'ALL' ? 'All Types' : type.replace('_', ' ')}
+                    {type === 'ALL' ? 'All types' : formatArchetypeLabel(type)}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
+            <div className={cn(CONFIGURE_CARD, 'overflow-hidden')}>
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {filteredConfigs.map(cfg => (
-                  <div key={cfg.id} className="p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
-                    <div className="space-y-1.5 flex-1">
-                      <div className="flex items-center gap-2.5">
+                  <div key={cfg.id} className="p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:bg-zinc-50/60 dark:hover:bg-zinc-800/30 transition-colors">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-2.5 flex-wrap">
                         <span className={cn(
-                          "px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider",
-                          cfg.archetype === 'APPOINTMENT' && "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50",
-                          cfg.archetype === 'RENTAL' && "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/50",
-                          cfg.archetype === 'FIELD_SERVICE' && "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/50",
-                          cfg.archetype === 'CAPACITY' && "bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/50"
+                          'px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                          archetypeBadgeClass(cfg.archetype)
                         )}>
-                          {cfg.archetype.replace('_', ' ')}
+                          {formatArchetypeLabel(cfg.archetype)}
                         </span>
-                        <h4 className="text-sm font-bold text-zinc-900 dark:text-white">{cfg.title}</h4>
+                        <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">{cfg.title}</h4>
                       </div>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">{cfg.description}</p>
-                      
-                      <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-zinc-400 font-medium">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">{cfg.description}</p>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {cfg.slotDurationMinutes && (
-                          <span className="flex items-center gap-1">
-                            <Clock size={12} className="text-zinc-500" />
+                          <span className="inline-flex items-center gap-1">
+                            <Clock size={12} className="text-zinc-400" />
                             {cfg.slotDurationMinutes} mins duration
                           </span>
                         )}
                         {cfg.minNights && (
-                          <span className="flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1">
                             <Building2 size={12} className="text-amber-500" />
                             Min {cfg.minNights} nights (Check-in {cfg.checkInTime})
                           </span>
                         )}
                         {cfg.turnoverBufferDays ? (
-                          <span className="text-amber-500 font-semibold">
+                          <span className="text-amber-600 dark:text-amber-400 font-medium">
                             +{cfg.turnoverBufferDays} day turnover buffer
                           </span>
                         ) : null}
                         {cfg.basePrice ? (
-                          <span className="text-emerald-500 font-bold">
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                             ${cfg.basePrice} {cfg.currency}
                           </span>
                         ) : (
@@ -664,38 +735,36 @@ export const SchedulingSettings = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
                         onClick={() => {
                           setSimConfigId(cfg.id);
                           setActiveTab('simulator');
                         }}
-                        className="text-xs font-semibold"
+                        className={CONFIGURE_SECONDARY_BTN}
                       >
-                        <Play size={12} className="mr-1 text-emerald-500" />
+                        <Play size={12} className="text-emerald-600 dark:text-emerald-400" />
                         Test
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           setActiveTab('embed');
                         }}
-                        className="text-xs font-semibold"
+                        className={CONFIGURE_SECONDARY_BTN}
                       >
-                        <Code size={12} className="mr-1 text-indigo-500" />
+                        <Code size={12} className="text-indigo-600 dark:text-indigo-400" />
                         Embed
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleDeleteConfig(cfg.id)}
-                        className="text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        className="h-8 w-8 rounded-full inline-flex items-center justify-center text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete booking policy"
                       >
-                        <Trash2 size={13} />
-                      </Button>
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -707,59 +776,66 @@ export const SchedulingSettings = () => {
         {/* 3. RESOURCE POOLS TAB */}
         {activeTab === 'resources' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Registered Bookable Entities</h3>
-                <p className="text-xs text-zinc-400">Team members, properties, rooms, vehicles, and equipment available for scheduling.</p>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Registered bookable entities</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Team members, properties, rooms, vehicles, and equipment available for scheduling.
+                </p>
               </div>
-              <Button size="sm" onClick={() => setIsRegisterResourceOpen(true)} className="text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">
-                <Plus size={14} className="mr-1" />
-                Register Resource
-              </Button>
+              <button
+                type="button"
+                onClick={() => setIsRegisterResourceOpen(true)}
+                className={CONFIGURE_PRIMARY_BTN}
+              >
+                <Plus size={14} />
+                Register resource
+              </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {resources.map(res => (
-                <div key={res.id} className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-3">
+                <div key={res.id} className={cn(CONFIGURE_CARD, 'p-4 space-y-3')}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className={cn("w-3 h-3 rounded-full", res.color || 'bg-indigo-500')} />
-                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                        {res.type}
+                      <div className={cn('w-2.5 h-2.5 rounded-full', res.color || 'bg-indigo-500')} />
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        {formatResourceType(res.type)}
                       </span>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/25">
                       Active
                     </span>
                   </div>
 
                   <div>
-                    <h4 className="text-sm font-bold text-zinc-900 dark:text-white">{res.name}</h4>
+                    <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">{res.name}</h4>
                     {res.location && (
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1 mt-1">
-                        <MapPin size={12} className="text-zinc-400" />
-                        {res.location}
+                        <MapPin size={12} className="text-zinc-400 shrink-0" />
+                        <span className="truncate">{res.location}</span>
                       </p>
                     )}
                   </div>
 
                   {res.skills && res.skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {res.skills.map(s => (
-                        <span key={s} className="text-[10px] font-medium px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-md">
+                        <span key={s} className="text-[11px] font-medium px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-full">
                           {s}
                         </span>
                       ))}
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-                    <span className="truncate max-w-[200px]">
-                      Capacity: {res.capacity || 1} • <span className="text-indigo-500 font-medium">{res.entityType === 'workforce' ? 'Workforce Member' : res.entityType === 'record' ? 'Module Record' : 'Custom Asset'}</span>
+                  <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="truncate max-w-[210px] tabular-nums">
+                      Capacity: {res.capacity || 1} · <span className="text-indigo-600 dark:text-indigo-400 font-medium">{res.entityType === 'workforce' ? 'Workforce member' : res.entityType === 'record' ? 'Module record' : 'Custom asset'}</span>
                     </span>
                     <button
+                      type="button"
                       onClick={() => handleDeleteResource(res.id)}
-                      className="text-zinc-400 hover:text-rose-500 p-1 rounded-md transition-colors"
+                      className="text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded-full hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                       title="Remove resource"
                     >
                       <Trash2 size={13} />
@@ -774,59 +850,70 @@ export const SchedulingSettings = () => {
         {/* 4. AVAILABILITY & BLACKOUT RULES TAB */}
         {activeTab === 'availability' && (
           <div className="space-y-6">
-            <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Tenant Default Working Hours</h3>
-              <p className="text-xs text-zinc-400">Applies across all time-slot and field service resources unless customized individually.</p>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Clock size={15} />}
+                tone="indigo"
+                title="Tenant default working hours"
+                description="Applies across all time-slot and field service resources unless customized individually."
+              />
 
               <div className="space-y-2">
                 {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => (
-                  <div key={day} className="flex items-center justify-between p-2.5 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl text-xs">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 w-28">{day}</span>
+                  <div key={day} className="flex items-center justify-between p-2.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-lg text-xs">
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200 w-28">{day}</span>
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-700 font-mono text-[11px]">09:00 AM</span>
+                      <span className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-md border border-zinc-200 dark:border-zinc-800 font-mono text-[11px] tabular-nums text-zinc-700 dark:text-zinc-300">09:00 AM</span>
                       <span className="text-zinc-400">to</span>
-                      <span className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-700 font-mono text-[11px]">05:00 PM</span>
+                      <span className="px-2.5 py-1 bg-white dark:bg-zinc-900 rounded-md border border-zinc-200 dark:border-zinc-800 font-mono text-[11px] tabular-nums text-zinc-700 dark:text-zinc-300">05:00 PM</span>
                     </div>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">Available</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium text-xs">Available</span>
                   </div>
                 ))}
                 {['Saturday', 'Sunday'].map(day => (
-                  <div key={day} className="flex items-center justify-between p-2.5 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl text-xs opacity-60">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 w-28">{day}</span>
-                    <span className="text-zinc-400">Closed (Weekend)</span>
-                    <span className="text-zinc-400 font-bold text-[11px]">Unavailable</span>
+                  <div key={day} className="flex items-center justify-between p-2.5 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800/80 rounded-lg text-xs opacity-65">
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200 w-28">{day}</span>
+                    <span className="text-zinc-500 dark:text-zinc-400">Closed (Weekend)</span>
+                    <span className="text-zinc-500 dark:text-zinc-400 font-medium text-xs">Unavailable</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Blackout Dates / Holidays */}
-            <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Blackout & Holiday Dates</h3>
-                  <p className="text-xs text-zinc-400">Dates where booking is blocked for maintenance or tenant holidays.</p>
-                </div>
-                <Button size="sm" variant="outline" onClick={() => setIsBlackoutModalOpen(true)} className="text-xs font-semibold">
-                  <Plus size={12} className="mr-1" />
-                  Add Blackout Date
-                </Button>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Calendar size={15} />}
+                tone="rose"
+                title="Blackout & holiday dates"
+                description="Dates where booking is blocked for maintenance or tenant holidays."
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => setIsBlackoutModalOpen(true)}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <Plus size={13} />
+                    Add blackout date
+                  </button>
+                }
+              />
 
               <div className="space-y-2">
                 {blackouts.map(bo => (
-                  <div key={bo.id} className="flex items-center justify-between p-3 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/80 dark:border-zinc-800 rounded-xl text-xs">
+                  <div key={bo.id} className="flex items-center justify-between p-3 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg text-xs">
                     <div>
-                      <p className="font-bold text-zinc-900 dark:text-white">{bo.reason}</p>
-                      <p className="text-[11px] text-zinc-400 font-mono mt-0.5">{bo.startDate} to {bo.endDate}</p>
+                      <p className="font-semibold text-zinc-900 dark:text-white">{bo.reason}</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums mt-0.5">{bo.startDate} to {bo.endDate}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-rose-500 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-800/40">
+                      <span className="text-[11px] font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/15 px-2 py-0.5 rounded-full border border-rose-200/70 dark:border-rose-500/25">
                         Blocked
                       </span>
                       <button
+                        type="button"
                         onClick={() => handleDeleteBlackout(bo.id)}
-                        className="text-zinc-400 hover:text-rose-500 p-1 rounded-md transition-colors"
+                        className="text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded-full hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Delete blackout date"
                       >
                         <Trash2 size={13} />
@@ -843,32 +930,33 @@ export const SchedulingSettings = () => {
         {activeTab === 'embed' && (
           <div className="space-y-6">
             <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-white">Universal Builder Embed Integration</h3>
-              <p className="text-xs text-zinc-400 mt-1">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Universal builder embed integration</h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 Use the scheduling capability across all builder surfaces in Aurora. Copy ready-to-use snippets or configure in visual builders.
               </p>
             </div>
 
             {/* Embedding in Workspace Pages */}
-            <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Layers size={16} className="text-indigo-500" />
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white">1. Embed in Workspace Pages</h4>
-                </div>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  onClick={() => copyEmbedCode(`{\n  type: 'booking-calendar',\n  title: 'Operational Schedule',\n  properties: { configId: '${configs[0]?.id}' }\n}`)}
-                  className="text-xs font-semibold"
-                >
-                  <Copy size={12} className="mr-1" /> Copy Widget JSON
-                </Button>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                In the Page Engine, drop the <code>booking-calendar</code> or <code>dispatch-board</code> widget to give staff an operational calendar view.
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-3')}>
+              <ConfigureCardHeader
+                icon={<Layers size={15} />}
+                tone="indigo"
+                title="1. Embed in Workspace Pages"
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => copyEmbedCode(`{\n  type: 'booking-calendar',\n  title: 'Operational Schedule',\n  properties: { configId: '${configs[0]?.id}' }\n}`)}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <Copy size={12} />
+                    Copy widget JSON
+                  </button>
+                }
+              />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                In the Page Engine, drop the <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">booking-calendar</code> or <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">dispatch-board</code> widget to give staff an operational calendar view.
               </p>
-              <pre className="p-3 bg-zinc-900 text-zinc-300 font-mono text-xs rounded-xl overflow-x-auto border border-zinc-800">
+              <pre className="p-3.5 bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 font-mono text-xs rounded-lg overflow-x-auto border border-zinc-200/80 dark:border-zinc-800 leading-relaxed">
 {`// UniversalWidgetRenderer widget configuration
 {
   type: 'booking-calendar',
@@ -883,25 +971,26 @@ export const SchedulingSettings = () => {
             </div>
 
             {/* Embedding in Sites & Portals */}
-            <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Building2 size={16} className="text-amber-500" />
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white">2. Embed in Sites & Client Portals</h4>
-                </div>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  onClick={() => copyEmbedCode(`<BookingSlotPicker configId="${configs[0]?.id}" />`)}
-                  className="text-xs font-semibold"
-                >
-                  <Copy size={12} className="mr-1" /> Copy Component Tag
-                </Button>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                In Site Studio (<a href="/workspace/settings/site-builder" className="text-indigo-500 underline">SiteBuilderPage.tsx</a>), add the <code>custom_form</code> or <code>booking-slot-picker</code> widget to let public visitors book instantly.
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-3')}>
+              <ConfigureCardHeader
+                icon={<Building2 size={15} />}
+                tone="amber"
+                title="2. Embed in Sites & Client Portals"
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => copyEmbedCode(`<BookingSlotPicker configId="${configs[0]?.id}" />`)}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <Copy size={12} />
+                    Copy component tag
+                  </button>
+                }
+              />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                In Site Studio (<a href="/workspace/settings/site-builder" className="text-indigo-600 dark:text-indigo-400 hover:underline">SiteBuilderPage.tsx</a>), add the <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">custom_form</code> or <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">booking-slot-picker</code> widget to let public visitors book instantly.
               </p>
-              <pre className="p-3 bg-zinc-900 text-zinc-300 font-mono text-xs rounded-xl overflow-x-auto border border-zinc-800">
+              <pre className="p-3.5 bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 font-mono text-xs rounded-lg overflow-x-auto border border-zinc-200/80 dark:border-zinc-800 leading-relaxed">
 {`<!-- Site Builder Public Booking Widget -->
 <BookingSlotPicker 
   configId="${configs[1]?.id}" 
@@ -913,23 +1002,24 @@ export const SchedulingSettings = () => {
             </div>
 
             {/* Embedding in Form Builder */}
-            <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CalendarClock size={16} className="text-emerald-500" />
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white">3. Embed in Forms Library</h4>
-                </div>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  onClick={() => copyEmbedCode(`{ id: 'appointment_slot', type: 'booking_slot', configId: '${configs[0]?.id}' }`)}
-                  className="text-xs font-semibold"
-                >
-                  <Copy size={12} className="mr-1" /> Copy Field Spec
-                </Button>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                In Form Studio, add a field of type <code>booking_slot</code>. It queries available slots and creates an atomic hold during form filling.
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-3')}>
+              <ConfigureCardHeader
+                icon={<CalendarClock size={15} />}
+                tone="emerald"
+                title="3. Embed in Forms Library"
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => copyEmbedCode(`{ id: 'appointment_slot', type: 'booking_slot', configId: '${configs[0]?.id}' }`)}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <Copy size={12} />
+                    Copy field spec
+                  </button>
+                }
+              />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                In Form Studio, add a field of type <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">booking_slot</code>. It queries available slots and creates an atomic hold during form filling.
               </p>
             </div>
           </div>
@@ -938,13 +1028,13 @@ export const SchedulingSettings = () => {
         {/* 6. LIVE TEST SIMULATOR TAB */}
         {activeTab === 'simulator' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Play size={16} className="text-emerald-500 fill-emerald-500" />
-                  Interactive Booking Simulator
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                  <Play size={14} className="text-emerald-600 dark:text-emerald-400 fill-emerald-600 dark:fill-emerald-400" />
+                  Interactive booking simulator
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   Simulate visitor booking flows, slot calculation, temporary atomic holds, and pricing.
                 </p>
               </div>
@@ -952,36 +1042,39 @@ export const SchedulingSettings = () => {
               <select
                 value={simConfigId}
                 onChange={(e) => setSimConfigId(e.target.value)}
-                className="px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-800 dark:text-zinc-200"
+                className={cn(CONFIGURE_SELECT, 'sm:w-72')}
               >
                 {configs.map(c => (
                   <option key={c.id} value={c.id}>
-                    [{c.archetype}] {c.title}
+                    [{formatArchetypeLabel(c.archetype)}] {c.title}
                   </option>
                 ))}
               </select>
             </div>
 
             {/* Simulator Interactive Card */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-sm space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
+            <div className={cn(CONFIGURE_CARD, 'p-5 sm:p-6 space-y-6')}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800/40">
-                    {activeSimConfig.archetype.replace('_', ' ')}
+                  <span className={cn(
+                    'inline-block px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                    archetypeBadgeClass(activeSimConfig.archetype)
+                  )}>
+                    {formatArchetypeLabel(activeSimConfig.archetype)}
                   </span>
-                  <h4 className="text-lg font-bold text-zinc-900 dark:text-white mt-1">{activeSimConfig.title}</h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{activeSimConfig.description}</p>
+                  <h4 className="text-base font-semibold text-zinc-900 dark:text-white mt-1.5">{activeSimConfig.title}</h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{activeSimConfig.description}</p>
                 </div>
 
                 {activeSimConfig.basePrice ? (
-                  <div className="text-right">
-                    <span className="text-[10px] uppercase font-bold text-zinc-400">Rate</span>
-                    <p className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-                      ${activeSimConfig.basePrice} <span className="text-xs font-normal text-zinc-400">{activeSimConfig.currency}</span>
+                  <div className="sm:text-right shrink-0">
+                    <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Rate</span>
+                    <p className="text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      ${activeSimConfig.basePrice} <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{activeSimConfig.currency}</span>
                     </p>
                   </div>
                 ) : (
-                  <span className="text-xs font-semibold text-zinc-400">Free Inquiry</span>
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">Free inquiry</span>
                 )}
               </div>
 
@@ -989,30 +1082,35 @@ export const SchedulingSettings = () => {
               {activeSimConfig.archetype === 'APPOINTMENT' || activeSimConfig.archetype === 'FIELD_SERVICE' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Date Selector */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">1. Select Date</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">1. Select date</label>
                     <input
                       type="date"
                       value={simSelectedDate}
                       onChange={(e) => setSimSelectedDate(e.target.value)}
-                      className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                      className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                     />
-                    <p className="text-[11px] text-zinc-400">Operating hours 09:00 AM – 05:00 PM with {activeSimConfig.bufferBeforeMinutes || 0}m prep buffer.</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      Operating hours 09:00 AM – 05:00 PM with {activeSimConfig.bufferBeforeMinutes || 0}m prep buffer.
+                    </p>
                   </div>
 
                   {/* Slot Selector */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">2. Available Slots ({activeSimConfig.slotDurationMinutes} mins)</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      2. Available slots ({activeSimConfig.slotDurationMinutes} mins)
+                    </label>
                     <div className="grid grid-cols-3 gap-2">
                       {['09:00 AM', '10:00 AM', '11:30 AM', '01:30 PM', '03:00 PM', '04:15 PM'].map(slot => (
                         <button
                           key={slot}
+                          type="button"
                           onClick={() => setSimSelectedSlot(slot)}
                           className={cn(
-                            "py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center",
+                            'h-9 px-2 rounded-lg text-xs font-medium tabular-nums border transition-colors text-center cursor-pointer',
                             simSelectedSlot === slot
-                              ? "bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-500/20"
-                              : "bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-indigo-400"
+                              ? 'bg-indigo-600 border-indigo-600 text-white'
+                              : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-indigo-400 dark:hover:border-indigo-500/60'
                           )}
                         >
                           {slot}
@@ -1024,85 +1122,88 @@ export const SchedulingSettings = () => {
               ) : activeSimConfig.archetype === 'RENTAL' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Date Range Selector for Property */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Check-in Date (From {activeSimConfig.checkInTime || '14:00'})</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      Check-in date (from {activeSimConfig.checkInTime || '14:00'})
+                    </label>
                     <input
                       type="date"
                       value={simCheckIn}
                       onChange={(e) => setSimCheckIn(e.target.value)}
-                      className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                      className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Check-out Date (Until {activeSimConfig.checkOutTime || '10:00'})</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      Check-out date (until {activeSimConfig.checkOutTime || '10:00'})
+                    </label>
                     <input
                       type="date"
                       value={simCheckOut}
                       onChange={(e) => setSimCheckOut(e.target.value)}
-                      className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                      className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                     />
                   </div>
                 </div>
               ) : (
-                <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 rounded-2xl space-y-2">
-                  <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Capacity Status</p>
-                  <p className="text-xs text-zinc-500">
-                    Seats booked: <span className="font-bold text-indigo-500">8 / {activeSimConfig.maxCapacity || 15}</span> ({((8 / (activeSimConfig.maxCapacity || 15)) * 100).toFixed(0)}% full)
+                <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-lg space-y-2">
+                  <p className="text-xs font-semibold text-zinc-900 dark:text-white">Capacity status</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    Seats booked: <span className="font-semibold text-indigo-600 dark:text-indigo-400">8 / {activeSimConfig.maxCapacity || 15}</span> ({((8 / (activeSimConfig.maxCapacity || 15)) * 100).toFixed(0)}% full)
                   </p>
-                  <div className="w-full bg-zinc-200 dark:bg-zinc-700 h-2 rounded-full overflow-hidden">
-                    <div className="bg-indigo-600 h-full w-[53%]" />
+                  <div className="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
+                    <div className="bg-indigo-600 h-full w-[53%] rounded-full" />
                   </div>
                 </div>
               )}
 
               {/* Hold Acquisition & Checkout Simulation */}
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-800/30 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-emerald-500" />
-                    Concurrency & Hold Engine
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-400" />
+                    Concurrency & hold engine
                   </span>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {simHoldState?.active 
-                      ? 'Temporary hold is ACTIVE. Slot is locked from public contention for 10 minutes.' 
+                      ? 'Temporary hold is active. Slot is locked from public contention for 10 minutes.' 
                       : 'Slots are locked atomically during checkout to prevent double-booking.'}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {simHoldState?.active ? (
-                    <span className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold flex items-center gap-1">
-                      <Clock size={13} className="animate-spin" />
+                    <span className="h-8 px-3 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-500/30 rounded-full text-xs font-medium tabular-nums inline-flex items-center gap-1.5">
+                      <Clock size={13} />
                       Locked (9:45 remaining)
                     </span>
                   ) : (
-                    <Button 
-                      size="sm" 
+                    <button
+                      type="button"
                       onClick={handleAcquireHold}
-                      className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                      className={CONFIGURE_PRIMARY_BTN}
                     >
-                      Test Acquire Hold
-                    </Button>
+                      Test acquire hold
+                    </button>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
+                  <button
+                    type="button"
                     onClick={() => {
                       setSimHoldState(null);
                       toast.info('Hold released back to pool.');
                     }}
-                    className="text-xs font-semibold"
+                    className={CONFIGURE_SECONDARY_BTN}
                   >
-                    Release Hold
-                  </Button>
-                  <Button
-                    size="sm"
+                    Release hold
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleSimConfirmBooking}
-                    className="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="h-8 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
                   >
-                    <Check size={13} className="mr-1" />
-                    Book & Sync to Ledger
-                  </Button>
+                    <Check size={13} />
+                    Book & sync to ledger
+                  </button>
                 </div>
               </div>
             </div>
@@ -1118,31 +1219,31 @@ export const SchedulingSettings = () => {
         className="max-w-lg max-h-[90vh]"
       >
         <AuroraModalHeader
-          title="New Booking Policy"
+          title="New booking policy"
           icon={<Sliders size={18} />}
           tone="indigo"
           onClose={() => setIsCreateModalOpen(false)}
         />
 
         <form onSubmit={handleCreateConfig} className="flex flex-col flex-1 min-h-0">
-          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+          <div className="p-5 space-y-4 overflow-y-auto flex-1">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Policy Title</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Policy title</label>
+              <input
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="e.g. 1-on-1 Strategy Session, Beach House Stay"
-                className="h-9 text-xs"
+                className={CONFIGURE_INPUT}
                 required
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Booking Archetype</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Booking archetype</label>
               <select
                 value={newArchetype}
                 onChange={(e) => setNewArchetype(e.target.value as BookingArchetype)}
-                className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                className={CONFIGURE_SELECT}
               >
                 <option value="APPOINTMENT">Time-Slot Appointment (1:1 Consultations, meetings)</option>
                 <option value="RENTAL">Nightly Stay / Rental (Airbnb, rooms, equipment)</option>
@@ -1153,45 +1254,45 @@ export const SchedulingSettings = () => {
 
             {newArchetype === 'APPOINTMENT' || newArchetype === 'FIELD_SERVICE' ? (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Slot Duration (Minutes)</label>
-                <Input
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Slot duration (minutes)</label>
+                <input
                   type="number"
                   value={newDuration}
                   onChange={(e) => setNewDuration(e.target.value)}
-                  className="h-9 text-xs"
+                  className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                 />
               </div>
             ) : newArchetype === 'RENTAL' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Min Nights</label>
-                  <Input
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Minimum nights</label>
+                  <input
                     type="number"
                     value={newMinNights}
                     onChange={(e) => setNewMinNights(e.target.value)}
-                    className="h-9 text-xs"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Turnover Buffer (Days)</label>
-                  <Input
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Turnover buffer (days)</label>
+                  <input
                     type="number"
                     value={newTurnoverBuffer}
                     onChange={(e) => setNewTurnoverBuffer(e.target.value)}
-                    className="h-9 text-xs"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
                 </div>
               </div>
             ) : null}
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Base Price (USD, optional)</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Base price (USD, optional)</label>
+              <input
                 type="number"
                 value={newPrice}
                 onChange={(e) => setNewPrice(e.target.value)}
                 placeholder="0 for free"
-                className="h-9 text-xs"
+                className={cn(CONFIGURE_INPUT, 'tabular-nums')}
               />
             </div>
           </div>
@@ -1208,7 +1309,7 @@ export const SchedulingSettings = () => {
               type="submit"
               className={AURORA_MODAL_PRIMARY_BTN}
             >
-              Create Policy
+              Create policy
             </button>
           </AuroraModalFooter>
         </form>
@@ -1221,21 +1322,21 @@ export const SchedulingSettings = () => {
         className="max-w-lg max-h-[90vh]"
       >
         <AuroraModalHeader
-          title="Register Bookable Resource"
+          title="Register bookable resource"
           icon={<Users size={18} />}
           tone="indigo"
           onClose={() => setIsRegisterResourceOpen(false)}
         />
 
         <form onSubmit={handleRegisterResourceSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+          <div className="p-5 space-y-4 overflow-y-auto flex-1">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Source</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Resource source</label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'workforce', label: 'Workforce Member' },
-                  { id: 'module', label: 'Module Record' },
-                  { id: 'custom', label: 'Custom / Asset' }
+                  { id: 'workforce', label: 'Workforce member' },
+                  { id: 'module', label: 'Module record' },
+                  { id: 'custom', label: 'Custom / asset' }
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -1260,10 +1361,10 @@ export const SchedulingSettings = () => {
                       }
                     }}
                     className={cn(
-                      "py-2 px-1 rounded-xl text-xs font-bold border transition-all text-center",
+                      'h-9 px-2 rounded-lg text-xs font-medium border transition-colors text-center cursor-pointer',
                       resSourceType === tab.id
-                        ? "bg-indigo-600 border-indigo-600 text-white"
-                        : "bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400"
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
                     )}
                   >
                     {tab.label}
@@ -1274,7 +1375,7 @@ export const SchedulingSettings = () => {
 
             {resSourceType === 'workforce' && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Workforce Member</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Select workforce member</label>
                 <select
                   value={selectedMemberId}
                   onChange={(e) => {
@@ -1282,7 +1383,7 @@ export const SchedulingSettings = () => {
                     const m = members.find(mem => mem.id === e.target.value);
                     if (m) setResName(m.name || m.email);
                   }}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  className={CONFIGURE_SELECT}
                 >
                   {members.map(m => (
                     <option key={m.id} value={m.id}>
@@ -1298,7 +1399,7 @@ export const SchedulingSettings = () => {
 
             {resSourceType === 'module' && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Select Target Module</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Select target module</label>
                 <select
                   value={selectedModuleId}
                   onChange={(e) => {
@@ -1306,7 +1407,7 @@ export const SchedulingSettings = () => {
                     const mod = modules.find(m => m.id === e.target.value);
                     if (mod) setResName(`${mod.name} Resource`);
                   }}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  className={CONFIGURE_SELECT}
                 >
                   {modules.map(mod => (
                     <option key={mod.id} value={mod.id}>
@@ -1318,23 +1419,23 @@ export const SchedulingSettings = () => {
             )}
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Name</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Resource name</label>
+              <input
                 value={resName}
                 onChange={(e) => setResName(e.target.value)}
                 placeholder="e.g. John Doe, Ocean View Villa 101, Boardroom 4"
-                className="h-9 text-xs"
+                className={CONFIGURE_INPUT}
                 required
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Resource Type</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Resource type</label>
                 <select
                   value={resType}
                   onChange={(e) => setResType(e.target.value as ResourceType)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  className={CONFIGURE_SELECT}
                 >
                   <option value="STAFF">Staff / Specialist</option>
                   <option value="PROPERTY">Property / Unit</option>
@@ -1343,34 +1444,34 @@ export const SchedulingSettings = () => {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Capacity</label>
-                <Input
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Capacity</label>
+                <input
                   type="number"
                   value={resCapacity}
                   onChange={(e) => setResCapacity(Number(e.target.value))}
                   min={1}
-                  className="h-9 text-xs"
+                  className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Location / Base Address</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Location / base address</label>
+              <input
                 value={resLocation}
                 onChange={(e) => setResLocation(e.target.value)}
                 placeholder="e.g. Headquarters / Remote, Level 3 Suite B"
-                className="h-9 text-xs"
+                className={CONFIGURE_INPUT}
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Skills / Tags (Comma separated)</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Skills / tags (comma separated)</label>
+              <input
                 value={resSkills}
                 onChange={(e) => setResSkills(e.target.value)}
                 placeholder="e.g. HVAC, Electrical, Advisory"
-                className="h-9 text-xs"
+                className={CONFIGURE_INPUT}
               />
             </div>
           </div>
@@ -1387,7 +1488,7 @@ export const SchedulingSettings = () => {
               type="submit"
               className={AURORA_MODAL_PRIMARY_BTN}
             >
-              Register to Resource Pool
+              Register to resource pool
             </button>
           </AuroraModalFooter>
         </form>
@@ -1400,25 +1501,25 @@ export const SchedulingSettings = () => {
         className="max-w-lg max-h-[90vh]"
       >
         <AuroraModalHeader
-          title="Add Blackout / Maintenance Period"
+          title="Add blackout / maintenance period"
           icon={<Clock size={18} />}
           tone="rose"
           onClose={() => setIsBlackoutModalOpen(false)}
         />
 
         <form onSubmit={handleSaveBlackoutSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="p-6 space-y-4 overflow-y-auto flex-1">
+          <div className="p-5 space-y-4 overflow-y-auto flex-1">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Applies To Resource</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Applies to resource</label>
               <select
                 value={blackoutResourceId}
                 onChange={(e) => setBlackoutResourceId(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                className={CONFIGURE_SELECT}
               >
                 <option value="">All Resources (Global Tenant Blackout)</option>
                 {resources.map(r => (
                   <option key={r.id} value={r.id}>
-                    {r.name} ({r.type})
+                    {r.name} ({formatResourceType(r.type)})
                   </option>
                 ))}
               </select>
@@ -1426,34 +1527,34 @@ export const SchedulingSettings = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Start Date</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Start date</label>
                 <input
                   type="date"
                   value={blackoutStart}
                   onChange={(e) => setBlackoutStart(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">End Date</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">End date</label>
                 <input
                   type="date"
                   value={blackoutEnd}
                   onChange={(e) => setBlackoutEnd(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-medium"
+                  className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Reason / Description</label>
-              <Input
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Reason / description</label>
+              <input
                 value={blackoutReason}
                 onChange={(e) => setBlackoutReason(e.target.value)}
                 placeholder="e.g. Roof maintenance, Public Holiday closure, Deep clean"
-                className="h-9 text-xs"
+                className={CONFIGURE_INPUT}
                 required
               />
             </div>
@@ -1471,7 +1572,7 @@ export const SchedulingSettings = () => {
               type="submit"
               className={AURORA_MODAL_DANGER_BTN}
             >
-              Add Blackout Rule
+              Add blackout rule
             </button>
           </AuroraModalFooter>
         </form>

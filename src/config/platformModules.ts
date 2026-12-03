@@ -146,7 +146,7 @@ export const PLATFORM_MODULES: PlatformModule[] = [
   },
   {
     id: 'api-management',
-    name: 'API Management',
+    name: 'API',
     slug: 'api-management',
     iconName: 'Key',
     isCore: true,

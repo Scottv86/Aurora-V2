@@ -260,7 +260,6 @@ export const DocumentTemplateBuilder: React.FC<DocumentTemplateBuilderProps> = (
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
-  const isInitializedRef = React.useRef(false);
 
   // Suggestions tailored to content type
   const aiSuggestions = useMemo(() => {
@@ -403,18 +402,22 @@ Return ONLY the refined HTML, without markdown fences or additional explanation.
     }
   };
 
-  useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
-    }
-  }, [name, blocks, globalFont, status, contentType, metadata]);
+  const serializedTemplateState = React.useMemo(
+    () => JSON.stringify({ name, blocks, globalFont, status, contentType, metadata }),
+    [name, blocks, globalFont, status, contentType, metadata]
+  );
+  const baselineTemplateSnapshotRef = React.useRef<string | null>(null);
+  const lastTemplateIdRef = React.useRef<string | undefined>(template?.id);
 
   useEffect(() => {
-    setTimeout(() => {
-      isInitializedRef.current = true;
+    if (baselineTemplateSnapshotRef.current === null || lastTemplateIdRef.current !== template?.id) {
+      baselineTemplateSnapshotRef.current = serializedTemplateState;
+      lastTemplateIdRef.current = template?.id;
       setIsDirty(false);
-    }, 150);
-  }, [template]);
+      return;
+    }
+    setIsDirty(serializedTemplateState !== baselineTemplateSnapshotRef.current);
+  }, [serializedTemplateState, template?.id]);
 
   // Default starter templates if switching type on new items
   const handleTypeChange = (newType: ContentType) => {
@@ -583,6 +586,7 @@ Return ONLY the refined HTML, without markdown fences or additional explanation.
         moduleId,
         createdBy: userId
       });
+      baselineTemplateSnapshotRef.current = serializedTemplateState;
       setIsDirty(false);
       toast.success('Content saved successfully');
       onSave?.(savedTemplate);
@@ -1049,8 +1053,18 @@ Rule: ${typeInstructions[contentType]}`;
                       value={schemaSearchQuery}
                       onChange={(e) => setSchemaSearchQuery(e.target.value)}
                       placeholder="Search schema fields..."
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
                     />
+                    {schemaSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSchemaSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
 
                   {/* Format Pipe Modifier Picker */}

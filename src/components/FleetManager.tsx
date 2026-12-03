@@ -6,6 +6,7 @@ import {
   Box,
   AlertCircle,
   PackageCheck,
+  X,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -220,8 +221,18 @@ export const FleetManager = () => {
               placeholder="Search registry index..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-zinc-50/50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-12 pr-6 py-2.5 text-xs text-zinc-900 dark:text-zinc-200 w-72 focus:outline-none focus:border-indigo-500/50 transition-all font-mono"
+              className="bg-zinc-50/50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-12 pr-8 py-2.5 text-xs text-zinc-900 dark:text-zinc-200 w-72 focus:outline-none focus:border-indigo-500/50 transition-all font-mono"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
 

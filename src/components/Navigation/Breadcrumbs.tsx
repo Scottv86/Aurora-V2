@@ -80,7 +80,7 @@ const PATH_MAP: Record<string, string> = {
   'automation-management': 'Automations',
   'document-generation': 'Content',
   'report-management': 'Reports',
-  'api-management': 'API Management',
+  'api-management': 'API',
   'financial-management': 'Financial Management',
   'global-lists': 'Lists',
   'records-management': 'Records Management',

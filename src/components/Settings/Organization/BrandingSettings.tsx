@@ -1,7 +1,13 @@
 import { useRef } from 'react';
-import { Button, Input } from '../../UI/Primitives';
-import { Image as ImageIcon, Upload, X } from 'lucide-react';
+import { Image as ImageIcon, Palette, Sparkles, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../ConfigurePrimitives';
+import { cn } from '../../../lib/utils';
 
 interface BrandingSettingsProps {
   tenant: any;
@@ -34,66 +40,89 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
       {/* Visual Identity Section */}
-      <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-zinc-200/80 dark:border-white/5 rounded-3xl p-6 lg:p-8 shadow-xl shadow-black/5 dark:shadow-none space-y-8">
-        <div>
-          <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider font-mono">Visual Identity & Brand Colors</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Upload your organization logo and define primary brand and accent colors.</p>
-        </div>
+      <div className={cn(CONFIGURE_CARD, 'p-5 lg:p-6 space-y-6')}>
+        <ConfigureCardHeader
+          icon={<Palette size={15} />}
+          tone="indigo"
+          title="Visual Identity & Brand Colors"
+          description="Upload your organization logo and define primary brand and accent colors."
+        />
 
         {/* Brand Usage Toggle */}
-        <div className="p-6 rounded-2xl bg-white/40 dark:bg-white/[0.02] border border-zinc-200/80 dark:border-white/5 flex items-center justify-between">
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-zinc-900 dark:text-white">Use Organization Branding</p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md">When enabled, the workspace will use {tenant?.name || 'your organization'}'s name and logo instead of defaults.</p>
+        <div className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Use Organization Branding
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md">
+              When enabled, the workspace will use {tenant?.name || 'your organization'}'s name and logo instead of defaults.
+            </p>
           </div>
-          <div 
-            onClick={() => setBranding((prev: any) => ({ ...prev, useTenantBranding: !prev.useTenantBranding }))}
-            className={`h-6 w-11 rounded-full relative cursor-pointer transition-colors ${branding.useTenantBranding ? 'bg-indigo-600' : 'bg-zinc-200 dark:bg-white/10'}`}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(branding.useTenantBranding)}
+            onClick={() =>
+              setBranding((prev: any) => ({ ...prev, useTenantBranding: !prev.useTenantBranding }))
+            }
+            className={cn(
+              'h-5 w-9 rounded-full relative cursor-pointer transition-colors shrink-0',
+              branding.useTenantBranding ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+            )}
           >
-            <div className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${branding.useTenantBranding ? 'right-1' : 'left-1'}`} />
-          </div>
+            <span
+              className={cn(
+                'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-2xs transition-all',
+                branding.useTenantBranding ? 'right-0.5' : 'left-0.5'
+              )}
+            />
+          </button>
         </div>
 
         {/* Logo Upload */}
-        <div className="space-y-4">
-          <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Organization Logo</label>
-          <div className="flex items-start gap-6">
+        <div className="space-y-3">
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            Organization Logo
+          </label>
+          <div className="flex items-start gap-5">
             <div className="relative group">
-              <div className="h-24 w-24 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden transition-all group-hover:border-indigo-500/50">
+              <div className="h-20 w-20 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-dashed border-zinc-300 dark:border-zinc-700 flex items-center justify-center overflow-hidden transition-colors group-hover:border-indigo-500/60">
                 {branding.logoUrl ? (
                   <img src={branding.logoUrl} alt="Logo" className="h-full w-full object-cover" />
                 ) : (
-                  <ImageIcon className="h-8 w-8 text-zinc-400 dark:text-zinc-600" />
+                  <ImageIcon className="h-6 w-6 text-zinc-400 dark:text-zinc-500" />
                 )}
               </div>
               {branding.logoUrl && (
-                <button 
+                <button
+                  type="button"
                   onClick={removeLogo}
-                  className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-red-500 text-white flex items-center justify-center shadow-lg hover:bg-red-600 transition-colors"
+                  aria-label="Remove logo"
+                  className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xs hover:bg-rose-700 transition-colors cursor-pointer"
                 >
-                  <X size={14} />
+                  <X size={12} />
                 </button>
               )}
             </div>
-            
-            <div className="flex-1 space-y-3">
-              <input 
-                type="file" 
+
+            <div className="flex-1 space-y-2">
+              <input
+                type="file"
                 ref={fileInputRef}
                 onChange={handleLogoUpload}
                 accept="image/*"
                 className="hidden"
               />
-              <Button 
-                variant="secondary" 
+              <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="gap-2 font-bold"
+                className={CONFIGURE_SECONDARY_BTN}
               >
-                <Upload size={16} />
+                <Upload size={14} />
                 Choose Logo
-              </Button>
+              </button>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 PNG, JPG or WebP. Max 2MB. Recommended size 512x512px.
               </p>
@@ -102,37 +131,51 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
         </div>
 
         {/* Brand Colors */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80">
-          <div className="space-y-4">
-            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Primary Brand Color</label>
-            <div className="flex items-center gap-4">
-              <input 
-                type="color" 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-5 border-t border-zinc-200/80 dark:border-zinc-800">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Primary Brand Color
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
                 value={branding.primaryColor}
-                onChange={(e) => setBranding((prev: any) => ({ ...prev, primaryColor: e.target.value }))}
-                className="h-12 w-12 rounded-xl border-0 p-0 overflow-hidden cursor-pointer shadow-sm"
+                onChange={(e) =>
+                  setBranding((prev: any) => ({ ...prev, primaryColor: e.target.value }))
+                }
+                className="h-9 w-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent p-0.5 overflow-hidden cursor-pointer shrink-0"
               />
-              <Input 
-                value={branding.primaryColor} 
-                onChange={(e: any) => setBranding((prev: any) => ({ ...prev, primaryColor: e.target.value }))}
-                className="font-mono text-xs font-bold uppercase"
+              <input
+                type="text"
+                value={branding.primaryColor}
+                onChange={(e) =>
+                  setBranding((prev: any) => ({ ...prev, primaryColor: e.target.value }))
+                }
+                className={cn(CONFIGURE_INPUT, 'font-mono uppercase')}
               />
             </div>
           </div>
 
-          <div className="space-y-4">
-            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono">Accent Color</label>
-            <div className="flex items-center gap-4">
-              <input 
-                type="color" 
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Accent Color
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
                 value={branding.accentColor}
-                onChange={(e) => setBranding((prev: any) => ({ ...prev, accentColor: e.target.value }))}
-                className="h-12 w-12 rounded-xl border-0 p-0 overflow-hidden cursor-pointer shadow-sm"
+                onChange={(e) =>
+                  setBranding((prev: any) => ({ ...prev, accentColor: e.target.value }))
+                }
+                className="h-9 w-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent p-0.5 overflow-hidden cursor-pointer shrink-0"
               />
-              <Input 
-                value={branding.accentColor} 
-                onChange={(e: any) => setBranding((prev: any) => ({ ...prev, accentColor: e.target.value }))}
-                className="font-mono text-xs font-bold uppercase"
+              <input
+                type="text"
+                value={branding.accentColor}
+                onChange={(e) =>
+                  setBranding((prev: any) => ({ ...prev, accentColor: e.target.value }))
+                }
+                className={cn(CONFIGURE_INPUT, 'font-mono uppercase')}
               />
             </div>
           </div>
@@ -140,37 +183,71 @@ export const BrandingSettings = ({ tenant, branding, setBranding }: BrandingSett
       </div>
 
       {/* Experience & Theme Panel */}
-      <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-zinc-200/80 dark:border-white/5 rounded-3xl p-6 lg:p-8 shadow-xl shadow-black/5 dark:shadow-none space-y-6">
-        <div>
-          <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider font-mono">Platform Theme Experience</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Control visual feel, AI layout recommendations, and dark mode enforcement.</p>
-        </div>
+      <div className={cn(CONFIGURE_CARD, 'p-5 lg:p-6 space-y-5')}>
+        <ConfigureCardHeader
+          icon={<Sparkles size={15} />}
+          tone="violet"
+          title="Platform Theme Experience"
+          description="Control visual feel, AI layout recommendations, and dark mode enforcement."
+        />
 
-        <div className="space-y-4">
-          <div className="flex items-center justify-between p-4 rounded-2xl bg-white/40 dark:bg-white/[0.02] border border-zinc-200/80 dark:border-white/5">
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-zinc-900 dark:text-white">Aesthetic Intelligence (AI)</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Allow AI to suggest UI improvements based on user behavior.</p>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                Aesthetic Intelligence (AI)
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Allow AI to suggest UI improvements based on user behavior.
+              </p>
             </div>
-            <div 
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(branding.aiEnabled)}
               onClick={() => setBranding((prev: any) => ({ ...prev, aiEnabled: !prev.aiEnabled }))}
-              className={`h-6 w-11 rounded-full relative cursor-pointer transition-colors ${branding.aiEnabled ? 'bg-indigo-600' : 'bg-zinc-200 dark:bg-white/10'}`}
+              className={cn(
+                'h-5 w-9 rounded-full relative cursor-pointer transition-colors shrink-0',
+                branding.aiEnabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+              )}
             >
-              <div className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${branding.aiEnabled ? 'right-1' : 'left-1'}`} />
-            </div>
+              <span
+                className={cn(
+                  'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-2xs transition-all',
+                  branding.aiEnabled ? 'right-0.5' : 'left-0.5'
+                )}
+              />
+            </button>
           </div>
 
-          <div className="flex items-center justify-between p-4 rounded-2xl bg-white/40 dark:bg-white/[0.02] border border-zinc-200/80 dark:border-white/5">
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-zinc-900 dark:text-white">Force Dark Mode</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Enforce a high-contrast dark theme for all organization members.</p>
+          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                Force Dark Mode
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Enforce a high-contrast dark theme for all organization members.
+              </p>
             </div>
-            <div 
-              onClick={() => setBranding((prev: any) => ({ ...prev, forceDarkMode: !prev.forceDarkMode }))}
-              className={`h-6 w-11 rounded-full relative cursor-pointer transition-colors ${branding.forceDarkMode ? 'bg-indigo-600' : 'bg-zinc-200 dark:bg-white/10'}`}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(branding.forceDarkMode)}
+              onClick={() =>
+                setBranding((prev: any) => ({ ...prev, forceDarkMode: !prev.forceDarkMode }))
+              }
+              className={cn(
+                'h-5 w-9 rounded-full relative cursor-pointer transition-colors shrink-0',
+                branding.forceDarkMode ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+              )}
             >
-              <div className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${branding.forceDarkMode ? 'right-1' : 'left-1'}`} />
-            </div>
+              <span
+                className={cn(
+                  'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-2xs transition-all',
+                  branding.forceDarkMode ? 'right-0.5' : 'left-0.5'
+                )}
+              />
+            </button>
           </div>
         </div>
       </div>

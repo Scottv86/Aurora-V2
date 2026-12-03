@@ -54,7 +54,8 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
       );
       setLocalRules(initialRuleset.rules || []);
     }
-  }, [initialRuleset, builderContext.parentModuleId, builderContext.hostId, builderContext.hostType]);
+    onDirtyChange?.(false);
+  }, [initialRuleset?.id, builderContext.parentModuleId, builderContext.hostId, builderContext.hostType]);
 
   const activeRules = validationRules !== undefined ? validationRules : localRules;
 

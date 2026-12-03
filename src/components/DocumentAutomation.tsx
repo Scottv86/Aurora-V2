@@ -8,7 +8,8 @@ import {
   Mail,
   Globe,
   MessageSquare,
-  Layers
+  Layers,
+  X
 } from 'lucide-react';
 import { DocumentTemplate, ContentType } from '../types/platform';
 import { DocumentService } from '../services/documentService';
@@ -215,7 +216,7 @@ export const DocumentAutomation = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-12 pt-6 pb-20 relative z-10 space-y-5">
+      <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
         {/* Type & Search Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Input */}
@@ -226,8 +227,18 @@ export const DocumentAutomation = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search content..."
-              className="h-8 w-full sm:w-64 pl-8 pr-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 transition-all"
+              className="h-8 w-full sm:w-64 pl-8 pr-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 transition-all"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

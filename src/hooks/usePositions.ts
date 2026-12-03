@@ -22,6 +22,56 @@ export interface Position {
   createdAt: string;
 }
 
+export interface PositionNumberingConfig {
+  prefix: string;
+  padding: number;
+  startNumber: number;
+}
+
+export const DEFAULT_POSITION_NUMBERING: PositionNumberingConfig = {
+  prefix: 'POS-',
+  padding: 4,
+  startNumber: 1,
+};
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const formatPositionSequence = (num: number, config: PositionNumberingConfig): string => {
+  const padding = Math.max(0, Math.min(10, Math.floor(config.padding || 0)));
+  const digits = padding > 0 ? String(num).padStart(padding, '0') : String(num);
+  return `${config.prefix ?? ''}${digits}`;
+};
+
+export const computeNextPositionNumber = (
+  positions: Pick<Position, 'positionNumber'>[],
+  config: PositionNumberingConfig = DEFAULT_POSITION_NUMBERING
+): string => {
+  const existingNumbers = positions.map(p => p.positionNumber || '');
+  const existingLower = new Set(existingNumbers.map(n => n.trim().toLowerCase()));
+  const prefix = config.prefix ?? '';
+  const startNumber = Math.max(1, Math.floor(config.startNumber || 1));
+  const pattern = new RegExp(`^${escapeRegExp(prefix)}(\\d+)$`, 'i');
+
+  let maxNum = startNumber - 1;
+  for (const rawNum of existingNumbers) {
+    const match = rawNum.trim().match(pattern);
+    if (match) {
+      const parsed = parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxNum) {
+        maxNum = parsed;
+      }
+    }
+  }
+
+  let candidateNum = maxNum + 1;
+  let candidate = formatPositionSequence(candidateNum, config);
+  while (existingLower.has(candidate.toLowerCase())) {
+    candidateNum += 1;
+    candidate = formatPositionSequence(candidateNum, config);
+  }
+  return candidate;
+};
+
 const API_BASE_URL = 'http://localhost:3001/api/positions';
 
 export const usePositions = (enabled: boolean = true) => {
@@ -29,6 +79,10 @@ export const usePositions = (enabled: boolean = true) => {
   const { session } = useAuth();
   const [positions, setPositions] = useState<Position[]>([]);
   const [loading, setLoading] = useState(enabled);
+  const [numberingConfig, setNumberingConfig] = useState<PositionNumberingConfig>(() => ({
+    ...DEFAULT_POSITION_NUMBERING,
+    ...(tenant?.workspaceSettings?.positionNumbering || {}),
+  }));
 
   const fetchPositions = useCallback(async () => {
     if (!tenant?.id || !enabled) return;
@@ -48,11 +102,80 @@ export const usePositions = (enabled: boolean = true) => {
     } finally {
       setLoading(false);
     }
-  }, [tenant?.id, session?.access_token]);
+  }, [tenant?.id, session?.access_token, enabled]);
+
+  const fetchNumberingConfig = useCallback(async () => {
+    if (!tenant?.id || !enabled) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/numbering-config`, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`,
+          'x-tenant-id': tenant.id
+        }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.config) {
+        setNumberingConfig(data.config);
+      }
+    } catch {
+      // Fall back silently to defaults / cached tenant settings
+    }
+  }, [tenant?.id, session?.access_token, enabled]);
 
   useEffect(() => {
     fetchPositions();
-  }, [fetchPositions]);
+    fetchNumberingConfig();
+  }, [fetchPositions, fetchNumberingConfig]);
+
+  const updateNumberingConfig = async (config: PositionNumberingConfig) => {
+    if (!tenant?.id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/numbering-config`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`,
+          'x-tenant-id': tenant.id
+        },
+        body: JSON.stringify(config)
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || 'Failed to save numbering settings');
+      }
+      const data = await res.json();
+      if (data?.config) {
+        setNumberingConfig(data.config);
+      }
+      toast.success('Position numbering format saved');
+      return data as { config: PositionNumberingConfig; nextNumber: string };
+    } catch (err: any) {
+      toast.error(err.message);
+      throw err;
+    }
+  };
+
+  const fetchNextPositionNumber = useCallback(async (): Promise<string> => {
+    if (!tenant?.id) {
+      return computeNextPositionNumber(positions, numberingConfig);
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/next-number`, {
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`,
+          'x-tenant-id': tenant.id
+        }
+      });
+      if (!res.ok) throw new Error('Failed to generate position number');
+      const data = await res.json();
+      if (data?.config) setNumberingConfig(data.config);
+      if (data?.nextNumber) return data.nextNumber;
+    } catch {
+      // Fall back to local calculation
+    }
+    return computeNextPositionNumber(positions, numberingConfig);
+  }, [tenant?.id, session?.access_token, positions, numberingConfig]);
 
   const createPosition = async (data: Partial<Position>) => {
     if (!tenant?.id) return;
@@ -92,7 +215,10 @@ export const usePositions = (enabled: boolean = true) => {
         },
         body: JSON.stringify(data)
       });
-      if (!res.ok) throw new Error('Failed to update position');
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || 'Failed to update position');
+      }
       const updated = await res.json();
       setPositions(prev => prev.map(p => p.id === id ? { ...p, ...updated } : p));
       toast.success('Position updated');
@@ -122,7 +248,17 @@ export const usePositions = (enabled: boolean = true) => {
     }
   };
 
-  return { positions, loading, createPosition, updatePosition, deletePosition, refetch: fetchPositions };
+  return {
+    positions,
+    loading,
+    numberingConfig,
+    createPosition,
+    updatePosition,
+    deletePosition,
+    updateNumberingConfig,
+    fetchNextPositionNumber,
+    refetch: fetchPositions,
+  };
 };
 
 export const usePosition = (id?: string) => {
@@ -170,7 +306,10 @@ export const usePosition = (id?: string) => {
         },
         body: JSON.stringify(data)
       });
-      if (!res.ok) throw new Error('Failed to update position');
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || 'Failed to update position');
+      }
       const updated = await res.json();
       setPosition(prev => prev ? { ...prev, ...updated } : null);
       toast.success('Position updated successfully');

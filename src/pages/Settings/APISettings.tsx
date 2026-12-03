@@ -1,176 +1,99 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
-  useLocation } from 'react-router-dom';
-import { 
   Code,
   Search,
   Play,
-  BookOpen,
-  Users,
-  Inbox,
-  Tag,
   ChevronRight,
   Copy,
   Check,
-  ShieldCheck,
-  Database,
-  Target,
+  Loader2,
+  Globe,
+  Lock,
+  ExternalLink,
+  PanelRightClose,
+  PanelRightOpen,
+  Terminal,
+  X,
 } from 'lucide-react';
-import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
+import {
+  SettingsSubNavLayout,
+  SettingsSubNavGroup,
+} from '../../components/Settings/SettingsSubNavLayout';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  CONFIGURE_TABLE_WRAP,
+  CONFIGURE_THEAD,
+  ConfigureCardHeader,
+} from '../../components/Settings/ConfigurePrimitives';
+import {
+  API_CATALOG,
+  API_CATEGORIES,
+  APICatalogEntry,
+  APIOperation,
+  HttpMethod,
+} from '../../config/apiCatalog';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
+import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
-import { AuroraSpinner } from '../../components/UI/Primitives';
 
+const METHOD_BADGE_MAP: Record<HttpMethod, string> = {
+  GET: 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200/70 dark:border-blue-500/25',
+  POST: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-500/25',
+  PUT: 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-500/25',
+  PATCH: 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-500/25',
+  DELETE: 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-500/25',
+};
 
-interface APIEndpoint {
-  id: string;
-  name: string;
-  slug: string;
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  endpoint: string;
-  icon: React.ElementType;
-  description: string;
-  scopes: string[];
-  parameters: { name: string; type: string; required: boolean; description: string }[];
-  requestBody?: string;
-}
+const LANGUAGE_LABELS: Record<'curl' | 'javascript' | 'python', string> = {
+  curl: 'cURL',
+  javascript: 'JavaScript',
+  python: 'Python',
+};
 
 export const APISettings = () => {
   const location = useLocation();
   const isSettingsMode = location.pathname.startsWith('/workspace/settings');
   const { tenant } = usePlatform();
   const { session } = useAuth();
-  
-  const [endpoints, setEndpoints] = useState<APIEndpoint[]>([]);
-  const [selectedApiId, setSelectedApiId] = useState<string>('pricing-catalog');
+
+  const [selectedApiId, setSelectedApiId] = useState<string>(API_CATALOG[0]?.id || 'modules');
+  const [selectedOpId, setSelectedOpId] = useState<string>(API_CATALOG[0]?.operations[0]?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // Sandbox State
   const [devLanguage, setDevLanguage] = useState<'curl' | 'javascript' | 'python'>('curl');
   const [sandboxSelectedSku, setSandboxSelectedSku] = useState('');
   const [catalogItems, setCatalogItems] = useState<any[]>([]);
   const [sandboxResponse, setSandboxResponse] = useState<any>(null);
+  const [sandboxStatus, setSandboxStatus] = useState<number | null>(null);
   const [sandboxRunning, setSandboxRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sandboxOpen, setSandboxOpen] = useState(true);
 
-  const API_LIST: APIEndpoint[] = [
-    {
-      id: 'pricing-catalog',
-      name: 'Pricing Catalog API',
-      slug: 'pricing-catalog',
-      method: 'GET',
-      endpoint: '/api/pricing-catalog',
-      icon: Tag,
-      description: 'Retrieve, create, edit, or delete items within the pricing catalog registry. Scoped by tenant workspace.',
-      scopes: ['read:pricing', 'write:pricing'],
-      parameters: [
-        { name: 'code', type: 'string', required: false, description: 'Filter items by unique SKU / Code (exact match).' },
-        { name: 'type', type: 'string', required: false, description: 'Filter by item type (PRODUCT, SERVICE, FEE, RECURRING, FINE).' },
-        { name: 'status', type: 'string', required: false, description: 'Filter by status (active, draft, archived).' },
-        { name: 'search', type: 'string', required: false, description: 'Fuzzy search by name, code, or description.' }
-      ],
-      requestBody: `{
-  "name": "Hourly Consulting",
-  "code": "SRV-CONS-02",
-  "type": "SERVICE",
-  "priceType": "TIME",
-  "basePrice": 250.00,
-  "currency": "AUD",
-  "billingBlockMinutes": 60,
-  "status": "active"
-}`
-    },
-    {
-      id: 'people-organisations',
-      name: 'People & Organisations API',
-      slug: 'people-organisations',
-      method: 'GET',
-      endpoint: '/api/people-organisations',
-      icon: Users,
-      description: 'Manage legal structures, company records, person files, and dynamic relationship associations.',
-      scopes: ['read:people', 'write:people'],
-      parameters: [
-        { name: 'search', type: 'string', required: false, description: 'Filter directory by first name, last name, or legal name.' },
-        { name: 'status', type: 'string', required: false, description: 'Filter status (ACTIVE, DRAFT, PENDING_REVIEW).' }
-      ]
-    },
-    {
-      id: 'work-distribution',
-      name: 'Work Distribution API',
-      slug: 'work-distribution',
-      method: 'POST',
-      endpoint: '/api/data/intake',
-      icon: Inbox,
-      description: 'Trigger autonomous routing pipelines to queue and assign work records to workforce members.',
-      scopes: ['write:intake'],
-      parameters: [
-        { name: 'source', type: 'string', required: true, description: 'Identifier of the intake source channel (e.g. portal, email).' }
-      ],
-      requestBody: `{
-  "title": "New Trademark Application Lodgment",
-  "sourceChannel": "PORTAL",
-  "description": "Standard corporate filing under class 35.",
-  "payload": {
-    "applicantName": "Acme Corp Ltd"
-  }
-}`
-    },
-    {
-      id: 'knowledge-base',
-      name: 'Knowledge Base API',
-      slug: 'knowledge-base',
-      method: 'GET',
-      endpoint: '/api/data/knowledge',
-      icon: BookOpen,
-      description: 'Query semantic documentation articles and retrieve reference text vectors for AI agent contexts.',
-      scopes: ['read:knowledge'],
-      parameters: [
-        { name: 'query', type: 'string', required: true, description: 'Semantic search query string.' },
-        { name: 'category', type: 'string', required: false, description: 'Limit search scope to specific article category.' }
-      ]
-    },
-    {
-      id: 'global-metrics',
-      name: 'Global Metrics Semantic API',
-      slug: 'global-metrics',
-      method: 'GET',
-      endpoint: '/api/kpis',
-      icon: Target,
-      description: 'Query governed Global Metrics, batch-evaluate KPIs with record/user context scoping (/api/kpis/evaluate-batch), fetch historical snapshots, and run threshold breach checks.',
-      scopes: ['read:metrics', 'evaluate:metrics'],
-      parameters: [
-        { name: 'status', type: 'string', required: false, description: 'Filter by ACTIVE, DRAFT, or ARCHIVED.' },
-        { name: 'category', type: 'string', required: false, description: 'Filter metrics by business category.' }
-      ]
-    },
-    {
-      id: 'openapi-docs',
-      name: 'Dynamic OpenAPI 3.1 Spec',
-      slug: 'openapi-docs',
-      method: 'GET',
-      endpoint: '/api/docs/openapi.json',
-      icon: Database,
-      description: 'Auto-generated OpenAPI 3.1 REST API specification tailored dynamically to your custom modules, fields, workflows, and commerce endpoints.',
-      scopes: ['read:docs'],
-      parameters: []
-    },
-    {
-      id: 'sso-config',
-      name: 'Enterprise Single Sign-On (SAML/OIDC)',
-      slug: 'sso-config',
-      method: 'GET',
-      endpoint: '/api/sso/config',
-      icon: ShieldCheck,
-      description: 'Enterprise corporate Identity Provider configuration (Okta, Microsoft Entra ID / Azure AD, Google Workspace) and domain discovery.',
-      scopes: ['admin:sso'],
-      parameters: []
-    }
-  ];
+  const activeApi: APICatalogEntry | undefined = useMemo(
+    () => API_CATALOG.find((api) => api.id === selectedApiId) || API_CATALOG[0],
+    [selectedApiId]
+  );
+
+  const activeOperation: APIOperation | undefined = useMemo(() => {
+    if (!activeApi) return undefined;
+    return activeApi.operations.find((op) => op.id === selectedOpId) || activeApi.operations[0];
+  }, [activeApi, selectedOpId]);
 
   useEffect(() => {
-    setEndpoints(API_LIST);
+    if (activeApi && (!activeOperation || !activeApi.operations.some((o) => o.id === selectedOpId))) {
+      setSelectedOpId(activeApi.operations[0]?.id || '');
+    }
+  }, [activeApi, activeOperation, selectedOpId]);
+
+  useEffect(() => {
     fetchCatalogItems();
   }, []);
 
@@ -178,361 +101,750 @@ export const APISettings = () => {
     try {
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       const res = await fetch(`${API_BASE_URL}/api/pricing-catalog`, {
-        headers: { 
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant?.id || ''
-        }
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'x-tenant-id': tenant?.id || '',
+        },
       });
       const data = await res.json();
-      if (res.ok && data.length > 0) {
+      if (res.ok && Array.isArray(data) && data.length > 0) {
         setCatalogItems(data);
-        setSandboxSelectedSku(data[0].code);
+        setSandboxSelectedSku(data[0].code || '');
       }
     } catch (err) {
       console.error('Failed to load sandbox options:', err);
     }
   };
 
+  const handleSelectApi = (id: string) => {
+    const nextApi = API_CATALOG.find((a) => a.id === id);
+    setSelectedApiId(id);
+    setSelectedOpId(nextApi?.operations[0]?.id || '');
+    setSandboxResponse(null);
+    setSandboxStatus(null);
+  };
+
+  const handleSelectOperation = (opId: string) => {
+    setSelectedOpId(opId);
+    setSandboxResponse(null);
+    setSandboxStatus(null);
+  };
+
+  const canRunSandbox = Boolean(
+    activeOperation &&
+      activeOperation.method === 'GET' &&
+      activeOperation.sandboxSafe &&
+      !activeOperation.path.includes(':')
+  );
+
   const runSandbox = async () => {
+    if (!activeOperation || !canRunSandbox) return;
     setSandboxRunning(true);
     setSandboxResponse(null);
-    
-    await new Promise(resolve => setTimeout(resolve, 500));
+    setSandboxStatus(null);
 
     try {
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      let targetUrl = `${API_BASE_URL}/api/pricing-catalog?code=${sandboxSelectedSku || ''}`;
-      if (selectedApiId === 'global-metrics') {
-        targetUrl = `${API_BASE_URL}/api/kpis`;
-      } else if (selectedApiId === 'openapi-docs') {
-        targetUrl = `${API_BASE_URL}/api/docs/openapi.json`;
-      } else if (selectedApiId === 'sso-config') {
-        targetUrl = `${API_BASE_URL}/api/sso/config`;
-      } else if (selectedApiId === 'knowledge-base') {
-        targetUrl = `${API_BASE_URL}/api/data/knowledge`;
+      const querySuffix =
+        activeOperation.id === 'list-pricing' && sandboxSelectedSku
+          ? `?code=${encodeURIComponent(sandboxSelectedSku)}`
+          : '';
+      const targetUrl = `${API_BASE_URL}${activeOperation.path}${querySuffix}`;
+
+      const headers: Record<string, string> = {};
+      if (!activeOperation.isPublic) {
+        headers['Authorization'] = `Bearer ${token}`;
+        headers['x-tenant-id'] = tenant?.id || '';
       }
 
-      const res = await fetch(targetUrl, {
-        headers: { 
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant?.id || ''
-        }
-      });
-      const data = await res.json();
+      const res = await fetch(targetUrl, { headers });
+      setSandboxStatus(res.status);
+      const contentType = res.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await res.json() : await res.text();
+
       if (res.ok) {
-        setSandboxResponse(Array.isArray(data) && data.length > 0 ? (selectedApiId === 'pricing-catalog' ? data[0] : data) : data);
-        toast.success('Live API request successful!');
+        if (Array.isArray(data) && data.length > 25) {
+          setSandboxResponse({
+            _previewNote: `Showing first 10 of ${data.length} records`,
+            count: data.length,
+            items: data.slice(0, 10),
+          });
+        } else {
+          setSandboxResponse(data);
+        }
+        toast.success(`Live API request succeeded (${res.status})`);
       } else {
-        setSandboxResponse({ error: data.error || 'Failed' });
-        toast.error('Sandbox API call failed');
+        setSandboxResponse(typeof data === 'object' ? data : { error: data || 'Request failed' });
+        toast.error(`Sandbox API call failed (${res.status})`);
       }
     } catch (err: any) {
       setSandboxResponse({ error: err.message });
+      setSandboxStatus(0);
       toast.error('Connection issue');
     } finally {
       setSandboxRunning(false);
     }
   };
 
-  const copyToClipboard = (text: string) => {
+  const copyToClipboard = (text: string, label = 'Copied to clipboard') => {
     navigator.clipboard.writeText(text);
     setCopied(true);
-    toast.success('Code snippet copied to clipboard');
+    toast.success(label);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Filter API lists
-  const filteredApis = endpoints.filter(api => 
-    api.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    api.endpoint.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const activeParameters = useMemo(() => {
+    if (!activeApi || !activeOperation) return [];
+    if (activeOperation.parameters && activeOperation.parameters.length > 0) {
+      return activeOperation.parameters;
+    }
+    if (activeOperation.id === activeApi.operations[0]?.id) {
+      return activeApi.parameters;
+    }
+    return [];
+  }, [activeApi, activeOperation]);
 
-  const activeApi = endpoints.find(api => api.id === selectedApiId) || endpoints[0];
+  const activeRequestBody = useMemo(() => {
+    if (!activeApi || !activeOperation) return undefined;
+    if (activeOperation.requestBody) return activeOperation.requestBody;
+    if (
+      activeOperation.method !== 'GET' &&
+      activeOperation.method !== 'DELETE' &&
+      activeOperation.id === activeApi.operations[0]?.id
+    ) {
+      return activeApi.requestBody;
+    }
+    return undefined;
+  }, [activeApi, activeOperation]);
 
-  // Request Code Generator
   const getRequestCodeSnippet = () => {
-    if (!activeApi) return '';
-    const codeParam = activeApi.id === 'pricing-catalog' ? `?code=${sandboxSelectedSku}` : '';
-    
+    if (!activeOperation) return '';
+    const querySuffix =
+      activeOperation.id === 'list-pricing' && sandboxSelectedSku
+        ? `?code=${sandboxSelectedSku}`
+        : '';
+    const fullUrl = `${API_BASE_URL}${activeOperation.path}${querySuffix}`;
+    const hasBody = Boolean(activeRequestBody) && !['GET', 'DELETE'].includes(activeOperation.method);
+    const tenantIdValue = tenant?.id || 'TENANT-ID';
+
     if (devLanguage === 'curl') {
-      return `curl -X ${activeApi.method} \\\n  "${API_BASE_URL}${activeApi.endpoint}${codeParam}" \\\n  -H "Authorization: Bearer YOUR_API_TOKEN" \\\n  -H "x-tenant-id: ${tenant?.id || 'TENANT-ID'}"`;
+      const headerLines = activeOperation.isPublic
+        ? hasBody
+          ? [`  -H "Content-Type: application/json"`]
+          : []
+        : [
+            `  -H "Authorization: Bearer YOUR_API_TOKEN"`,
+            `  -H "x-tenant-id: ${tenantIdValue}"`,
+            ...(hasBody ? [`  -H "Content-Type: application/json"`] : []),
+          ];
+      const parts = [`curl -X ${activeOperation.method} \\`, `  "${fullUrl}"`];
+      headerLines.forEach((h) => {
+        parts[parts.length - 1] += ' \\';
+        parts.push(h);
+      });
+      if (hasBody && activeRequestBody) {
+        parts[parts.length - 1] += ' \\';
+        parts.push(`  -d '${activeRequestBody}'`);
+      }
+      return parts.join('\n');
     }
+
     if (devLanguage === 'javascript') {
-      return `const response = await fetch(\n  \`${API_BASE_URL}${activeApi.endpoint}${codeParam}\`,\n  {\n    method: '${activeApi.method}',\n    headers: {\n      'Authorization': 'Bearer YOUR_API_TOKEN',\n      'x-tenant-id': '${tenant?.id || 'TENANT-ID'}'\n    }\n  }\n);\n\nconst data = await response.json();\nconsole.log(data);`;
+      const headersObj: string[] = [];
+      if (!activeOperation.isPublic) {
+        headersObj.push(`      'Authorization': 'Bearer YOUR_API_TOKEN'`);
+        headersObj.push(`      'x-tenant-id': '${tenantIdValue}'`);
+      }
+      if (hasBody) {
+        headersObj.push(`      'Content-Type': 'application/json'`);
+      }
+      const bodyBlock =
+        hasBody && activeRequestBody
+          ? `,\n    body: JSON.stringify(${activeRequestBody.replace(/\n/g, '\n    ')})`
+          : '';
+      return `const response = await fetch(\n  '${fullUrl}',\n  {\n    method: '${activeOperation.method}',\n    headers: {\n${headersObj.join(',\n')}\n    }${bodyBlock}\n  }\n);\n\nconst data = await response.json();\nconsole.log(data);`;
     }
+
     if (devLanguage === 'python') {
-      return `import requests\n\nurl = "${API_BASE_URL}${activeApi.endpoint}"\nheaders = {\n    "Authorization": "Bearer YOUR_API_TOKEN",\n    "x-tenant-id": "${tenant?.id || 'TENANT-ID'}"\n}\n${activeApi.id === 'pricing-catalog' ? `params = { "code": "${sandboxSelectedSku}" }\nres = requests.get(url, headers=headers, params=params)` : `res = requests.${activeApi.method.toLowerCase()}(url, headers=headers)`}\nprint(res.json())`;
+      const headersLines = activeOperation.isPublic
+        ? []
+        : [
+            `    "Authorization": "Bearer YOUR_API_TOKEN",`,
+            `    "x-tenant-id": "${tenantIdValue}"`,
+          ];
+      const headersBlock =
+        headersLines.length > 0 ? `headers = {\n${headersLines.join('\n')}\n}\n` : 'headers = {}\n';
+      const payloadBlock =
+        hasBody && activeRequestBody ? `payload = ${activeRequestBody}\n` : '';
+      const callArgs =
+        hasBody && activeRequestBody
+          ? 'url, headers=headers, json=payload'
+          : 'url, headers=headers';
+      return `import requests\n\nurl = "${fullUrl}"\n${headersBlock}${payloadBlock}res = requests.${activeOperation.method.toLowerCase()}(${callArgs})\nprint(res.json())`;
     }
+
     return '';
   };
 
-  const apiSubNavItems: SettingsSubNavItem[] = API_LIST.map(api => ({
-    id: api.id,
-    label: api.name,
-    icon: api.icon || Code,
-    description: `${api.method} ${api.endpoint}`
-  }));
+  // Grouped sidebar items for SettingsSubNavLayout
+  const apiNavGroups: SettingsSubNavGroup[] = useMemo(() => {
+    return API_CATEGORIES.map((category) => ({
+      id: category.id,
+      title: category.label,
+      items: API_CATALOG.filter((api) => api.category === category.id).map((api) => ({
+        id: api.id,
+        label: api.name.replace(/ API$/, ''),
+        icon: api.icon || Code,
+        description: `${api.method} ${api.endpoint}`,
+        badge: api.operations.length,
+        searchKeywords: [
+          api.name,
+          api.endpoint,
+          api.description,
+          category.label,
+          ...api.scopes,
+          ...api.operations.map((o) => `${o.method} ${o.path} ${o.summary}`),
+        ].join(' '),
+      })),
+    })).filter((g) => g.items.length > 0);
+  }, []);
 
-  if (isSettingsMode) {
-    return (
-      <SettingsSubNavLayout
-        title="API Management"
-        description="Tenant-scoped master data REST endpoints, API keys, and programmatic execution sandboxes."
-        icon={Code}
-        items={apiSubNavItems}
-        activeId={selectedApiId}
-        onTabChange={(id) => {
-          setSelectedApiId(id);
-          setSandboxResponse(null);
-        }}
-        actions={
-          <div className="flex items-center gap-2">
+  // Filtered catalog for standalone mode
+  const filteredStandaloneGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return API_CATEGORIES.map((category) => ({
+      category,
+      apis: API_CATALOG.filter((api) => {
+        if (api.category !== category.id) return false;
+        if (!q) return true;
+        return (
+          api.name.toLowerCase().includes(q) ||
+          api.endpoint.toLowerCase().includes(q) ||
+          api.description.toLowerCase().includes(q) ||
+          category.label.toLowerCase().includes(q) ||
+          api.operations.some(
+            (op) =>
+              op.path.toLowerCase().includes(q) || op.summary.toLowerCase().includes(q)
+          )
+        );
+      }),
+    })).filter((g) => g.apis.length > 0);
+  }, [searchQuery]);
 
+  const totalEndpointsCount = useMemo(
+    () => API_CATALOG.reduce((sum, api) => sum + api.operations.length, 0),
+    []
+  );
+
+  const renderApiDetail = () => {
+    if (!activeApi || !activeOperation) {
+      return (
+        <div className={cn(CONFIGURE_CARD, 'p-12 text-center')}>
+          <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-400 dark:text-zinc-500 flex items-center justify-center mx-auto mb-3">
+            <Code size={20} />
           </div>
-        }
-      >
-        <div className="w-full space-y-6 text-left">
-          {activeApi ? (
-            <div className="bg-white/40 dark:bg-zinc-900/40 backdrop-blur-xl border border-zinc-200/50 dark:border-zinc-800 rounded-3xl p-6 shadow-sm space-y-6">
-              
-              {/* Header details */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-100 dark:border-zinc-850 pb-5 gap-3">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-black tracking-wider ${
-                      activeApi.method === 'GET' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' :
-                      activeApi.method === 'POST' ? 'bg-emerald-500/10 text-emerald-650 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-500'
-                    }`}>
-                      {activeApi.method}
-                    </span>
-                    <h3 className="text-xl font-bold text-zinc-900 dark:text-white">{activeApi.name}</h3>
-                  </div>
-                  <p className="text-xs text-zinc-450 mt-1">{activeApi.description}</p>
-                </div>
+          <p className="text-sm font-semibold text-zinc-900 dark:text-white">No API selected</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+            Select an API from the catalog to inspect endpoints, parameters, and run live tests.
+          </p>
+        </div>
+      );
+    }
 
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {activeApi.scopes.map(scope => (
-                    <span key={scope} className="text-[10px] font-mono bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 px-2 py-0.5 rounded-md text-zinc-500 font-bold uppercase">
-                      {scope}
-                    </span>
+    const categoryMeta = API_CATEGORIES.find((c) => c.id === activeApi.category);
+
+    return (
+      <div className="flex flex-col xl:flex-row items-start gap-6 w-full">
+        {/* Main Docs & Endpoints Column */}
+        <div className={cn(CONFIGURE_CARD, 'flex-1 min-w-0 w-full p-6 space-y-6')}>
+          {/* Header details */}
+          <ConfigureCardHeader
+            icon={<activeApi.icon size={16} />}
+            tone="indigo"
+            title={
+              <span className="inline-flex items-center gap-2 flex-wrap">
+                <span className="text-base font-semibold text-zinc-900 dark:text-white">
+                  {activeApi.name}
+                </span>
+                {categoryMeta && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/25">
+                    {categoryMeta.label}
+                  </span>
+                )}
+              </span>
+            }
+            description={activeApi.description}
+            actions={
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {activeApi.scopes.map((scope) => (
+                  <span
+                    key={scope}
+                    className="text-[11px] font-mono font-medium bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 px-2 py-0.5 rounded-full text-zinc-600 dark:text-zinc-300"
+                  >
+                    {scope}
+                  </span>
+                ))}
+              </div>
+            }
+            className="flex-col sm:flex-row sm:items-start pb-5 border-b border-zinc-200/80 dark:border-zinc-800"
+          />
+
+          {/* Operations / Sub-Endpoints Selector */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Available Endpoints ({activeApi.operations.length})
+              </label>
+              <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                Select an operation to inspect &amp; test
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5">
+              {activeApi.operations.map((op) => {
+                const isSelectedOp = op.id === activeOperation.id;
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => handleSelectOperation(op.id)}
+                    className={cn(
+                      'w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer',
+                      isSelectedOp
+                        ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/35'
+                        : 'bg-zinc-50/50 dark:bg-zinc-950/60 border-zinc-200/70 dark:border-zinc-800 hover:bg-zinc-100/70 dark:hover:bg-zinc-900'
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={cn(
+                          'inline-flex items-center justify-center w-14 py-0.5 rounded text-[10px] font-semibold font-mono border shrink-0',
+                          METHOD_BADGE_MAP[op.method]
+                        )}
+                      >
+                        {op.method}
+                      </span>
+                      <span className="font-mono text-xs text-zinc-800 dark:text-zinc-200 truncate">
+                        {op.path}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="hidden 2xl:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate max-w-[220px]">
+                        {op.summary}
+                      </span>
+                      {op.isPublic ? (
+                        <span
+                          title="Unauthenticated public endpoint"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25"
+                        >
+                          <Globe size={10} />
+                          Public
+                        </span>
+                      ) : (
+                        <span
+                          title="Requires Bearer JWT + x-tenant-id"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-700/80"
+                        >
+                          <Lock size={10} />
+                          Tenant
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Operation Endpoint URL */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Selected Endpoint — <span className="text-zinc-800 dark:text-zinc-200">{activeOperation.summary}</span>
+              </label>
+            </div>
+            <div className="flex items-center justify-between gap-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 rounded-lg px-3.5 py-2.5 font-mono text-xs text-zinc-800 dark:text-zinc-200">
+              <span className="flex items-center gap-2 min-w-0 truncate select-all">
+                <span
+                  className={cn(
+                    'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0',
+                    METHOD_BADGE_MAP[activeOperation.method]
+                  )}
+                >
+                  {activeOperation.method}
+                </span>
+                <span className="truncate">
+                  {API_BASE_URL}
+                  {activeOperation.path}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  copyToClipboard(`${API_BASE_URL}${activeOperation.path}`, 'Endpoint URL copied')
+                }
+                className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-2.5 text-[11px] shrink-0')}
+              >
+                <Copy size={12} />
+                <span>Copy URL</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Parameters Table */}
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Parameters
+            </label>
+            <div className={CONFIGURE_TABLE_WRAP}>
+              <table className="w-full text-left text-xs">
+                <thead className={CONFIGURE_THEAD}>
+                  <tr>
+                    <th className="px-4 py-2.5 text-left">Parameter</th>
+                    <th className="px-4 py-2.5 text-left">Location</th>
+                    <th className="px-4 py-2.5 text-left">Type</th>
+                    <th className="px-4 py-2.5 text-left">Required</th>
+                    <th className="px-4 py-2.5 text-left">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                  {activeParameters.length > 0 ? (
+                    activeParameters.map((param) => (
+                      <tr
+                        key={param.name}
+                        className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-mono font-medium text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                          {param.name}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                          {param.in || 'query'}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                          {param.type}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {param.required ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200/70 dark:border-rose-500/25">
+                              Required
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80">
+                              Optional
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                          {param.description}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-4 py-5 text-center text-xs text-zinc-500 dark:text-zinc-400"
+                      >
+                        No query or path parameters required for this endpoint.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Sticky Sandbox & Testing Sidebar */}
+        {sandboxOpen && (
+          <aside className="w-full xl:w-[390px] 2xl:w-[440px] shrink-0 xl:sticky xl:top-0">
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Terminal size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                      Sandbox &amp; Testing
+                    </h3>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Live snippets &amp; tenant-scoped GET runner
+                    </p>
+                  </div>
+                </div>
+                <div className="inline-flex items-center p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+                  {(['curl', 'javascript', 'python'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setDevLanguage(lang)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer',
+                        devLanguage === lang
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-2xs'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      )}
+                    >
+                      {lang === 'javascript' ? 'JS' : LANGUAGE_LABELS[lang]}
+                    </button>
                   ))}
                 </div>
               </div>
 
-              {/* Endpoint Guide */}
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-zinc-400">Request Endpoint</label>
-                <div className="flex items-center justify-between bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                  <span>{API_BASE_URL}{activeApi.endpoint}</span>
-                </div>
-              </div>
-
-              {/* Parameters Table */}
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-zinc-400">Parameters</label>
-                <div className="border border-zinc-200/50 dark:border-zinc-800 rounded-2xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-100/50 dark:bg-white/5 border-b border-zinc-200/50 dark:border-zinc-800">
-                      <tr>
-                        <th className="p-3 font-bold text-zinc-400">Parameter</th>
-                        <th className="p-3 font-bold text-zinc-400">Type</th>
-                        <th className="p-3 font-bold text-zinc-400">Required</th>
-                        <th className="p-3 font-bold text-zinc-400">Description</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200/50 dark:divide-zinc-800">
-                      {activeApi.parameters.map(param => (
-                        <tr key={param.name}>
-                          <td className="p-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">{param.name}</td>
-                          <td className="p-3 font-mono text-zinc-500">{param.type}</td>
-                          <td className="p-3">
-                            {param.required ? (
-                              <span className="text-[10px] font-bold uppercase text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded">Required</span>
-                            ) : (
-                              <span className="text-[10px] font-bold uppercase text-zinc-400 bg-zinc-100 dark:bg-white/5 px-2 py-0.5 rounded">Optional</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-zinc-500">{param.description}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Interactive Code Snippets & Sandbox */}
-              <div className="space-y-4 pt-4 border-t border-zinc-100 dark:border-zinc-850">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Code size={16} className="text-indigo-500" />
-                    Interactive Sandbox Tester
-                  </h4>
-
-                  {/* Dev Language Selector */}
-                  <div className="flex bg-zinc-100/50 dark:bg-white/5 p-1 rounded-xl border border-zinc-200/50 dark:border-zinc-800">
-                    {(['curl', 'javascript', 'python'] as const).map(lang => (
-                      <button
-                        key={lang}
-                        onClick={() => setDevLanguage(lang)}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-mono uppercase tracking-wider transition-all ${
-                          devLanguage === lang ? 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-500/20' : 'text-zinc-450 hover:text-zinc-900 dark:hover:text-white'
-                        }`}
-                      >
-                        {lang}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Code Snippet Box */}
-                <div className="relative bg-zinc-950 rounded-2xl p-4 font-mono text-xs text-zinc-300 border border-zinc-800 group">
+              {/* Code Snippet Box */}
+              <div className="rounded-xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-100/80 dark:bg-zinc-900/80 border-b border-zinc-200/80 dark:border-zinc-800">
+                  <span className="text-[11px] font-mono font-medium text-zinc-500 dark:text-zinc-400 truncate">
+                    {activeOperation.method} {activeOperation.path}
+                  </span>
                   <button
-                    onClick={() => copyToClipboard(getRequestCodeSnippet())}
-                    className="absolute top-3 right-3 p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg opacity-0 group-hover:opacity-100 transition-all flex items-center gap-1.5 text-[10px]"
+                    type="button"
+                    onClick={() => copyToClipboard(getRequestCodeSnippet(), 'Code snippet copied')}
+                    className={cn(CONFIGURE_SECONDARY_BTN, 'h-6 px-2 text-[11px] shrink-0')}
                   >
-                    {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    {copied ? (
+                      <Check size={11} className="text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Copy size={11} />
+                    )}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
                   </button>
-                  <pre className="overflow-x-auto custom-scrollbar leading-relaxed whitespace-pre-wrap">
-                    {getRequestCodeSnippet()}
-                  </pre>
                 </div>
+                <pre className="p-3.5 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 overflow-x-auto max-h-60 custom-scrollbar leading-relaxed whitespace-pre-wrap break-all">
+                  {getRequestCodeSnippet()}
+                </pre>
+              </div>
 
-                {/* Run Sandbox Button */}
-                <div className="flex items-center justify-between pt-2">
-                  {activeApi.id === 'pricing-catalog' && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-zinc-400">SKU Filter:</span>
-                      <select
-                        value={sandboxSelectedSku}
-                        onChange={e => setSandboxSelectedSku(e.target.value)}
-                        className="bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 text-xs font-mono rounded-xl px-3 py-1.5 outline-none focus:border-indigo-500"
-                      >
-                        <option value="">All Catalog Items</option>
-                        {catalogItems.map(item => (
-                          <option key={item.id} value={item.code}>{item.code} - {item.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <button
-                    onClick={runSandbox}
-                    disabled={sandboxRunning}
-                    className="ml-auto flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50"
-                  >
-                    {sandboxRunning ? <AuroraSpinner size={14} /> : <Play size={14} />}
-                    <span>{sandboxRunning ? 'Executing Test...' : 'Run Test Payload'}</span>
-                  </button>
+              {/* Example Request Body (when present) */}
+              {activeRequestBody && (
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                    Example JSON Request Body
+                  </label>
+                  <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 overflow-x-auto max-h-44 custom-scrollbar">
+                    <pre className="whitespace-pre-wrap leading-relaxed">{activeRequestBody}</pre>
+                  </div>
                 </div>
+              )}
 
-                {/* Sandbox Response Output */}
-                {sandboxResponse && (
-                  <div className="space-y-2 pt-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-zinc-400">HTTP Response Output</label>
-                      <span className="text-[10px] font-mono text-emerald-500 font-bold">200 OK</span>
-                    </div>
-                    <div className="bg-zinc-950 rounded-2xl p-4 font-mono text-xs text-emerald-400 border border-zinc-800 max-h-60 overflow-y-auto custom-scrollbar">
-                      <pre className="whitespace-pre-wrap">
-                        {JSON.stringify(sandboxResponse, null, 2)}
-                      </pre>
-                    </div>
+              {/* Run Sandbox Controls */}
+              <div className="space-y-3 pt-1">
+                {activeOperation.id === 'list-pricing' && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="sandbox-sku-select"
+                      className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block"
+                    >
+                      SKU Filter
+                    </label>
+                    <select
+                      id="sandbox-sku-select"
+                      value={sandboxSelectedSku}
+                      onChange={(e) => setSandboxSelectedSku(e.target.value)}
+                      className={cn(CONFIGURE_SELECT, 'w-full font-mono text-xs')}
+                    >
+                      <option value="">All Catalog Items</option>
+                      {catalogItems.map((item) => (
+                        <option key={item.id} value={item.code}>
+                          {item.code} - {item.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
 
+                <button
+                  type="button"
+                  onClick={runSandbox}
+                  disabled={sandboxRunning || !canRunSandbox}
+                  className={cn(
+                    CONFIGURE_PRIMARY_BTN,
+                    'w-full h-9 justify-center disabled:opacity-50 disabled:cursor-not-allowed'
+                  )}
+                >
+                  {sandboxRunning ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Play size={14} />
+                  )}
+                  <span>{sandboxRunning ? 'Executing Test...' : 'Run Live GET Test'}</span>
+                </button>
+
+                {!canRunSandbox && (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    {activeOperation.method !== 'GET'
+                      ? 'Mutating endpoints are snippet-only in the live sandbox to prevent unintended changes.'
+                      : 'Endpoints with path parameters (e.g. :id) are snippet-only — substitute an ID in your client.'}
+                  </p>
+                )}
               </div>
+
+              {/* Sandbox Response Output */}
+              {sandboxResponse !== null && (
+                <div className="space-y-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                      HTTP Response Output
+                    </label>
+                    {sandboxStatus && sandboxStatus >= 200 && sandboxStatus < 300 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25">
+                        {sandboxStatus} OK
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/25">
+                        {sandboxStatus ? `HTTP ${sandboxStatus}` : 'Error'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3 font-mono text-[11px] text-zinc-800 dark:text-emerald-300 max-h-72 overflow-y-auto custom-scrollbar">
+                    <pre className="whitespace-pre-wrap leading-relaxed break-words">
+                      {typeof sandboxResponse === 'string'
+                        ? sandboxResponse
+                        : JSON.stringify(sandboxResponse, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="bg-white/40 dark:bg-zinc-900/40 backdrop-blur-xl border border-zinc-200/50 dark:border-zinc-800 rounded-3xl p-12 text-center text-zinc-450">
-              <Code size={48} className="mb-4 mx-auto opacity-20" />
-              <p className="text-base font-bold">No API selected</p>
-              <p className="text-xs">Select an API from the list to view its integration guides and test sandbox.</p>
-            </div>
-          )}
-        </div>
+          </aside>
+        )}
+      </div>
+    );
+  };
+
+  if (isSettingsMode) {
+    return (
+      <SettingsSubNavLayout
+        title="API"
+        description={`Tenant-scoped REST API catalog (${API_CATALOG.length} APIs · ${totalEndpointsCount} documented operations) with OpenAPI 3.1 and live execution sandbox.`}
+        icon={Code}
+        groups={apiNavGroups}
+        searchable
+        searchPlaceholder="Search APIs or paths..."
+        sidebarWidthClass="w-64"
+        activeId={selectedApiId}
+        onTabChange={handleSelectApi}
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSandboxOpen((prev) => !prev)}
+              className={cn(CONFIGURE_SECONDARY_BTN, 'h-8 px-3 text-xs')}
+            >
+              {sandboxOpen ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />}
+              <span>{sandboxOpen ? 'Hide Sandbox' : 'Show Sandbox'}</span>
+            </button>
+            <a
+              href={`${API_BASE_URL}/api/docs/openapi.json`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(CONFIGURE_SECONDARY_BTN, 'h-8 px-3 text-xs')}
+            >
+              <ExternalLink size={13} />
+              <span>OpenAPI 3.1 JSON</span>
+            </a>
+          </div>
+        }
+      >
+        <div className="w-full text-left">{renderApiDetail()}</div>
       </SettingsSubNavLayout>
     );
   }
 
   return (
-    <div className="flex flex-col w-full text-left px-6 lg:px-12 py-10 relative">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start relative z-10">
+    <div className="flex flex-col w-full text-left px-6 lg:px-8 pt-6 pb-14 relative">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start relative z-10">
         <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-sm space-y-4">
-            <div>
-              <h3 className="text-lg font-bold text-zinc-900 dark:text-white">API</h3>
-              <p className="text-xs text-zinc-450 mt-1">Tenant-scoped master data endpoints and programmatic automation triggers.</p>
-            </div>
+          <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+            <ConfigureCardHeader
+              icon={<Code size={16} />}
+              tone="indigo"
+              title={`API Catalog (${API_CATALOG.length})`}
+              description="Tenant-scoped REST endpoints, webhooks, and programmatic sandboxes."
+            />
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                size={14}
+              />
               <input
                 type="text"
-                placeholder="Search APIs..."
+                placeholder="Search APIs or paths..."
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    setSearchQuery('');
+                  }
+                }}
+                className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
-            <div className="space-y-2">
-              {filteredApis.map(api => {
-                const isSelected = api.id === selectedApiId;
-                return (
-                  <div
-                    key={api.id}
-                    onClick={() => {
-                      setSelectedApiId(api.id);
-                      setSandboxResponse(null);
-                    }}
-                    className={`flex items-center justify-between p-3.5 rounded-2xl cursor-pointer transition-all border ${
-                      isSelected 
-                        ? 'bg-indigo-600/5 dark:bg-indigo-500/10 border-indigo-500/30 text-indigo-650 dark:text-indigo-400 font-bold shadow-sm shadow-indigo-500/5' 
-                        : 'bg-white/50 dark:bg-white/[0.02] border-zinc-150 dark:border-zinc-800/80 hover:border-zinc-350 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-xl ${isSelected ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20' : 'bg-zinc-100 dark:bg-white/5 text-zinc-450 dark:text-zinc-500'}`}>
-                        <api.icon size={16} />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold">{api.name}</p>
-                        <p className="text-[10px] font-mono text-zinc-450 dark:text-zinc-500 mt-0.5">{api.endpoint}</p>
-                      </div>
-                    </div>
-                    <ChevronRight size={14} className={isSelected ? 'text-indigo-500' : 'text-zinc-400'} />
-                  </div>
-                );
-              })}
+            <div className="space-y-4 max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
+              {filteredStandaloneGroups.map(({ category, apis }) => (
+                <div key={category.id} className="space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 dark:text-zinc-500 px-1">
+                    {category.label}
+                  </p>
+                  {apis.map((api) => {
+                    const isSelected = api.id === selectedApiId;
+                    return (
+                      <button
+                        key={api.id}
+                        type="button"
+                        onClick={() => handleSelectApi(api.id)}
+                        className={cn(
+                          'w-full flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition-colors border text-left',
+                          isSelected
+                            ? 'bg-indigo-50/80 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                        )}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={cn(
+                              'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
+                              isSelected
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                            )}
+                          >
+                            <api.icon size={14} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold truncate">{api.name}</p>
+                            <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                              {api.endpoint}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight
+                          size={14}
+                          className={cn(
+                            'shrink-0',
+                            isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400'
+                          )}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-2 space-y-6">
-          {activeApi && (
-            <div className="bg-white/40 dark:bg-zinc-900/40 backdrop-blur-xl border border-zinc-200/50 dark:border-zinc-800 rounded-3xl p-6 shadow-sm space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-100 dark:border-zinc-850 pb-5 gap-3">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-black tracking-wider ${
-                      activeApi.method === 'GET' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' :
-                      activeApi.method === 'POST' ? 'bg-emerald-500/10 text-emerald-650 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-500'
-                    }`}>
-                      {activeApi.method}
-                    </span>
-                    <h3 className="text-xl font-bold text-zinc-900 dark:text-white">{activeApi.name}</h3>
-                  </div>
-                  <p className="text-xs text-zinc-450 mt-1">{activeApi.description}</p>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-zinc-400">Request Endpoint</label>
-                <div className="flex items-center justify-between bg-zinc-100/50 dark:bg-white/5 border border-zinc-200/50 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                  <span>{API_BASE_URL}{activeApi.endpoint}</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        <div className="lg:col-span-2 space-y-6">{renderApiDetail()}</div>
       </div>
     </div>
   );

@@ -1190,9 +1190,17 @@ export const AntigravityChat = () => {
 
   useEffect(() => {
     fetchTelemetry();
-    const interval = setInterval(fetchTelemetry, 15000);
-    return () => clearInterval(interval);
   }, [tenant?.id, authSession?.access_token]);
+
+  useEffect(() => {
+    if (!showTelemetryDetails) return;
+    fetchTelemetry();
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchTelemetry();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [showTelemetryDetails, tenant?.id, authSession?.access_token]);
 
   // Click-outside listener for model menu & telemetry popover
   useEffect(() => {
@@ -1506,16 +1514,17 @@ export const AntigravityChat = () => {
   }, [tenant?.id, authSession?.access_token]);
 
   // Auto-poll scheduled tasks whenever any task is running
+  const hasRunningScheduledTask = scheduledTasks.some(t => t.status === 'running');
   useEffect(() => {
-    const hasRunningTask = scheduledTasks.some(t => t.status === 'running');
-    if (!hasRunningTask) return;
+    if (!hasRunningScheduledTask) return;
 
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       fetchScheduledTasks(true);
-    }, 2500);
+    }, 5000);
 
     return () => clearInterval(interval);
-  }, [scheduledTasks]);
+  }, [hasRunningScheduledTask]);
 
   // Load session details when URL sessionId changes
   useEffect(() => {
@@ -2744,13 +2753,25 @@ export const AntigravityChat = () => {
 
             {/* Search Box */}
             <div className="px-3 mb-2">
-              <input 
-                type="text"
-                placeholder="Search chats..."
-                value={sessionSearch}
-                onChange={(e) => setSessionSearch(e.target.value)}
-                className="w-full text-xs bg-zinc-100 dark:bg-zinc-800/40 border border-zinc-200/50 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-zinc-700 dark:text-zinc-300 placeholder-zinc-500 outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
-              />
+              <div className="relative">
+                <input 
+                  type="text"
+                  placeholder="Search chats..."
+                  value={sessionSearch}
+                  onChange={(e) => setSessionSearch(e.target.value)}
+                  className="w-full text-xs bg-zinc-100 dark:bg-zinc-800/40 border border-zinc-200/50 dark:border-zinc-800 rounded-lg pl-2 pr-7 py-1.5 text-zinc-700 dark:text-zinc-300 placeholder-zinc-500 outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
+                />
+                {sessionSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSessionSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Folder List & Sessions */}

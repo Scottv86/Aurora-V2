@@ -8,6 +8,7 @@ import {
   Settings2,
   LayoutGrid,
   List as ListIcon,
+  X,
 } from 'lucide-react';
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -405,7 +406,7 @@ export const ModuleCatalog = () => {
           </div>
 
           <div className="flex items-center gap-4 flex-1 w-full xl:max-w-md px-4 border-l border-zinc-200 dark:border-zinc-800">
-            <Search className="text-zinc-400" size={14} />
+            <Search className="text-zinc-400 shrink-0" size={14} />
             <input 
               type="text" 
               placeholder="Filter solutions..." 
@@ -413,6 +414,16 @@ export const ModuleCatalog = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="bg-transparent border-none p-0 text-xs font-bold focus:outline-none w-full dark:text-white"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="shrink-0 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3 pr-2 border-l border-zinc-200 dark:border-zinc-800 pl-4">

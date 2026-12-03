@@ -204,6 +204,16 @@ const HierarchicalSelector = ({
                   onChange={(e) => setSearch(e.target.value)}
                   className="flex-1 bg-transparent border-none outline-none text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="shrink-0 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               <div className="flex h-[320px]">

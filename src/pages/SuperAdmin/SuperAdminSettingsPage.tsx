@@ -15,14 +15,14 @@ export const SuperAdminSettingsPage = () => {
   };
 
   return (
-    <div className="flex flex-col w-full px-6 lg:px-12 py-10 space-y-8">
+    <div className="flex flex-col w-full px-6 lg:px-8 pt-6 pb-14 space-y-6">
       <PageHeader 
         title="Super Admin Settings"
         description="Global platform security policies, maintenance mode toggles, and root administrative keys."
         icon={Settings2}
       />
 
-      <form onSubmit={handleSave} className="space-y-6 max-w-3xl">
+      <form onSubmit={handleSave} className="w-full space-y-6">
         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="p-6 bg-white/40 dark:bg-white/[0.03] border border-white/20 dark:border-white/5 rounded-3xl backdrop-blur-xl shadow-xl space-y-6">
           <h2 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
             <Lock size={18} className="text-indigo-500" />

@@ -2775,7 +2775,10 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     undo,
     redo,
     canUndo,
-    canRedo
+    canRedo,
+    isModified: historyIsDirty,
+    markSaved,
+    hydrateBaselineAutomations
   } = useModuleHistory({
     layout,
     tabs,
@@ -2799,6 +2802,12 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setDataPopulationRules,
     setLocalAutomations
   });
+
+  const effectiveIsDirty = isDirty || historyIsDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(effectiveIsDirty);
+  }, [effectiveIsDirty]);
 
   // Fetch Active Connectors & Registry
   useEffect(() => {
@@ -3402,7 +3411,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   a.moduleId === id ||
                   (data.name && a.moduleId?.toLowerCase() === data.name.toLowerCase())
                 );
-                setLocalAutomations(matched);
+                hydrateBaselineAutomations(matched);
               }
             }
           } catch (err) {
@@ -3658,6 +3667,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
         interfaceSettings,
       };
       onSaveDraft?.(draftPayload);
+      setIsDirty(false);
+      markSaved();
       onDirtyChange?.(false);
       toast.success(`Module "${moduleSettings.name}" updated in Solution draft.`);
       return null;
@@ -3732,6 +3743,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
         queryClient.invalidateQueries({ queryKey: ['module', tenant?.id, id] });
         setPersistedLayout(layout);
         setIsDirty(false);
+        markSaved();
         toast.success('Module created (v1.0 live)');
         const targetPath = returnUrl
           ? `/workspace/settings/builder/${savedModule.id}?returnUrl=${encodeURIComponent(returnUrl)}`
@@ -3804,6 +3816,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       }
 
       setIsDirty(false);
+      markSaved();
       const toastId = `save-ver-${newSnapshot.id}`;
       toast.success(`Saved ${newSnapshot.versionTag} (draft) — writing AI commit...`, { id: toastId });
 
@@ -3934,6 +3947,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     if (promotedSnap.fieldSecurity) setFieldSecurity(promotedSnap.fieldSecurity);
     if (promotedSnap.connectorMappings) setConnectorMappings(promotedSnap.connectorMappings);
     setIsDirty(false);
+    setTimeout(() => markSaved(), 80);
 
     await refreshModules();
     queryClient.invalidateQueries({ queryKey: ['module', tenant?.id, id] });
@@ -3966,6 +3980,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       versionTag: version.versionTag
     });
     setIsDirty(false);
+    setTimeout(() => markSaved(), 80);
   }, [id]);
 
   // Global Keyboard Shortcuts
@@ -7059,7 +7074,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const { isVisible: isOverlayVisible, triggerExit: triggerModuleExit, handleExitComplete: handleModuleExitComplete } = useBuilderExit(performExitModule);
 
   const requestExitModule = () => {
-    if (isDirty || canUndo) {
+    if (effectiveIsDirty) {
       setShowUnsavedConfirm(true);
     } else {
       triggerModuleExit(performExitModule);
@@ -7177,7 +7192,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               onChange={(e) => setModuleSettings(prev => ({ ...prev, name: e.target.value }))}
               className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 transition-all min-w-[96px] max-w-[160px] xl:max-w-[200px] truncate"
             />
-            {isDirty && (
+            {effectiveIsDirty && (
               <span
                 className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
                 title="Unsaved changes"
@@ -7494,14 +7509,24 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             )}
             <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 shrink-0">
               <div className="relative flex-1 min-w-0">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                 <input 
                   type="text" 
                   value={sidebarSearch}
                   onChange={(e) => setSidebarSearch(e.target.value)}
                   placeholder={activeViewMode === 'master' ? "Search fields..." : "Search blocks..."}
-                  className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-2.5 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-7 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors"
                 />
+                {sidebarSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 transition-colors cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -8429,15 +8454,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       setSelectedId('page-header');
                     }}
                     leadingSlot={
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <div className="h-8 w-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-400 rounded-lg flex items-center justify-center shadow-xs">
-                          <ArrowLeft size={14} />
-                        </div>
-                        <div className="hidden sm:flex items-center bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg h-8 px-1.5 gap-1 text-[10px] font-mono text-zinc-400">
-                          <ChevronLeft size={12} />
-                          <span>1/{previewRecords.length || 25}</span>
-                          <ChevronRight size={12} />
-                        </div>
+                      <div className="h-8 w-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 text-zinc-400 rounded-lg flex items-center justify-center shadow-xs shrink-0">
+                        <ArrowLeft size={14} />
                       </div>
                     }
                     iconSlot={<DynamicIcon name={moduleSettings.iconName || 'Box'} size={16} />}
@@ -10987,14 +11005,24 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             </div>
 
                             <div className="relative w-full md:w-56 shrink-0">
-                              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                               <input
                                 type="text"
                                 value={fieldSecuritySearchQuery}
                                 onChange={(e) => setFieldSecuritySearchQuery(e.target.value)}
                                 placeholder="Filter fields..."
-                                className="w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-colors"
+                                className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-colors"
                               />
+                              {fieldSecuritySearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFieldSecuritySearchQuery('')}
+                                  aria-label="Clear search"
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                >
+                                  <X size={12} />
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -11513,7 +11541,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <VersionsSetupTab
                     moduleId={id || 'new'}
                     moduleName={moduleSettings.name}
-                    isDirty={isDirty}
+                    isDirty={effectiveIsDirty}
                     onSaveNewVersion={() => {
                       handleSave();
                     }}
@@ -17428,8 +17456,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             initialFormId={selectedFormId || forms[0]?.id || null}
             openedFromFormsTab={previewOpenedFromForms}
             versionTag={latestVersionTag}
-            isDirty={isDirty}
-            isLiveVersion={!hasUnpublishedVersion && !isDirty}
+            isDirty={effectiveIsDirty}
+            isLiveVersion={!hasUnpublishedVersion && !effectiveIsDirty}
             onOpenVersions={() => setIsVersionsModalOpen(true)}
           />
         )}
@@ -17443,7 +17471,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           }}
           moduleId={id || 'new'}
           moduleName={moduleSettings.name}
-          isDirty={isDirty}
+          isDirty={effectiveIsDirty}
           initialTargetVersionId={deployTargetVersionId}
           getCurrentState={buildCurrentSnapshotState}
           onSaveCurrentAsVersion={handleSave}
@@ -17460,7 +17488,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           onClose={() => setIsVersionsModalOpen(false)}
           moduleId={id || 'new'}
           moduleName={moduleSettings.name}
-          isDirty={isDirty}
+          isDirty={effectiveIsDirty}
           onSaveNewVersion={() => {
             handleSave();
           }}

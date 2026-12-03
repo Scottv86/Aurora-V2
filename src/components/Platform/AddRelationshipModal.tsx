@@ -11,6 +11,7 @@ import {
   Percent,
   Calendar,
   FileText,
+  X,
 } from 'lucide-react';
 import { Modal } from '../UI/TabsAndModal';
 import { Button, Input, Select } from '../UI/Primitives';
@@ -262,10 +263,20 @@ export const AddRelationshipModal = ({
               <input
                 type="text"
                 placeholder="Search by name, email, or party code..."
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-8 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
             <div className="max-h-44 overflow-y-auto border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-900/60 divide-y divide-zinc-100 dark:divide-zinc-800/60">
               {isSearching ? (

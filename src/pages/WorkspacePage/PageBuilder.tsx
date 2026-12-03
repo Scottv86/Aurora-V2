@@ -1011,7 +1011,6 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const isInitializedRef = React.useRef(false);
 
   // Widget settings editing state
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
@@ -1041,16 +1040,31 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
     loadSearches();
   }, [tenant?.id, session?.access_token]);
 
-  // Track user modifications after initial page load
+  // Track user modifications via baseline snapshot comparison (immune to StrictMode, async load & initial grid pass)
+  const serializedPageState = useMemo(
+    () => JSON.stringify({ name, iconName, widgets }),
+    [name, iconName, widgets]
+  );
+  const baselinePageSnapshotRef = React.useRef<string | null>(null);
+  const pendingBaselineSyncRef = React.useRef<boolean>(true);
+  const hasCompletedInitialLayoutRef = React.useRef<boolean>(false);
+
   useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
+    if (loading) return;
+    if (pendingBaselineSyncRef.current || baselinePageSnapshotRef.current === null) {
+      baselinePageSnapshotRef.current = serializedPageState;
+      pendingBaselineSyncRef.current = false;
+      setIsDirty(false);
+      return;
     }
-  }, [widgets, name, iconName]);
+    setIsDirty(serializedPageState !== baselinePageSnapshotRef.current);
+  }, [serializedPageState, loading]);
 
   // Fetch existing layout
   useEffect(() => {
     if (draftMode) {
+      pendingBaselineSyncRef.current = true;
+      hasCompletedInitialLayoutRef.current = false;
       setName(initialDraftPage?.name || initialDraftPage?.title || 'Solution Page');
       setIconName(initialDraftPage?.iconName || initialDraftPage?.icon || 'Layout');
       const draftWidgets = Array.isArray(initialDraftPage?.widgets)
@@ -1060,15 +1074,14 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         : [];
       setWidgets(draftWidgets);
       setLoading(false);
-      setTimeout(() => {
-        isInitializedRef.current = true;
-        setIsDirty(false);
-        onDirtyChange?.(false);
-      }, 80);
+      setIsDirty(false);
+      onDirtyChange?.(false);
       return;
     }
     const loadPage = async () => {
       if (!tenant?.id || !id) return;
+      pendingBaselineSyncRef.current = true;
+      hasCompletedInitialLayoutRef.current = false;
       setLoading(true);
       try {
         // Resolve slugified pageName to actual page ID
@@ -1081,6 +1094,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         }
         const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
         const pageMod = await fetchModule(targetId, tenant.id, token, modules);
+        pendingBaselineSyncRef.current = true;
         setName(pageMod.name || '');
         setIconName(pageMod.iconName || pageMod.icon || 'Layers');
         if (id && pageMod?.name) {
@@ -1098,10 +1112,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
           };
         });
         setWidgets(loadedWidgets);
-        setTimeout(() => {
-          isInitializedRef.current = true;
-          setIsDirty(false);
-        }, 100);
+        setIsDirty(false);
       } catch (err) {
         console.error('Failed to fetch page config for builder', err);
         toast.error('Failed to fetch page configuration');
@@ -1127,6 +1138,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         widgets,
         config: { widgets },
       });
+      baselinePageSnapshotRef.current = serializedPageState;
       setIsDirty(false);
       onDirtyChange?.(false);
       toast.success(`Page "${name.trim()}" updated in Solution draft.`);
@@ -1177,6 +1189,8 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         throw new Error('Failed to save page layout');
       }
 
+      pendingBaselineSyncRef.current = true;
+      baselinePageSnapshotRef.current = serializedPageState;
       await refreshModules();
       setIsDirty(false);
       toast.success('Page layout saved successfully!');
@@ -1370,7 +1384,14 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
     });
 
     if (hasChanged) {
+      // Initial react-grid-layout mount/compaction pass should update baseline, not mark dirty
+      if (!hasCompletedInitialLayoutRef.current) {
+        hasCompletedInitialLayoutRef.current = true;
+        pendingBaselineSyncRef.current = true;
+      }
       setWidgets(updatedWidgets);
+    } else if (!hasCompletedInitialLayoutRef.current) {
+      hasCompletedInitialLayoutRef.current = true;
     }
   };
 

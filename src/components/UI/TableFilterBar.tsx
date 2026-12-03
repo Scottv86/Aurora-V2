@@ -529,8 +529,18 @@ const ClausePopover: React.FC<ClausePopoverProps> = ({
                     placeholder="Search options..."
                     value={searchOption}
                     onChange={(e) => setSearchOption(e.target.value)}
-                    className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-7 pr-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 focus:outline-none"
+                    className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-7 pr-7 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 focus:outline-none"
                   />
+                  {searchOption && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchOption('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
               )}
               <div className="max-h-40 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 border border-zinc-150 dark:border-zinc-800 rounded-xl p-1 bg-zinc-50/50 dark:bg-zinc-900/50">
@@ -706,8 +716,18 @@ const AddFilterMenu: React.FC<AddFilterMenuProps> = ({
           placeholder="Search fields to filter..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl pl-7 pr-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
+          className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl pl-7 pr-7 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-indigo-500"
         />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            aria-label="Clear search"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
 
       <div className="max-h-56 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 mt-1">

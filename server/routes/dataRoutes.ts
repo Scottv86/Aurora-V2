@@ -1,4 +1,5 @@
 import express from 'express';
+import { Prisma } from '@prisma/client';
 import { emitTenantUpdate } from '../socket';
 import { TenantRequest } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
@@ -640,20 +641,83 @@ router.get('/records/suggest-associations', async (req: TenantRequest, res) => {
 router.get('/records', async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
-    const { moduleId, platformModuleId, associationId, page = '1', limit = '100' } = req.query;
-    const p = parseInt(page as string);
-    const l = parseInt(limit as string);
+    const { moduleId, platformModuleId, associationId, page = '1', limit = '100', search } = req.query;
+    const p = Math.max(1, parseInt(page as string) || 1);
+    const l = Math.max(1, parseInt(limit as string) || 100);
     const skip = (p - 1) * l;
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
 
     const whereClause: any = {};
+    let resolvedModId: string | null = null;
     if (moduleId) {
       const targetModule = await findModuleByIdOrSlug(db, req.tenantId!, moduleId as string);
       if (targetModule && !isUserAuthorizedForModuleAction((req as any).user, targetModule, 'read')) {
         return res.status(403).json({ error: 'Access denied: You do not have permission to view records in this module' });
       }
-      const resolvedModId = targetModule ? targetModule.id : (moduleId as string);
+      resolvedModId = targetModule ? targetModule.id : (moduleId as string);
       whereClause.moduleId = resolvedModId;
       Object.assign(whereClause, buildRowScopeWhere((req as any).user, resolvedModId));
+    }
+
+    // Server-side full-text search across all paginated records in the module
+    let matchedSearchIds: string[] | null = null;
+    if (searchTerm && platformModuleId !== 'people-organisations') {
+      const likePattern = `%${searchTerm}%`;
+
+      // Also resolve tenant members matching the search term so assignee/member ID fields match by name/email
+      const matchedMembers = await db.tenantMember.findMany({
+        where: {
+          OR: [
+            { firstName: { contains: searchTerm, mode: 'insensitive' } },
+            { familyName: { contains: searchTerm, mode: 'insensitive' } },
+            { workEmail: { contains: searchTerm, mode: 'insensitive' } },
+            { personalEmail: { contains: searchTerm, mode: 'insensitive' } },
+          ]
+        },
+        select: { id: true },
+        take: 50
+      });
+      const memberIdPatterns = matchedMembers.map((m: any) => `%${m.id}%`);
+
+      const moduleFilterSql = resolvedModId
+        ? Prisma.sql`AND r.module_id = ${resolvedModId}`
+        : Prisma.empty;
+
+      const memberMatchSql = memberIdPatterns.length > 0
+        ? Prisma.sql`OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value LIKE ANY(${memberIdPatterns}::text[])))`
+        : Prisma.empty;
+
+      const rows = await globalPrisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT r.id
+        FROM records r
+        LEFT JOIN tenant_members m
+          ON m.id = r.created_by_member_id AND m.tenant_id = r.tenant_id
+        WHERE r.tenant_id = ${req.tenantId!}
+          ${moduleFilterSql}
+          AND (
+            r.id ILIKE ${likePattern}
+            OR r.status ILIKE ${likePattern}
+            OR COALESCE(r.workflow_state::text, '') ILIKE ${likePattern}
+            OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value ILIKE ${likePattern}))
+            OR m.first_name ILIKE ${likePattern}
+            OR m.family_name ILIKE ${likePattern}
+            OR CONCAT_WS(' ', m.first_name, m.family_name) ILIKE ${likePattern}
+            OR m.work_email ILIKE ${likePattern}
+            ${memberMatchSql}
+          )
+      `);
+
+      matchedSearchIds = rows.map(r => r.id);
+      if (matchedSearchIds.length === 0) {
+        return res.json({
+          records: [],
+          total: 0,
+          page: p,
+          limit: l,
+          totalPages: 0
+        });
+      }
+      whereClause.id = { in: matchedSearchIds };
     }
     
     // Total count for pagination
@@ -661,29 +725,35 @@ router.get('/records', async (req: TenantRequest, res) => {
     let records;
 
     if (associationId) {
-      total = await db.record.count({
-        where: {
-          associations: {
-            array_contains: [{ record_id: associationId as string }]
-          }
-        }
-      });
+      const assocWhere: any = {
+        associations: {
+          array_contains: [{ record_id: associationId as string }]
+        },
+        ...(matchedSearchIds ? { id: { in: matchedSearchIds } } : {})
+      };
+      total = await db.record.count({ where: assocWhere });
 
       records = await db.record.findMany({
-        where: {
-          associations: {
-            array_contains: [{ record_id: associationId as string }]
-          }
-        },
+        where: assocWhere,
         include: { createdByMember: true, module: true },
         orderBy: { createdAt: 'desc' },
         skip,
         take: l
       });
     } else if (platformModuleId === 'people-organisations') {
-      total = await db.party.count({ where: {} });
+      const partyWhere: any = searchTerm
+        ? {
+            OR: [
+              { person: { firstName: { contains: searchTerm, mode: 'insensitive' } } },
+              { person: { lastName: { contains: searchTerm, mode: 'insensitive' } } },
+              { organization: { legalName: { contains: searchTerm, mode: 'insensitive' } } },
+              { organization: { taxIdentifier: { contains: searchTerm, mode: 'insensitive' } } },
+            ]
+          }
+        : {};
+      total = await db.party.count({ where: partyWhere });
       records = await db.party.findMany({
-        where: {},
+        where: partyWhere,
         include: { person: true, organization: true },
         orderBy: { createdAt: 'desc' },
         skip,

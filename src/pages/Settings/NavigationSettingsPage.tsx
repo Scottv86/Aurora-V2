@@ -113,22 +113,27 @@ export const NavigationSettingsPage = () => {
     users: {}
   });
   const [isDirty, setIsDirty] = useState(false);
+  const [isTitleEdited, setIsTitleEdited] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const isInitializedRef = useRef(false);
 
-  // Track navigation modifications
+  // Track navigation modifications via baseline snapshot (excludes activeScope & async hydration)
+  const serializedNavState = useMemo(
+    () => JSON.stringify({ menuConfigState, layoutStyle, showBreadcrumbs }),
+    [menuConfigState, layoutStyle, showBreadcrumbs]
+  );
+  const baselineNavSnapshotRef = useRef<string | null>(null);
+  const pendingNavBaselineRef = useRef<boolean>(true);
+
   useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
+    if (loading) return;
+    if (pendingNavBaselineRef.current || baselineNavSnapshotRef.current === null) {
+      baselineNavSnapshotRef.current = serializedNavState;
+      pendingNavBaselineRef.current = false;
+      setIsDirty(isTitleEdited);
+      return;
     }
-  }, [navigationName, menuConfigState, activeScope, layoutStyle, showBreadcrumbs]);
-
-  useEffect(() => {
-    setTimeout(() => {
-      isInitializedRef.current = true;
-      setIsDirty(false);
-    }, 200);
-  }, [menuConfig]);
+    setIsDirty(isTitleEdited || serializedNavState !== baselineNavSnapshotRef.current);
+  }, [serializedNavState, isTitleEdited, loading]);
 
   // Synchronize navigation title based on active scope
   useEffect(() => {
@@ -317,6 +322,7 @@ export const NavigationSettingsPage = () => {
   // Initialize from tenant branding and tenant.menuConfig
   useEffect(() => {
     if (tenant) {
+      pendingNavBaselineRef.current = true;
       const tConfig = tenant.menuConfig as any;
       const advanced: AdvancedMenuConfig = {
         default: tConfig?.default || (tConfig?.sections ? tConfig : { sections: [] }),
@@ -521,6 +527,9 @@ export const NavigationSettingsPage = () => {
       promises.push(updateMenuConfig(updatedConfig as any, 'tenant'));
 
       await Promise.all(promises);
+      pendingNavBaselineRef.current = true;
+      baselineNavSnapshotRef.current = serializedNavState;
+      setIsTitleEdited(false);
       await refetchContext();
       setIsDirty(false);
       toast.success('Navigation layout saved successfully!');
@@ -954,7 +963,7 @@ export const NavigationSettingsPage = () => {
               type="text"
               placeholder="Untitled Menu"
               value={navigationName}
-              onChange={(e) => setNavigationName(e.target.value)}
+              onChange={(e) => { setNavigationName(e.target.value); setIsTitleEdited(true); }}
               className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[120px] max-w-[200px] truncate"
             />
             {isDirty && (
@@ -2082,8 +2091,18 @@ export const NavigationSettingsPage = () => {
                 value={appSearchQuery}
                 onChange={(e) => setAppSearchQuery(e.target.value)}
                 autoFocus
-                className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
               />
+              {appSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setAppSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
 
             {/* Category Pills */}
@@ -2204,8 +2223,18 @@ export const NavigationSettingsPage = () => {
               value={siteSearchQuery}
               onChange={(e) => setSiteSearchQuery(e.target.value)}
               autoFocus
-              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
             />
+            {siteSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setSiteSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -2317,8 +2346,18 @@ export const NavigationSettingsPage = () => {
               value={searchFilterQuery}
               onChange={(e) => setSearchFilterQuery(e.target.value)}
               autoFocus
-              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
             />
+            {searchFilterQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchFilterQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -2424,8 +2463,18 @@ export const NavigationSettingsPage = () => {
               value={reportFilterQuery}
               onChange={(e) => setReportFilterQuery(e.target.value)}
               autoFocus
-              className="w-full pl-9 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
             />
+            {reportFilterQuery && (
+              <button
+                type="button"
+                onClick={() => setReportFilterQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="space-y-2">

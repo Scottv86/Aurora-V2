@@ -283,8 +283,18 @@ const InlineAssigneeCell = ({
                   placeholder="Search..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-7 pr-2 py-1 text-[10px] text-zinc-900 dark:text-zinc-300 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-7 pr-6 py-1 text-[10px] text-zinc-900 dark:text-zinc-300 focus:outline-none focus:border-indigo-500"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
               </div>
 
               {/* Members List */}
@@ -520,8 +530,18 @@ const InlineParticipantCell = ({
                   placeholder="Search members..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-7 pr-2 py-1 text-[10px] text-zinc-900 dark:text-zinc-300 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-7 pr-6 py-1 text-[10px] text-zinc-900 dark:text-zinc-300 focus:outline-none focus:border-indigo-500"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
               </div>
 
               <div className="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-36 scrollbar-thin">
@@ -1099,6 +1119,22 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   const [activityRecord, setActivityRecord] = useState<any | null>(null);
   const [recordsToMove, setRecordsToMove] = useState<any[] | null>(null);
   const [page, setPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [syncedSearchQuery, setSyncedSearchQuery] = useState('');
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setDebouncedSearchQuery('');
+      setPage(1);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(trimmed);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [userPageSize, setUserPageSize] = useState<number | null>(null);
   const defaultPageSize = (moduleData as any)?.interfaceSettings?.master?.pagination?.pageSize || 25;
   const pageSize = userPageSize || defaultPageSize;
@@ -1273,11 +1309,18 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     isFetching: recordsQueryFetching,
     isPlaceholderData: recordsIsPlaceholderData
   } = useQuery({
-    queryKey: ['records', tenant?.id, moduleId, queueId ? 'all' : page, queueId ? 2000 : pageSize],
+    queryKey: ['records', tenant?.id, moduleId, queueId ? 'all' : page, queueId ? 2000 : pageSize, queueId ? '' : debouncedSearchQuery],
     queryFn: async () => {
       if (!tenant?.id || !moduleId) return null;
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      return fetchRecords(moduleId, tenant.id, token, queueId ? 1 : page, queueId ? 2000 : pageSize);
+      return fetchRecords(
+        moduleId,
+        tenant.id,
+        token,
+        queueId ? 1 : page,
+        queueId ? 2000 : pageSize,
+        queueId ? undefined : { search: debouncedSearchQuery }
+      );
     },
     enabled: !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN),
     placeholderData: (previousData, previousQuery) => {
@@ -1327,6 +1370,9 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     setRecords(cached);
     setTotalRecords(cached.length);
     setPage(1);
+    setSearchQuery('');
+    setDebouncedSearchQuery('');
+    setSyncedSearchQuery('');
   }, [isPreview, moduleId, modules, recordsCacheKey]);
 
   useEffect(() => {
@@ -1362,11 +1408,16 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         return incoming;
       });
     });
-    builderCache.set(recordsCacheKey, recs);
+    setSyncedSearchQuery(queueId ? '' : debouncedSearchQuery);
+    if (!debouncedSearchQuery) {
+      builderCache.set(recordsCacheKey, recs);
+    }
     if (!queueId) {
       setTotalRecords(recordsResult.total ?? recs.length);
     }
-  }, [isPreview, recordsResult, recordsIsPlaceholderData, queueId, recordsCacheKey, pageSize]);
+  }, [isPreview, recordsResult, recordsIsPlaceholderData, queueId, recordsCacheKey, pageSize, debouncedSearchQuery]);
+
+  const isSearchPending = !isPreview && !queueId && searchQuery.trim() !== syncedSearchQuery;
 
   // Combined loading state for progressive rendering
   const isSessionReady = !!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN;
@@ -2185,7 +2236,6 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     }
   };
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<'year' | 'month' | 'week' | 'day'>('month');
   const [activeDetailRecordId, setActiveDetailRecordId] = useState<string | null>(null);
@@ -2701,6 +2751,11 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     }
 
     if (!searchQuery.trim()) return result;
+    // Only bypass client-side filtering once `records` itself has been synced with the
+    // server response for this exact search query (prevents a 1-frame flash of unfiltered rows).
+    if (!isPreview && !queueId && syncedSearchQuery && syncedSearchQuery === searchQuery.trim()) {
+      return result;
+    }
     const query = searchQuery.trim().toLowerCase();
 
     const SKIP_KEYS = new Set([
@@ -2748,7 +2803,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         return matchesValue(val, 0);
       });
     });
-  }, [records, searchQuery, activeQueue, visibilityContext, memberSearchMap, workflowNodeNameMap]);
+  }, [records, searchQuery, syncedSearchQuery, isPreview, queueId, activeQueue, visibilityContext, memberSearchMap, workflowNodeNameMap]);
 
   // Record Multi-selection for bulk operations across all views
   const selection = useRecordSelection(filteredRecords);
@@ -5056,8 +5111,18 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 placeholder="Search locations..."
                 value={mapSearch}
                 onChange={(e) => setMapSearch(e.target.value)}
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-4 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
               />
+              {mapSearch && (
+                <button
+                  type="button"
+                  onClick={() => setMapSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
             <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest px-1">
               Source: <span className="text-indigo-500 font-bold">{addressFieldId === '_record_key' ? 'Record Key' : addressFieldId}</span>
@@ -5658,8 +5723,18 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 placeholder="Search timeline..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors"
+                className="w-full bg-transparent border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-9 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
           </div>
           <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
@@ -6670,7 +6745,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           className="h-full flex-1 w-full"
           columns={tableColumns}
           density={tableDensity}
-          loading={recordsQueryLoading || recordsQueryFetching || recordsIsPlaceholderData}
+          loading={recordsQueryLoading || recordsQueryFetching || recordsIsPlaceholderData || isSearchPending}
           noContainer={true}
           searchable={true}
           searchValue={searchQuery}
@@ -6962,10 +7037,11 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 const targetUrl = `/workspace/settings/builder/${moduleData?.id || moduleId}`;
                 navigate(`${targetUrl}?returnUrl=${encodeURIComponent(currentPath)}`, { state: { returnUrl: currentPath } });
               }}
-              className="flex items-center justify-center w-7.5 h-7.5 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg transition-colors group shrink-0 cursor-pointer select-none"
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 bg-transparent hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 border border-transparent hover:border-zinc-200/80 dark:hover:border-zinc-700/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md text-xs font-medium transition-colors group shrink-0 cursor-pointer select-none"
               title="Configure Module in Studio"
             >
-              <SlidersHorizontal size={14} className="shrink-0" />
+              <SlidersHorizontal size={13} className="text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+              <span>Configure</span>
             </button>
           )}
 

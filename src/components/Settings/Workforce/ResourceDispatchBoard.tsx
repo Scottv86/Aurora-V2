@@ -8,12 +8,21 @@ import {
   Award,
   UserX,
   CalendarDays,
+  X,
 } from 'lucide-react';
 import { usePlatform } from '../../../context/PlatformContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
 import { toast } from 'sonner';
 import { PageLoader } from '../../UI/PageLoader';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../ConfigurePrimitives';
+import { cn } from '../../../lib/utils';
 
 interface WorkforceMemberWithHR {
   id: string;
@@ -186,45 +195,50 @@ export const ResourceDispatchBoard: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <CalendarDays size={22} />
-            </div>
-            <div>
-              <h2 className="text-base font-black text-zinc-900 dark:text-white">Field Service &amp; Resource Dispatch Board</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Shift scheduling, real-time availability, and safety-verified worker assignment
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+        <ConfigureCardHeader
+          icon={<CalendarDays size={16} />}
+          tone="indigo"
+          title="Field service & resource dispatch board"
+          description="Shift scheduling, real-time availability, and safety-verified worker assignment."
+        />
 
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
+          <div className="relative w-full md:w-72">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
             <input
               type="text"
               placeholder="Search personnel, role..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-3 py-1.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white"
+              className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-2xl">
+          <div className="inline-flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/70 p-1 rounded-full overflow-x-auto">
             {daysOfWeek.map(day => (
               <button
+                type="button"
                 key={day}
                 onClick={() => setSelectedDay(day)}
-                className={`px-3 py-1 text-xs font-bold rounded-xl transition-all ${
+                className={cn(
+                  'px-3 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap',
                   selectedDay === day
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                }`}
+                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                )}
               >
                 {day.slice(0, 3)}
               </button>
@@ -235,166 +249,184 @@ export const ResourceDispatchBoard: React.FC = () => {
 
       {/* Main Grid: Unassigned Orders on Left, Workforce Roster on Right */}
       {isLoading ? (
-        <PageLoader variant="panel" label="Loading workforce dispatch schedule..." className="rounded-3xl border border-zinc-200 dark:border-zinc-800 min-h-[260px]" />
+        <PageLoader variant="panel" label="Loading workforce dispatch schedule..." className={cn(CONFIGURE_CARD, 'min-h-[260px]')} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Left Column: Unassigned Dispatch Orders */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-                <Briefcase size={14} className="text-indigo-500" />
-                <span>Unassigned Service Jobs ({workItems.filter(w => w.status === 'UNASSIGNED').length})</span>
+              <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                <Briefcase size={14} className="text-indigo-500 dark:text-indigo-400" />
+                <span>Unassigned service jobs</span>
+                <span className="text-zinc-400 dark:text-zinc-500 tabular-nums">
+                  ({workItems.filter(w => w.status === 'UNASSIGNED').length})
+                </span>
               </h3>
             </div>
 
-          <div className="space-y-3">
-            {workItems.map(item => (
-              <div
-                key={item.id}
-                onClick={() => setActiveItemForAssignment(activeItemForAssignment?.id === item.id ? null : item)}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-                  activeItemForAssignment?.id === item.id
-                    ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-500 ring-2 ring-indigo-500/20 shadow-md'
-                    : item.status === 'ASSIGNED'
-                    ? 'bg-zinc-50/60 dark:bg-zinc-900/40 border-zinc-200/60 dark:border-zinc-800/60 opacity-60'
-                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-indigo-300'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-mono text-[10px] font-bold text-zinc-400">{item.id}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    item.status === 'ASSIGNED'
-                      ? 'bg-emerald-500/10 text-emerald-500'
-                      : 'bg-amber-500/10 text-amber-500'
-                  }`}>
-                    {item.status}
-                  </span>
-                </div>
-
-                <h4 className="text-xs font-black text-zinc-900 dark:text-white mb-2">{item.title}</h4>
-
-                <div className="space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <div className="flex items-center gap-1.5">
-                    <Clock size={12} className="text-zinc-400" />
-                    <span>Target Date: {item.date}</span>
-                  </div>
-                  {item.requiredCertification && (
-                    <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-semibold">
-                      <Award size={12} />
-                      <span>Requires: {item.requiredCertification}</span>
-                    </div>
-                  )}
-                </div>
-
-                {activeItemForAssignment?.id === item.id && (
-                  <div className="mt-3 pt-2.5 border-t border-indigo-200 dark:border-indigo-800/40 flex items-center justify-between text-[11px] font-bold text-indigo-600">
-                    <span>👉 Click a staff member to assign</span>
-                    <button onClick={(e) => { e.stopPropagation(); setActiveItemForAssignment(null); }} className="text-zinc-400 hover:text-zinc-600">Cancel</button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Column: Shift Roster & Staff Availability */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-black uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-              <UserCheck size={14} className="text-emerald-500" />
-              <span>{selectedDay} Roster &amp; Staff Availability</span>
-            </h3>
-            <span className="text-xs font-semibold text-zinc-400">
-              {filteredMembers.filter(m => !m.leaveStatus.isOnLeave && m.shifts[selectedDay] !== 'Off').length} On-Duty
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {filteredMembers.map(member => {
-              const shift = member.shifts[selectedDay] || '08:00 - 16:30';
-              const isOff = shift === 'Off' || shift.includes('Off');
-              const hasExpiredCert = member.certifications.some(c => c.isExpired);
-
-              return (
+            <div className="space-y-2.5">
+              {workItems.map(item => (
                 <div
-                  key={member.id}
-                  onClick={() => activeItemForAssignment && handleAssignWorker(member)}
-                  className={`p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
-                    activeItemForAssignment
-                      ? 'hover:border-indigo-500 hover:bg-indigo-50/20 cursor-pointer ring-1 ring-transparent hover:ring-indigo-500/20'
-                      : ''
-                  }`}
+                  key={item.id}
+                  onClick={() => setActiveItemForAssignment(activeItemForAssignment?.id === item.id ? null : item)}
+                  className={cn(
+                    'p-4 rounded-xl border transition-colors cursor-pointer',
+                    activeItemForAssignment?.id === item.id
+                      ? 'bg-indigo-50/60 dark:bg-indigo-500/10 border-indigo-500 dark:border-indigo-500/70 ring-2 ring-indigo-500/15'
+                      : item.status === 'ASSIGNED'
+                      ? 'bg-zinc-50/70 dark:bg-zinc-900/50 border-zinc-200/70 dark:border-zinc-800/70 opacity-65'
+                      : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/40'
+                  )}
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-600 text-xs">
-                      {member.avatarUrl ? (
-                        <img src={member.avatarUrl} alt={member.name} className="w-full h-full rounded-2xl object-cover" />
-                      ) : (
-                        member.name.slice(0, 2).toUpperCase()
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">{item.id}</span>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                        item.status === 'ASSIGNED'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-700 dark:text-amber-400'
                       )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs font-black text-zinc-900 dark:text-white">{member.name}</h4>
-                        <span className="text-[10px] font-semibold text-zinc-400">({member.position})</span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        {member.leaveStatus.isOnLeave ? (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1">
-                            <UserX size={10} /> On {member.leaveStatus.leaveType}
-                          </span>
-                        ) : isOff ? (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
-                            Scheduled Off
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                            <Clock size={10} /> Shift: {shift}
-                          </span>
-                        )}
-
-                        {hasExpiredCert && (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center gap-1">
-                            <AlertTriangle size={10} /> Expired Safety Cert
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Certifications and Skills Tags */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {member.certifications.map(c => (
-                      <span
-                        key={c.id}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border flex items-center gap-1 ${
-                          c.isExpired
-                            ? 'bg-rose-500/10 text-rose-500 border-rose-500/30 line-through'
-                            : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
-                        }`}
-                        title={c.isExpired ? `Expired on ${c.expiryDate}` : `Valid until ${c.expiryDate}`}
-                      >
-                        <Award size={10} />
-                        <span>{c.name}</span>
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Dispatch Action Button if in selection mode */}
-                  {activeItemForAssignment && (
-                    <button
-                      onClick={() => handleAssignWorker(member)}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shrink-0"
                     >
-                      Assign Job
-                    </button>
+                      {item.status === 'ASSIGNED' ? 'Assigned' : item.status === 'COMPLETED' ? 'Completed' : 'Unassigned'}
+                    </span>
+                  </div>
+
+                  <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 mb-2">{item.title}</h4>
+
+                  <div className="space-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="flex items-center gap-1.5">
+                      <Clock size={12} className="text-zinc-400 shrink-0" />
+                      <span>Target date: {item.date}</span>
+                    </div>
+                    {item.requiredCertification && (
+                      <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
+                        <Award size={12} className="shrink-0" />
+                        <span>Requires: {item.requiredCertification}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {activeItemForAssignment?.id === item.id && (
+                    <div className="mt-3 pt-2.5 border-t border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-between gap-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                      <span>Select a staff member to assign</span>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setActiveItemForAssignment(null); }}
+                        className={cn(CONFIGURE_SECONDARY_BTN, 'h-6 px-2.5 text-[11px]')}
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   )}
                 </div>
-              );
-            })}
+              ))}
+            </div>
+          </div>
+
+          {/* Right Column: Shift Roster & Staff Availability */}
+          <div className="lg:col-span-2 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                <UserCheck size={14} className="text-emerald-500 dark:text-emerald-400" />
+                <span>{selectedDay} roster &amp; staff availability</span>
+              </h3>
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                {filteredMembers.filter(m => !m.leaveStatus.isOnLeave && m.shifts[selectedDay] !== 'Off').length} on duty
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {filteredMembers.map(member => {
+                const shift = member.shifts[selectedDay] || '08:00 - 16:30';
+                const isOff = shift === 'Off' || shift.includes('Off');
+                const hasExpiredCert = member.certifications.some(c => c.isExpired);
+
+                return (
+                  <div
+                    key={member.id}
+                    onClick={() => activeItemForAssignment && handleAssignWorker(member)}
+                    className={cn(
+                      'p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors',
+                      activeItemForAssignment &&
+                        'hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:bg-indigo-50/30 dark:hover:bg-indigo-500/5 cursor-pointer'
+                    )}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-center font-semibold text-indigo-600 dark:text-indigo-400 text-xs shrink-0 overflow-hidden">
+                        {member.avatarUrl ? (
+                          <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
+                        ) : (
+                          member.name.slice(0, 2).toUpperCase()
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{member.name}</h4>
+                          <span className="text-xs text-zinc-500 dark:text-zinc-400">({member.position})</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                          {member.leaveStatus.isOnLeave ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25">
+                              <UserX size={11} /> On {member.leaveStatus.leaveType}
+                            </span>
+                          ) : isOff ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-700/80">
+                              Scheduled off
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/25 tabular-nums">
+                              <Clock size={11} /> Shift: {shift}
+                            </span>
+                          )}
+
+                          {hasExpiredCert && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/25">
+                              <AlertTriangle size={11} /> Expired safety cert
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Certifications and Skills Tags */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {member.certifications.map(c => (
+                        <span
+                          key={c.id}
+                          className={cn(
+                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border',
+                            c.isExpired
+                              ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200/70 dark:border-rose-500/25 line-through'
+                              : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-500/25'
+                          )}
+                          title={c.isExpired ? `Expired on ${c.expiryDate}` : `Valid until ${c.expiryDate}`}
+                        >
+                          <Award size={11} className="shrink-0" />
+                          <span>{c.name}</span>
+                        </span>
+                      ))}
+                    </div>
+
+                    {/* Dispatch Action Button if in selection mode */}
+                    {activeItemForAssignment && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAssignWorker(member);
+                        }}
+                        className={cn(CONFIGURE_PRIMARY_BTN, 'shrink-0')}
+                      >
+                        Assign job
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
       )}
     </div>
   );

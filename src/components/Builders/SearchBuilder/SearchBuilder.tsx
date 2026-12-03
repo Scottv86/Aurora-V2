@@ -3,7 +3,7 @@ import {
   Layers, Sliders, Layout, Save, ArrowLeft, 
   Plus, Trash2, Check, Code, Eye, Columns,
   ArrowUp, ArrowDown, EyeOff, RotateCcw, GripVertical, Search,
-  Shield, Lock, Unlock, Globe
+  Shield, Lock, Unlock, Globe, X
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../UI/Primitives';
@@ -539,6 +539,8 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     try {
       if (draftMode) {
         const draftSaved = { ...payload, id: searchId || `search_${Date.now()}` } as SavedSearchEntity;
+        baselineSearchSnapshotRef.current = serializedSearchState;
+        onDirtyChange?.(false);
         toast.success(`Search "${draftSaved.name}" updated in Solution draft.`);
         if (onSaveSuccess) onSaveSuccess(draftSaved);
         onClose();
@@ -546,6 +548,8 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
       }
       const saved = await saveSavedSearch(payload, tenantId, token);
       setSearchId(saved.id);
+      baselineSearchSnapshotRef.current = serializedSearchState;
+      onDirtyChange?.(false);
       toast.success('Search successfully published for business users!');
       if (onSaveSuccess) onSaveSuccess(saved);
     } catch (err: any) {
@@ -618,14 +622,19 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     updatedAt: new Date().toISOString()
   };
 
-  const hasHydratedRef = React.useRef(false);
+  const serializedSearchState = useMemo(() => JSON.stringify({
+    name, description, category, entityTarget, scopeType, targetModuleIds,
+    columnsConfig, defaultLayout, pageSize, allowExport, allowedRoleIds
+  }), [name, description, category, entityTarget, scopeType, targetModuleIds, columnsConfig, defaultLayout, pageSize, allowExport, allowedRoleIds]);
+  const baselineSearchSnapshotRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!hasHydratedRef.current) {
-      hasHydratedRef.current = true;
+    if (baselineSearchSnapshotRef.current === null) {
+      baselineSearchSnapshotRef.current = serializedSearchState;
+      onDirtyChange?.(false);
       return;
     }
-    onDirtyChange?.(true);
-  }, [name, description, category, entityTarget]);
+    onDirtyChange?.(serializedSearchState !== baselineSearchSnapshotRef.current);
+  }, [serializedSearchState]);
 
   const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(onClose);
   const requestClose = () => {
@@ -949,8 +958,18 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                     value={filterSearchQuery}
                     onChange={e => setFilterSearchQuery(e.target.value)}
                     placeholder="Search filters & fields..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
                   />
+                  {filterSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1297,8 +1316,18 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
                     value={columnSearchQuery}
                     onChange={e => setColumnSearchQuery(e.target.value)}
                     placeholder="Search columns & fields..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
                   />
+                  {columnSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setColumnSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
 

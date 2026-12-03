@@ -559,8 +559,18 @@ export const RecordDocumentsDrawer: React.FC<RecordDocumentsDrawerProps> = ({
                     placeholder="Search files..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-100/70 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg text-xs outline-none focus:border-indigo-500 text-zinc-900 dark:text-white"
+                    className="w-full pl-8 pr-8 py-1.5 bg-zinc-100/70 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg text-xs outline-none focus:border-indigo-500 text-zinc-900 dark:text-white"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
 

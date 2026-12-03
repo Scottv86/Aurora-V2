@@ -40,6 +40,8 @@ import { SideDockedAppPanel } from '../WorkspaceApps/SideDockedAppPanel';
 import { BottomDockedAppsBar } from '../WorkspaceApps/BottomDockedAppsBar';
 import { AppViewSwitcher } from '../WorkspaceApps/AppViewSwitcher';
 import { getWorkspaceAppById, getWorkspaceAppByPath } from '../../config/workspaceAppViews';
+import { SettingsHeaderSlotContext } from '../../context/SettingsHeaderSlotContext';
+import { recordRecentSettingVisit } from '../../config/settingsNavigation';
 
 
 export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fullBleed?: boolean }) => {
@@ -78,11 +80,10 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
   const navigate = useNavigate();
   const isAdminPath = location.pathname.startsWith('/admin');
   const isSettingsMode = location.pathname.startsWith('/workspace/settings') || location.pathname.startsWith('/dashboard/settings');
+  const [settingsActionsSlot, setSettingsActionsSlot] = useState<HTMLDivElement | null>(null);
   const searchParams = new URLSearchParams(location.search);
   const isReportBuilder = (location.pathname.includes('/report-management') || location.pathname.includes('/reports')) && 
                           searchParams.get('mode') === 'builder';
-  const isSolutionBuilder = (location.pathname.includes('/solutions') || location.pathname.includes('/solution')) &&
-                           (searchParams.get('mode') === 'studio' || searchParams.get('mode') === 'builder' || searchParams.has('id') || searchParams.has('solutionId'));
 
   const isStandaloneApp = searchParams.get('standalone') === 'true';
   const isServiceDeskPage = location.pathname.includes('/apps/service-desk');
@@ -93,9 +94,30 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                           location.pathname.includes('/agent-builder') ||
                           location.pathname.includes('/workspace/apps/doc-editor') ||
                           isReportBuilder ||
-                          isSolutionBuilder ||
                           isBuilderFullscreen ||
                           isStandaloneApp;
+  const isFullscreenShell = isModuleBuilder || isBuilderFullscreen;
+  const prevFullscreenShellRef = useRef(isFullscreenShell);
+  const [isReturningFromFullscreen, setIsReturningFromFullscreen] = useState(false);
+  const isExitingFullscreen = prevFullscreenShellRef.current && !isFullscreenShell;
+  const shouldFadeShellReturn = isExitingFullscreen || isReturningFromFullscreen;
+
+  useEffect(() => {
+    const wasFullscreen = prevFullscreenShellRef.current;
+    prevFullscreenShellRef.current = isFullscreenShell;
+
+    if (wasFullscreen && !isFullscreenShell) {
+      setIsReturningFromFullscreen(true);
+      const timer = window.setTimeout(() => {
+        setIsReturningFromFullscreen(false);
+      }, 220);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (isFullscreenShell) {
+      setIsReturningFromFullscreen(false);
+    }
+  }, [isFullscreenShell]);
   const pathnames = location.pathname.split('/').filter(x => x);
   const isModuleMainView = (pathnames[0] === 'workspace' && pathnames[1] === 'modules' && pathnames[2] && pathnames[3] !== 'records') ||
     (pathnames[0] === 'workspace' && pathnames[1] === 'pages' && pathnames[3] === 'modules' && pathnames[4] && pathnames[5] !== 'records');
@@ -197,6 +219,8 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
     const isSettings = path.includes('/settings');
     if (path.startsWith('/workspace') && !path.startsWith('/workspace/aurora-vibe') && !isSettings) {
       localStorage.setItem('lastPlatformPath', path);
+    } else if (location.pathname.startsWith('/workspace/settings/')) {
+      recordRecentSettingVisit(location.pathname, location.search);
     }
   }, [location]);
 
@@ -265,10 +289,11 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
     return (
       <button
         onClick={onClick}
-        className="flex items-center justify-center w-7.5 h-7.5 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-700/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium transition-all shadow-2xs group shrink-0 cursor-pointer select-none"
+        className="inline-flex items-center gap-1.5 h-7 px-2.5 bg-transparent hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 border border-transparent hover:border-zinc-200/80 dark:hover:border-zinc-700/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md text-xs font-medium transition-colors group shrink-0 cursor-pointer select-none"
         title={label}
       >
-        <IconComponent size={14} className="text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+        <IconComponent size={13} className="text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+        <span>Configure</span>
       </button>
     );
   };
@@ -440,58 +465,46 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
     children?: SettingsNavItem[];
   };
 
-  const SETTINGS_NAV_GROUPS: { category: string; icon: any; items: SettingsNavItem[] }[] = [
+  const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
+    { label: 'Overview', icon: LayoutDashboard, to: '/workspace/settings' },
+    { label: 'Organisation', icon: Building, to: '/workspace/settings/organization' },
+    { label: 'Workforce', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/workforce-management' },
+    { label: 'Subscription', icon: CreditCard, to: '/workspace/settings/subscription' },
+    { label: 'AI Services', icon: Sparkles, to: '/workspace/settings/ai-services' },
+    { label: 'Email', icon: LucideIcons.Mail, to: '/workspace/settings/email-connections' },
+    { label: 'Notifications', icon: LucideIcons.Bell, to: '/workspace/settings/notifications' },
+    { label: 'Solutions', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/solutions' },
     {
-      category: 'General',
-      icon: LucideIcons.ShieldCheck,
-      items: [
-        { label: 'Overview', icon: LayoutDashboard, to: '/workspace/settings' },
-        { label: 'Organisation', icon: Building, to: '/workspace/settings/organization' },
-        { label: 'Workforce', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/workforce-management' },
-        { label: 'Subscription', icon: CreditCard, to: '/workspace/settings/subscription' },
-        { label: 'AI Services', icon: Sparkles, to: '/workspace/settings/ai-services' },
-        { label: 'Email & Inboxes', icon: LucideIcons.Mail, to: '/workspace/settings/email-connections' },
-        { label: 'Notifications', icon: LucideIcons.Bell, to: '/workspace/settings/notifications' },
+      id: 'settings-studios',
+      label: 'Studios',
+      icon: LucideIcons.Blocks,
+      children: [
+        { label: 'Brands', icon: Palette, to: '/workspace/settings/brand-builder' },
+        { label: 'Modules', icon: Layers, to: '/workspace/settings/platform-modules' },
+        { label: 'Lists', icon: LucideIcons.ListTodo, to: '/workspace/settings/platform-modules/global-lists' },
+        { label: 'Queries', icon: LucideIcons.Database, to: '/workspace/settings/platform-modules/queries-library' },
+        { label: 'Searches', icon: LucideIcons.Search, to: '/workspace/settings/platform-modules/searches-library' },
+        { label: 'Metrics', icon: LucideIcons.Target, to: '/workspace/settings/platform-modules/kpi-management' },
+        { label: 'Rules', icon: LucideIcons.ShieldCheck, to: '/workspace/settings/platform-modules/validations-library' },
+        { label: 'Roles', icon: LucideIcons.Shield, to: '/workspace/settings/platform-modules/roles-library' },
+        { label: 'Integrations', icon: LucideIcons.Plug, to: '/workspace/settings/platform-modules/integration-management' },
+        { label: 'Workflows', icon: LucideIcons.GitBranch, to: '/workspace/settings/platform-modules/workflows-library' },
+        { label: 'Automations', icon: LucideIcons.Zap, to: '/workspace/settings/platform-modules/automation-management' },
+        { label: 'Queues', icon: LucideIcons.ListOrdered, to: '/workspace/settings/platform-modules/queues-management' },
+        { label: 'Agents', icon: LucideIcons.Bot, to: '/workspace/settings/platform-modules/agents' },
+        { label: 'Forms', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/forms-library' },
+        { label: 'Pages', icon: Layout, to: '/workspace/settings/pages' },
+        { label: 'Menus', icon: Compass, to: '/workspace/settings/navigation' },
+        { label: 'Sites', icon: LucideIcons.Globe, to: '/workspace/settings/platform-modules/sites' },
+        { label: 'Content', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/document-generation' },
+        { label: 'Reports', icon: LucideIcons.BarChart2, to: '/workspace/settings/platform-modules/report-management' },
       ]
     },
     {
-      category: 'Build',
-      icon: Layout,
-      items: [
-        { label: 'Solutions', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/solutions' },
-        {
-          id: 'settings-studios',
-          label: 'Studios',
-          icon: LucideIcons.Blocks,
-          children: [
-            { label: 'Brands', icon: Palette, to: '/workspace/settings/brand-builder' },
-            { label: 'Modules', icon: Layers, to: '/workspace/settings/platform-modules' },
-            { label: 'Lists', icon: LucideIcons.ListTodo, to: '/workspace/settings/platform-modules/global-lists' },
-            { label: 'Queries', icon: LucideIcons.Database, to: '/workspace/settings/platform-modules/queries-library' },
-            { label: 'Searches', icon: LucideIcons.Search, to: '/workspace/settings/platform-modules/searches-library' },
-            { label: 'Metrics', icon: LucideIcons.Target, to: '/workspace/settings/platform-modules/kpi-management' },
-            { label: 'Rules', icon: LucideIcons.ShieldCheck, to: '/workspace/settings/platform-modules/validations-library' },
-            { label: 'Roles', icon: LucideIcons.Shield, to: '/workspace/settings/platform-modules/roles-library' },
-            { label: 'Integrations', icon: LucideIcons.Plug, to: '/workspace/settings/platform-modules/integration-management' },
-            { label: 'Workflows', icon: LucideIcons.GitBranch, to: '/workspace/settings/platform-modules/workflows-library' },
-            { label: 'Automations', icon: LucideIcons.Zap, to: '/workspace/settings/platform-modules/automation-management' },
-            { label: 'Queues', icon: LucideIcons.ListOrdered, to: '/workspace/settings/platform-modules/queues-management' },
-            { label: 'Agents', icon: LucideIcons.Bot, to: '/workspace/settings/platform-modules/agents' },
-            { label: 'Forms', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/forms-library' },
-            { label: 'Pages', icon: Layout, to: '/workspace/settings/pages' },
-            { label: 'Menus', icon: Compass, to: '/workspace/settings/navigation' },
-            { label: 'Sites', icon: LucideIcons.Globe, to: '/workspace/settings/platform-modules/sites' },
-            { label: 'Content', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/document-generation' },
-            { label: 'Reports', icon: LucideIcons.BarChart2, to: '/workspace/settings/platform-modules/report-management' },
-          ]
-        },
-      ]
-    },
-
-    {
-      category: 'Configure',
+      id: 'settings-platform',
+      label: 'Platform',
       icon: LucideIcons.Sliders,
-      items: [
+      children: [
         { label: 'Bookings', icon: LucideIcons.CalendarClock, to: '/workspace/settings/platform-modules/scheduling' },
         { label: 'Service Desk', icon: LucideIcons.Headset, to: '/workspace/settings/platform-modules/service-desk' },
         { label: 'Triage', icon: LucideIcons.ListFilter, to: '/workspace/settings/platform-modules/work-distribution' },
@@ -507,44 +520,40 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       ]
     },
     {
-      category: 'Developer',
+      id: 'settings-developer',
+      label: 'Developer',
       icon: LucideIcons.Code2,
-      items: [
-        { label: 'Data Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
-        { label: 'API Management', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
+      children: [
+        { label: 'Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
+        { label: 'API', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
         { label: 'Testing', icon: LucideIcons.FlaskConical, to: '/workspace/settings/testing' },
       ]
     }
   ];
 
 
-  const filteredSettingsGroups = useMemo(() => {
-    if (!settingsSearchQuery) return SETTINGS_NAV_GROUPS;
+  const filteredSettingsItems = useMemo(() => {
+    if (!settingsSearchQuery) return SETTINGS_NAV_ITEMS;
     const query = settingsSearchQuery.toLowerCase();
-    
-    return SETTINGS_NAV_GROUPS.map(group => {
-      const categoryMatches = group.category.toLowerCase().includes(query);
-      const items = group.items.reduce<SettingsNavItem[]>((acc, item) => {
-        const labelMatches = item.label.toLowerCase().includes(query);
-        if (item.children && item.children.length > 0) {
-          if (categoryMatches || labelMatches) {
-            acc.push(item);
-          } else {
-            const matchedChildren = item.children.filter(child =>
-              child.label.toLowerCase().includes(query)
-            );
-            if (matchedChildren.length > 0) {
-              acc.push({ ...item, children: matchedChildren });
-            }
-          }
-        } else if (categoryMatches || labelMatches) {
-          acc.push(item);
-        }
-        return acc;
-      }, []);
 
-      return { ...group, items };
-    }).filter(group => group.items.length > 0);
+    return SETTINGS_NAV_ITEMS.reduce<SettingsNavItem[]>((acc, item) => {
+      const labelMatches = item.label.toLowerCase().includes(query);
+      if (item.children && item.children.length > 0) {
+        if (labelMatches) {
+          acc.push(item);
+        } else {
+          const matchedChildren = item.children.filter(child =>
+            child.label.toLowerCase().includes(query)
+          );
+          if (matchedChildren.length > 0) {
+            acc.push({ ...item, children: matchedChildren });
+          }
+        }
+      } else if (labelMatches) {
+        acc.push(item);
+      }
+      return acc;
+    }, []);
   }, [settingsSearchQuery]);
 
   const rawLayoutStyle = tenant?.branding?.layout_style || 'sidebar';
@@ -695,7 +704,8 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
               "fixed left-0 top-[52px] bottom-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col overflow-x-hidden",
               isOverlay ? "z-50 shadow-2xl shadow-black/15 dark:shadow-black/60" : "z-45",
               (isModuleBuilder || isBuilderFullscreen || layoutStyle === 'top') && "opacity-0 pointer-events-none border-none",
-              !isResizing && !isModuleBuilder && !isBuilderFullscreen && "transition-all duration-300"
+              !isResizing && !isFullscreenShell && !shouldFadeShellReturn && "transition-[width] duration-200 ease-[cubic-bezier(0.2,0,0,1)]",
+              shouldFadeShellReturn && "aurora-shell-return-fade"
             )}
           >
             <div className={cn("flex-1 min-h-0 overflow-y-auto custom-scrollbar", isSidebarExpanded ? "p-4 overflow-x-hidden" : "p-2 overflow-x-visible")}>
@@ -878,95 +888,56 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                 )}
 
                 {!isAdminPath && isSettingsMode && (
-                  <div className={cn(isSidebarExpanded ? "space-y-6" : "space-y-1")}>
-                    <div className={cn(isSidebarExpanded ? "space-y-6" : "space-y-1")}>
-                      {filteredSettingsGroups.map((group) => {
-                        const isGroupCollapsed = !settingsSearchQuery && !!collapsedSections[`settings_${group.category}`];
-                        return (
-                          <div key={group.category} className={cn("space-y-1", !isSidebarExpanded && "space-y-0")}>
-                            {isSidebarExpanded && (
-                              <button
-                                type="button"
-                                onClick={() => toggleSectionCollapse(`settings_${group.category}`)}
-                                className="flex items-center justify-between w-full px-3 py-1 -my-0.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors group/header select-none text-left cursor-pointer"
-                              >
-                                <span className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-colors truncate">
-                                  {group.category}
-                                </span>
-                                <ChevronDown 
-                                  size={13} 
-                                  className={cn(
-                                    "text-zinc-400 dark:text-zinc-500 group-hover/header:text-zinc-600 dark:group-hover/header:text-zinc-300 transition-transform duration-200 shrink-0",
-                                    isGroupCollapsed ? "-rotate-90" : "rotate-0"
-                                  )} 
-                                />
-                              </button>
-                            )}
+                  <nav className="space-y-0.5">
+                    {filteredSettingsItems.map((item, idx) => {
+                      const hasChildren = !!(item.children && item.children.length > 0);
+                      const itemKey = item.id || `settings-${item.label}-${idx}`;
+                      const hasActiveChild = hasChildren && item.children!.some(child => child.to ? isActive(child.to) : false);
+                      const isItemExpanded = hasChildren && (Boolean(settingsSearchQuery) || (expandedItems[itemKey] ?? hasActiveChild));
+
+                      return (
+                        <div key={`${item.to || itemKey}-${idx}`} className="space-y-0.5">
+                          <SidebarItem
+                            icon={item.icon}
+                            label={item.label}
+                            to={item.to}
+                            active={item.to ? isActive(item.to) : (hasActiveChild && !isItemExpanded)}
+                            collapsed={collapsed}
+                            hasChildren={hasChildren}
+                            isExpanded={isItemExpanded}
+                            onToggleExpand={hasChildren ? () => setExpandedItems(prev => ({ ...prev, [itemKey]: !isItemExpanded })) : undefined}
+                            disableTooltip
+                          />
+                          {hasChildren && (
                             <AnimatePresence initial={false}>
-                              {(!isGroupCollapsed || !isSidebarExpanded) && (
-                                <motion.nav 
+                              {isItemExpanded && !collapsed && (
+                                <motion.div
                                   initial={{ height: 0, opacity: 0 }}
                                   animate={{ height: "auto", opacity: 1 }}
                                   exit={{ height: 0, opacity: 0 }}
                                   transition={{ duration: 0.2, ease: "easeInOut" }}
-                                  className={cn("space-y-0.5", isSidebarExpanded && "overflow-hidden")}
+                                  className="space-y-0.5 overflow-hidden"
                                 >
-                                  {group.items.map((item, idx) => {
-                                    const hasChildren = !!(item.children && item.children.length > 0);
-                                    const itemKey = item.id || `${group.category}-${item.label}-${idx}`;
-                                    const hasActiveChild = hasChildren && item.children!.some(child => child.to ? isActive(child.to) : false);
-                                    const isItemExpanded = hasChildren && (Boolean(settingsSearchQuery) || (expandedItems[itemKey] ?? hasActiveChild));
-
-                                    return (
-                                      <div key={`${item.to || itemKey}-${idx}`} className="space-y-0.5">
-                                        <SidebarItem
-                                          icon={item.icon}
-                                          label={item.label}
-                                          to={item.to}
-                                          active={item.to ? isActive(item.to) : (hasActiveChild && !isItemExpanded)}
-                                          collapsed={collapsed}
-                                          hasChildren={hasChildren}
-                                          isExpanded={isItemExpanded}
-                                          onToggleExpand={hasChildren ? () => setExpandedItems(prev => ({ ...prev, [itemKey]: !isItemExpanded })) : undefined}
-                                          disableTooltip
-                                        />
-                                        {hasChildren && (
-                                          <AnimatePresence initial={false}>
-                                            {isItemExpanded && !collapsed && (
-                                              <motion.div
-                                                initial={{ height: 0, opacity: 0 }}
-                                                animate={{ height: "auto", opacity: 1 }}
-                                                exit={{ height: 0, opacity: 0 }}
-                                                transition={{ duration: 0.2, ease: "easeInOut" }}
-                                                className="space-y-0.5 overflow-hidden"
-                                              >
-                                                {item.children!.map((child, childIdx) => (
-                                                  <SidebarItem
-                                                    key={`${child.to}-${child.label}-${childIdx}`}
-                                                    icon={child.icon}
-                                                    label={child.label}
-                                                    to={child.to}
-                                                    active={child.to ? isActive(child.to) : false}
-                                                    collapsed={collapsed}
-                                                    nested
-                                                    disableTooltip
-                                                  />
-                                                ))}
-                                              </motion.div>
-                                            )}
-                                          </AnimatePresence>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </motion.nav>
+                                  {item.children!.map((child, childIdx) => (
+                                    <SidebarItem
+                                      key={`${child.to}-${child.label}-${childIdx}`}
+                                      icon={child.icon}
+                                      label={child.label}
+                                      to={child.to}
+                                      active={child.to ? isActive(child.to) : false}
+                                      collapsed={collapsed}
+                                      nested
+                                      disableTooltip
+                                    />
+                                  ))}
+                                </motion.div>
                               )}
                             </AnimatePresence>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </nav>
                 )}
               </div>
             </div>
@@ -977,49 +948,53 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                 lastPlatformPath = '/workspace';
               }
               return (
-                <div className={cn(
-                  "shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center w-full transition-all duration-300 overflow-hidden",
-                  isSidebarExpanded ? "h-12" : "h-auto py-2 px-1.5 flex-col gap-1.5"
-                )}>
-                  {!isAdminPath && (
-                    <div className={cn("min-w-0", isSidebarExpanded ? "flex-1 px-2" : "w-full")}>
-                      <SidebarItem
-                        icon={isSettingsMode ? LayoutGrid : Settings}
-                        label={isSettingsMode ? "Workspace" : "Settings"}
-                        onClick={() => {
-                          if (isSettingsMode) {
-                            navigate(lastPlatformPath);
-                          } else {
-                            navigate('/workspace/settings');
-                          }
-                        }}
-                        collapsed={collapsed}
-                        disableTooltip
-                      />
+                <>
+                  {!isAdminPath && !isSettingsMode && isSidebarExpanded && (
+                    <div className="shrink-0 px-2 pb-1.5 pt-1 bg-white dark:bg-zinc-900">
+                      <button
+                        onClick={() => navigateWithReturn('/workspace/settings/navigation/builder')}
+                        className="w-full flex items-center gap-2 h-8 px-2.5 bg-transparent hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 border border-transparent hover:border-zinc-200/80 dark:hover:border-zinc-700/80 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-md text-xs font-medium transition-colors group cursor-pointer select-none"
+                        title="Configure Navigation Menu"
+                      >
+                        <SlidersHorizontal size={13} className="text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
+                        <span>Configure menu</span>
+                      </button>
                     </div>
                   )}
 
-                  {!isAdminPath && !isSettingsMode && (
-                    isSidebarExpanded ? (
-                      <button
-                        onClick={() => navigateWithReturn('/workspace/settings/navigation/builder')}
-                        className="h-full px-2.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 transition-colors shrink-0 flex items-center justify-center border-l border-zinc-200 dark:border-zinc-800 cursor-pointer"
-                        title="Configure Navigation Menu"
-                      >
-                        <SlidersHorizontal size={15} />
-                      </button>
-                    ) : (
+                  <div className={cn(
+                    "shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center w-full transition-all duration-300 overflow-hidden",
+                    isSidebarExpanded ? "h-12" : "h-auto py-2 px-1.5 flex-col gap-1.5"
+                  )}>
+                    {!isAdminPath && (
+                      <div className={cn("min-w-0", isSidebarExpanded ? "flex-1 px-2" : "w-full")}>
+                        <SidebarItem
+                          icon={isSettingsMode ? LayoutGrid : Settings}
+                          label={isSettingsMode ? "Workspace" : "Settings"}
+                          onClick={() => {
+                            if (isSettingsMode) {
+                              navigate(lastPlatformPath);
+                            } else {
+                              navigate('/workspace/settings');
+                            }
+                          }}
+                          collapsed={collapsed}
+                          disableTooltip
+                        />
+                      </div>
+                    )}
+
+                    {!isAdminPath && !isSettingsMode && !isSidebarExpanded && (
                       <div className="w-full">
                         <SidebarItem
                           icon={SlidersHorizontal}
-                          label="Menu Studio"
+                          label="Configure menu"
                           onClick={() => navigateWithReturn('/workspace/settings/navigation/builder')}
                           collapsed={collapsed}
                           disableTooltip
                         />
                       </div>
-                    )
-                  )}
+                    )}
 
                   {isSidebarExpanded ? (
                     <button
@@ -1054,7 +1029,8 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
                       />
                     </div>
                   )}
-                </div>
+                  </div>
+                </>
               );
             })()}
 
@@ -1086,7 +1062,8 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
           className={cn(
             "flex-1 flex flex-col min-h-0",
             (fullBleed || isAdminPath || isBuilderFullscreen || isModuleBuilder || isPosPage) ? "overflow-hidden" : "overflow-y-auto",
-            !isResizing && !isModuleBuilder && !isBuilderFullscreen && "transition-all duration-300",
+            !isResizing && !isFullscreenShell && !shouldFadeShellReturn && "transition-[margin-left,margin-right] duration-200 ease-[cubic-bezier(0.2,0,0,1)]",
+            shouldFadeShellReturn && "aurora-shell-return-fade",
             (isBuilderFullscreen || isModuleBuilder)
               ? "h-screen" 
               : (layoutStyle === 'top' && !isSettingsMode && !isAdminPath 
@@ -1098,34 +1075,59 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
             "mx-auto flex flex-col min-h-0 flex-1 h-full",
             (fullBleed || isAdminPath || isBuilderFullscreen || isModuleBuilder || isPosPage) ? "w-full flex-1 h-full" : "max-w-7xl w-full"
           )}>
-            {pathnames.length > 0 && !isModuleBuilder && !isBuilderFullscreen && !shouldHideShellBreadcrumbs && (isSettingsMode || tenant?.branding?.show_breadcrumbs !== false || isTenantAdmin) && (
-              <div className="sticky top-0 z-30 h-9 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between px-5 shrink-0">
-                <Breadcrumbs />
-                <div className="flex items-center gap-2">
-                  {activeWorkspaceApp && !['chat', 'service-desk'].includes(activeWorkspaceApp.id) && (
-                    <AppViewSwitcher
-                      appId={activeWorkspaceApp.id}
-                      currentMode="in_app"
-                      variant="toolbar"
-                    />
+            {(() => {
+              const showShellBreadcrumbs =
+                pathnames.length > 0 &&
+                !isModuleBuilder &&
+                !isBuilderFullscreen &&
+                !shouldHideShellBreadcrumbs &&
+                (isSettingsMode || tenant?.branding?.show_breadcrumbs !== false || isTenantAdmin);
+              const isSettingsHeaderMerged = isSettingsMode && showShellBreadcrumbs;
+
+              return (
+                <SettingsHeaderSlotContext.Provider
+                  value={{
+                    actionsSlot: isSettingsHeaderMerged ? settingsActionsSlot : null,
+                    isSettingsHeaderMerged,
+                  }}
+                >
+                  {showShellBreadcrumbs && (
+                    <div className="sticky top-0 z-30 h-9 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-4 px-5 shrink-0">
+                      <Breadcrumbs />
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isSettingsMode && (
+                          <div
+                            ref={setSettingsActionsSlot}
+                            className="flex items-center gap-1.5 shrink-0 [&_button]:h-7 [&_button]:py-0 [&_button]:text-xs [&_button]:rounded-lg [&_button]:shadow-none [&_label]:h-7 [&_label]:py-0 [&_label]:text-xs [&_label]:rounded-lg [&_input:not([type=file])]:h-7 [&_input:not([type=file])]:py-0 [&_input:not([type=file])]:text-xs [&_input:not([type=file])]:rounded-lg"
+                          />
+                        )}
+                        {activeWorkspaceApp && !['chat', 'service-desk'].includes(activeWorkspaceApp.id) && (
+                          <AppViewSwitcher
+                            appId={activeWorkspaceApp.id}
+                            currentMode="in_app"
+                            variant="toolbar"
+                          />
+                        )}
+                        {getContextualAction()}
+                      </div>
+                    </div>
                   )}
-                  {getContextualAction()}
-                </div>
-              </div>
-            )}
-            {activeWorkspaceApp &&
-              !['chat', 'service-desk'].includes(activeWorkspaceApp.id) &&
-              (isStandaloneApp || isBuilderFullscreen || shouldHideShellBreadcrumbs) && (
-                <div className="fixed top-2.5 right-3 z-40">
-                  <AppViewSwitcher
-                    appId={activeWorkspaceApp.id}
-                    currentMode={isStandaloneApp ? 'fullscreen' : 'in_app'}
-                    variant="toolbar"
-                    className="shadow-md"
-                  />
-                </div>
-              )}
-            {children}
+                  {activeWorkspaceApp &&
+                    !['chat', 'service-desk'].includes(activeWorkspaceApp.id) &&
+                    (isStandaloneApp || isBuilderFullscreen || shouldHideShellBreadcrumbs) && (
+                      <div className="fixed top-2.5 right-3 z-40">
+                        <AppViewSwitcher
+                          appId={activeWorkspaceApp.id}
+                          currentMode={isStandaloneApp ? 'fullscreen' : 'in_app'}
+                          variant="toolbar"
+                          className="shadow-md"
+                        />
+                      </div>
+                    )}
+                  {children}
+                </SettingsHeaderSlotContext.Provider>
+              );
+            })()}
           </div>
         </main>
         

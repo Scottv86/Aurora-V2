@@ -103,13 +103,20 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
       : []
   );
 
-  // Auto-sync initial moduleId when custom modules finish loading
+  // Auto-sync initial moduleId when custom modules finish loading (without marking dirty)
+  const autoSyncedModuleRef = React.useRef(false);
   React.useEffect(() => {
+    let changed = false;
     if (!moduleId && activeCustomModules.length > 0) {
       setModuleId(activeCustomModules[0].id);
+      changed = true;
     }
     if ((!moduleIds || moduleIds.length === 0 || (moduleIds.length === 1 && !moduleIds[0])) && activeCustomModules.length > 0) {
       setModuleIds([activeCustomModules[0].id]);
+      changed = true;
+    }
+    if (changed) {
+      autoSyncedModuleRef.current = true;
     }
   }, [activeCustomModules, moduleId, moduleIds]);
 
@@ -137,24 +144,32 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   const [defaultSortDir, setDefaultSortDir] = useState<'asc' | 'desc'>(
     initialQueue?.queueConfig?.defaultSort?.direction || 'desc'
   );
-  const isInitializedRef = React.useRef(false);
-
-  React.useEffect(() => {
-    setTimeout(() => {
-      isInitializedRef.current = true;
-      onDirtyChange?.(false);
-    }, 150);
-  }, [initialQueue]);
-
-  React.useEffect(() => {
-    if (isInitializedRef.current) {
-      onDirtyChange?.(true);
-    }
-  }, [
+  const serializedQueueState = useMemo(() => JSON.stringify({
     name, description, iconName, isUnifiedQueue, moduleId, moduleIds,
     listLayout, kanbanGroupBy, cardFields, tableDensity, detailViewMode, detailLayoutType,
-    rules, formattingRules, selectedColumns, defaultSortKey, defaultSortDir, onDirtyChange
+    rules, formattingRules, selectedColumns, defaultSortKey, defaultSortDir, headerMetrics
+  }), [
+    name, description, iconName, isUnifiedQueue, moduleId, moduleIds,
+    listLayout, kanbanGroupBy, cardFields, tableDensity, detailViewMode, detailLayoutType,
+    rules, formattingRules, selectedColumns, defaultSortKey, defaultSortDir, headerMetrics
   ]);
+  const baselineQueueSnapshotRef = React.useRef<string | null>(null);
+  const lastQueueIdRef = React.useRef<string | undefined>(initialQueue?.id);
+
+  React.useEffect(() => {
+    if (
+      baselineQueueSnapshotRef.current === null ||
+      lastQueueIdRef.current !== initialQueue?.id ||
+      autoSyncedModuleRef.current
+    ) {
+      baselineQueueSnapshotRef.current = serializedQueueState;
+      lastQueueIdRef.current = initialQueue?.id;
+      autoSyncedModuleRef.current = false;
+      onDirtyChange?.(false);
+      return;
+    }
+    onDirtyChange?.(serializedQueueState !== baselineQueueSnapshotRef.current);
+  }, [serializedQueueState, initialQueue?.id]);
 
   // Target Module IDs
   const currentTargetModuleIds = useMemo(() => {

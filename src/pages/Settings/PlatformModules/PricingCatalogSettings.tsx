@@ -28,8 +28,18 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
 import { Modal } from '../../../components/UI/TabsAndModal';
-import { Button, Input } from '../../../components/UI/Primitives';
+import { Input } from '../../../components/UI/Primitives';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Settings/SettingsSubNavLayout';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  CONFIGURE_TABLE_WRAP,
+  CONFIGURE_THEAD,
+  ConfigureCardHeader,
+} from '../../../components/Settings/ConfigurePrimitives';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
 import { PageLoader } from '../../../components/UI/PageLoader';
@@ -750,87 +760,106 @@ export const PricingCatalogSettings = () => {
       actions={
         <div className="flex items-center gap-2">
           {selectedTypeFilter === 'VOUCHERS' ? (
-            <Button 
-              onClick={() => setIsVoucherModalOpen(true)} 
-              className="gap-2 font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-md shadow-amber-500/20"
+            <button
+              type="button"
+              onClick={() => setIsVoucherModalOpen(true)}
+              className={cn(CONFIGURE_PRIMARY_BTN, 'bg-amber-600 hover:bg-amber-700')}
             >
-              <Plus size={16} /> Issue Gift Card / Voucher
-            </Button>
+              <Plus size={14} /> Issue Gift Card / Voucher
+            </button>
           ) : selectedTypeFilter === 'CATEGORIES' ? (
-            <Button
+            <button
+              type="button"
               onClick={() => {
                 setNewCategoryNameInput('');
                 setIsCreateCategoryModalOpen(true);
               }}
-              className="gap-2 font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20"
+              className={CONFIGURE_PRIMARY_BTN}
             >
-              <FolderPlus size={16} /> New Category
-            </Button>
+              <FolderPlus size={14} /> New Category
+            </button>
           ) : (
-            <Button 
-              onClick={() => handleOpenModal()} 
-              className="gap-2 font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20"
+            <button
+              type="button"
+              onClick={() => handleOpenModal()}
+              className={CONFIGURE_PRIMARY_BTN}
             >
-              <Plus size={16} /> Add Catalog Item
-            </Button>
+              <Plus size={14} /> Add Catalog Item
+            </button>
           )}
         </div>
       }
     >
-      <div className="space-y-6 text-left">
+      <div className="space-y-5 text-left">
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-6 shadow-xl flex items-center gap-4">
-            <div className="w-12 h-12 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center">
-              {selectedTypeFilter === 'CATEGORIES' ? <Folder size={24} /> : <Tag size={24} />}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3.5')}>
+            <div className="w-8 h-8 rounded-lg border bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              {selectedTypeFilter === 'CATEGORIES' ? <Folder size={16} /> : <Tag size={16} />}
             </div>
-            <div>
-              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                {selectedTypeFilter === 'CATEGORIES' ? 'Departments / Cats' : 'Catalog SKUs'}
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
+                {selectedTypeFilter === 'CATEGORIES' ? 'Departments & Categories' : 'Catalog SKUs'}
               </p>
-              <p className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
+              <p className="text-xl font-semibold text-zinc-900 dark:text-white tabular-nums mt-0.5">
                 {selectedTypeFilter === 'CATEGORIES' ? distinctCategories.length : totalCount}
               </p>
             </div>
           </div>
 
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-6 shadow-xl flex items-center gap-4">
-            <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center", selectedTypeFilter === 'CATEGORIES' ? "bg-emerald-500/10 text-emerald-400" : (lowStockCount > 0 ? 'bg-amber-500/10 text-amber-600 dark:text-amber-500' : 'bg-zinc-100 dark:bg-white/5 text-zinc-400'))}>
-              {selectedTypeFilter === 'CATEGORIES' ? <CheckSquare size={24} /> : <Package size={24} />}
+          <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3.5')}>
+            <div
+              className={cn(
+                'w-8 h-8 rounded-lg border flex items-center justify-center shrink-0',
+                selectedTypeFilter === 'CATEGORIES'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
+                  : lowStockCount > 0
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400'
+                  : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300'
+              )}
+            >
+              {selectedTypeFilter === 'CATEGORIES' ? <CheckSquare size={16} /> : <Package size={16} />}
             </div>
-            <div>
-              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
                 {selectedTypeFilter === 'CATEGORIES' ? 'Categorized SKUs' : 'Low Stock SKUs'}
               </p>
-              <p className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
+              <p className="text-xl font-semibold text-zinc-900 dark:text-white tabular-nums mt-0.5">
                 {selectedTypeFilter === 'CATEGORIES' ? (items.length - uncategorizedItems.length) : lowStockCount}
               </p>
             </div>
           </div>
 
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-6 shadow-xl flex items-center gap-4">
-            <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center", selectedTypeFilter === 'CATEGORIES' && uncategorizedItems.length > 0 ? "bg-amber-500/10 text-amber-500" : "bg-teal-500/10 text-teal-600 dark:text-teal-400")}>
-              {selectedTypeFilter === 'CATEGORIES' ? <FolderMinus size={24} /> : <Clock size={24} />}
+          <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3.5')}>
+            <div
+              className={cn(
+                'w-8 h-8 rounded-lg border flex items-center justify-center shrink-0',
+                selectedTypeFilter === 'CATEGORIES' && uncategorizedItems.length > 0
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400'
+                  : 'bg-blue-50 dark:bg-blue-500/15 border-blue-200/70 dark:border-blue-500/25 text-blue-600 dark:text-blue-400'
+              )}
+            >
+              {selectedTypeFilter === 'CATEGORIES' ? <FolderMinus size={16} /> : <Clock size={16} />}
             </div>
-            <div>
-              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
                 {selectedTypeFilter === 'CATEGORIES' ? 'Uncategorized Items' : 'Services & Fees'}
               </p>
-              <p className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
+              <p className="text-xl font-semibold text-zinc-900 dark:text-white tabular-nums mt-0.5">
                 {selectedTypeFilter === 'CATEGORIES' ? uncategorizedItems.length : servicesFeesCount}
               </p>
             </div>
           </div>
 
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-6 shadow-xl flex items-center gap-4">
-            <div className="w-12 h-12 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center">
-              {selectedTypeFilter === 'CATEGORIES' ? <Tag size={24} /> : <Gift size={24} />}
+          <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3.5')}>
+            <div className="w-8 h-8 rounded-lg border bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              {selectedTypeFilter === 'CATEGORIES' ? <Tag size={16} /> : <Gift size={16} />}
             </div>
-            <div>
-              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
                 {selectedTypeFilter === 'CATEGORIES' ? 'Total Catalog SKUs' : 'Active Vouchers'}
               </p>
-              <p className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
+              <p className="text-xl font-semibold text-zinc-900 dark:text-white tabular-nums mt-0.5">
                 {selectedTypeFilter === 'CATEGORIES' ? totalCount : activeVouchersCount}
               </p>
             </div>
@@ -839,100 +868,113 @@ export const PricingCatalogSettings = () => {
 
         {/* List Controls */}
         {selectedTypeFilter !== 'CATEGORIES' && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl p-4 border border-white/20 dark:border-white/5 rounded-3xl shadow-xl">
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto flex-1">
-            <div className="relative flex-1 w-full sm:w-80">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-              <input
-                type="text"
-                placeholder={selectedTypeFilter === 'VOUCHERS' ? "Search voucher code or notes..." : "Search name, category, SKU, barcode..."}
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              />
-            </div>
-
-            {selectedTypeFilter !== 'VOUCHERS' && distinctCategories.length > 0 && (
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Folder size={15} className="text-zinc-400 shrink-0 hidden sm:block" />
-                <select
-                  value={selectedCategoryFilter}
-                  onChange={e => setSelectedCategoryFilter(e.target.value)}
-                  className="bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-3 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
-                >
-                  <option value="ALL">All Categories ({distinctCategories.length})</option>
-                  {distinctCategories.map(cat => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+          <div className={cn(CONFIGURE_CARD, 'p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3')}>
+            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto flex-1">
+              <div className="relative flex-1 w-full sm:max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+                <input
+                  type="text"
+                  placeholder={selectedTypeFilter === 'VOUCHERS' ? 'Search voucher code or notes...' : 'Search name, category, SKU, barcode...'}
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
-            )}
+
+              {selectedTypeFilter !== 'VOUCHERS' && distinctCategories.length > 0 && (
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <Folder size={14} className="text-zinc-400 shrink-0 hidden sm:block" />
+                  <select
+                    value={selectedCategoryFilter}
+                    onChange={e => setSelectedCategoryFilter(e.target.value)}
+                    className={cn(CONFIGURE_SELECT, 'sm:w-auto min-w-[180px]')}
+                  >
+                    <option value="ALL">All Categories ({distinctCategories.length})</option>
+                    {distinctCategories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
         )}
 
         {/* Content View: VOUCHERS TAB */}
         {selectedTypeFilter === 'VOUCHERS' ? (
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
+          <div className={cn(CONFIGURE_TABLE_WRAP, 'min-h-[300px]')}>
             {vouchersLoading ? (
               <PageLoader variant="compact" label="Loading Gift Cards & Vouchers..." className="py-24" />
             ) : filteredVouchers.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Gift size={48} className="mb-4 opacity-20" />
-                <p className="text-base font-bold">No vouchers or gift cards found</p>
+              <div className="flex flex-col items-center justify-center py-24 text-zinc-500 dark:text-zinc-400">
+                <Gift size={36} className="mb-3 opacity-30" />
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">No vouchers or gift cards found</p>
                 <p className="text-xs max-w-xs text-center mt-1">Issue a new stored-value gift card or discount promo code to get started.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800/80 text-[10px] uppercase tracking-wider text-zinc-400 font-bold bg-zinc-50/50 dark:bg-zinc-900/20">
-                      <th className="py-4 px-6">Voucher Code</th>
-                      <th className="py-4 px-4">Type</th>
-                      <th className="py-4 px-4">Initial Balance</th>
-                      <th className="py-4 px-4">Remaining Balance</th>
-                      <th className="py-4 px-4">Status</th>
-                      <th className="py-4 px-6 text-right">Expires At</th>
+                  <thead className={CONFIGURE_THEAD}>
+                    <tr>
+                      <th className="py-3 px-5">Voucher Code</th>
+                      <th className="py-3 px-4">Type</th>
+                      <th className="py-3 px-4">Initial Balance</th>
+                      <th className="py-3 px-4">Remaining Balance</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-5 text-right">Expires At</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/50">
+                  <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
                     {filteredVouchers.map(v => (
-                      <tr key={v.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors">
-                        <td className="py-4 px-6">
+                      <tr key={v.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors">
+                        <td className="py-3.5 px-5">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-sm bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-lg border border-amber-500/20">
+                            <span className="font-mono font-medium text-xs bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-md border border-amber-200/80 dark:border-amber-500/25">
                               {v.code}
                             </span>
-                            {v.notes && <span className="text-xs text-zinc-400 truncate max-w-[200px]">• {v.notes}</span>}
+                            {v.notes && <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[200px]">• {v.notes}</span>}
                           </div>
                         </td>
-                        <td className="py-4 px-4">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
-                            {v.type.replace('_', ' ')}
+                        <td className="py-3.5 px-4">
+                          <span className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
+                            {v.type === 'GIFT_CARD' ? 'Gift Card' : v.type === 'DISCOUNT_PROMO' ? 'Discount Promo' : 'Store Credit'}
                           </span>
                         </td>
-                        <td className="py-4 px-4 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                          {v.type === 'DISCOUNT_PROMO' && v.discountPercent 
-                            ? `${v.discountPercent}% OFF`
+                        <td className="py-3.5 px-4 text-xs font-semibold text-zinc-700 dark:text-zinc-300 tabular-nums">
+                          {v.type === 'DISCOUNT_PROMO' && v.discountPercent
+                            ? `${v.discountPercent}% off`
                             : new Intl.NumberFormat('en-AU', { style: 'currency', currency: v.currency }).format(v.initialBalance)
                           }
                         </td>
-                        <td className="py-4 px-4 text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                          {v.type === 'DISCOUNT_PROMO' 
-                            ? 'Promo Rate'
+                        <td className="py-3.5 px-4 text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          {v.type === 'DISCOUNT_PROMO'
+                            ? 'Promo rate'
                             : new Intl.NumberFormat('en-AU', { style: 'currency', currency: v.currency }).format(v.currentBalance)
                           }
                         </td>
-                        <td className="py-4 px-4">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            v.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' :
-                            v.status === 'DEPLETED' ? 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20' :
-                            'bg-rose-500/10 text-rose-500 border border-rose-500/20'
-                          }`}>
-                            {v.status}
+                        <td className="py-3.5 px-4">
+                          <span className={cn(
+                            'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                            v.status === 'ACTIVE'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-500/25'
+                              : v.status === 'DEPLETED'
+                              ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700'
+                              : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-500/25'
+                          )}>
+                            {v.status === 'ACTIVE' ? 'Active' : v.status === 'DEPLETED' ? 'Depleted' : v.status === 'EXPIRED' ? 'Expired' : 'Revoked'}
                           </span>
                         </td>
-                        <td className="py-4 px-6 text-right text-xs text-zinc-400">
+                        <td className="py-3.5 px-5 text-right text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                           {v.expiresAt ? new Date(v.expiresAt).toLocaleDateString() : 'Never (Perpetual)'}
                         </td>
                       </tr>
@@ -944,27 +986,31 @@ export const PricingCatalogSettings = () => {
           </div>
         ) : selectedTypeFilter === 'CATEGORIES' ? (
           /* Content View: CATEGORIES & DEPARTMENTS WORKSPACE */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[580px]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[580px]">
             {/* Left Column: Categories List (4 cols) */}
-            <div className="lg:col-span-4 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-5 shadow-xl flex flex-col space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Folder size={16} className="text-indigo-400" /> Categories ({distinctCategories.length})
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">POS menu tabs & sections</p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setNewCategoryNameInput('');
-                    setIsCreateCategoryModalOpen(true);
-                  }}
-                  className="gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-semibold h-8"
-                >
-                  <Plus size={13} /> Add
-                </Button>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'lg:col-span-4 p-4 flex flex-col space-y-3.5')}>
+              <ConfigureCardHeader
+                icon={<Folder size={16} />}
+                tone="indigo"
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    Categories <span className="text-zinc-400 dark:text-zinc-500 font-normal tabular-nums">({distinctCategories.length})</span>
+                  </span>
+                }
+                description="POS menu tabs & sections"
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewCategoryNameInput('');
+                      setIsCreateCategoryModalOpen(true);
+                    }}
+                    className={CONFIGURE_PRIMARY_BTN}
+                  >
+                    <Plus size={13} /> Add
+                  </button>
+                }
+              />
 
               {/* Search filter for categories */}
               <div className="relative">
@@ -974,8 +1020,18 @@ export const PricingCatalogSettings = () => {
                   placeholder="Filter categories..."
                   value={categoryListSearch}
                   onChange={e => setCategoryListSearch(e.target.value)}
-                  className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                 />
+                {categoryListSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryListSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               {/* Categories Scrollable List */}
@@ -994,17 +1050,17 @@ export const PricingCatalogSettings = () => {
                           setSelectedItemIdsInWorkspace([]);
                         }}
                         className={cn(
-                          "p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between group",
+                          'p-2.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-between group',
                           isSelected
-                            ? "bg-indigo-600/10 border-indigo-500/40 text-indigo-400 shadow-sm"
-                            : "bg-white/30 dark:bg-zinc-900/40 border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-400 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300"
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-white dark:bg-zinc-900/60 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-zinc-700 dark:text-zinc-300'
                         )}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <Folder size={16} className={cn(isSelected ? "text-indigo-400" : "text-zinc-400 group-hover:text-indigo-400")} />
+                          <Folder size={15} className={cn(isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400 group-hover:text-indigo-500 dark:group-hover:text-indigo-400')} />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold truncate text-zinc-900 dark:text-white">{cat}</p>
-                            <p className="text-[10px] text-zinc-400">{count} {count === 1 ? 'item' : 'items'}</p>
+                            <p className="text-xs font-semibold truncate text-zinc-900 dark:text-white">{cat}</p>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">{count} {count === 1 ? 'item' : 'items'}</p>
                           </div>
                         </div>
 
@@ -1016,7 +1072,7 @@ export const PricingCatalogSettings = () => {
                               setRenamingCategory({ old: cat, new: cat });
                               setIsCategoryManagerOpen(true);
                             }}
-                            className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-700/50 cursor-pointer"
+                            className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 cursor-pointer transition-colors"
                             title="Rename"
                           >
                             <Edit3 size={12} />
@@ -1027,7 +1083,7 @@ export const PricingCatalogSettings = () => {
                               e.stopPropagation();
                               handleDeleteCategory(cat);
                             }}
-                            className="p-1 rounded-md text-zinc-400 hover:text-rose-400 hover:bg-zinc-700/50 cursor-pointer"
+                            className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer transition-colors"
                             title="Delete category"
                           >
                             <Trash2 size={12} />
@@ -1044,21 +1100,21 @@ export const PricingCatalogSettings = () => {
                     setSelectedItemIdsInWorkspace([]);
                   }}
                   className={cn(
-                    "p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between mt-3",
+                    'p-2.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-between mt-3',
                     selectedCategoryInTab === 'UNCATEGORIZED'
-                      ? "bg-amber-500/10 border-amber-500/40 text-amber-400 shadow-sm"
-                      : "bg-amber-500/5 border-amber-500/20 hover:border-amber-500/40 text-zinc-600 dark:text-zinc-400"
+                      ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
+                      : 'bg-amber-50/50 dark:bg-amber-500/5 border-amber-200/70 dark:border-amber-500/20 hover:border-amber-300 dark:hover:border-amber-500/35 text-zinc-700 dark:text-zinc-300'
                   )}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <FolderMinus size={16} className="text-amber-500" />
+                    <FolderMinus size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">Uncategorized Items</p>
-                      <p className="text-[10px] text-zinc-400">{uncategorizedItems.length} items to sort</p>
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-white">Uncategorized Items</p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">{uncategorizedItems.length} items to sort</p>
                     </div>
                   </div>
                   {uncategorizedItems.length > 0 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-mono">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 tabular-nums">
                       {uncategorizedItems.length}
                     </span>
                   )}
@@ -1067,61 +1123,60 @@ export const PricingCatalogSettings = () => {
             </div>
 
             {/* Right Column: Items in Selected Category Workspace (8 cols) */}
-            <div className="lg:col-span-8 bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl p-5 shadow-xl flex flex-col space-y-4">
+            <div className={cn(CONFIGURE_CARD, 'lg:col-span-8 p-4 flex flex-col space-y-4')}>
               {/* Workspace Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-                      {selectedCategoryInTab === 'UNCATEGORIZED' ? 'Uncategorized Items' : selectedCategoryInTab || 'All Items'}
-                    </h2>
-                    <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 font-semibold">
-                      {activeCategoryItems.length} {activeCategoryItems.length === 1 ? 'item' : 'items'}
+              <div className="pb-3.5 border-b border-zinc-200/80 dark:border-zinc-800">
+                <ConfigureCardHeader
+                  title={
+                    <span className="inline-flex items-center gap-2">
+                      <span>{selectedCategoryInTab === 'UNCATEGORIZED' ? 'Uncategorized Items' : selectedCategoryInTab || 'All Items'}</span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/25 tabular-nums">
+                        {activeCategoryItems.length} {activeCategoryItems.length === 1 ? 'item' : 'items'}
+                      </span>
                     </span>
-                  </div>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    {selectedCategoryInTab === 'UNCATEGORIZED'
+                  }
+                  description={
+                    selectedCategoryInTab === 'UNCATEGORIZED'
                       ? 'Items not yet assigned to any category. Select items and move them to a category.'
                       : `Items assigned to "${selectedCategoryInTab}". These appear under this tab in the POS terminal.`
-                    }
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {selectedCategoryInTab !== 'UNCATEGORIZED' && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setRenamingCategory({ old: selectedCategoryInTab, new: selectedCategoryInTab });
-                          setIsCategoryManagerOpen(true);
-                        }}
-                        className="gap-1.5 text-xs border-zinc-200 dark:border-zinc-800 hover:text-white h-8"
-                      >
-                        <Edit3 size={13} /> Rename
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleDeleteCategory(selectedCategoryInTab)}
-                        className="gap-1.5 text-xs text-rose-400 border-zinc-200 dark:border-zinc-800 hover:bg-rose-500/10 hover:border-rose-500/40 h-8"
-                      >
-                        <Trash2 size={13} /> Delete
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setItemIdsToAssignChecklist([]);
-                          setIsAssignItemsModalOpen(true);
-                        }}
-                        className="gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-md shadow-indigo-500/20 h-8"
-                      >
-                        <Plus size={13} /> Assign Items
-                      </Button>
-                    </>
-                  )}
-                </div>
+                  }
+                  actions={
+                    selectedCategoryInTab !== 'UNCATEGORIZED' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingCategory({ old: selectedCategoryInTab, new: selectedCategoryInTab });
+                            setIsCategoryManagerOpen(true);
+                          }}
+                          className={CONFIGURE_SECONDARY_BTN}
+                        >
+                          <Edit3 size={13} /> Rename
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(selectedCategoryInTab)}
+                          className={cn(
+                            CONFIGURE_SECONDARY_BTN,
+                            'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 dark:hover:border-rose-500/40'
+                          )}
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setItemIdsToAssignChecklist([]);
+                            setIsAssignItemsModalOpen(true);
+                          }}
+                          className={CONFIGURE_PRIMARY_BTN}
+                        >
+                          <Plus size={13} /> Assign Items
+                        </button>
+                      </>
+                    ) : undefined
+                  }
+                />
               </div>
 
               {/* Toolbar: Search + Bulk Actions */}
@@ -1133,14 +1188,24 @@ export const PricingCatalogSettings = () => {
                     placeholder="Search items in this section..."
                     value={categoryItemsSearch}
                     onChange={e => setCategoryItemsSearch(e.target.value)}
-                    className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                   />
+                  {categoryItemsSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCategoryItemsSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
 
                 {/* Bulk Actions when checkboxes are checked */}
                 {selectedItemIdsInWorkspace.length > 0 && (
-                  <div className="flex items-center gap-2 bg-indigo-500/10 border border-indigo-500/30 px-3 py-1.5 rounded-xl">
-                    <span className="text-xs font-bold text-indigo-400">
+                  <div className="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 px-3 py-1.5 rounded-lg">
+                    <span className="text-xs font-medium text-indigo-700 dark:text-indigo-300 tabular-nums">
                       {selectedItemIdsInWorkspace.length} selected
                     </span>
 
@@ -1151,7 +1216,7 @@ export const PricingCatalogSettings = () => {
                           e.target.value = '';
                         }
                       }}
-                      className="bg-zinc-800 text-white text-xs rounded-lg px-2 py-1 border border-zinc-700 focus:outline-none"
+                      className={cn(CONFIGURE_SELECT, 'h-7 w-auto text-xs')}
                     >
                       <option value="">Move to...</option>
                       {distinctCategories
@@ -1165,7 +1230,7 @@ export const PricingCatalogSettings = () => {
                       <button
                         type="button"
                         onClick={() => handleBulkRemoveFromCategory(selectedItemIdsInWorkspace)}
-                        className="text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1 hover:bg-rose-500/10 rounded cursor-pointer"
+                        className="text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 font-medium px-2 py-1 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md cursor-pointer transition-colors"
                       >
                         Remove
                       </button>
@@ -1178,158 +1243,162 @@ export const PricingCatalogSettings = () => {
               <div className="flex-1 overflow-y-auto min-h-[300px]">
                 {activeCategoryItems.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center py-20 text-center">
-                    <Folder size={40} className="text-zinc-500 opacity-40 mb-3" />
-                    <p className="text-sm font-bold text-zinc-300">
+                    <Folder size={36} className="text-zinc-400 dark:text-zinc-600 opacity-50 mb-3" />
+                    <p className="text-sm font-semibold text-zinc-900 dark:text-white">
                       {selectedCategoryInTab === 'UNCATEGORIZED' ? 'No uncategorized items' : `No items in "${selectedCategoryInTab}"`}
                     </p>
-                    <p className="text-xs text-zinc-500 max-w-xs mt-1 mb-4">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xs mt-1 mb-4">
                       {selectedCategoryInTab === 'UNCATEGORIZED'
-                        ? 'All catalog items have been assigned to a department or category!'
+                        ? 'All catalog items have been assigned to a department or category.'
                         : 'Assign items to this category so they appear under its tab in POS.'
                       }
                     </p>
                     {selectedCategoryInTab !== 'UNCATEGORIZED' && (
-                      <Button
-                        size="sm"
+                      <button
+                        type="button"
                         onClick={() => {
                           setItemIdsToAssignChecklist([]);
                           setIsAssignItemsModalOpen(true);
                         }}
-                        className="gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                        className={CONFIGURE_PRIMARY_BTN}
                       >
                         <Plus size={14} /> Assign Items Now
-                      </Button>
+                      </button>
                     )}
                   </div>
                 ) : (
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-400 font-bold bg-zinc-50/50 dark:bg-zinc-900/20">
-                        <th className="py-2.5 px-3 w-8">
-                          <input
-                            type="checkbox"
-                            checked={activeCategoryItems.length > 0 && selectedItemIdsInWorkspace.length === activeCategoryItems.length}
-                            onChange={e => {
-                              if (e.target.checked) {
-                                setSelectedItemIdsInWorkspace(activeCategoryItems.map(i => i.id));
-                              } else {
-                                setSelectedItemIdsInWorkspace([]);
-                              }
-                            }}
-                            className="rounded border-zinc-700 bg-zinc-800 text-indigo-600 focus:ring-0"
-                          />
-                        </th>
-                        <th className="py-2.5 px-3">Item Name & SKU</th>
-                        <th className="py-2.5 px-3">Type</th>
-                        <th className="py-2.5 px-3">Price</th>
-                        <th className="py-2.5 px-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/40">
-                      {activeCategoryItems.map(item => {
-                        const isChecked = selectedItemIdsInWorkspace.includes(item.id);
-
-                        return (
-                          <tr key={item.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors">
-                            <td className="py-3 px-3">
+                  <div className={CONFIGURE_TABLE_WRAP}>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead className={CONFIGURE_THEAD}>
+                          <tr>
+                            <th className="py-2.5 px-3 w-8">
                               <input
                                 type="checkbox"
-                                checked={isChecked}
+                                checked={activeCategoryItems.length > 0 && selectedItemIdsInWorkspace.length === activeCategoryItems.length}
                                 onChange={e => {
                                   if (e.target.checked) {
-                                    setSelectedItemIdsInWorkspace(prev => [...prev, item.id]);
+                                    setSelectedItemIdsInWorkspace(activeCategoryItems.map(i => i.id));
                                   } else {
-                                    setSelectedItemIdsInWorkspace(prev => prev.filter(id => id !== item.id));
+                                    setSelectedItemIdsInWorkspace([]);
                                   }
                                 }}
-                                className="rounded border-zinc-700 bg-zinc-800 text-indigo-600 focus:ring-0"
+                                className="rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-indigo-600 focus:ring-indigo-500/20"
                               />
-                            </td>
-                            <td className="py-3 px-3">
-                              <div className="flex items-center gap-2.5">
-                                {item.metadata?.imageUrl ? (
-                                  <img
-                                    src={item.metadata.imageUrl}
-                                    alt={item.name}
-                                    className="w-8 h-8 rounded-lg object-cover border border-zinc-200 dark:border-zinc-800 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 shrink-0">
-                                    <Package size={14} />
-                                  </div>
-                                )}
-                                <div className="min-w-0">
-                                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">{item.name}</p>
-                                  <p className="text-[10px] font-mono text-zinc-400">{item.code}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase bg-zinc-100 dark:bg-white/5 text-zinc-400">
-                                {item.type}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 font-mono font-bold text-xs text-zinc-900 dark:text-white">
-                              ${Number(item.basePrice).toFixed(2)}
-                            </td>
-                            <td className="py-3 px-3 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <select
-                                  value={(item.metadata?.category || '').trim()}
-                                  onChange={e => handleSingleItemCategoryChange(item.id, e.target.value)}
-                                  className="bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] rounded-lg px-2 py-1 font-medium focus:outline-none"
-                                >
-                                  <option value="UNCATEGORIZED">Uncategorized</option>
-                                  {distinctCategories.map(c => (
-                                    <option key={c} value={c}>{c}</option>
-                                  ))}
-                                </select>
-                                {item.metadata?.category && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleBulkRemoveFromCategory([item.id])}
-                                    className="p-1 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer transition-colors"
-                                    title="Remove from category"
-                                  >
-                                    <X size={13} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
+                            </th>
+                            <th className="py-2.5 px-3">Item Name & SKU</th>
+                            <th className="py-2.5 px-3">Type</th>
+                            <th className="py-2.5 px-3">Price</th>
+                            <th className="py-2.5 px-3 text-right">Actions</th>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
+                          {activeCategoryItems.map(item => {
+                            const isChecked = selectedItemIdsInWorkspace.includes(item.id);
+
+                            return (
+                              <tr key={item.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors">
+                                <td className="py-3 px-3">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={e => {
+                                      if (e.target.checked) {
+                                        setSelectedItemIdsInWorkspace(prev => [...prev, item.id]);
+                                      } else {
+                                        setSelectedItemIdsInWorkspace(prev => prev.filter(id => id !== item.id));
+                                      }
+                                    }}
+                                    className="rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-indigo-600 focus:ring-indigo-500/20"
+                                  />
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center gap-2.5">
+                                    {item.metadata?.imageUrl ? (
+                                      <img
+                                        src={item.metadata.imageUrl}
+                                        alt={item.name}
+                                        className="w-8 h-8 rounded-lg object-cover border border-zinc-200/80 dark:border-zinc-800 shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-400 shrink-0">
+                                        <Package size={14} />
+                                      </div>
+                                    )}
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{item.name}</p>
+                                      <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{item.code}</p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300">
+                                    {item.type === 'RECURRING' ? 'Subscription' : item.type.charAt(0) + item.type.slice(1).toLowerCase()}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 font-mono font-semibold text-xs text-zinc-900 dark:text-white tabular-nums">
+                                  ${Number(item.basePrice).toFixed(2)}
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <select
+                                      value={(item.metadata?.category || '').trim()}
+                                      onChange={e => handleSingleItemCategoryChange(item.id, e.target.value)}
+                                      className="h-7 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs rounded-lg px-2 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer"
+                                    >
+                                      <option value="UNCATEGORIZED">Uncategorized</option>
+                                      {distinctCategories.map(c => (
+                                        <option key={c} value={c}>{c}</option>
+                                      ))}
+                                    </select>
+                                    {item.metadata?.category && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkRemoveFromCategory([item.id])}
+                                        className="p-1 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md cursor-pointer transition-colors"
+                                        title="Remove from category"
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
           </div>
         ) : (
           /* Content View: CATALOG ITEMS TABLE */
-          <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-white/20 dark:border-white/5 rounded-3xl overflow-hidden shadow-xl min-h-[300px]">
+          <div className={cn(CONFIGURE_TABLE_WRAP, 'min-h-[300px]')}>
             {loading ? (
               <PageLoader variant="compact" label="Loading Pricing Catalog..." className="py-24" />
             ) : filteredItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-32 text-zinc-400">
-                <Tag size={48} className="mb-4 opacity-20" />
-                <p className="text-base font-bold">No catalog items found</p>
+              <div className="flex flex-col items-center justify-center py-24 text-zinc-500 dark:text-zinc-400">
+                <Tag size={36} className="mb-3 opacity-30" />
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">No catalog items found</p>
                 <p className="text-xs max-w-xs text-center mt-1">Try refining your search or add a new pricing catalog item to get started.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800/80 text-[10px] uppercase tracking-wider text-zinc-400 font-bold bg-zinc-50/50 dark:bg-zinc-900/20">
-                      <th className="py-4 px-6">Name, SKU & Variants</th>
-                      <th className="py-4 px-4">Type</th>
-                      <th className="py-4 px-4">Rate & Structure</th>
-                      <th className="py-4 px-4">GL Account</th>
-                      <th className="py-4 px-4">Status</th>
-                      <th className="py-4 px-6 text-right">Actions</th>
+                  <thead className={CONFIGURE_THEAD}>
+                    <tr>
+                      <th className="py-3 px-5">Name, SKU & Variants</th>
+                      <th className="py-3 px-4">Type</th>
+                      <th className="py-3 px-4">Rate & Structure</th>
+                      <th className="py-3 px-4">GL Account</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/50">
+                  <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
                     {filteredItems.map(item => {
                       const hasVariants = item.variants && item.variants.length > 0;
                       const isExpanded = !!expandedItemIds[item.id];
@@ -1337,13 +1406,14 @@ export const PricingCatalogSettings = () => {
 
                       return (
                         <React.Fragment key={item.id}>
-                          <tr className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors">
-                            <td className="py-4 px-6">
+                          <tr className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors">
+                            <td className="py-3.5 px-5">
                               <div className="flex items-center gap-3">
                                 {hasVariants && (
-                                  <button 
+                                  <button
+                                    type="button"
                                     onClick={() => toggleRowExpanded(item.id)}
-                                    className="p-1 text-zinc-400 hover:text-white transition-colors shrink-0"
+                                    className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-colors shrink-0 cursor-pointer"
                                   >
                                     {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                                   </button>
@@ -1352,31 +1422,31 @@ export const PricingCatalogSettings = () => {
                                   <img
                                     src={item.metadata.imageUrl}
                                     alt={item.name}
-                                    className="w-10 h-10 rounded-xl object-cover border border-zinc-200 dark:border-zinc-800 shrink-0"
+                                    className="w-9 h-9 rounded-lg object-cover border border-zinc-200/80 dark:border-zinc-800 shrink-0"
                                   />
                                 ) : (
-                                  <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 shrink-0">
-                                    <Package size={18} />
+                                  <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-400 shrink-0">
+                                    <Package size={16} />
                                   </div>
                                 )}
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold text-zinc-900 dark:text-white leading-snug truncate">{item.name}</p>
-                                  <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-[10px] font-mono bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded-md uppercase">
+                                  <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-snug truncate">{item.name}</p>
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                    <span className="text-[11px] font-mono bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 px-1.5 py-0.5 rounded-md">
                                       {item.code}
                                     </span>
                                     {item.metadata?.category && (
-                                      <span className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
+                                      <span className="text-[11px] font-medium text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/15 px-1.5 py-0.5 rounded-md border border-violet-200/80 dark:border-violet-500/25">
                                         {item.metadata.category}
                                       </span>
                                     )}
                                     {hasVariants && (
-                                      <span className="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
+                                      <span className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 rounded-md border border-indigo-200/80 dark:border-indigo-500/25 tabular-nums">
                                         {item.variants!.length} Variants
                                       </span>
                                     )}
                                     {item.description && (
-                                      <span className="text-[11px] text-zinc-400 truncate max-w-[200px] md:max-w-[320px]">
+                                      <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[200px] md:max-w-[300px]">
                                         • {item.description}
                                       </span>
                                     )}
@@ -1384,55 +1454,71 @@ export const PricingCatalogSettings = () => {
                                 </div>
                               </div>
                             </td>
-                            <td className="py-4 px-4">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                                item.type === 'PRODUCT' ? 'bg-blue-500/5 border-blue-500/20 text-blue-600 dark:text-blue-400' :
-                                item.type === 'SERVICE' ? 'bg-purple-500/5 border-purple-500/20 text-purple-600 dark:text-purple-400' :
-                                item.type === 'FEE' ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-600 dark:text-emerald-400' :
-                                item.type === 'RECURRING' ? 'bg-teal-500/5 border-teal-500/20 text-teal-600 dark:text-teal-400' :
-                                'bg-rose-500/5 border-rose-500/20 text-rose-600 dark:text-rose-400'
-                              }`}>
-                                {item.type === 'RECURRING' ? 'SUBSCRIPTION' : item.type}
+                            <td className="py-3.5 px-4">
+                              <span className={cn(
+                                'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                                item.type === 'PRODUCT'
+                                  ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200/80 dark:border-blue-500/25 text-blue-700 dark:text-blue-300'
+                                  : item.type === 'SERVICE'
+                                  ? 'bg-violet-50 dark:bg-violet-500/15 border-violet-200/80 dark:border-violet-500/25 text-violet-700 dark:text-violet-300'
+                                  : item.type === 'FEE'
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/80 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                                  : item.type === 'RECURRING'
+                                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/25 text-indigo-700 dark:text-indigo-300'
+                                  : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200/80 dark:border-rose-500/25 text-rose-700 dark:text-rose-300'
+                              )}>
+                                {item.type === 'RECURRING' ? 'Subscription' : item.type.charAt(0) + item.type.slice(1).toLowerCase()}
                               </span>
                             </td>
-                            <td className="py-4 px-4 text-sm font-bold text-zinc-800 dark:text-zinc-200">
+                            <td className="py-3.5 px-4 text-xs font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
                               <div>
                                 <span>{new Intl.NumberFormat('en-AU', { style: 'currency', currency: item.currency }).format(item.basePrice)}</span>
-                                <span className="text-xs text-zinc-400 font-semibold ml-1">
+                                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-normal ml-1">
                                   {item.type === 'SERVICE' && item.priceType === 'TIME' ? `/ ${item.billingBlockMinutes || 15} mins` :
                                    item.type === 'RECURRING' ? `/ ${item.billingIntervalCount && item.billingIntervalCount > 1 ? item.billingIntervalCount + ' ' : ''}${item.billingInterval}` :
                                    item.priceType === 'UNIT' ? '/ unit' : 'Flat'}
                                 </span>
                               </div>
                             </td>
-                            <td className="py-4 px-4">
+                            <td className="py-3.5 px-4">
                               {glAccount ? (
-                                <span className="text-xs font-mono text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-1 rounded">
+                                <span className="text-xs font-mono text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/70 dark:border-zinc-700/70 px-2 py-0.5 rounded-md tabular-nums">
                                   {glAccount.code} {glAccount.name}
                                 </span>
                               ) : (
-                                <span className="text-xs text-zinc-500 italic">4000 Sales Default</span>
+                                <span className="text-xs text-zinc-500 dark:text-zinc-400 italic">4000 Sales Default</span>
                               )}
                             </td>
-                            <td className="py-4 px-4">
-                              <span className={`inline-block w-2 h-2 rounded-full mr-2 ${
-                                item.status === 'active' ? 'bg-green-500' :
-                                item.status === 'draft' ? 'bg-zinc-400' : 'bg-red-500'
-                              }`} />
-                              <span className="text-xs capitalize text-zinc-400">{item.status}</span>
+                            <td className="py-3.5 px-4">
+                              <span className={cn(
+                                'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize',
+                                item.status === 'active'
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-500/25'
+                                  : item.status === 'draft'
+                                  ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-700'
+                                  : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-500/25'
+                              )}>
+                                <span className={cn(
+                                  'w-1.5 h-1.5 rounded-full',
+                                  item.status === 'active' ? 'bg-emerald-500' : item.status === 'draft' ? 'bg-zinc-400' : 'bg-rose-500'
+                                )} />
+                                {item.status}
+                              </span>
                             </td>
-                            <td className="py-4 px-6 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button 
+                            <td className="py-3.5 px-5 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
                                   onClick={() => handleOpenModal(item)}
-                                  className="p-1.5 hover:bg-zinc-100 dark:hover:bg-white/5 rounded-xl text-zinc-400 hover:text-indigo-500 transition-colors"
+                                  className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
                                   title="Edit Item"
                                 >
                                   <Edit3 size={15} />
                                 </button>
-                                <button 
+                                <button
+                                  type="button"
                                   onClick={() => handleDelete(item.id)}
-                                  className="p-1.5 hover:bg-zinc-100 dark:hover:bg-red-500/10 rounded-xl text-zinc-400 hover:text-red-500 transition-colors"
+                                  className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                                   title="Delete Item"
                                 >
                                   <Trash2 size={15} />
@@ -1443,27 +1529,29 @@ export const PricingCatalogSettings = () => {
 
                           {/* Matrix Variants Expandable Sub-table */}
                           {hasVariants && isExpanded && (
-                            <tr className="bg-zinc-950/40 border-y border-zinc-800/40">
-                              <td colSpan={6} className="py-3 px-8">
-                                <div className="space-y-2">
-                                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
-                                    <Barcode size={13} /> Variant Matrix ({item.variants!.length} active SKUs)
+                            <tr className="bg-zinc-50/80 dark:bg-zinc-950/50 border-y border-zinc-200/80 dark:border-zinc-800/70">
+                              <td colSpan={6} className="py-3.5 px-6">
+                                <div className="space-y-2.5">
+                                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 tabular-nums">
+                                    <Barcode size={14} /> Variant Matrix ({item.variants!.length} active SKUs)
                                   </p>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                                     {item.variants!.map((v, idx) => (
-                                      <div key={idx} className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 flex items-center justify-between">
-                                        <div>
-                                          <p className="text-xs font-bold text-white">{v.title}</p>
-                                          <p className="text-[10px] font-mono text-zinc-400 mt-0.5">SKU: {v.sku} {v.barcode && `| Barcode: ${v.barcode}`}</p>
+                                      <div key={idx} className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3 flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{v.title}</p>
+                                          <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                                            SKU: {v.sku} {v.barcode && `| Barcode: ${v.barcode}`}
+                                          </p>
                                         </div>
-                                        <div className="text-right">
-                                          <p className="text-xs font-bold text-emerald-400">
+                                        <div className="text-right shrink-0 tabular-nums">
+                                          <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                                             {v.priceOverride !== null && v.priceOverride !== undefined
                                               ? new Intl.NumberFormat('en-AU', { style: 'currency', currency: item.currency }).format(v.priceOverride)
                                               : `${new Intl.NumberFormat('en-AU', { style: 'currency', currency: item.currency }).format(item.basePrice)} (Base)`
                                             }
                                           </p>
-                                          <p className="text-[10px] text-zinc-500">Cost: ${(v.unitCost || 0).toFixed(2)}</p>
+                                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Cost: ${(v.unitCost || 0).toFixed(2)}</p>
                                         </div>
                                       </div>
                                     ))}
@@ -1488,14 +1576,14 @@ export const PricingCatalogSettings = () => {
           onClose={() => setIsModalOpen(false)}
           title={editingItem ? 'Edit Catalog Item & Variants' : 'Register New Pricing Item'}
         >
-          <form onSubmit={handleSave} className="space-y-5 py-2 text-left max-h-[75vh] overflow-y-auto pr-1">
+          <form onSubmit={handleSave} className="space-y-4 py-2 text-left max-h-[75vh] overflow-y-auto pr-1">
             {/* Product Image / Photo */}
-            <div className="space-y-1.5 p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800">
-              <label className="text-xs font-medium text-zinc-500 block">
+            <div className="space-y-2 p-3.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block">
                 Product Image / Photo
               </label>
               <div className="flex items-center gap-4">
-                <div className="relative w-20 h-20 rounded-2xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 shrink-0 group">
+                <div className="relative w-20 h-20 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center bg-white dark:bg-zinc-900 shrink-0 group">
                   {formData.imageUrl ? (
                     <>
                       <img src={formData.imageUrl} alt="Preview" className="w-full h-full object-cover" />
@@ -1509,14 +1597,14 @@ export const PricingCatalogSettings = () => {
                       </button>
                     </>
                   ) : (
-                    <ImageIcon className="text-zinc-400" size={24} />
+                    <ImageIcon className="text-zinc-400" size={22} />
                   )}
                 </div>
 
                 <div className="flex-1 space-y-2">
                   <div className="flex items-center gap-2">
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors shadow-sm">
-                      <Upload size={14} />
+                    <label className={CONFIGURE_PRIMARY_BTN}>
+                      <Upload size={13} />
                       <span>Upload Photo</span>
                       <input
                         type="file"
@@ -1542,7 +1630,7 @@ export const PricingCatalogSettings = () => {
                         }}
                       />
                     </label>
-                    <span className="text-[11px] text-zinc-400">or paste image link</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">or paste image link</span>
                   </div>
 
                   <input
@@ -1551,24 +1639,24 @@ export const PricingCatalogSettings = () => {
                     value={(formData.imageUrl || '').startsWith('data:') ? 'Image uploaded from device (embedded)' : (formData.imageUrl || '')}
                     disabled={Boolean((formData.imageUrl || '').startsWith('data:'))}
                     onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono disabled:opacity-60"
+                    className={cn(CONFIGURE_INPUT, 'font-mono disabled:opacity-60')}
                   />
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input 
-                label="Item Name" 
-                placeholder="e.g. Tomato Basil Soup / Organic Cotton Tee" 
-                value={formData.name} 
+              <Input
+                label="Item Name"
+                placeholder="e.g. Tomato Basil Soup / Organic Cotton Tee"
+                value={formData.name}
                 onChange={e => setFormData({ ...formData, name: e.target.value })}
                 required
               />
-              <Input 
-                label="Item Base SKU / Code" 
-                placeholder="e.g. SOU-TOM-01 / APP-TEE-01" 
-                value={formData.code} 
+              <Input
+                label="Item Base SKU / Code"
+                placeholder="e.g. SOU-TOM-01 / APP-TEE-01"
+                value={formData.code}
                 onChange={e => setFormData({ ...formData, code: e.target.value.toUpperCase().replace(/\s+/g, '-') })}
                 required
                 disabled={!!editingItem}
@@ -1576,34 +1664,34 @@ export const PricingCatalogSettings = () => {
             </div>
 
             {/* Category / Department */}
-            <div className="space-y-2 p-3.5 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800">
+            <div className="space-y-2 p-3.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-zinc-500 flex items-center gap-1.5">
-                  <Folder size={14} className="text-indigo-400" /> Category / Department
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Folder size={14} className="text-indigo-500 dark:text-indigo-400" /> Category / Department
                 </label>
                 <button
                   type="button"
                   onClick={() => setIsCategoryManagerOpen(true)}
-                  className="text-xs text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 hover:underline cursor-pointer"
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Folder size={12} /> Manage All Categories
                 </button>
               </div>
 
               <div className="relative">
-                <input 
+                <input
                   type="text"
                   list="category-suggestions-list"
                   placeholder="e.g. Soups, Main Meals, Appetisers, Drinks, Apparel, Labour..."
                   value={formData.category}
                   onChange={e => setFormData({ ...formData, category: e.target.value })}
-                  className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-3.5 pr-9 py-2 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium"
+                  className={cn(CONFIGURE_INPUT, 'pr-9')}
                 />
                 {formData.category && (
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, category: '' }))}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-rose-400 p-1 rounded-md cursor-pointer transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-rose-500 p-1 rounded-md cursor-pointer transition-colors"
                     title="Remove category from this item"
                   >
                     <X size={14} />
@@ -1617,23 +1705,23 @@ export const PricingCatalogSettings = () => {
                 ))}
               </datalist>
 
-              <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
                 <span>Groups items into tabs in POS register. Clear input above to unassign.</span>
               </div>
 
               {distinctCategories.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-zinc-200/60 dark:border-zinc-800/60">
-                  <span className="text-[10px] text-zinc-400 font-medium">Quick select:</span>
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Quick select:</span>
                   {distinctCategories.slice(0, 10).map(cat => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, category: cat }))}
                       className={cn(
-                        "text-[10px] px-2 py-0.5 rounded-lg border transition-all cursor-pointer font-medium",
-                        formData.category === cat 
-                          ? "bg-indigo-600 text-white border-indigo-500 shadow-sm" 
-                          : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-indigo-400 hover:text-indigo-400"
+                        'text-[11px] px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer font-medium',
+                        formData.category === cat
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400'
                       )}
                     >
                       {cat}
@@ -1644,57 +1732,57 @@ export const PricingCatalogSettings = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-500">Catalog Type</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Catalog Type</label>
                 <select
                   value={formData.type}
                   onChange={e => {
                     const newType = e.target.value as CatalogItem['type'];
-                    const priceType = 
+                    const priceType =
                       newType === 'PRODUCT' ? 'UNIT' :
                       newType === 'SERVICE' ? 'TIME' : 'FLAT';
                     setFormData({ ...formData, type: newType, priceType });
                   }}
-                  className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-zinc-900 dark:text-white"
+                  className={CONFIGURE_SELECT}
                 >
-                  <option value="PRODUCT">PRODUCT (Physical / Digital Merchandise)</option>
-                  <option value="SERVICE">SERVICE (Billed Time / Labor Consultation)</option>
-                  <option value="FEE">FEE (Procedural Lodgment / Surcharge)</option>
-                  <option value="RECURRING">RECURRING (Subscription / Retainer Plan)</option>
-                  <option value="FINE">FINE (Late Penalty Citation)</option>
+                  <option value="PRODUCT">Product (Physical / Digital Merchandise)</option>
+                  <option value="SERVICE">Service (Billed Time / Labor Consultation)</option>
+                  <option value="FEE">Fee (Procedural Lodgment / Surcharge)</option>
+                  <option value="RECURRING">Recurring (Subscription / Retainer Plan)</option>
+                  <option value="FINE">Fine (Late Penalty Citation)</option>
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-500">Pricing Structure</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Pricing Structure</label>
                 <select
                   value={formData.priceType}
                   onChange={e => setFormData({ ...formData, priceType: e.target.value as CatalogItem['priceType'] })}
-                  className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-zinc-900 dark:text-white"
+                  className={CONFIGURE_SELECT}
                 >
-                  <option value="FLAT">FLAT (Fixed cost item)</option>
-                  <option value="UNIT">UNIT (Quantity scale)</option>
-                  <option value="TIME">TIME (Duration interval)</option>
+                  <option value="FLAT">Flat (Fixed cost item)</option>
+                  <option value="UNIT">Unit (Quantity scale)</option>
+                  <option value="TIME">Time (Duration interval)</option>
                 </select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input 
-                label="Base Retail Price" 
+              <Input
+                label="Base Retail Price"
                 type="number"
                 step="0.01"
-                placeholder="0.00" 
-                value={formData.basePrice} 
+                placeholder="0.00"
+                value={formData.basePrice}
                 onChange={e => setFormData({ ...formData, basePrice: Number(e.target.value) })}
                 required
               />
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-500">Currency</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Currency</label>
                 <select
                   value={formData.currency}
                   onChange={e => setFormData({ ...formData, currency: e.target.value })}
-                  className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-zinc-900 dark:text-white"
+                  className={CONFIGURE_SELECT}
                 >
                   <option value="AUD">AUD ($)</option>
                   <option value="USD">USD ($)</option>
@@ -1706,17 +1794,17 @@ export const PricingCatalogSettings = () => {
             </div>
 
             {/* General Ledger Mapping Section */}
-            <div className="bg-zinc-50 dark:bg-white/5 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+            <div className="bg-zinc-50/80 dark:bg-zinc-950/50 p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+              <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                 <ShieldCheck size={14} /> General Ledger & Tax Mapping
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-400">Sales / Revenue Account</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Sales / Revenue Account</label>
                   <select
                     value={formData.revenueAccountId}
                     onChange={e => setFormData({ ...formData, revenueAccountId: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="">Default 4000 (Sales Revenue)</option>
                     {accounts.filter(a => a.type === 'REVENUE').map(a => (
@@ -1725,12 +1813,12 @@ export const PricingCatalogSettings = () => {
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-400">Default Tax Rate</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Default Tax Rate</label>
                   <select
                     value={formData.defaultTaxRateId}
                     onChange={e => setFormData({ ...formData, defaultTaxRateId: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="">Standard Rate</option>
                     {taxRates.map(t => (
@@ -1741,13 +1829,13 @@ export const PricingCatalogSettings = () => {
               </div>
 
               {formData.type === 'PRODUCT' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-zinc-400">COGS Account</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">COGS Account</label>
                     <select
                       value={formData.cogsAccountId}
                       onChange={e => setFormData({ ...formData, cogsAccountId: e.target.value })}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                      className={CONFIGURE_SELECT}
                     >
                       <option value="">Default 5000 (Cost of Goods Sold)</option>
                       {accounts.filter(a => a.type === 'EXPENSE').map(a => (
@@ -1755,12 +1843,12 @@ export const PricingCatalogSettings = () => {
                       ))}
                     </select>
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-zinc-400">Inventory Asset Account</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Inventory Asset Account</label>
                     <select
                       value={formData.inventoryAssetAccountId}
                       onChange={e => setFormData({ ...formData, inventoryAssetAccountId: e.target.value })}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                      className={CONFIGURE_SELECT}
                     >
                       <option value="">Default 1020 (Inventory Stock on Hand)</option>
                       {accounts.filter(a => a.type === 'ASSET').map(a => (
@@ -1773,83 +1861,84 @@ export const PricingCatalogSettings = () => {
             </div>
 
             {/* Matrix Variants Authoring */}
-            <div className="bg-zinc-50 dark:bg-white/5 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-zinc-50/80 dark:bg-zinc-950/50 p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Layers size={14} className="text-indigo-400" /> Matrix Variants & Barcodes
+                  <p className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                    <Layers size={14} className="text-indigo-500 dark:text-indigo-400" /> Matrix Variants & Barcodes
                   </p>
-                  <p className="text-[11px] text-zinc-400">Add SKUs for sizing, color, or packages with custom barcodes & cost.</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Add SKUs for sizing, color, or packages with custom barcodes & cost.</p>
                 </div>
                 <button
                   type="button"
                   onClick={handleAddVariant}
-                  className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 transition-all"
+                  className={CONFIGURE_PRIMARY_BTN}
                 >
-                  <Plus size={14} /> Add Variant
+                  <Plus size={13} /> Add Variant
                 </button>
               </div>
 
               {formData.variants.length > 0 ? (
-                <div className="space-y-2 pt-2">
+                <div className="space-y-2 pt-1">
                   {formData.variants.map((v, idx) => (
-                    <div key={idx} className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
-                      <div className="sm:col-span-1">
-                        <label className="text-xs text-zinc-400 font-medium">SKU</label>
+                    <div key={idx} className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end">
+                      <div className="sm:col-span-1 space-y-1">
+                        <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">SKU</label>
                         <input
                           type="text"
                           required
                           value={v.sku}
                           onChange={e => handleVariantChange(idx, 'sku', e.target.value)}
-                          className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-white"
+                          className={cn(CONFIGURE_INPUT, 'h-8 px-2.5 font-mono')}
                         />
                       </div>
-                      <div className="sm:col-span-1">
-                        <label className="text-xs text-zinc-400 font-medium">Title / Option</label>
+                      <div className="sm:col-span-1 space-y-1">
+                        <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Title / Option</label>
                         <input
                           type="text"
                           required
                           value={v.title}
                           onChange={e => handleVariantChange(idx, 'title', e.target.value)}
-                          className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-white"
+                          className={cn(CONFIGURE_INPUT, 'h-8 px-2.5')}
                         />
                       </div>
-                      <div className="sm:col-span-1">
-                        <label className="text-xs text-zinc-400 font-medium">Barcode</label>
+                      <div className="sm:col-span-1 space-y-1">
+                        <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Barcode</label>
                         <input
                           type="text"
                           placeholder="e.g. 93123456789"
                           value={v.barcode || ''}
                           onChange={e => handleVariantChange(idx, 'barcode', e.target.value)}
-                          className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-white"
+                          className={cn(CONFIGURE_INPUT, 'h-8 px-2.5 font-mono')}
                         />
                       </div>
-                      <div className="sm:col-span-1">
-                        <label className="text-xs text-zinc-400 font-medium">Price Override ($)</label>
+                      <div className="sm:col-span-1 space-y-1">
+                        <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Price Override ($)</label>
                         <input
                           type="number"
                           step="0.01"
                           placeholder="Default base"
                           value={v.priceOverride !== null && v.priceOverride !== undefined ? v.priceOverride : ''}
                           onChange={e => handleVariantChange(idx, 'priceOverride', e.target.value === '' ? null : Number(e.target.value))}
-                          className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-white"
+                          className={cn(CONFIGURE_INPUT, 'h-8 px-2.5 tabular-nums')}
                         />
                       </div>
-                      <div className="sm:col-span-1 flex items-center justify-between gap-2 pt-3 sm:pt-0">
-                        <div className="flex-1">
-                          <label className="text-xs text-zinc-400 font-medium">Unit Cost ($)</label>
+                      <div className="sm:col-span-1 flex items-end justify-between gap-1.5">
+                        <div className="flex-1 space-y-1">
+                          <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Unit Cost ($)</label>
                           <input
                             type="number"
                             step="0.01"
                             value={v.unitCost || 0}
                             onChange={e => handleVariantChange(idx, 'unitCost', Number(e.target.value))}
-                            className="w-full px-2 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-white"
+                            className={cn(CONFIGURE_INPUT, 'h-8 px-2.5 tabular-nums')}
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => handleRemoveVariant(idx)}
-                          className="p-1.5 text-zinc-500 hover:text-red-400 transition-colors mt-3"
+                          className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+                          title="Remove variant"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1858,14 +1947,14 @@ export const PricingCatalogSettings = () => {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-zinc-500 italic text-center py-2">No variants created. This item will sell under its primary SKU and rate.</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 italic text-center py-2">No variants created. This item will sell under its primary SKU and rate.</p>
               )}
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-500">Description</label>
-              <textarea 
-                className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Description</label>
+              <textarea
+                className={cn(CONFIGURE_INPUT, 'h-auto py-2')}
                 rows={2}
                 placeholder="Product description, inclusions or service details..."
                 value={formData.description}
@@ -1873,11 +1962,21 @@ export const PricingCatalogSettings = () => {
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="ghost" type="button" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className={CONFIGURE_SECONDARY_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className={CONFIGURE_PRIMARY_BTN}
+              >
                 {saving ? 'Saving...' : 'Save Catalog Item'}
-              </Button>
+              </button>
             </div>
           </form>
         </Modal>
@@ -1889,21 +1988,21 @@ export const PricingCatalogSettings = () => {
           title="Issue Voucher or Stored-Value Gift Card"
         >
           <form onSubmit={handleIssueVoucher} className="space-y-4 py-2 text-left">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-500">Voucher Classification</label>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Voucher Classification</label>
               <select
                 value={voucherFormData.type}
                 onChange={e => setVoucherFormData({ ...voucherFormData, type: e.target.value as any })}
-                className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 text-sm font-medium text-white"
+                className={CONFIGURE_SELECT}
               >
-                <option value="GIFT_CARD">GIFT CARD (Stored-Value Prepaid Balance)</option>
-                <option value="DISCOUNT_PROMO">DISCOUNT PROMO (% Percentage Rate Promotion)</option>
-                <option value="STORE_CREDIT">STORE CREDIT (Customer Account Credit)</option>
+                <option value="GIFT_CARD">Gift Card (Stored-Value Prepaid Balance)</option>
+                <option value="DISCOUNT_PROMO">Discount Promo (% Percentage Rate Promotion)</option>
+                <option value="STORE_CREDIT">Store Credit (Customer Account Credit)</option>
               </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input 
+              <Input
                 label="Custom Code (Leave blank for auto-generate)"
                 placeholder="e.g. WELCOME-100"
                 value={voucherFormData.code}
@@ -1911,7 +2010,7 @@ export const PricingCatalogSettings = () => {
               />
 
               {voucherFormData.type === 'DISCOUNT_PROMO' ? (
-                <Input 
+                <Input
                   label="Discount Percentage (%)"
                   type="number"
                   min="1"
@@ -1921,7 +2020,7 @@ export const PricingCatalogSettings = () => {
                   required
                 />
               ) : (
-                <Input 
+                <Input
                   label="Initial Balance ($ AUD)"
                   type="number"
                   step="0.01"
@@ -1933,13 +2032,13 @@ export const PricingCatalogSettings = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input 
+              <Input
                 label="Expiry Date (Optional)"
                 type="date"
                 value={voucherFormData.expiresAt}
                 onChange={e => setVoucherFormData({ ...voucherFormData, expiresAt: e.target.value })}
               />
-              <Input 
+              <Input
                 label="Internal Reference / Notes"
                 placeholder="e.g. VIP Customer Promo"
                 value={voucherFormData.notes}
@@ -1947,18 +2046,28 @@ export const PricingCatalogSettings = () => {
               />
             </div>
 
-            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300">
-              <p className="font-bold flex items-center gap-1.5"><CreditCard size={14} /> General Ledger Treatment</p>
-              <p className="text-[11px] text-amber-200/80 mt-1">
+            <div className="p-3.5 bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 rounded-xl text-xs text-amber-800 dark:text-amber-300">
+              <p className="font-semibold flex items-center gap-1.5"><CreditCard size={14} /> General Ledger Treatment</p>
+              <p className="text-xs text-amber-700 dark:text-amber-200/80 mt-1 leading-relaxed">
                 Issuing a stored-value gift card credits <strong>2050 Deferred Revenue / Gift Card Liability</strong>. When redeemed in POS or Online Checkout, it reliefs liability into sales revenue.
               </p>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="ghost" type="button" onClick={() => setIsVoucherModalOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving} className="bg-amber-600 hover:bg-amber-500 text-white">
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setIsVoucherModalOpen(false)}
+                className={CONFIGURE_SECONDARY_BTN}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className={cn(CONFIGURE_PRIMARY_BTN, 'bg-amber-600 hover:bg-amber-700')}
+              >
                 {saving ? 'Issuing...' : 'Issue Voucher'}
-              </Button>
+              </button>
             </div>
           </form>
         </Modal>
@@ -1978,11 +2087,11 @@ export const PricingCatalogSettings = () => {
             </p>
 
             {distinctCategories.length === 0 ? (
-              <div className="p-8 text-center rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800 space-y-2">
-                <Folder size={32} className="mx-auto text-zinc-400 dark:text-zinc-600" />
-                <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">No Categories Found</p>
+              <div className="p-8 text-center rounded-xl bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 space-y-2">
+                <Folder size={28} className="mx-auto text-zinc-400 dark:text-zinc-600" />
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">No Categories Found</p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-                  To create a category, edit or create any catalog item and enter a category name (e.g. "Main Meals", "Beverages", "Soups").
+                  To create a category, edit or create any catalog item and enter a category name (e.g. &quot;Main Meals&quot;, &quot;Beverages&quot;, &quot;Soups&quot;).
                 </p>
               </div>
             ) : (
@@ -1994,9 +2103,9 @@ export const PricingCatalogSettings = () => {
                   const isEditing = renamingCategory?.old === cat;
 
                   return (
-                    <div 
-                      key={cat} 
-                      className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3"
+                    <div
+                      key={cat}
+                      className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3"
                     >
                       {isEditing ? (
                         <div className="flex items-center gap-2 flex-1">
@@ -2004,7 +2113,7 @@ export const PricingCatalogSettings = () => {
                             type="text"
                             value={renamingCategory.new}
                             onChange={e => setRenamingCategory({ ...renamingCategory, new: e.target.value })}
-                            className="flex-1 bg-white dark:bg-zinc-800 border border-indigo-500 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none"
+                            className={cn(CONFIGURE_INPUT, 'h-8 flex-1')}
                             placeholder="New category name"
                             autoFocus
                             onKeyDown={e => {
@@ -2015,37 +2124,36 @@ export const PricingCatalogSettings = () => {
                               }
                             }}
                           />
-                          <Button
-                            size="sm"
+                          <button
+                            type="button"
                             disabled={categoryActionLoading || !renamingCategory.new.trim()}
                             onClick={() => handleRenameCategory(cat, renamingCategory.new)}
-                            className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-3 py-1.5 h-auto font-semibold"
+                            className={CONFIGURE_PRIMARY_BTN}
                           >
                             Save
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setRenamingCategory(null)}
-                            className="text-xs px-2.5 py-1.5 h-auto text-zinc-400 hover:text-white"
+                            className={CONFIGURE_SECONDARY_BTN}
                           >
                             Cancel
-                          </Button>
+                          </button>
                         </div>
                       ) : (
                         <>
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-sm font-bold text-zinc-900 dark:text-white">{cat}</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-semibold">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{cat}</span>
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
                               {itemCount} {itemCount === 1 ? 'item' : 'items'}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => setRenamingCategory({ old: cat, new: cat })}
-                              className="text-xs px-2.5 py-1 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-indigo-600 hover:text-white text-zinc-700 dark:text-zinc-300 font-medium transition-colors flex items-center gap-1 cursor-pointer"
+                              className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-2.5')}
                               title="Rename this category across all items"
                             >
                               <Edit3 size={12} />
@@ -2056,10 +2164,10 @@ export const PricingCatalogSettings = () => {
                               type="button"
                               disabled={categoryActionLoading}
                               onClick={() => handleDeleteCategory(cat)}
-                              className="text-xs p-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-rose-600 text-zinc-500 dark:text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                              className="h-7 w-7 inline-flex items-center justify-center rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 dark:hover:border-rose-500/40 text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                               title="Delete this category from all items"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={12} />
                             </button>
                           </div>
                         </>
@@ -2070,16 +2178,17 @@ export const PricingCatalogSettings = () => {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-zinc-200 dark:border-zinc-800">
-              <Button
-                variant="outline"
+            <div className="flex justify-end pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+              <button
+                type="button"
                 onClick={() => {
                   setIsCategoryManagerOpen(false);
                   setRenamingCategory(null);
                 }}
+                className={CONFIGURE_SECONDARY_BTN}
               >
                 Done
-              </Button>
+              </button>
             </div>
           </div>
         </Modal>
@@ -2096,19 +2205,29 @@ export const PricingCatalogSettings = () => {
         >
           <div className="space-y-4 py-1 text-left">
             <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              Select catalog items to assign to <strong>{selectedCategoryInTab}</strong>. Any items currently in another category will be moved.
+              Select catalog items to assign to <strong className="text-zinc-900 dark:text-white">{selectedCategoryInTab}</strong>. Any items currently in another category will be moved.
             </p>
 
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Search by name, SKU, or type..."
                   value={assignSearchQuery}
                   onChange={e => setAssignSearchQuery(e.target.value)}
-                  className="w-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                 />
+                {assignSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setAssignSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               <button
@@ -2124,13 +2243,13 @@ export const PricingCatalogSettings = () => {
                     setItemIdsToAssignChecklist(filtered.map(i => i.id));
                   }
                 }}
-                className="text-xs font-semibold text-indigo-500 hover:text-indigo-400 px-2 py-1 rounded cursor-pointer shrink-0"
+                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline px-2 py-1 rounded-md cursor-pointer shrink-0"
               >
                 {itemIdsToAssignChecklist.length > 0 ? 'Deselect All' : 'Select All'}
               </button>
             </div>
 
-            <div className="max-h-[340px] overflow-y-auto space-y-1 pr-1 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2 bg-zinc-50 dark:bg-zinc-900/60">
+            <div className="max-h-[340px] overflow-y-auto space-y-1 pr-1 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-2 bg-zinc-50 dark:bg-zinc-950/50">
               {items
                 .filter(i => {
                   const q = assignSearchQuery.toLowerCase().trim();
@@ -2145,10 +2264,10 @@ export const PricingCatalogSettings = () => {
                     <label
                       key={item.id}
                       className={cn(
-                        "p-2.5 rounded-lg border transition-all flex items-center justify-between cursor-pointer select-none",
+                        'p-2.5 rounded-lg border transition-colors flex items-center justify-between cursor-pointer select-none',
                         isChecked
-                          ? "bg-indigo-600/15 border-indigo-500/40 text-zinc-900 dark:text-white"
-                          : "bg-white/40 dark:bg-zinc-800/40 border-transparent hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300"
+                          ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/35 text-zinc-900 dark:text-white'
+                          : 'bg-white dark:bg-zinc-900/60 border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300'
                       )}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -2162,21 +2281,21 @@ export const PricingCatalogSettings = () => {
                               setItemIdsToAssignChecklist(prev => prev.filter(id => id !== item.id));
                             }
                           }}
-                          className="rounded border-zinc-700 bg-zinc-800 text-indigo-600 focus:ring-0"
+                          className="rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-indigo-600 focus:ring-indigo-500/20"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold truncate text-zinc-900 dark:text-white">{item.name}</p>
-                          <p className="text-[10px] font-mono text-zinc-400">{item.code} • ${Number(item.basePrice).toFixed(2)}</p>
+                          <p className="text-xs font-semibold truncate text-zinc-900 dark:text-white">{item.name}</p>
+                          <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">{item.code} • ${Number(item.basePrice).toFixed(2)}</p>
                         </div>
                       </div>
 
                       <div className="text-right shrink-0 ml-2">
                         {isAlreadyInThisCat ? (
-                          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-200/80 dark:border-emerald-500/25">
                             Already assigned
                           </span>
                         ) : (
-                          <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 rounded-full">
+                          <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 px-2 py-0.5 rounded-full">
                             Current: {currentCat}
                           </span>
                         )}
@@ -2186,28 +2305,29 @@ export const PricingCatalogSettings = () => {
                 })}
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+            <div className="flex items-center justify-between pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium tabular-nums">
                 {itemIdsToAssignChecklist.length} item(s) selected
               </span>
               <div className="flex gap-2">
-                <Button
-                  variant="ghost"
+                <button
                   type="button"
                   onClick={() => {
                     setIsAssignItemsModalOpen(false);
                     setItemIdsToAssignChecklist([]);
                   }}
+                  className={CONFIGURE_SECONDARY_BTN}
                 >
                   Cancel
-                </Button>
-                <Button
+                </button>
+                <button
+                  type="button"
                   disabled={categoryActionLoading || itemIdsToAssignChecklist.length === 0}
                   onClick={() => handleBulkAssign(selectedCategoryInTab, itemIdsToAssignChecklist)}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                  className={CONFIGURE_PRIMARY_BTN}
                 >
                   {categoryActionLoading ? 'Assigning...' : `Assign ${itemIdsToAssignChecklist.length} Items`}
-                </Button>
+                </button>
               </div>
             </div>
           </div>
@@ -2241,24 +2361,25 @@ export const PricingCatalogSettings = () => {
               }}
             />
 
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                variant="ghost"
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+              <button
                 type="button"
                 onClick={() => {
                   setIsCreateCategoryModalOpen(false);
                   setNewCategoryNameInput('');
                 }}
+                className={CONFIGURE_SECONDARY_BTN}
               >
                 Cancel
-              </Button>
-              <Button
+              </button>
+              <button
+                type="button"
                 onClick={handleCreateNewCategory}
                 disabled={!newCategoryNameInput.trim()}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                className={CONFIGURE_PRIMARY_BTN}
               >
                 Create Category & Assign Items
-              </Button>
+              </button>
             </div>
           </div>
         </Modal>

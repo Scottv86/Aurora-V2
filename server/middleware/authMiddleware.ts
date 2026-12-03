@@ -1,7 +1,25 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { supabaseAdmin } from '../lib/supabaseAdmin';
 import { globalPrisma } from '../lib/prisma';
 import { resolveEffectivePolicies, EffectivePolicies } from '../lib/permissions';
+
+// Short-lived in-memory auth cache (60s TTL) to eliminate redundant GoTrue + 3-table Prisma lookups per HTTP request
+const AUTH_CACHE_TTL_MS = 60_000;
+const AUTH_CACHE_MAX_ENTRIES = 1000;
+const authContextCache = new Map<string, { expiresAt: number; user: AuthRequest['user'] }>();
+
+export function invalidateAuthCache(userId?: string) {
+  if (!userId) {
+    authContextCache.clear();
+    return;
+  }
+  for (const [key, entry] of authContextCache.entries()) {
+    if (entry.user?.uid === userId || entry.user?.id === userId) {
+      authContextCache.delete(key);
+    }
+  }
+}
 
 export interface AuthRequest extends Request {
   user?: {
@@ -88,6 +106,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
   if (!token || token === 'undefined' || token === 'null') {
     return res.status(401).json({ error: 'Unauthorized: Missing or invalid token' });
+  }
+
+  const requestedTenantIdHeader = (req.headers['x-tenant-id'] as string) || '';
+  const cacheKey = `${crypto.createHash('sha256').update(token).digest('hex')}:${requestedTenantIdHeader}`;
+  const cachedAuth = authContextCache.get(cacheKey);
+  if (cachedAuth && cachedAuth.expiresAt > Date.now()) {
+    req.user = cachedAuth.user;
+    return next();
   }
 
   try {
@@ -227,6 +253,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       effectivePolicies,
       avatarUrl: avatarUrl || undefined
     };
+
+    if (authContextCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+      authContextCache.clear();
+    }
+    authContextCache.set(cacheKey, {
+      expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+      user: req.user
+    });
 
     next();
   } catch (error: any) {

@@ -257,13 +257,25 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 
                 {isOpen && (
                   <div className="absolute left-0 top-full mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-                    <input
-                      type="text"
-                      placeholder="Find team member..."
-                      value={userSearchText}
-                      onChange={(e) => setUserSearchText(e.target.value)}
-                      className="w-full px-2.5 py-1.5 mb-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                    />
+                    <div className="relative mb-2">
+                      <input
+                        type="text"
+                        placeholder="Find team member..."
+                        value={userSearchText}
+                        onChange={(e) => setUserSearchText(e.target.value)}
+                        className="w-full pl-2.5 pr-7 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                      />
+                      {userSearchText && (
+                        <button
+                          type="button"
+                          onClick={() => setUserSearchText('')}
+                          aria-label="Clear search"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
                     <div className="max-h-48 overflow-y-auto space-y-0.5 custom-scrollbar">
                       <button
                         onClick={() => {
@@ -529,13 +541,25 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
                 {isOpen && (
                   <div className="absolute left-0 top-full mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     {rawOptions.length > 5 && (
-                      <input
-                        type="text"
-                        placeholder="Search options..."
-                        value={selectSearchText}
-                        onChange={(e) => setSelectSearchText(e.target.value)}
-                        className="w-full px-2.5 py-1.5 mb-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-                      />
+                      <div className="relative mb-2">
+                        <input
+                          type="text"
+                          placeholder="Search options..."
+                          value={selectSearchText}
+                          onChange={(e) => setSelectSearchText(e.target.value)}
+                          className="w-full pl-2.5 pr-7 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                        />
+                        {selectSearchText && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectSearchText('')}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
                     )}
 
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-zinc-100 dark:border-zinc-800 text-[10px]">

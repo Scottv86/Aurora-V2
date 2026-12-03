@@ -12,9 +12,9 @@ import { CreateTeamModal } from '../../components/Settings/Workforce/CreateTeamM
 import { ResourceDispatchBoard } from '../../components/Settings/Workforce/ResourceDispatchBoard';
 import { LayoutGrid, Users, ShieldCheck, Filter, Plus, Network, Shield, Activity, Bot, Sparkles, CalendarDays } from 'lucide-react';
 import { useCapabilities } from '../../hooks/useCapabilities';
-import { Button } from '../../components/UI/Primitives';
 import { LicenseGate, LicenseRestrictedPlaceholder } from '../../components/Auth/LicenseGate';
 import { AgentBuilderStudio } from '../../components/Builders/AgentBuilder/AgentBuilderStudio';
+import { CONFIGURE_PRIMARY_BTN, CONFIGURE_SECONDARY_BTN } from '../../components/Settings/ConfigurePrimitives';
 import { cn } from '../../lib/utils';
 
 export const WorkforcePage = () => {
@@ -28,8 +28,10 @@ export const WorkforcePage = () => {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['people', 'agents', 'teams', 'positions', 'groups', 'visualizer', 'audit'].includes(tab)) {
+    if (tab && validTabs.includes(tab)) {
       setActiveTab(tab);
+    } else if (!tab) {
+      setActiveTab('people');
     }
   }, [searchParams]);
   
@@ -110,6 +112,7 @@ export const WorkforcePage = () => {
         icon={Users}
         items={subNavItems}
         activeId={activeTab}
+        fullBleed={activeTab === 'visualizer'}
         onTabChange={(id) => { 
           setActiveTab(id); 
           setActiveFilter('all'); 
@@ -124,94 +127,100 @@ export const WorkforcePage = () => {
           });
         }}
         actions={
-          <div className="flex items-center gap-3">
-
+          <div className="flex items-center gap-2">
+            {activeTab !== 'visualizer' && (
             <div className="relative">
-              <button 
+              <button
+                type="button"
                 onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}
                 className={cn(
-                  "flex h-9 items-center gap-2 px-4 rounded-xl border transition-all active:scale-95 shadow-sm text-[10px] font-bold uppercase tracking-widest",
-                  activeFilter !== 'all' 
-                    ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-500/10" 
-                    : "border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-white/5 dark:backdrop-blur-md"
+                  CONFIGURE_SECONDARY_BTN,
+                  activeFilter !== 'all' &&
+                    'border-indigo-300 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70 dark:hover:bg-indigo-500/20'
                 )}
               >
-                <Filter size={14} /> 
-                {activeFilter === 'all' ? 'Filter' : filterOptions.find(o => o.id === activeFilter)?.label || 'Filtered'}
+                <Filter size={13} />
+                <span>
+                  {activeFilter === 'all'
+                    ? 'Filter'
+                    : filterOptions.find(o => o.id === activeFilter)?.label || 'Filtered'}
+                </span>
               </button>
 
               {isFilterMenuOpen && (
                 <>
-                  <div 
-                    className="fixed inset-0 z-40" 
-                    onClick={() => setIsFilterMenuOpen(false)} 
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsFilterMenuOpen(false)}
                   />
-                  <div className="absolute right-0 top-11 z-50 w-56 rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl animate-in fade-in zoom-in-95 duration-200 dark:border-zinc-800 dark:bg-zinc-900/60 dark:backdrop-blur-xl">
-                    <div className="mb-2 px-3 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">
-                      Filter by Status & Type
+                  <div className="absolute right-0 top-10 z-50 w-56 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-1.5 shadow-sm animate-in fade-in zoom-in-95 duration-150">
+                    <div className="mb-1 px-2.5 py-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-b border-zinc-100 dark:border-zinc-800">
+                      Filter by status &amp; type
                     </div>
                     {filterOptions.map(option => (
                       <button
+                        type="button"
                         key={option.id}
                         onClick={() => {
                           setActiveFilter(option.id);
                           setIsFilterMenuOpen(false);
                         }}
                         className={cn(
-                          "flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition-colors",
+                          'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                           activeFilter === option.id
-                            ? "bg-blue-50 text-blue-600 dark:bg-blue-500/10"
-                            : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                            : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/80'
                         )}
                       >
-                        {option.label}
-                        {activeFilter === option.id && <div className="h-1.5 w-1.5 rounded-full bg-blue-500" />}
+                        <span>{option.label}</span>
+                        {activeFilter === option.id && (
+                          <div className="h-1.5 w-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                        )}
                       </button>
                     ))}
                   </div>
                 </>
               )}
             </div>
+            )}
 
             {activeTab === 'agents' ? (
               <div className="flex items-center gap-2">
-                <Button 
-                  variant="secondary" 
-                  size="sm"
-                  className="gap-1.5 px-4 font-bold h-9 border-zinc-200 dark:border-zinc-700"
+                <button
+                  type="button"
+                  className={CONFIGURE_SECONDARY_BTN}
                   onClick={() => { setOnboardingType('agent'); setIsOnboardingOpen(true); }}
                 >
                   <Plus size={14} /> Quick Provision
-                </Button>
-                <Button 
-                  variant="primary" 
-                  size="sm"
-                  className="gap-2 shadow-lg shadow-indigo-500/20 px-5 font-bold h-9 bg-indigo-600 hover:bg-indigo-700 text-white"
+                </button>
+                <button
+                  type="button"
+                  className={CONFIGURE_PRIMARY_BTN}
                   onClick={() => setIsAgentStudioOpen(true)}
                 >
-                  <Sparkles size={15} /> Agent Studio
-                </Button>
+                  <Sparkles size={14} /> Agent Studio
+                </button>
               </div>
             ) : action && (
-              <Button 
-                variant="primary" 
-                size="sm"
-                className="gap-2 shadow-lg shadow-blue-500/20 px-6 font-bold h-9"
+              <button
+                type="button"
+                className={CONFIGURE_PRIMARY_BTN}
                 onClick={action.onClick}
               >
-                <action.icon size={16} /> {action.label}
-              </Button>
+                <action.icon size={14} /> {action.label}
+              </button>
             )}
           </div>
         }
       >
-        <div className="w-full">
+        <div className={cn("w-full", activeTab === 'visualizer' && "h-full flex-1 flex flex-col min-h-0")}>
           {activeTab === 'people' && (
             <PeopleCenter 
               mode="people"
               searchQuery={searchQuery} 
               onSearchChange={setSearchQuery}
               activeFilter={activeFilter} 
+              onFilterChange={setActiveFilter}
               onPrimaryAction={() => {
                 setOnboardingType('human');
                 setIsOnboardingOpen(true);
@@ -224,6 +233,7 @@ export const WorkforcePage = () => {
               searchQuery={searchQuery} 
               onSearchChange={setSearchQuery}
               activeFilter={activeFilter} 
+              onFilterChange={setActiveFilter}
               onPrimaryAction={() => {
                 setOnboardingType('agent');
                 setIsOnboardingOpen(true);

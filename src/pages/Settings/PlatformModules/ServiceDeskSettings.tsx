@@ -19,7 +19,6 @@ import {
   Sliders,
   ExternalLink,
   RefreshCw,
-  Bell,
   Sparkles,
   ArrowRight,
   ListTodo,
@@ -28,30 +27,29 @@ import {
   Trash2,
   Edit2,
   Search,
-  Check,
-  X,
   AlertTriangle,
   Layers,
   MessageSquare,
   HelpCircle,
-  Activity,
-  ChevronRight,
   Calendar,
   Zap,
   Star,
   Timer,
   Globe,
   ShieldCheck,
-  Lock,
   Copy,
-  ThumbsUp,
-  ThumbsDown,
   HeartHandshake,
-  Eye,
-  AlertCircle
+  X,
 } from 'lucide-react';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../../components/Settings/SettingsSubNavLayout';
-import { Button } from '../../../components/UI/Primitives';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../../../components/Settings/ConfigurePrimitives';
 import { toast } from 'sonner';
 import { cn, slugify } from '../../../lib/utils';
 import { usePlatform } from '../../../context/PlatformContext';
@@ -109,7 +107,7 @@ export const ServiceDeskSettings: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>(currentTab);
 
   const [settings, setSettings] = useState<ServiceDeskTenantSettings>(DEFAULT_SERVICE_DESK_TENANT_SETTINGS);
-  const [isLoading, setIsLoading] = useState(true);
+  const [_isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
@@ -573,17 +571,17 @@ export const ServiceDeskSettings: React.FC = () => {
   const renderQueueIcon = (iconName?: string) => {
     switch (iconName) {
       case 'PhoneCall':
-        return <PhoneCall className="w-4 h-4 text-emerald-400" />;
+        return <PhoneCall className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'ShieldAlert':
-        return <ShieldAlert className="w-4 h-4 text-rose-400" />;
+        return <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
       case 'Bot':
-        return <Bot className="w-4 h-4 text-purple-400" />;
+        return <Bot className="w-4 h-4 text-violet-600 dark:text-violet-400" />;
       case 'Users':
-        return <Users className="w-4 h-4 text-amber-400" />;
+        return <Users className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case 'HelpCircle':
-        return <HelpCircle className="w-4 h-4 text-cyan-400" />;
+        return <HelpCircle className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       default:
-        return <MessageSquare className="w-4 h-4 text-indigo-400" />;
+        return <MessageSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />;
     }
   };
 
@@ -592,6 +590,12 @@ export const ServiceDeskSettings: React.FC = () => {
     navigator.clipboard.writeText(scriptTag);
     toast.success('Widget embed code copied to clipboard!');
   };
+
+  const textareaCls = cn(CONFIGURE_INPUT, 'h-auto py-2 resize-none');
+  const toggleTileCls =
+    'flex items-center justify-between gap-3 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer';
+  const checkboxCls =
+    'w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-300 dark:border-zinc-700 accent-indigo-600 cursor-pointer shrink-0';
 
   return (
     <SettingsSubNavLayout
@@ -602,56 +606,51 @@ export const ServiceDeskSettings: React.FC = () => {
       onTabChange={handleTabChange}
       actions={
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
+          <button
+            type="button"
             onClick={() => navigate('/workspace/apps/service-desk')}
-            className="flex items-center gap-1.5 text-xs text-zinc-300 border-zinc-700 hover:bg-zinc-800"
+            className={CONFIGURE_SECONDARY_BTN}
           >
-            <Headset size={14} className="text-indigo-400" />
+            <Headset size={14} className="text-indigo-600 dark:text-indigo-400" />
             <span>Open Service Desk</span>
             <ExternalLink size={12} className="opacity-60" />
-          </Button>
+          </button>
 
           {activeTab !== 'queues' && activeTab !== 'canned_responses' && activeTab !== 'feedback_loop' && (
-            <Button
-              variant="primary"
+            <button
+              type="button"
               onClick={handleSave}
               disabled={isSaving || !isDirty}
               className={cn(
-                "flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl transition-all shadow-md",
-                isDirty
-                  ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/20"
-                  : "bg-zinc-800 text-zinc-400 border border-zinc-700 cursor-not-allowed opacity-60"
+                CONFIGURE_PRIMARY_BTN,
+                !isDirty && 'cursor-not-allowed'
               )}
             >
               {isSaving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
               <span>{isSaving ? 'Saving...' : 'Save Settings'}</span>
-            </Button>
+            </button>
           )}
         </div>
       }
     >
-      <div className="max-w-4xl space-y-6 pb-20">
+      <div className="w-full space-y-6">
         {/* =====================================================================
             TAB 1: GENERAL & SLAS
             ===================================================================== */}
         {activeTab === 'general' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Clock size={16} className="text-indigo-500" />
-                  Service Level Agreements (SLAs)
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Set target response thresholds for chat conversations and inbound customer requests.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Clock size={16} />}
+                tone="indigo"
+                title="Service Level Agreements (SLAs)"
+                description="Set target response thresholds for chat conversations and inbound customer requests."
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Default First Response Target (Minutes)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Default first response target (minutes)
                   </label>
                   <input
                     type="number"
@@ -659,16 +658,16 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="1440"
                     value={settings.defaultSlaTargetMinutes}
                     onChange={e => handleChange('defaultSlaTargetMinutes', parseInt(e.target.value) || 15)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
-                  <span className="text-[11px] text-zinc-500 mt-1 block">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                     Interactions exceeding this handle time without an operator turn will flag as SLA Breached.
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Breach Warning Window (Minutes prior)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Breach warning window (minutes prior)
                   </label>
                   <input
                     type="number"
@@ -676,30 +675,27 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="60"
                     value={settings.slaBreachWarningMinutes}
                     onChange={e => handleChange('slaBreachWarningMinutes', parseInt(e.target.value) || 5)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
-                  <span className="text-[11px] text-zinc-500 mt-1 block">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                     Warning pill appears in the queue when an interaction is within this window of breach.
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Sliders size={16} className="text-indigo-500" />
-                  Operator Workload & Alerts
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Control simultaneous conversation limits and audio/visual desktop notifications.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Sliders size={16} />}
+                tone="indigo"
+                title="Operator Workload & Alerts"
+                description="Control simultaneous conversation limits and audio/visual desktop notifications."
+              />
 
-              <div className="space-y-4 pt-2">
+              <div className="space-y-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Max Concurrent Chats per Operator
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Max concurrent chats per operator
                   </label>
                   <input
                     type="number"
@@ -707,34 +703,34 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="20"
                     value={settings.maxConcurrentChatsPerOperator}
                     onChange={e => handleChange('maxConcurrentChatsPerOperator', parseInt(e.target.value) || 3)}
-                    className="w-48 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'w-48 tabular-nums')}
                   />
                 </div>
 
-                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Audible Sound Alerts</div>
-                      <div className="text-[11px] text-zinc-500">Play ringing sound on inbound voice calls and ping on customer chat replies</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Audible Sound Alerts</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Play ringing sound on inbound voice calls and ping on customer chat replies</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.enableSoundAlerts}
                       onChange={e => handleChange('enableSoundAlerts', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Browser Desktop Notifications</div>
-                      <div className="text-[11px] text-zinc-500">Trigger system notifications when an interaction is assigned while app is minimized</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Browser Desktop Notifications</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Trigger system notifications when an interaction is assigned while app is minimized</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.enableBrowserNotifications}
                       onChange={e => handleChange('enableBrowserNotifications', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
                 </div>
@@ -749,107 +745,116 @@ export const ServiceDeskSettings: React.FC = () => {
         {activeTab === 'queues' && (
           <div className="space-y-6 animate-in fade-in duration-150">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Total Queues</div>
-                <div className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">{queueStats.total}</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Dispatched contact lines</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total queues</div>
+                <div className="text-2xl font-semibold text-zinc-900 dark:text-white mt-1 tabular-nums">{queueStats.total}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Dispatched contact lines</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-indigo-500 uppercase tracking-wider">AI First</div>
-                <div className="text-2xl font-bold text-indigo-400 mt-1">{queueStats.aiFirst}</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Autonomous intake triage</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">AI first</div>
+                <div className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400 mt-1 tabular-nums">{queueStats.aiFirst}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Autonomous intake triage</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-amber-500 uppercase tracking-wider">Human Escalations</div>
-                <div className="text-2xl font-bold text-amber-400 mt-1">{queueStats.humanFirst}</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Direct operator dispatch</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-amber-600 dark:text-amber-400">Human escalations</div>
+                <div className="text-2xl font-semibold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">{queueStats.humanFirst}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Direct operator dispatch</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-cyan-500 uppercase tracking-wider">Avg SLA Target</div>
-                <div className="text-2xl font-bold text-cyan-400 mt-1">{queueStats.avgSla}m</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">First response commitment</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-blue-600 dark:text-blue-400">Avg SLA target</div>
+                <div className="text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">{queueStats.avgSla}m</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">First response commitment</div>
               </div>
             </div>
 
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <ListOrdered size={16} className="text-indigo-500" />
-                    Service Desk Queues & Dispatches
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Manage service queues, response SLAs, assignment policies, and contact channels.
-                  </p>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<ListOrdered size={16} />}
+                tone="indigo"
+                title="Service Desk Queues & Dispatches"
+                description="Manage service queues, response SLAs, assignment policies, and contact channels."
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/workspace/settings/platform-modules/queues-management')}
+                      className={CONFIGURE_SECONDARY_BTN}
+                    >
+                      <Layers size={13} className="text-indigo-600 dark:text-indigo-400" />
+                      <span>Queue Studio</span>
+                      <ExternalLink size={11} className="opacity-60" />
+                    </button>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <Button
-                    variant="secondary"
-                    onClick={() => navigate('/workspace/settings/platform-modules/queues-management')}
-                    className="flex items-center gap-1.5 text-xs text-zinc-300 border-zinc-700 hover:bg-zinc-800"
-                  >
-                    <Layers size={13} className="text-indigo-400" />
-                    <span>Queue Studio</span>
-                    <ExternalLink size={11} className="opacity-60" />
-                  </Button>
+                    <button
+                      type="button"
+                      onClick={handleOpenCreateQueue}
+                      className={CONFIGURE_PRIMARY_BTN}
+                    >
+                      <Plus size={14} />
+                      <span>New Queue</span>
+                    </button>
+                  </>
+                }
+              />
 
-                  <Button
-                    variant="primary"
-                    onClick={handleOpenCreateQueue}
-                    className="flex items-center gap-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl shadow-md shadow-indigo-600/20"
-                  >
-                    <Plus size={14} />
-                    <span>New Queue</span>
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
                 <div className="relative flex-1 max-w-sm">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                   <input
                     type="text"
                     value={queueSearch}
                     onChange={e => setQueueSearch(e.target.value)}
                     placeholder="Search queues by name or slug..."
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                   />
+                  {queueSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs self-start sm:self-auto">
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 text-xs self-start sm:self-auto">
                   <button
+                    type="button"
                     onClick={() => setQueueFilter('ALL')}
                     className={cn(
-                      "px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer",
+                      "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer tabular-nums",
                       queueFilter === 'ALL'
-                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm"
-                        : "text-zinc-500 hover:text-zinc-300"
+                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     All ({queues.length})
                   </button>
                   <button
+                    type="button"
                     onClick={() => setQueueFilter('AI_FIRST')}
                     className={cn(
-                      "px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer",
+                      "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer tabular-nums",
                       queueFilter === 'AI_FIRST'
-                        ? "bg-white dark:bg-zinc-800 text-indigo-400 shadow-sm"
-                        : "text-zinc-500 hover:text-zinc-300"
+                        ? "bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-2xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     AI First ({queueStats.aiFirst})
                   </button>
                   <button
+                    type="button"
                     onClick={() => setQueueFilter('HUMAN_FIRST')}
                     className={cn(
-                      "px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer",
+                      "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer tabular-nums",
                       queueFilter === 'HUMAN_FIRST'
-                        ? "bg-white dark:bg-zinc-800 text-amber-400 shadow-sm"
-                        : "text-zinc-500 hover:text-zinc-300"
+                        ? "bg-white dark:bg-zinc-800 text-amber-600 dark:text-amber-400 shadow-2xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     Human Escalation ({queueStats.humanFirst})
@@ -860,12 +865,12 @@ export const ServiceDeskSettings: React.FC = () => {
               {isQueuesLoading ? (
                 <PageLoader variant="compact" label="Loading queues..." className="py-12" />
               ) : filteredQueues.length === 0 ? (
-                <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-                  <ListOrdered size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
-                  <p className="text-xs font-semibold text-zinc-400">No queues found</p>
+                <div className="py-12 text-center rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                  <ListOrdered size={28} className="mx-auto text-zinc-400 dark:text-zinc-600 mb-2 opacity-60" />
+                  <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">No queues found</p>
                 </div>
               ) : (
-                <div className="space-y-3 pt-1">
+                <div className="space-y-2.5 pt-1">
                   {filteredQueues.map(queue => {
                     const cfg = queue.queueConfig || {};
                     const isAiFirst = (cfg.targetAssigneeType || 'AI_FIRST') === 'AI_FIRST';
@@ -875,23 +880,23 @@ export const ServiceDeskSettings: React.FC = () => {
                     return (
                       <div
                         key={queue.id}
-                        className="p-4 rounded-xl bg-zinc-50/60 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-indigo-500/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                        className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-indigo-500/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
                       >
                         <div className="flex items-start gap-3">
-                          <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0 mt-0.5">
+                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center shrink-0 mt-0.5">
                             {renderQueueIcon(queue.iconName)}
                           </div>
 
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                              <span className="text-xs font-semibold text-zinc-900 dark:text-white">
                                 {queue.name}
                               </span>
-                              <span className="text-[10px] font-mono text-zinc-500 bg-zinc-200/60 dark:bg-zinc-800/80 px-1.5 py-0.5 rounded">
+                              <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-200/70 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
                                 {queue.slug || queue.id}
                               </span>
-                              <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">
-                                {queue.status || 'PUBLISHED'}
+                              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/20 px-2 py-0.5 rounded-full">
+                                {queue.status === 'DRAFT' ? 'Draft' : 'Published'}
                               </span>
                             </div>
 
@@ -904,55 +909,58 @@ export const ServiceDeskSettings: React.FC = () => {
                             <div className="flex items-center gap-2 pt-1 flex-wrap">
                               <span
                                 className={cn(
-                                  "text-[10px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1",
+                                  "text-[11px] font-medium px-2 py-0.5 rounded-md border flex items-center gap-1",
                                   isAiFirst
-                                    ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
-                                    : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                                    ? "bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-200/80 dark:border-violet-500/20"
+                                    : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/80 dark:border-amber-500/20"
                                 )}
                               >
                                 {isAiFirst ? <Bot size={11} /> : <Users size={11} />}
                                 {isAiFirst ? 'AI Assistant First' : 'Human Operator First'}
                               </span>
 
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-cyan-500/10 text-cyan-400 border-cyan-500/20 flex items-center gap-1">
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200/80 dark:border-blue-500/20 flex items-center gap-1 tabular-nums">
                                 <Clock size={11} />
                                 {slaMinutes >= 60 ? `${slaMinutes / 60}h SLA` : `${slaMinutes}m SLA`}
                               </span>
 
                               <span
                                 className={cn(
-                                  "text-[10px] font-semibold px-2 py-0.5 rounded-md border",
+                                  "text-[11px] font-medium px-2 py-0.5 rounded-md border",
                                   priority === 'URGENT'
-                                    ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                                    ? "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-500/20"
                                     : priority === 'HIGH'
-                                    ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                                    : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
+                                    ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/80 dark:border-amber-500/20"
+                                    : "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-200/80 dark:border-indigo-500/20"
                                 )}
                               >
-                                {priority} Priority
+                                {priority.charAt(0) + priority.slice(1).toLowerCase()} Priority
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                        <div className="flex items-center gap-1 self-end sm:self-center shrink-0">
                           <button
+                            type="button"
                             onClick={() => handleOpenEditQueue(queue)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                             title="Edit Queue Configuration"
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
+                            type="button"
                             onClick={() => navigate('/workspace/settings/platform-modules/queues-management', { state: { queueId: queue.id } })}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-indigo-400 hover:bg-zinc-800 transition-colors"
+                            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                             title="Open in Full Queue Studio"
                           >
                             <ExternalLink size={13} />
                           </button>
                           <button
+                            type="button"
                             onClick={() => setDeleteConfirmQueue(queue)}
-                            className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                             title="Delete Queue"
                           >
                             <Trash2 size={13} />
@@ -972,37 +980,33 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'business_hours' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Calendar size={16} className="text-indigo-500" />
-                    Operating Schedules & Timezone
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Define when your live human contact center is open and how after-hours inquiries are handled.
-                  </p>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Calendar size={16} />}
+                tone="indigo"
+                title="Operating Schedules & Timezone"
+                description="Define when your live human contact center is open and how after-hours inquiries are handled."
+                actions={
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Enforce schedule</span>
+                    <input
+                      type="checkbox"
+                      checked={settings.businessHours.enabled}
+                      onChange={e => handleNestedChange('businessHours', 'enabled', e.target.checked)}
+                      className={checkboxCls}
+                    />
+                  </label>
+                }
+              />
 
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <span className="text-xs font-semibold text-zinc-400">Enforce Schedule</span>
-                  <input
-                    type="checkbox"
-                    checked={settings.businessHours.enabled}
-                    onChange={e => handleNestedChange('businessHours', 'enabled', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
-                  />
-                </label>
-              </div>
-
-              <div className="pt-2">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Operating Timezone
+              <div className="pt-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Operating timezone
                 </label>
                 <select
                   value={settings.businessHours.timezone}
                   onChange={e => handleNestedChange('businessHours', 'timezone', e.target.value)}
-                  className="w-full sm:w-80 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                  className={cn(CONFIGURE_SELECT, 'w-full sm:w-80')}
                 >
                   {TIMEZONE_OPTIONS.map(tz => (
                     <option key={tz.value} value={tz.value}>{tz.label}</option>
@@ -1011,12 +1015,12 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               {/* Weekly Schedules Grid */}
-              <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Weekly Schedule</div>
+              <div className="space-y-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+                <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">Weekly schedule</div>
                 {settings.businessHours.schedules.map((sched, idx) => (
                   <div
                     key={sched.day}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 text-xs"
+                    className="flex items-center justify-between p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 text-xs"
                   >
                     <div className="flex items-center gap-3">
                       <input
@@ -1027,9 +1031,9 @@ export const ServiceDeskSettings: React.FC = () => {
                           updated[idx] = { ...updated[idx], enabled: e.target.checked };
                           handleNestedChange('businessHours', 'schedules', updated);
                         }}
-                        className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                        className={checkboxCls}
                       />
-                      <span className="font-semibold capitalize text-zinc-800 dark:text-zinc-200 w-24">
+                      <span className="font-medium capitalize text-zinc-800 dark:text-zinc-200 w-24">
                         {sched.day}
                       </span>
                     </div>
@@ -1044,9 +1048,9 @@ export const ServiceDeskSettings: React.FC = () => {
                             updated[idx] = { ...updated[idx], openTime: e.target.value };
                             handleNestedChange('businessHours', 'schedules', updated);
                           }}
-                          className="px-2 py-1 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                          className="h-8 px-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 tabular-nums"
                         />
-                        <span className="text-zinc-500">to</span>
+                        <span className="text-zinc-500 dark:text-zinc-400">to</span>
                         <input
                           type="time"
                           value={sched.closeTime}
@@ -1055,19 +1059,19 @@ export const ServiceDeskSettings: React.FC = () => {
                             updated[idx] = { ...updated[idx], closeTime: e.target.value };
                             handleNestedChange('businessHours', 'schedules', updated);
                           }}
-                          className="px-2 py-1 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                          className="h-8 px-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 tabular-nums"
                         />
                       </div>
                     ) : (
-                      <span className="text-zinc-500 font-medium italic pr-4">Closed</span>
+                      <span className="text-zinc-500 dark:text-zinc-400 font-medium italic pr-4">Closed</span>
                     )}
                   </div>
                 ))}
               </div>
 
               {/* Off-Hours Strategy */}
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Off-Hours Handling Policy</div>
+              <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Off-hours handling policy</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
                     {
@@ -1094,71 +1098,76 @@ export const ServiceDeskSettings: React.FC = () => {
                       type="button"
                       onClick={() => handleNestedChange('businessHours', 'offHoursStrategy', opt.id as any)}
                       className={cn(
-                        "p-3 rounded-xl border text-left text-xs transition-all cursor-pointer flex flex-col justify-between",
+                        "p-3.5 rounded-lg border text-left text-xs transition-colors cursor-pointer flex flex-col justify-between",
                         settings.businessHours.offHoursStrategy === opt.id
-                          ? "bg-indigo-50/50 dark:bg-indigo-950/30 border-indigo-500 text-white shadow-sm"
-                          : "bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-white"
+                          ? "bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-500 text-zinc-900 dark:text-white ring-1 ring-indigo-500/20"
+                          : "bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700"
                       )}
                     >
                       <div>
-                        <div className="font-bold mb-1">{opt.label}</div>
-                        <div className="text-[11px] text-zinc-500 leading-relaxed">{opt.desc}</div>
+                        <div className="font-semibold mb-1">{opt.label}</div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">{opt.desc}</div>
                       </div>
                     </button>
                   ))}
                 </div>
 
                 <div className="pt-2">
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Off-Hours Notice Message
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Off-hours notice message
                   </label>
                   <textarea
                     rows={2}
                     value={settings.businessHours.offHoursMessage}
                     onChange={e => handleNestedChange('businessHours', 'offHoursMessage', e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
+                    className={textareaCls}
                   />
                 </div>
               </div>
 
               {/* Holiday Calendar */}
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+              <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Holiday Closure Exceptions</span>
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Holiday closure exceptions</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                   <input
                     type="text"
                     placeholder="Holiday Name (e.g. Boxing Day)"
                     value={newHolidayName}
                     onChange={e => setNewHolidayName(e.target.value)}
-                    className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white"
+                    className={cn(CONFIGURE_INPUT, 'flex-1 min-w-[160px]')}
                   />
                   <input
                     type="date"
                     value={newHolidayDate}
                     onChange={e => setNewHolidayDate(e.target.value)}
-                    className="px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white"
+                    className={cn(CONFIGURE_INPUT, 'w-auto tabular-nums')}
                   />
-                  <Button variant="secondary" onClick={handleAddHoliday} className="text-xs px-3 py-1.5">
+                  <button
+                    type="button"
+                    onClick={handleAddHoliday}
+                    className={cn(CONFIGURE_SECONDARY_BTN, 'h-9 shrink-0')}
+                  >
                     Add Holiday
-                  </Button>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {settings.businessHours.holidays.map(h => (
                     <div
                       key={h.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+                      className="flex items-center justify-between p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 text-xs"
                     >
                       <div>
                         <div className="font-semibold text-zinc-900 dark:text-white">{h.name}</div>
-                        <div className="text-[11px] text-zinc-500 font-mono">{h.date}</div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">{h.date}</div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => handleRemoveHoliday(h.id)}
-                        className="p-1 rounded-lg text-zinc-500 hover:text-rose-400"
+                        className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -1175,112 +1184,127 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'canned_responses' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Zap size={16} className="text-indigo-500" />
-                    Canned Responses & Quick Macros
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Pre-composed standard snippets operators can trigger with <code className="text-indigo-400 font-mono font-bold">/slash</code> commands in the chat composer.
-                  </p>
-                </div>
-
-                <Button
-                  variant="primary"
-                  onClick={handleOpenCreateCanned}
-                  className="flex items-center gap-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl shadow-md"
-                >
-                  <Plus size={14} />
-                  <span>New Macro</span>
-                </Button>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Zap size={16} />}
+                tone="indigo"
+                title="Canned Responses & Quick Macros"
+                description={
+                  <>
+                    Pre-composed standard snippets operators can trigger with{' '}
+                    <code className="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">/slash</code>{' '}
+                    commands in the chat composer.
+                  </>
+                }
+                actions={
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateCanned}
+                    className={CONFIGURE_PRIMARY_BTN}
+                  >
+                    <Plus size={14} />
+                    <span>New Macro</span>
+                  </button>
+                }
+              />
 
               {/* Search & Filter */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
                 <div className="relative flex-1 max-w-sm">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                   <input
                     type="text"
                     value={cannedSearch}
                     onChange={e => setCannedSearch(e.target.value)}
                     placeholder="Search by /shortcut or keyword..."
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                   />
+                  {cannedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCannedSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs self-start sm:self-auto overflow-x-auto">
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 text-xs self-start sm:self-auto overflow-x-auto">
                   {['ALL', 'General', 'Support', 'Billing', 'Technical'].map(cat => (
                     <button
                       key={cat}
+                      type="button"
                       onClick={() => setCannedCategory(cat)}
                       className={cn(
-                        "px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer whitespace-nowrap",
+                        "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap",
                         cannedCategory === cat
-                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm"
-                          : "text-zinc-500 hover:text-zinc-300"
+                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
                     >
-                      {cat}
+                      {cat === 'ALL' ? 'All' : cat}
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Dynamic Tokens Legend */}
-              <div className="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/10 text-[11px] text-zinc-400 flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-indigo-400">Supported Merge Tokens:</span>
-                <span className="font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-300">&#123;&#123;customerName&#125;&#125;</span>
-                <span className="font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-300">&#123;&#123;operatorName&#125;&#125;</span>
-                <span className="font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-300">&#123;&#123;siteName&#125;&#125;</span>
-                <span className="font-mono bg-zinc-800/80 px-1.5 py-0.5 rounded text-zinc-300">&#123;&#123;ticketId&#125;&#125;</span>
+              <div className="p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 text-[11px] text-zinc-600 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
+                <span className="font-medium text-indigo-700 dark:text-indigo-400">Supported merge tokens:</span>
+                <span className="font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300">&#123;&#123;customerName&#125;&#125;</span>
+                <span className="font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300">&#123;&#123;operatorName&#125;&#125;</span>
+                <span className="font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300">&#123;&#123;siteName&#125;&#125;</span>
+                <span className="font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 px-1.5 py-0.5 rounded text-zinc-700 dark:text-zinc-300">&#123;&#123;ticketId&#125;&#125;</span>
               </div>
 
               {/* Macro Cards */}
               {isCannedLoading ? (
                 <PageLoader variant="compact" label="Loading macros..." className="py-12" />
               ) : filteredCanned.length === 0 ? (
-                <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-                  <Zap size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
-                  <p className="text-xs font-semibold text-zinc-400">No canned macros match your filter</p>
+                <div className="py-12 text-center rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                  <Zap size={28} className="mx-auto text-zinc-400 dark:text-zinc-600 mb-2 opacity-60" />
+                  <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">No canned macros match your filter</p>
                 </div>
               ) : (
-                <div className="space-y-3 pt-1">
+                <div className="space-y-2.5 pt-1">
                   {filteredCanned.map(item => (
                     <div
                       key={item.id}
-                      className="p-4 rounded-xl bg-zinc-50/60 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-indigo-500/30 transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-3 group"
+                      className="p-4 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 hover:border-indigo-500/30 transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-3 group"
                     >
                       <div className="space-y-1.5 flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono font-bold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-md">
+                          <span className="text-xs font-mono font-semibold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 px-2 py-0.5 rounded-md">
                             {item.shortcut}
                           </span>
-                          <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                          <span className="text-xs font-semibold text-zinc-900 dark:text-white">
                             {item.title}
                           </span>
-                          <span className="text-[10px] font-semibold text-zinc-400 bg-zinc-200/60 dark:bg-zinc-800/80 px-1.5 py-0.5 rounded">
+                          <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-200/70 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
                             {item.category}
                           </span>
                         </div>
 
-                        <p className="text-xs text-zinc-400 font-sans leading-relaxed bg-white/40 dark:bg-zinc-900/40 p-2.5 rounded-lg border border-zinc-200/50 dark:border-zinc-800/50">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 font-sans leading-relaxed bg-white dark:bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/60">
                           {item.content}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 self-end sm:self-start shrink-0">
+                      <div className="flex items-center gap-1 self-end sm:self-start shrink-0">
                         <button
+                          type="button"
                           onClick={() => handleOpenEditCanned(item)}
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                          className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                           title="Edit Macro"
                         >
                           <Edit2 size={13} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => setDeleteConfirmCanned(item)}
-                          className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                          className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                           title="Delete Macro"
                         >
                           <Trash2 size={13} />
@@ -1301,49 +1325,46 @@ export const ServiceDeskSettings: React.FC = () => {
           <div className="space-y-6 animate-in fade-in duration-150">
             {/* Top Stat Overview Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-amber-500 uppercase tracking-wider">Average CSAT</div>
-                <div className="text-2xl font-bold text-amber-400 mt-1 flex items-center gap-1">
-                  <Star size={20} className="fill-amber-400 text-amber-400" />
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-amber-600 dark:text-amber-400">Average CSAT</div>
+                <div className="text-2xl font-semibold text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1 tabular-nums">
+                  <Star size={18} className="fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />
                   <span>{feedbackStats.avgScore}</span>
-                  <span className="text-xs text-zinc-500 font-normal">/ 5.0</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400 font-normal">/ 5.0</span>
                 </div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">{feedbackStats.total} ratings received</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">{feedbackStats.total} ratings received</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-rose-500 uppercase tracking-wider">Pending Outreach</div>
-                <div className="text-2xl font-bold text-rose-400 mt-1">{feedbackStats.pendingOutreach}</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Low scores requiring action</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-rose-600 dark:text-rose-400">Pending outreach</div>
+                <div className="text-2xl font-semibold text-rose-600 dark:text-rose-400 mt-1 tabular-nums">{feedbackStats.pendingOutreach}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Low scores requiring action</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-indigo-500 uppercase tracking-wider">In Remediation</div>
-                <div className="text-2xl font-bold text-indigo-400 mt-1">{feedbackStats.inRemediation}</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Contacted / voucher issued</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">In remediation</div>
+                <div className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400 mt-1 tabular-nums">{feedbackStats.inRemediation}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Contacted / voucher issued</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] font-semibold text-emerald-500 uppercase tracking-wider">Closed-Loop SLA</div>
-                <div className="text-2xl font-bold text-emerald-400 mt-1">{feedbackStats.slaComplianceRate}%</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">24h supervisor resolution</div>
+              <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Closed-loop SLA</div>
+                <div className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">{feedbackStats.slaComplianceRate}%</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">24h supervisor resolution</div>
               </div>
             </div>
 
             {/* Closed-Loop Case Pipeline Studio */}
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <HeartHandshake size={16} className="text-rose-500" />
-                    Closed-Loop Customer Remediation Cases
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    When dissatisfied customers leave low ratings, automated closed-loop cases require supervisor outreach within 24 hours.
-                  </p>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <ConfigureCardHeader
+                  icon={<HeartHandshake size={16} />}
+                  tone="rose"
+                  title="Closed-Loop Customer Remediation Cases"
+                  description="When dissatisfied customers leave low ratings, automated closed-loop cases require supervisor outreach within 24 hours."
+                />
 
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs">
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 text-xs self-start shrink-0">
                   {[
                     { id: 'ALL', label: 'All Cases' },
                     { id: 'PENDING', label: 'Action Required' },
@@ -1352,12 +1373,13 @@ export const ServiceDeskSettings: React.FC = () => {
                   ].map(f => (
                     <button
                       key={f.id}
+                      type="button"
                       onClick={() => setFeedbackFilter(f.id)}
                       className={cn(
-                        "px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer",
+                        "px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap",
                         feedbackFilter === f.id
-                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm"
-                          : "text-zinc-500 hover:text-zinc-300"
+                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
                     >
                       {f.label}
@@ -1369,13 +1391,13 @@ export const ServiceDeskSettings: React.FC = () => {
               {isFeedbackLoading ? (
                 <PageLoader variant="compact" label="Loading feedback pipeline..." className="py-12" />
               ) : filteredFeedback.length === 0 ? (
-                <div className="py-12 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-                  <HeartHandshake size={28} className="mx-auto text-zinc-600 mb-2 opacity-50" />
-                  <p className="text-xs font-semibold text-zinc-400">No feedback cases in this view</p>
-                  <p className="text-[11px] text-zinc-500 mt-1">All customer satisfaction reviews are up-to-date.</p>
+                <div className="py-12 text-center rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
+                  <HeartHandshake size={28} className="mx-auto text-zinc-400 dark:text-zinc-600 mb-2 opacity-60" />
+                  <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">No feedback cases in this view</p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">All customer satisfaction reviews are up-to-date.</p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {filteredFeedback.map(c => {
                     const isClosed = c.status === 'RESOLVED_CLOSED_LOOP';
                     const isLow = c.score <= 2;
@@ -1384,48 +1406,48 @@ export const ServiceDeskSettings: React.FC = () => {
                       <div
                         key={c.id}
                         className={cn(
-                          "p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+                          "p-4 rounded-lg border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3",
                           isLow && !isClosed
-                            ? "bg-rose-950/10 border-rose-500/30 dark:bg-rose-950/20"
-                            : "bg-zinc-50/60 dark:bg-zinc-950/60 border-zinc-200/80 dark:border-zinc-800/80"
+                            ? "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-500/30"
+                            : "bg-zinc-50/70 dark:bg-zinc-950/60 border-zinc-200/80 dark:border-zinc-800/80"
                         )}
                       >
                         <div className="space-y-1.5 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
                               {c.visitorName}
                             </span>
-                            <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md text-amber-400 font-bold text-xs">
-                              <Star size={11} className="fill-amber-400" />
+                            <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 px-2 py-0.5 rounded-md text-amber-700 dark:text-amber-400 font-semibold text-xs tabular-nums">
+                              <Star size={11} className="fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />
                               <span>{c.score} / {c.maxScore}</span>
                             </div>
                             <span
                               className={cn(
-                                "text-[10px] font-semibold px-2 py-0.5 rounded-full border uppercase tracking-wider",
+                                "text-[11px] font-medium px-2 py-0.5 rounded-full border",
                                 c.status === 'NEW_UNASSIGNED'
-                                  ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                                  ? "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-500/20"
                                   : c.status === 'OUTREACH_SCHEDULED' || c.status === 'REMEDIATION_OFFERED'
-                                  ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                                  : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                                  ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/80 dark:border-amber-500/20"
+                                  : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-500/20"
                               )}
                             >
-                              {c.status.replace(/_/g, ' ')}
+                              {c.status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase())}
                             </span>
                             {c.rootCauseCategory && (
-                              <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">
+                              <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-200/70 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
                                 {c.rootCauseCategory.replace(/_/g, ' ')}
                               </span>
                             )}
                           </div>
 
                           {c.comment && (
-                            <p className="text-xs text-zinc-300 italic bg-white/40 dark:bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-200/40 dark:border-zinc-800/60">
+                            <p className="text-xs text-zinc-700 dark:text-zinc-300 italic bg-white dark:bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/60">
                               "{c.comment}"
                             </p>
                           )}
 
                           {c.remediationNotes && (
-                            <div className="text-[11px] text-emerald-400 flex items-center gap-1.5">
+                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                               <CheckCircle2 size={12} />
                               <span>Remediation: {c.remediationNotes}</span>
                             </div>
@@ -1433,18 +1455,17 @@ export const ServiceDeskSettings: React.FC = () => {
                         </div>
 
                         <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                          <Button
-                            variant="primary"
+                          <button
+                            type="button"
                             onClick={() => handleOpenRemediationModal(c)}
-                            className={cn(
-                              "text-xs px-3 py-1.5 rounded-xl font-semibold",
+                            className={
                               isClosed
-                                ? "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                                : "bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/20"
-                            )}
+                                ? CONFIGURE_SECONDARY_BTN
+                                : 'h-8 px-3.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer'
+                            }
                           >
                             {isClosed ? 'View Remediation' : 'Action Remediation'}
-                          </Button>
+                          </button>
                         </div>
                       </div>
                     );
@@ -1454,35 +1475,31 @@ export const ServiceDeskSettings: React.FC = () => {
             </div>
 
             {/* CSAT Survey Configuration Card */}
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Star size={16} className="text-amber-500" />
-                    Automated Post-Interaction CSAT Survey
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Trigger 1-click customer feedback surveys immediately upon closing chat conversations.
-                  </p>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Star size={16} />}
+                tone="amber"
+                title="Automated Post-Interaction CSAT Survey"
+                description="Trigger 1-click customer feedback surveys immediately upon closing chat conversations."
+                actions={
+                  <input
+                    type="checkbox"
+                    checked={settings.feedbackLoop.enableCsatSurvey}
+                    onChange={e => handleNestedChange('feedbackLoop', 'enableCsatSurvey', e.target.checked)}
+                    className={checkboxCls}
+                  />
+                }
+              />
 
-                <input
-                  type="checkbox"
-                  checked={settings.feedbackLoop.enableCsatSurvey}
-                  onChange={e => handleNestedChange('feedbackLoop', 'enableCsatSurvey', e.target.checked)}
-                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Rating Scale Style
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Rating scale style
                   </label>
                   <select
                     value={settings.feedbackLoop.ratingType}
                     onChange={e => handleNestedChange('feedbackLoop', 'ratingType', e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="CSAT_5_STAR">5-Star Scale (⭐ ⭐ ⭐ ⭐ ⭐)</option>
                     <option value="CSAT_EMOJI">3-Point Smiley Faces (😃 😐 🙁)</option>
@@ -1491,8 +1508,8 @@ export const ServiceDeskSettings: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Closed-Loop SLA Target (Hours)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Closed-loop SLA target (hours)
                   </label>
                   <input
                     type="number"
@@ -1500,33 +1517,33 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="168"
                     value={settings.feedbackLoop.feedbackSlaHours}
                     onChange={e => handleNestedChange('feedbackLoop', 'feedbackSlaHours', parseInt(e.target.value) || 24)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
+                    className={cn(CONFIGURE_INPUT, 'font-mono tabular-nums')}
                   />
                 </div>
               </div>
 
-              <div className="space-y-3 pt-2">
+              <div className="space-y-3 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Survey Headline Prompt
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Survey headline prompt
                   </label>
                   <input
                     type="text"
                     value={settings.feedbackLoop.surveyPrompt}
                     onChange={e => handleNestedChange('feedbackLoop', 'surveyPrompt', e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                    className={CONFIGURE_INPUT}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Follow-Up Text Prompt
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Follow-up text prompt
                   </label>
                   <input
                     type="text"
                     value={settings.feedbackLoop.followUpPrompt}
                     onChange={e => handleNestedChange('feedbackLoop', 'followUpPrompt', e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                    className={CONFIGURE_INPUT}
                   />
                 </div>
               </div>
@@ -1539,21 +1556,18 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'inactivity' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Timer size={16} className="text-indigo-500" />
-                  Inactivity Prompts & Auto-Close (Ghosting Prevention)
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Keep agent queues clean by warning idle visitors and automatically wrapping up abandoned conversations.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Timer size={16} />}
+                tone="indigo"
+                title="Inactivity Prompts & Auto-Close (Ghosting Prevention)"
+                description="Keep agent queues clean by warning idle visitors and automatically wrapping up abandoned conversations."
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Customer Idle Warning Timer (Minutes)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Customer idle warning timer (minutes)
                   </label>
                   <input
                     type="number"
@@ -1561,16 +1575,16 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="60"
                     value={settings.inactivity.idleWarningMinutes}
                     onChange={e => handleNestedChange('inactivity', 'idleWarningMinutes', parseInt(e.target.value) || 5)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
-                  <span className="text-[11px] text-zinc-500 mt-1 block">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                     Duration of visitor silence before system sends a friendly check-in prompt.
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Auto-Close Abandoned Session Timer (Minutes)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Auto-close abandoned session timer (minutes)
                   </label>
                   <input
                     type="number"
@@ -1578,29 +1592,29 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="120"
                     value={settings.inactivity.autoCloseMinutes}
                     onChange={e => handleNestedChange('inactivity', 'autoCloseMinutes', parseInt(e.target.value) || 10)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
-                  <span className="text-[11px] text-zinc-500 mt-1 block">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                     If visitor remains silent past this threshold, the session auto-resolves.
                   </span>
                 </div>
               </div>
 
-              <div className="pt-2">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Idle Warning Prompt Message
+              <div className="pt-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Idle warning prompt message
                 </label>
                 <textarea
                   rows={2}
                   value={settings.inactivity.idleWarningMessage}
                   onChange={e => handleNestedChange('inactivity', 'idleWarningMessage', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white resize-none"
+                  className={textareaCls}
                 />
               </div>
 
-              <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Customer Reconnect Grace Period (Minutes)
+              <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Customer reconnect grace period (minutes)
                 </label>
                 <input
                   type="number"
@@ -1608,9 +1622,9 @@ export const ServiceDeskSettings: React.FC = () => {
                   max="120"
                   value={settings.inactivity.reconnectGraceMinutes}
                   onChange={e => handleNestedChange('inactivity', 'reconnectGraceMinutes', parseInt(e.target.value) || 15)}
-                  className="w-48 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
+                  className={cn(CONFIGURE_INPUT, 'w-48 tabular-nums')}
                 />
-                <span className="text-[11px] text-zinc-500 mt-1 block">
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                   Returning visitors within this window resume the existing chat rather than starting a duplicate thread.
                 </span>
               </div>
@@ -1623,46 +1637,43 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'widget' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Globe size={16} className="text-indigo-500" />
-                  Web Chat Widget Styling & Embed Code
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Customize the look and lead-capture form of the chat bubble embedded on your customer portals and websites.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Globe size={16} />}
+                tone="indigo"
+                title="Web Chat Widget Styling & Embed Code"
+                description="Customize the look and lead-capture form of the chat bubble embedded on your customer portals and websites."
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Launcher Brand Accent
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Launcher brand accent
                   </label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
                       value={settings.widget.themeColor}
                       onChange={e => handleNestedChange('widget', 'themeColor', e.target.value)}
-                      className="w-9 h-9 rounded-lg border border-zinc-700 cursor-pointer p-0.5 bg-zinc-900"
+                      className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 cursor-pointer p-0.5 bg-white dark:bg-zinc-900 shrink-0"
                     />
                     <input
                       type="text"
                       value={settings.widget.themeColor}
                       onChange={e => handleNestedChange('widget', 'themeColor', e.target.value)}
-                      className="w-28 px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white font-mono"
+                      className={cn(CONFIGURE_INPUT, 'w-28 font-mono')}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Launcher Style
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Launcher style
                   </label>
                   <select
                     value={settings.widget.launcherStyle}
                     onChange={e => handleNestedChange('widget', 'launcherStyle', e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="PILL">Pill with Text ("Chat with us")</option>
                     <option value="BUBBLE">Circular Icon Bubble</option>
@@ -1670,13 +1681,13 @@ export const ServiceDeskSettings: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Screen Position
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Screen position
                   </label>
                   <select
                     value={settings.widget.position}
                     onChange={e => handleNestedChange('widget', 'position', e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="BOTTOM_RIGHT">Bottom Right Corner</option>
                     <option value="BOTTOM_LEFT">Bottom Left Corner</option>
@@ -1685,62 +1696,66 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               {/* Pre-Chat Lead Capture Form */}
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Pre-Chat Intake Requirements</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
-                    <span className="text-xs font-medium text-white">Require Customer Name</span>
+              <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Pre-chat intake requirements</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className={toggleTileCls}>
+                    <span className="text-xs font-medium text-zinc-900 dark:text-white">Require Customer Name</span>
                     <input
                       type="checkbox"
                       checked={settings.widget.requireName}
                       onChange={e => handleNestedChange('widget', 'requireName', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
-                    <span className="text-xs font-medium text-white">Require Customer Email</span>
+                  <label className={toggleTileCls}>
+                    <span className="text-xs font-medium text-zinc-900 dark:text-white">Require Customer Email</span>
                     <input
                       type="checkbox"
                       checked={settings.widget.requireEmail}
                       onChange={e => handleNestedChange('widget', 'requireEmail', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
-                    <span className="text-xs font-medium text-white">Require Customer Phone</span>
+                  <label className={toggleTileCls}>
+                    <span className="text-xs font-medium text-zinc-900 dark:text-white">Require Customer Phone</span>
                     <input
                       type="checkbox"
                       checked={settings.widget.requirePhone}
                       onChange={e => handleNestedChange('widget', 'requirePhone', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
-                    <span className="text-xs font-medium text-white">Allow Anonymous Instant Chat</span>
+                  <label className={toggleTileCls}>
+                    <span className="text-xs font-medium text-zinc-900 dark:text-white">Allow Anonymous Instant Chat</span>
                     <input
                       type="checkbox"
                       checked={settings.widget.allowAnonymous}
                       onChange={e => handleNestedChange('widget', 'allowAnonymous', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
                 </div>
               </div>
 
               {/* One-Click Embed Snippet */}
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+              <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Website HTML Embed Script</span>
-                  <Button variant="secondary" onClick={copyWidgetScript} className="text-xs flex items-center gap-1.5 py-1 px-2.5">
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Website HTML embed script</span>
+                  <button
+                    type="button"
+                    onClick={copyWidgetScript}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
                     <Copy size={12} />
                     <span>Copy Snippet</span>
-                  </Button>
+                  </button>
                 </div>
 
-                <pre className="p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 overflow-x-auto leading-relaxed">
+                <pre className="p-3.5 rounded-lg bg-zinc-900 dark:bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-200 overflow-x-auto leading-relaxed">
                   {`<script src="${window.location.origin}/widget.js" data-tenant-id="${tenant?.id || 'demo'}" async></script>`}
                 </pre>
               </div>
@@ -1753,18 +1768,15 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'routing' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Users size={16} className="text-indigo-500" />
-                  Primary Interaction Routing Strategy
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Determines how incoming portal site chats and web inquiries are allocated upon arrival.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Users size={16} />}
+                tone="indigo"
+                title="Primary Interaction Routing Strategy"
+                description="Determines how incoming portal site chats and web inquiries are allocated upon arrival."
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 {[
                   {
                     id: 'AI_FIRST',
@@ -1793,19 +1805,19 @@ export const ServiceDeskSettings: React.FC = () => {
                       type="button"
                       onClick={() => handleChange('primaryAllocationMode', opt.id as ServiceDeskAllocationMode)}
                       className={cn(
-                        "p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between",
+                        "p-4 rounded-lg border text-left transition-colors cursor-pointer flex flex-col justify-between",
                         isSelected
-                          ? "bg-indigo-50/50 dark:bg-indigo-950/30 border-indigo-500 text-zinc-900 dark:text-white shadow-sm ring-1 ring-indigo-500/50"
-                          : "bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700"
+                          ? "bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-500 text-zinc-900 dark:text-white ring-1 ring-indigo-500/20"
+                          : "bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700"
                       )}
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <Icon size={18} className={isSelected ? 'text-indigo-500' : 'text-zinc-400'} />
-                          {isSelected && <CheckCircle2 size={16} className="text-indigo-500" />}
+                          <Icon size={18} className={isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400'} />
+                          {isSelected && <CheckCircle2 size={16} className="text-indigo-600 dark:text-indigo-400" />}
                         </div>
-                        <div className="font-bold text-xs">{opt.label}</div>
-                        <div className="text-[11px] leading-relaxed opacity-80">{opt.desc}</div>
+                        <div className="font-semibold text-xs text-zinc-900 dark:text-white">{opt.label}</div>
+                        <div className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">{opt.desc}</div>
                       </div>
                     </button>
                   );
@@ -1813,16 +1825,17 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <ShieldAlert size={16} className="text-amber-500" />
-                Human Fallback & Unanswered Timeout
-              </h3>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<ShieldAlert size={16} />}
+                tone="amber"
+                title="Human Fallback & Unanswered Timeout"
+              />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Queue Timeout before Fallback (Seconds)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Queue timeout before fallback (seconds)
                   </label>
                   <input
                     type="number"
@@ -1830,21 +1843,21 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="600"
                     value={settings.queueTimeoutSeconds}
                     onChange={e => handleChange('queueTimeoutSeconds', parseInt(e.target.value) || 120)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                   />
                 </div>
 
-                <div className="pt-2">
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <div className="flex items-end">
+                  <label className={cn(toggleTileCls, 'w-full')}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Auto-Fallback to Queue</div>
-                      <div className="text-[11px] text-zinc-500">Re-route automatically if assigned operator does not answer</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Auto-Fallback to Queue</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Re-route automatically if assigned operator does not answer</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.fallbackToQueueOnTimeout}
                       onChange={e => handleChange('fallbackToQueueOnTimeout', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
                 </div>
@@ -1858,22 +1871,19 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'wrap_up' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <CheckCircle2 size={16} className="text-indigo-500" />
-                  Wrap-Up Dispositions & After-Call Work (ACW)
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Enforce disposition logging, resolution tags, and follow-up notes when resolving interactions.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<CheckCircle2 size={16} />}
+                tone="indigo"
+                title="Wrap-Up Dispositions & After-Call Work (ACW)"
+                description="Enforce disposition logging, resolution tags, and follow-up notes when resolving interactions."
+              />
 
-              <div className="space-y-4 pt-2">
-                <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+              <div className="space-y-4 pt-1">
+                <label className={toggleTileCls}>
                   <div>
-                    <div className="text-xs font-bold text-zinc-900 dark:text-white">Mandatory Wrap-Up Before Closure</div>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white">Mandatory Wrap-Up Before Closure</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                       Require operators to choose an Outcome and Topic code before a session is marked Resolved
                     </div>
                   </div>
@@ -1881,13 +1891,13 @@ export const ServiceDeskSettings: React.FC = () => {
                     type="checkbox"
                     checked={settings.requireWrapUpToClose}
                     onChange={e => handleChange('requireWrapUpToClose', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                    className={checkboxCls}
                   />
                 </label>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    After-Call Work (ACW) Grace Period (Seconds)
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    After-call work (ACW) grace period (seconds)
                   </label>
                   <input
                     type="number"
@@ -1895,17 +1905,17 @@ export const ServiceDeskSettings: React.FC = () => {
                     max="600"
                     value={settings.acwTimeoutSeconds}
                     onChange={e => handleChange('acwTimeoutSeconds', parseInt(e.target.value) || 60)}
-                    className="w-48 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className={cn(CONFIGURE_INPUT, 'w-48 tabular-nums')}
                   />
                 </div>
 
-                <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <label className={toggleTileCls}>
                   <div>
-                    <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-indigo-400" />
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-indigo-600 dark:text-indigo-400" />
                       AI Auto-Suggested Wrap-Up
                     </div>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                       Gemini analyzes transcript to pre-fill Outcome code, Topic, and AI Summary
                     </div>
                   </div>
@@ -1913,44 +1923,45 @@ export const ServiceDeskSettings: React.FC = () => {
                     type="checkbox"
                     checked={settings.enableAiWrapUpAutoSuggest}
                     onChange={e => handleChange('enableAiWrapUpAutoSuggest', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                    className={checkboxCls}
                   />
                 </label>
               </div>
             </div>
 
             {/* Quick Links to System Lists */}
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <ListTodo size={16} className="text-indigo-500" />
-                Underlying System Lookup Lists
-              </h3>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<ListTodo size={16} />}
+                tone="indigo"
+                title="Underlying System Lookup Lists"
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div
                   onClick={() => navigate('/workspace/settings/platform-modules/global-lists?filter=system')}
-                  className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/50 bg-zinc-50 dark:bg-zinc-950 cursor-pointer group transition-all"
+                  className="p-3.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/40 bg-zinc-50 dark:bg-zinc-950/60 cursor-pointer group transition-colors"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-indigo-400 transition-colors">
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                       Service Desk Wrap-Up Outcomes
                     </span>
                     <ArrowRight size={14} className="text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1">Configure resolution codes (Resolved, Escalated, Callback, etc.)</p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Configure resolution codes (Resolved, Escalated, Callback, etc.)</p>
                 </div>
 
                 <div
                   onClick={() => navigate('/workspace/settings/platform-modules/global-lists?filter=system')}
-                  className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/50 bg-zinc-50 dark:bg-zinc-950 cursor-pointer group transition-all"
+                  className="p-3.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/40 bg-zinc-50 dark:bg-zinc-950/60 cursor-pointer group transition-colors"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-indigo-400 transition-colors">
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                       Service Desk Interaction Topics
                     </span>
                     <ArrowRight size={14} className="text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1">Configure root cause categories (Billing, Tech Support, Sales, etc.)</p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Configure root cause categories (Billing, Tech Support, Sales, etc.)</p>
                 </div>
               </div>
             </div>
@@ -1962,24 +1973,21 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'ai_guardrails' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Bot size={16} className="text-indigo-500" />
-                  AI Confidence Thresholds & HITL Approvals
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Ensure autonomous AI agents stay within compliance and escalate when uncertain.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<Bot size={16} />}
+                tone="indigo"
+                title="AI Confidence Thresholds & HITL Approvals"
+                description="Ensure autonomous AI agents stay within compliance and escalate when uncertain."
+              />
 
-              <div className="space-y-4 pt-2">
+              <div className="space-y-4 pt-1">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      Escalation Confidence Threshold
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Escalation confidence threshold
                     </label>
-                    <span className="text-xs font-mono font-bold text-indigo-400">
+                    <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                       {Math.round(settings.aiConfidenceEscalationThreshold * 100)}%
                     </span>
                   </div>
@@ -1994,43 +2002,43 @@ export const ServiceDeskSettings: React.FC = () => {
                   />
                 </div>
 
-                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Require Human Approval for Refunds</div>
-                      <div className="text-[11px] text-zinc-500">Hold monetary refunds until supervisor confirms in chat</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Require Human Approval for Refunds</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Hold monetary refunds until supervisor confirms in chat</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.requireHitlApprovalForRefunds}
                       onChange={e => handleChange('requireHitlApprovalForRefunds', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Require Human Approval for Subscription Cancellations</div>
-                      <div className="text-[11px] text-zinc-500">Require agent turn before finalizing account termination</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Require Human Approval for Subscription Cancellations</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Require agent turn before finalizing account termination</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.requireHitlApprovalForCancellations}
                       onChange={e => handleChange('requireHitlApprovalForCancellations', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">AI Real-time Whisper Suggestions</div>
-                      <div className="text-[11px] text-zinc-500">Generate draft replies and relevant KB articles into the operator's co-pilot rail</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">AI Real-time Whisper Suggestions</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Generate draft replies and relevant KB articles into the operator's co-pilot rail</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.enableAiWhisperSuggestions}
                       onChange={e => handleChange('enableAiWhisperSuggestions', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
                 </div>
@@ -2044,54 +2052,51 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'telephony' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <PhoneCall size={16} className="text-indigo-500" />
-                  Telephony & Inbound Voice Switchboard
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Configure primary inbound voice numbers, voice queue greetings, and compliance recording policies.
-                </p>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<PhoneCall size={16} />}
+                tone="indigo"
+                title="Telephony & Inbound Voice Switchboard"
+                description="Configure primary inbound voice numbers, voice queue greetings, and compliance recording policies."
+              />
 
-              <div className="space-y-4 pt-2">
+              <div className="space-y-4 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Primary Tenancy Inbound Number
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Primary tenancy inbound number
                   </label>
                   <input
                     type="text"
                     value={settings.inboundVoiceNumber || ''}
                     onChange={e => handleChange('inboundVoiceNumber', e.target.value)}
                     placeholder="e.g. +61 421 904 332"
-                    className="w-full sm:w-80 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
+                    className={cn(CONFIGURE_INPUT, 'w-full sm:w-80 font-mono')}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Voice Queue Greeting Message
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Voice queue greeting message
                   </label>
                   <textarea
                     rows={2}
                     value={settings.voiceQueueGreeting || ''}
                     onChange={e => handleChange('voiceQueueGreeting', e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white resize-none"
+                    className={textareaCls}
                   />
                 </div>
 
-                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <label className={toggleTileCls}>
                     <div>
-                      <div className="text-xs font-bold text-zinc-900 dark:text-white">Record Inbound Calls for QA & Compliance</div>
-                      <div className="text-[11px] text-zinc-500">Audio recordings attach to the resolved Service Desk session</div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-white">Record Inbound Calls for QA & Compliance</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Audio recordings attach to the resolved Service Desk session</div>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.recordCalls}
                       onChange={e => handleChange('recordCalls', e.target.checked)}
-                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                      className={checkboxCls}
                     />
                   </label>
                 </div>
@@ -2105,75 +2110,71 @@ export const ServiceDeskSettings: React.FC = () => {
             ===================================================================== */}
         {activeTab === 'security' && (
           <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                    <ShieldCheck size={16} className="text-emerald-500" />
-                    PII Redaction & PCI-DSS Compliance
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Automatically redact sensitive personal identification numbers from chat messages and transcripts.
-                  </p>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+              <ConfigureCardHeader
+                icon={<ShieldCheck size={16} />}
+                tone="emerald"
+                title="PII Redaction & PCI-DSS Compliance"
+                description="Automatically redact sensitive personal identification numbers from chat messages and transcripts."
+                actions={
+                  <input
+                    type="checkbox"
+                    checked={settings.security.enablePiiMasking}
+                    onChange={e => handleNestedChange('security', 'enablePiiMasking', e.target.checked)}
+                    className={checkboxCls}
+                  />
+                }
+              />
 
-                <input
-                  type="checkbox"
-                  checked={settings.security.enablePiiMasking}
-                  onChange={e => handleNestedChange('security', 'enablePiiMasking', e.target.checked)}
-                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
-                />
-              </div>
-
-              <div className="space-y-3 pt-2">
-                <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+              <div className="space-y-2.5 pt-1">
+                <label className={toggleTileCls}>
                   <div>
-                    <div className="text-xs font-bold text-white">Mask Credit Card Numbers (PCI-DSS)</div>
-                    <div className="text-[11px] text-zinc-500">Replaces 13-19 digit card numbers with **** **** **** 1234 in real-time</div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white">Mask Credit Card Numbers (PCI-DSS)</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Replaces 13-19 digit card numbers with **** **** **** 1234 in real-time</div>
                   </div>
                   <input
                     type="checkbox"
                     checked={settings.security.maskCreditCards}
                     onChange={e => handleNestedChange('security', 'maskCreditCards', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                    className={checkboxCls}
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <label className={toggleTileCls}>
                   <div>
-                    <div className="text-xs font-bold text-white">Mask Tax File Numbers & SSNs</div>
-                    <div className="text-[11px] text-zinc-500">Redacts government identification numbers from operator logs</div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white">Mask Tax File Numbers & SSNs</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Redacts government identification numbers from operator logs</div>
                   </div>
                   <input
                     type="checkbox"
                     checked={settings.security.maskTfnAndSsn}
                     onChange={e => handleNestedChange('security', 'maskTfnAndSsn', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                    className={checkboxCls}
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 cursor-pointer">
+                <label className={toggleTileCls}>
                   <div>
-                    <div className="text-xs font-bold text-white">Mask Passwords & API Tokens</div>
-                    <div className="text-[11px] text-zinc-500">Detects and hides credential patterns sent accidentally in chat</div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white">Mask Passwords & API Tokens</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Detects and hides credential patterns sent accidentally in chat</div>
                   </div>
                   <input
                     type="checkbox"
                     checked={settings.security.maskPasswords}
                     onChange={e => handleNestedChange('security', 'maskPasswords', e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-zinc-700"
+                    className={checkboxCls}
                   />
                 </label>
               </div>
 
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Chat Transcript Retention Window
+              <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Chat transcript retention window
                 </label>
                 <select
                   value={settings.security.retentionDays}
                   onChange={e => handleNestedChange('security', 'retentionDays', parseInt(e.target.value) || 0)}
-                  className="w-64 px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-white"
+                  className={cn(CONFIGURE_SELECT, 'w-64')}
                 >
                   <option value={30}>30 Days</option>
                   <option value={90}>90 Days (Recommended)</option>
@@ -2181,7 +2182,7 @@ export const ServiceDeskSettings: React.FC = () => {
                   <option value={365}>365 Days (1 Year)</option>
                   <option value={0}>Indefinite Retention</option>
                 </select>
-                <span className="text-[11px] text-zinc-500 mt-1 block">
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 block">
                   Transcripts older than this retention period are automatically pruned or anonymized.
                 </span>
               </div>
@@ -2206,10 +2207,10 @@ export const ServiceDeskSettings: React.FC = () => {
         />
 
         <form onSubmit={handleSaveQueueModal} className="flex flex-col flex-1 min-h-0">
-          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                Queue Name <span className="text-rose-500">*</span>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Queue name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
@@ -2224,32 +2225,32 @@ export const ServiceDeskSettings: React.FC = () => {
                     slug: prev.slug && editingQueueId ? prev.slug : slugify(name)
                   }));
                 }}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                className={CONFIGURE_INPUT}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Slug / Identifier
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Slug / identifier
                 </label>
                 <input
                   type="text"
                   placeholder="vip-priority-inquiries"
                   value={queueFormData.slug}
                   onChange={e => setQueueFormData(prev => ({ ...prev, slug: slugify(e.target.value) }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
+                  className={cn(CONFIGURE_INPUT, 'font-mono')}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Icon
                 </label>
                 <select
                   value={queueFormData.iconName}
                   onChange={e => setQueueFormData(prev => ({ ...prev, iconName: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                  className={CONFIGURE_SELECT}
                 >
                   {QUEUE_ICONS.map(i => (
                     <option key={i.id} value={i.id}>{i.label}</option>
@@ -2259,7 +2260,7 @@ export const ServiceDeskSettings: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Description
               </label>
               <textarea
@@ -2267,29 +2268,29 @@ export const ServiceDeskSettings: React.FC = () => {
                 placeholder="Describe the type of interactions, customers, or inquiries dispatched to this queue..."
                 value={queueFormData.description}
                 onChange={e => setQueueFormData(prev => ({ ...prev, description: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 resize-none"
+                className={textareaCls}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Target Assignee Strategy
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Target assignee strategy
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'AI_FIRST' }))}
                   className={cn(
-                    "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
+                    "p-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer flex items-center gap-2",
                     queueFormData.targetAssigneeType === 'AI_FIRST'
-                      ? "bg-purple-950/40 border-purple-500 text-purple-300 font-semibold"
-                      : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
+                      ? "bg-violet-50 dark:bg-violet-950/40 border-violet-500 text-violet-700 dark:text-violet-300 font-semibold"
+                      : "bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                   )}
                 >
-                  <Bot size={16} className="shrink-0 text-purple-400" />
+                  <Bot size={16} className="shrink-0 text-violet-600 dark:text-violet-400" />
                   <div>
                     <div className="text-xs">AI Assistant First</div>
-                    <div className="text-[10px] text-zinc-500 font-normal">Autonomous triage</div>
+                    <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-normal">Autonomous triage</div>
                   </div>
                 </button>
 
@@ -2297,16 +2298,16 @@ export const ServiceDeskSettings: React.FC = () => {
                   type="button"
                   onClick={() => setQueueFormData(prev => ({ ...prev, targetAssigneeType: 'HUMAN_FIRST' }))}
                   className={cn(
-                    "p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center gap-2",
+                    "p-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer flex items-center gap-2",
                     queueFormData.targetAssigneeType === 'HUMAN_FIRST'
-                      ? "bg-amber-950/40 border-amber-500 text-amber-300 font-semibold"
-                      : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white"
+                      ? "bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-700 dark:text-amber-300 font-semibold"
+                      : "bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                   )}
                 >
-                  <Users size={16} className="shrink-0 text-amber-400" />
+                  <Users size={16} className="shrink-0 text-amber-600 dark:text-amber-400" />
                   <div>
                     <div className="text-xs">Human Direct</div>
-                    <div className="text-[10px] text-zinc-500 font-normal">Immediate operator ring</div>
+                    <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-normal">Immediate operator ring</div>
                   </div>
                 </button>
               </div>
@@ -2314,13 +2315,13 @@ export const ServiceDeskSettings: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Routing Priority
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Routing priority
                 </label>
                 <select
                   value={queueFormData.priority}
                   onChange={e => setQueueFormData(prev => ({ ...prev, priority: e.target.value as any }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                  className={CONFIGURE_SELECT}
                 >
                   <option value="LOW">Low (Routine / General)</option>
                   <option value="MEDIUM">Medium (Standard Ticket)</option>
@@ -2330,8 +2331,8 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  First Response SLA (Minutes)
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  First response SLA (minutes)
                 </label>
                 <input
                   type="number"
@@ -2339,7 +2340,7 @@ export const ServiceDeskSettings: React.FC = () => {
                   max="10080"
                   value={queueFormData.slaMinutes}
                   onChange={e => setQueueFormData(prev => ({ ...prev, slaMinutes: parseInt(e.target.value) || 15 }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono"
+                  className={cn(CONFIGURE_INPUT, 'font-mono tabular-nums')}
                 />
               </div>
             </div>
@@ -2380,11 +2381,11 @@ export const ServiceDeskSettings: React.FC = () => {
         />
 
         <form onSubmit={handleSaveCannedModal} className="flex flex-col flex-1 min-h-0">
-          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Shortcut Command <span className="text-rose-500">*</span>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Shortcut command <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -2392,18 +2393,18 @@ export const ServiceDeskSettings: React.FC = () => {
                   placeholder="/shortcut"
                   value={cannedFormData.shortcut}
                   onChange={e => setCannedFormData(prev => ({ ...prev, shortcut: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-indigo-400 font-mono font-bold focus:outline-none focus:border-indigo-500"
+                  className={cn(CONFIGURE_INPUT, 'text-indigo-600 dark:text-indigo-400 font-mono font-semibold')}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Category
                 </label>
                 <select
                   value={cannedFormData.category}
                   onChange={e => setCannedFormData(prev => ({ ...prev, category: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                  className={CONFIGURE_SELECT}
                 >
                   <option value="General">General</option>
                   <option value="Billing">Billing & Refunds</option>
@@ -2415,30 +2416,30 @@ export const ServiceDeskSettings: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                Macro Title
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Macro title
               </label>
               <input
                 type="text"
                 placeholder="e.g. Warm Customer Welcome"
                 value={cannedFormData.title}
                 onChange={e => setCannedFormData(prev => ({ ...prev, title: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                className={CONFIGURE_INPUT}
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-zinc-300">
-                  Response Content <span className="text-rose-500">*</span>
+              <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Response content <span className="text-rose-500">*</span>
                 </label>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-wrap">
                   {['{{customerName}}', '{{operatorName}}', '{{siteName}}'].map(tok => (
                     <button
                       key={tok}
                       type="button"
                       onClick={() => setCannedFormData(prev => ({ ...prev, content: `${prev.content} ${tok}` }))}
-                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-indigo-300 hover:bg-zinc-700 cursor-pointer"
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
                       title="Click to insert token"
                     >
                       +{tok}
@@ -2452,7 +2453,7 @@ export const ServiceDeskSettings: React.FC = () => {
                 placeholder="Type the response message. Use tokens like {{customerName}} for dynamic interpolation..."
                 value={cannedFormData.content}
                 onChange={e => setCannedFormData(prev => ({ ...prev, content: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500"
+                className={cn(CONFIGURE_INPUT, 'h-auto py-2')}
               />
             </div>
           </div>
@@ -2493,29 +2494,29 @@ export const ServiceDeskSettings: React.FC = () => {
 
         {activeRemediationModalCase && (
           <form onSubmit={handleSaveRemediation} className="flex flex-col flex-1 min-h-0">
-            <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-zinc-900 text-zinc-100">
-              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1 text-xs">
+            <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
+              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 space-y-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">{activeRemediationModalCase.visitorName}</span>
-                  <span className="text-amber-400 font-bold flex items-center gap-1">
-                    <Star size={12} className="fill-amber-400" />
+                  <span className="font-semibold text-zinc-900 dark:text-white">{activeRemediationModalCase.visitorName}</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1 tabular-nums">
+                    <Star size={12} className="fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />
                     {activeRemediationModalCase.score} / {activeRemediationModalCase.maxScore}
                   </span>
                 </div>
                 {activeRemediationModalCase.comment && (
-                  <p className="text-zinc-400 italic">"{activeRemediationModalCase.comment}"</p>
+                  <p className="text-zinc-600 dark:text-zinc-400 italic">"{activeRemediationModalCase.comment}"</p>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Root Cause Category
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Root cause category
                   </label>
                   <select
                     value={remediationFormData.rootCauseCategory}
                     onChange={e => setRemediationFormData(prev => ({ ...prev, rootCauseCategory: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="SERVICE_DELAY">Service Delay / Long Hold</option>
                     <option value="AGENT_CONDUCT">Operator Conduct / Attitude</option>
@@ -2527,13 +2528,13 @@ export const ServiceDeskSettings: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Remediation Action
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Remediation action
                   </label>
                   <select
                     value={remediationFormData.remediationAction}
                     onChange={e => setRemediationFormData(prev => ({ ...prev, remediationAction: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    className={CONFIGURE_SELECT}
                   >
                     <option value="PHONE_OUTREACH">Supervisor Courtesy Phone Call</option>
                     <option value="APOLOGY_EMAIL">Personal Executive Apology Email</option>
@@ -2546,13 +2547,13 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Closed-Loop Resolution State
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Closed-loop resolution state
                 </label>
                 <select
                   value={remediationFormData.status}
                   onChange={e => setRemediationFormData(prev => ({ ...prev, status: e.target.value as any }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                  className={CONFIGURE_SELECT}
                 >
                   <option value="OUTREACH_SCHEDULED">Outreach Scheduled (Customer Contact Pending)</option>
                   <option value="REMEDIATION_OFFERED">Remediation Offered (Awaiting Customer Response)</option>
@@ -2562,15 +2563,15 @@ export const ServiceDeskSettings: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Remediation Details & Customer Notes
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Remediation details & customer notes
                 </label>
                 <textarea
                   rows={3}
                   placeholder="Record summary of customer phone conversation, credit voucher code, or corrective action taken..."
                   value={remediationFormData.remediationNotes}
                   onChange={e => setRemediationFormData(prev => ({ ...prev, remediationNotes: e.target.value }))}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-950 border border-zinc-800 text-white resize-none"
+                  className={textareaCls}
                 />
               </div>
             </div>

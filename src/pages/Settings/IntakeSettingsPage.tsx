@@ -32,6 +32,10 @@ import {
   AuroraModalFooter,
   AURORA_MODAL_DANGER_BTN,
 } from '../../components/UI/AuroraModal';
+import {
+  CONFIGURE_TABLE_WRAP,
+  CONFIGURE_THEAD,
+} from '../../components/Settings/ConfigurePrimitives';
 
 interface VisualCondition {
   fieldId: string;
@@ -878,8 +882,8 @@ export const IntakeSettingsPage = () => {
 
   const renderSecurityTab = () => {
     return (
-      <div className="max-w-6xl space-y-5">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl overflow-hidden">
+      <div className="w-full space-y-5">
+        <div className={CONFIGURE_TABLE_WRAP}>
           {/* Card Header */}
           <div className="px-5 py-4 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -891,7 +895,7 @@ export const IntakeSettingsPage = () => {
                   <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
                     Inbound Security Quarantine
                   </h3>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                  <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
                     {quarantineRecords.length}
                   </span>
                 </div>
@@ -922,7 +926,7 @@ export const IntakeSettingsPage = () => {
             </div>
           ) : quarantineRecords.length === 0 ? (
             <div className="py-16 px-6 text-center flex flex-col items-center">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3">
                 <ShieldCheck size={20} />
               </div>
               <p className="text-sm font-semibold text-zinc-900 dark:text-white">
@@ -935,14 +939,14 @@ export const IntakeSettingsPage = () => {
           ) : (
             <div className="overflow-x-auto custom-scrollbar">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-zinc-50/80 dark:bg-zinc-900/80 border-b border-zinc-200/80 dark:border-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    <th className="py-2.5 pl-5 pr-3">Channel</th>
-                    <th className="py-2.5 px-3">Source</th>
-                    <th className="py-2.5 px-3">Threat Flags</th>
-                    <th className="py-2.5 px-3">Blocked At</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 pl-3 pr-5 text-right">Actions</th>
+                <thead className={CONFIGURE_THEAD}>
+                  <tr>
+                    <th className="py-2.5 pl-5 pr-3 font-semibold">Channel</th>
+                    <th className="py-2.5 px-3 font-semibold">Source</th>
+                    <th className="py-2.5 px-3 font-semibold">Threat Flags</th>
+                    <th className="py-2.5 px-3 font-semibold">Blocked At</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                    <th className="py-2.5 pl-3 pr-5 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-xs">
@@ -972,7 +976,7 @@ export const IntakeSettingsPage = () => {
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-zinc-500 dark:text-zinc-400 font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-3 px-3 text-zinc-500 dark:text-zinc-400 font-mono tabular-nums text-[11px] whitespace-nowrap">
                         {new Date(rec.createdAt).toLocaleString()}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
@@ -1065,7 +1069,7 @@ export const IntakeSettingsPage = () => {
             className="flex-1"
           />
         ) : triageModule ? (
-          <div className="max-w-6xl space-y-5">
+          <div className="w-full space-y-5">
             {/* Top Row: Global Distribution Schedule & SLA Escalation Thresholds */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Global Distribution Schedule Card */}
@@ -1806,7 +1810,7 @@ export const IntakeSettingsPage = () => {
                   ) : (
                     /* Clean Centered Empty State */
                     <div className="flex-1 flex flex-col items-center justify-center py-16 px-6 text-center">
-                      <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-400 flex items-center justify-center mb-3">
+                      <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-400 flex items-center justify-center mb-3">
                         <SlidersHorizontal size={20} />
                       </div>
                       <p className="text-sm font-semibold text-zinc-900 dark:text-white">
@@ -1830,8 +1834,8 @@ export const IntakeSettingsPage = () => {
             </div>
           </div>
         ) : (
-          <div className="max-w-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-12 text-center flex flex-col items-center">
-            <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center mb-3">
+          <div className="w-full bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-12 text-center flex flex-col items-center">
+            <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center mb-3">
               <Info size={22} />
             </div>
             <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">

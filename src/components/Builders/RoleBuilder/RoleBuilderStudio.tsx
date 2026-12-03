@@ -300,11 +300,13 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   );
 
   // Hydrate existing role or Solution draftArtifact
+  const pendingBaselineSyncRef = React.useRef(true);
   useEffect(() => {
     const draftArtifact = (location.state as any)?.draftArtifact;
     if (isNew && draftArtifact) {
       const content = draftArtifact.content || {};
       const draftName = draftArtifact.name || content.name || 'Solution Role';
+      pendingBaselineSyncRef.current = true;
       setName(draftName);
       setSlug(slugifyRole(draftName));
       setDescription(draftArtifact.description || content.description || 'Imported from Solution Blueprint');
@@ -319,9 +321,11 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
     if (!isNew && id) {
       setLoading(true);
+      pendingBaselineSyncRef.current = true;
       fetchRoleById(id)
         .then((role) => {
           if (!role) return;
+          pendingBaselineSyncRef.current = true;
           setName(role.name || '');
           setSlug(role.slug || slugifyRole(role.name || ''));
           setDescription(role.description || '');
@@ -484,6 +488,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
       if (draftMode) {
         onSaveDraft?.(payload);
+        baselineRoleSnapshotRef.current = serializedRoleState;
         onDirtyChange?.(false);
         toast.success(`Role "${name}" updated in Solution draft.`);
         return;
@@ -491,12 +496,16 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
       if (isNew) {
         const created = await createGroup(payload);
+        baselineRoleSnapshotRef.current = serializedRoleState;
+        onDirtyChange?.(false);
         toast.success(`Role "${name}" created`);
         if (created?.id) {
           navigate(`/workspace/settings/builder/role/${created.id}`, { replace: true });
         }
       } else if (id) {
         await updateGroup(id, payload);
+        baselineRoleSnapshotRef.current = serializedRoleState;
+        onDirtyChange?.(false);
         toast.success(`Role "${name}" saved`);
         loadRoleMembersAndAudit(id);
       }
@@ -608,14 +617,21 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     { id: 'simulator', label: 'Access Simulator', icon: Play },
   ];
 
-  const hasHydratedRef = React.useRef(false);
+  const serializedRoleState = useMemo(() => JSON.stringify({
+    name, slug, description, type, status, color, parentGroupId,
+    capabilities, modulePolicies, workflowPolicies, aiPolicies
+  }), [name, slug, description, type, status, color, parentGroupId, capabilities, modulePolicies, workflowPolicies, aiPolicies]);
+  const baselineRoleSnapshotRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!hasHydratedRef.current) {
-      hasHydratedRef.current = true;
+    if (loading) return;
+    if (pendingBaselineSyncRef.current || baselineRoleSnapshotRef.current === null) {
+      baselineRoleSnapshotRef.current = serializedRoleState;
+      pendingBaselineSyncRef.current = false;
+      onDirtyChange?.(false);
       return;
     }
-    onDirtyChange?.(true);
-  }, [name, slug, description, type, status, color, parentGroupId, capabilities, modulePolicies, workflowPolicies, aiPolicies]);
+    onDirtyChange?.(serializedRoleState !== baselineRoleSnapshotRef.current);
+  }, [serializedRoleState, loading]);
 
   const performBack = () => navigate('/workspace/settings/platform-modules/roles-library');
   const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performBack);
@@ -997,13 +1013,25 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                       Enforced directly in PostgreSQL queries, API CRUD verbs, and workspace UI forms/tables.
                     </p>
                   </div>
-                  <input
-                    type="text"
-                    value={moduleSearch}
-                    onChange={(e) => setModuleSearch(e.target.value)}
-                    placeholder="Filter modules..."
-                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2 text-xs outline-none focus:border-indigo-500 w-56"
-                  />
+                  <div className="relative w-56">
+                    <input
+                      type="text"
+                      value={moduleSearch}
+                      onChange={(e) => setModuleSearch(e.target.value)}
+                      placeholder="Filter modules..."
+                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pl-3.5 pr-8 py-2 text-xs outline-none focus:border-indigo-500"
+                    />
+                    {moduleSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setModuleSearch('')}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">

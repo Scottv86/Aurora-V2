@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Command, ArrowRight, Zap, Play, Settings, Plus, ShieldCheck, Undo2, Redo2 } from 'lucide-react';
+import { Search, Command, ArrowRight, Zap, Play, Settings, Plus, ShieldCheck, Undo2, Redo2, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { FIELD_CATEGORIES } from './ModuleEditor';
 
@@ -115,6 +115,16 @@ export const CommandPalette = ({ isOpen, onClose, onSelectBlock, onAction, tabs:
                   onChange={(e) => setSearch(e.target.value)}
                   className="flex-1 bg-transparent border-none outline-none text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="shrink-0 mr-2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
                 <div className="flex items-center gap-1.5 px-2 py-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700">
                   <span className="text-[10px] font-bold text-zinc-400">ESC</span>
                 </div>

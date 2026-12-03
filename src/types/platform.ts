@@ -90,6 +90,11 @@ export interface Tenant {
     formulaSnippets?: any[];
     paymentChannels?: any;
     knowledgeBaseArticles?: any[];
+    positionNumbering?: {
+      prefix: string;
+      padding: number;
+      startNumber: number;
+    };
     [key: string]: any;
   };
   menuConfig?: any;

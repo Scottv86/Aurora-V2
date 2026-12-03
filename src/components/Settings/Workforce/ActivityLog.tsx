@@ -1,11 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Table } from '../../UI/Table';
-import { Clock, ShieldCheck, UserCog, Database, Search } from 'lucide-react';
+import { Clock, ShieldCheck, UserCog, Database, Search, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { API_BASE_URL } from '../../../config';
 import { formatDistanceToNow } from 'date-fns';
 import { PageLoader } from '../../UI/PageLoader';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_TABLE_WRAP,
+  ConfigureCardHeader,
+} from '../ConfigurePrimitives';
+import { cn } from '../../../lib/utils';
 
 interface ActivityLogProps {
   refreshTrigger?: number;
@@ -61,9 +68,9 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
   };
 
   const getActionIcon = (action: string) => {
-    if (action.includes('GROUP')) return <ShieldCheck size={16} className="text-blue-500" />;
-    if (action.includes('MEMBER')) return <UserCog size={16} className="text-purple-500" />;
-    return <Database size={16} className="text-zinc-500" />;
+    if (action.includes('GROUP')) return <ShieldCheck size={15} className="text-indigo-600 dark:text-indigo-400" />;
+    if (action.includes('MEMBER')) return <UserCog size={15} className="text-violet-600 dark:text-violet-400" />;
+    return <Database size={15} className="text-zinc-500 dark:text-zinc-400" />;
   };
 
   const columns = [
@@ -73,17 +80,17 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
       sortKey: 'action',
       accessor: (l: any) => (
         <div className="flex items-center gap-3 py-1">
-           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800 ring-1 ring-zinc-900/5">
-             {getActionIcon(l.action)}
-           </div>
-           <div className="flex flex-col">
-             <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
-               {getActionSummary(l.action)}
-             </span>
-             <span className="text-[10px] text-zinc-400 font-mono tracking-tighter uppercase">
-               {l.action.replace('_', ' ')} • {l.resourceId.substring(0, 8)}
-             </span>
-           </div>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/80">
+            {getActionIcon(l.action)}
+          </div>
+          <div className="flex flex-col min-w-0">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              {getActionSummary(l.action)}
+            </span>
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+              {l.action.replace('_', ' ')} · {l.resourceId.substring(0, 8)}
+            </span>
+          </div>
         </div>
       )
     },
@@ -93,8 +100,10 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
       sortKey: 'actorId',
       accessor: (l: any) => (
         <div className="flex items-center gap-2">
-          <div className="h-6 w-6 rounded-full bg-zinc-200 dark:bg-zinc-800" />
-          <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+          <div className="h-6 w-6 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-[10px] font-medium text-zinc-600 dark:text-zinc-300 shrink-0">
+            {String(l.actorId || '??').substring(0, 2).toUpperCase()}
+          </div>
+          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 font-mono tabular-nums">
             {l.actorId.substring(0, 8)}
           </span>
         </div>
@@ -103,8 +112,8 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
     {
       header: 'Status',
       accessor: () => (
-        <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[10px] font-bold uppercase tracking-wider dark:bg-green-500/10 dark:text-green-400">
-          <ShieldCheck size={10} /> Success
+        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-[11px] font-medium">
+          <ShieldCheck size={11} /> Success
         </div>
       )
     },
@@ -113,9 +122,9 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
       sortable: true,
       sortKey: 'timestamp',
       accessor: (l: any) => (
-        <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-           <Clock size={12} /> 
-           {formatDistanceToNow(new Date(l.timestamp), { addSuffix: true })}
+        <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+          <Clock size={12} className="text-zinc-400 shrink-0" />
+          <span>{formatDistanceToNow(new Date(l.timestamp), { addSuffix: true })}</span>
         </div>
       )
     }
@@ -147,32 +156,58 @@ export const ActivityLog = ({ refreshTrigger, searchQuery = '', onSearchChange, 
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl rounded-[2.5rem] border border-white/20 dark:border-white/5 p-6 lg:p-8 shadow-2xl overflow-hidden">
-        <div className="relative max-w-md mb-8 group">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-blue-600 transition-colors" size={16} />
+    <div className="space-y-5 animate-in fade-in duration-300">
+      <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+        <ConfigureCardHeader
+          icon={<Clock size={16} />}
+          tone="indigo"
+          title="Activity log"
+          description="Audit trail of workforce, group, and permission changes."
+          actions={
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-xs font-medium text-zinc-600 dark:text-zinc-300 tabular-nums">
+              {filteredLogs.length} {filteredLogs.length === 1 ? 'event' : 'events'}
+            </span>
+          }
+        />
+
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" size={14} />
           <input 
             type="text" 
             placeholder="Search activity logs..." 
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
-            className="h-11 w-full rounded-2xl border border-zinc-200 bg-zinc-50/50 pl-10 pr-4 text-xs font-bold outline-none transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-zinc-800 dark:bg-white/5 dark:backdrop-blur-md shadow-sm"
+            className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange?.('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
         {filteredLogs.length > 0 ? (
-          <Table 
-            data={filteredLogs} 
-            columns={columns} 
-            pagination={true} 
-            pageSize={20}
-            className="bg-transparent dark:bg-transparent border-none shadow-none"
-          />
+          <div className={CONFIGURE_TABLE_WRAP}>
+            <Table 
+              data={filteredLogs} 
+              columns={columns} 
+              pagination={true} 
+              pageSize={20}
+              className="bg-transparent dark:bg-transparent border-none shadow-none"
+            />
+          </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Database className="text-zinc-200 dark:text-zinc-800 mb-4" size={48} />
-            <p className="text-lg font-bold text-zinc-400 dark:text-zinc-600">No activity recorded</p>
-            <p className="text-sm text-zinc-400 dark:text-zinc-500">Activity logs will appear here as members perform actions.</p>
+          <div className="flex flex-col items-center justify-center py-14 px-6 text-center bg-zinc-50/50 dark:bg-zinc-950/40 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+            <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-400 dark:text-zinc-500 mb-3">
+              <Database size={18} />
+            </div>
+            <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">No activity recorded</p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Activity logs will appear here as members perform actions.</p>
           </div>
         )}
       </div>

@@ -51,7 +51,10 @@ export const HealthMonitor = () => {
   useEffect(() => {
     if (session?.access_token) {
       fetchHealth();
-      const interval = setInterval(fetchHealth, 5000); 
+      const interval = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        fetchHealth();
+      }, 30000);
       return () => clearInterval(interval);
     }
   }, [session?.access_token]);

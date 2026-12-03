@@ -7,6 +7,7 @@ import * as Icons from 'lucide-react';
 import { Trash2,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
 
 import { PageHeader } from '../../../components/UI/PageHeader';
@@ -126,7 +127,7 @@ export const PlatformModulesSettings = () => {
             }
           />
 
-          <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
+          <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
             {/* Compact Search & Filter Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative w-full sm:w-64">
@@ -136,8 +137,18 @@ export const PlatformModulesSettings = () => {
                   placeholder="Search modules..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+                  className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">

@@ -15,7 +15,8 @@ import {
   Copy,
   CheckCircle2,
   PanelLeftClose,
-  Globe
+  Globe,
+  X
 } from 'lucide-react';
 
 import { ContextSource } from '../../../types/solutions';
@@ -285,14 +286,24 @@ export const ContextInputsPanel: React.FC<ContextInputsPanelProps> = ({
 
           {/* Search Bar */}
           <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search context sources..."
-              className="w-full pl-8 pr-3 py-1.5 bg-white/60 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl text-xs text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-all"
+              className="w-full pl-8 pr-8 py-1.5 bg-white/60 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl text-xs text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:border-indigo-500 transition-all"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
 
           {/* Uploaded Sources Section (High-Density List Only) */}

@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   ArrowLeft,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -453,8 +454,18 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
             placeholder="Filter tables/columns..."
             value={schemaSearch}
             onChange={(e) => setSchemaSearch(e.target.value)}
-            className="w-full pl-7 pr-3 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-zinc-300 focus:outline-none focus:border-zinc-700 placeholder-zinc-600"
+            className="w-full pl-7 pr-7 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-zinc-300 focus:outline-none focus:border-zinc-700 placeholder-zinc-600"
           />
+          {schemaSearch && (
+            <button
+              type="button"
+              onClick={() => setSchemaSearch('')}
+              aria-label="Clear search"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          )}
           <Search size={11} className="absolute left-4 top-3 text-zinc-600" />
         </div>
 

@@ -29,40 +29,289 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       where: { tenantId }
     }).catch(() => []) : [];
 
+    const okResp = { '200': { description: 'Successful response' } };
+    const createdResp = { '201': { description: 'Resource created' } };
+
     const paths: Record<string, any> = {
+      // Core Data & Modules
+      '/api/data/modules': {
+        get: { summary: 'List Custom Modules', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Custom Module', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/records': {
+        get: {
+          summary: 'List Records',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'moduleId', in: 'query', schema: { type: 'string' } }],
+          responses: okResp,
+        },
+        post: { summary: 'Create Record', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/records/bulk': {
+        post: { summary: 'Bulk Create Records (Atomic)', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/people-organisations': {
+        get: {
+          summary: 'List People & Organisations',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'search', in: 'query', schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+        post: { summary: 'Create Person or Organisation', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/taxonomies': {
+        get: { summary: 'List Taxonomies & Global Lists', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Taxonomy Item', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/documents': {
+        get: { summary: 'List Enterprise Documents', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/documents/upload': {
+        post: { summary: 'Upload Document', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/knowledge': {
+        get: {
+          summary: 'Search Knowledge Base Articles',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'query', in: 'query', schema: { type: 'string' } },
+            { name: 'category', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+        post: { summary: 'Upsert Knowledge Base Article', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/notes': {
+        get: { summary: 'List Notes', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Note', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/reminders': {
+        get: { summary: 'List Reminders', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Reminder', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/calculations': {
+        get: { summary: 'List Calculations', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Calculation', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/trash': {
+        get: { summary: 'List Recycling Bin Items', tags: ['Core Data & Modules'], responses: okResp },
+      },
+
+      // Commerce & Finance
+      '/api/pricing-catalog': {
+        get: {
+          summary: 'List Pricing Catalog Items',
+          tags: ['Commerce & Finance'],
+          parameters: [
+            { name: 'code', in: 'query', schema: { type: 'string' } },
+            { name: 'type', in: 'query', schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+        post: { summary: 'Create Pricing Catalog Item', tags: ['Commerce & Finance'], responses: createdResp },
+      },
+      '/api/finance/accounts': {
+        get: { summary: 'List Chart of Accounts', tags: ['Commerce & Finance'], responses: okResp },
+        post: { summary: 'Create Ledger Account', tags: ['Commerce & Finance'], responses: createdResp },
+      },
+      '/api/finance/journals': {
+        get: { summary: 'List Journal Entries', tags: ['Commerce & Finance'], responses: okResp },
+        post: { summary: 'Post Manual Journal', tags: ['Commerce & Finance'], responses: createdResp },
+      },
+      '/api/finance/reports/trial-balance': {
+        get: { summary: 'Generate Trial Balance', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/finance/reports/profit-and-loss': {
+        get: { summary: 'Generate Profit & Loss Statement', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/finance/reports/balance-sheet': {
+        get: { summary: 'Generate Balance Sheet', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/invoices': {
+        get: { summary: 'List Financial Invoices and Bills', tags: ['Commerce & Finance'], responses: okResp },
+        post: { summary: 'Create an Invoice', tags: ['Commerce & Finance'], responses: createdResp },
+      },
+      '/api/invoices/wip/unbilled': {
+        get: { summary: 'List Unbilled Timesheet WIP', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/transactions': {
+        get: { summary: 'List Universal Transactions', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/inventory/status': {
+        get: { summary: 'Perpetual Inventory Status', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/pos/registers': {
+        get: { summary: 'List POS Registers', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/vouchers': {
+        get: { summary: 'List Vouchers & Gift Cards', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/rma/requests': {
+        get: { summary: 'List RMA Return Requests', tags: ['Commerce & Finance'], responses: okResp },
+        post: { summary: 'Create RMA Return Request', tags: ['Commerce & Finance'], responses: createdResp },
+      },
+      '/api/reconciliation/lines': {
+        get: { summary: 'List Bank Statement Lines', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/payment-gateways/connections': {
+        get: { summary: 'List Payment Gateway Connections', tags: ['Commerce & Finance'], responses: okResp },
+      },
+      '/api/billing/usage': {
+        get: { summary: 'Tenant Platform Usage & Quotas', tags: ['Commerce & Finance'], responses: okResp },
+      },
+
+      // Workforce, HR & Scheduling
+      '/api/members': {
+        get: { summary: 'List Workforce Personnel & AI Agents', tags: ['Workforce & HR'], responses: okResp },
+      },
+      '/api/teams': {
+        get: { summary: 'List Teams', tags: ['Workforce & HR'], responses: okResp },
+        post: { summary: 'Create Team', tags: ['Workforce & HR'], responses: createdResp },
+      },
+      '/api/positions': {
+        get: { summary: 'List Org-Chart Positions', tags: ['Workforce & HR'], responses: okResp },
+        post: { summary: 'Create Position', tags: ['Workforce & HR'], responses: createdResp },
+      },
+      '/api/scheduling': {
+        get: { summary: 'Fetch Scheduling State & Resource Pools', tags: ['Workforce & HR'], responses: okResp },
+      },
+      '/api/scheduling/bookings': {
+        post: { summary: 'Create Resource Booking', tags: ['Workforce & HR'], responses: createdResp },
+      },
+      '/api/platform/operating-calendars': {
+        get: { summary: 'Fetch Operating Calendars', tags: ['Workforce & HR'], responses: okResp },
+      },
+
+      // Service Desk & Communications
+      '/api/service-desk/sessions': {
+        get: { summary: 'List Service Desk Sessions', tags: ['Service Desk & Comms'], responses: okResp },
+        post: { summary: 'Create Service Desk Session', tags: ['Service Desk & Comms'], responses: createdResp },
+      },
+      '/api/inbox/threads': {
+        get: { summary: 'List Unified Inbox Email Threads', tags: ['Service Desk & Comms'], responses: okResp },
+      },
+      '/api/inbox/send': {
+        post: { summary: 'Send Outbound Email', tags: ['Service Desk & Comms'], responses: okResp },
+      },
+      '/api/chat/channels': {
+        get: { summary: 'List Team Chat Channels & DMs', tags: ['Service Desk & Comms'], responses: okResp },
+        post: { summary: 'Create Team Chat Channel', tags: ['Service Desk & Comms'], responses: createdResp },
+      },
+
+      // Automation, Workflows & Governance
+      '/api/automations': {
+        get: { summary: 'List Automations', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Automation', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/workflows': {
+        get: { summary: 'List Workflows', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Workflow', tags: ['Automation & Governance'], responses: createdResp },
+      },
       '/api/approvals': {
         get: {
           summary: 'List Pending Executive Approvals',
           description: 'Fetches unified approval items across Workflows, Invoices, Leave Requests, and RMAs.',
-          tags: ['Approvals & Governance'],
+          tags: ['Automation & Governance'],
           parameters: [
             { name: 'status', in: 'query', schema: { type: 'string', default: 'PENDING' } },
-            { name: 'category', in: 'query', schema: { type: 'string', default: 'ALL' } }
+            { name: 'category', in: 'query', schema: { type: 'string', default: 'ALL' } },
           ],
-          responses: {
-            '200': { description: 'Successful response' }
-          }
-        }
-      },
-      '/api/invoices': {
-        get: {
-          summary: 'List Financial Invoices and Bills',
-          tags: ['Commerce & Finance'],
-          responses: { '200': { description: 'Successful response' } }
+          responses: okResp,
         },
-        post: {
-          summary: 'Create an Invoice or Supplier Bill',
-          tags: ['Commerce & Finance'],
-          responses: { '201': { description: 'Invoice Created' } }
-        }
       },
-      '/api/members': {
-        get: {
-          summary: 'List Workforce Personnel',
-          tags: ['Workforce HR'],
-          responses: { '200': { description: 'Successful response' } }
-        }
-      }
+      '/api/queues': {
+        get: { summary: 'List Work Distribution Queues', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Work Queue', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/validations': {
+        get: { summary: 'List Validation Rulesets', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/connectors': {
+        get: { summary: 'List External Connectors', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/nexus-proxy/execute': {
+        post: { summary: 'Execute External Call via Nexus Proxy', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/audit/feed': {
+        get: { summary: 'Tenant Activity Feed', tags: ['Automation & Governance'], responses: okResp },
+      },
+
+      // Analytics, Reports & Search
+      '/api/reports': {
+        get: { summary: 'List Reports', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create Report', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/searches': {
+        get: { summary: 'List Saved Enterprise Searches', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/execute': {
+        post: { summary: 'Execute Parameterized Search', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/query-explorer/schema': {
+        get: { summary: 'Introspect Queryable Schema', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries': {
+        get: { summary: 'List Saved Queries', tags: ['Analytics & Search'], responses: okResp },
+      },
+
+      // Builders, Portals & Branding
+      '/api/sites': {
+        get: { summary: 'List Sites & Customer Portals', tags: ['Builders & Portals'], responses: okResp },
+        post: { summary: 'Create Site', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/forms': {
+        get: { summary: 'List Forms', tags: ['Builders & Portals'], responses: okResp },
+        post: { summary: 'Create Form', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/public/webhooks/{automationId}': {
+        post: {
+          summary: 'Inbound Public Automation Webhook',
+          tags: ['Builders & Portals'],
+          security: [],
+          parameters: [{ name: 'automationId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/solutions': {
+        get: { summary: 'List Solution Studio Blueprints', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/brand-kits': {
+        get: { summary: 'List Brand Kits', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/templates': {
+        get: { summary: 'Search Template Registry', tags: ['Builders & Portals'], responses: okResp },
+      },
+
+      // AI, Agents & Security
+      '/api/ai/config': {
+        get: { summary: 'Get AI Model Configuration & Tiers', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/ai/keys': {
+        get: { summary: 'List BYOK AI Provider Keys', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/ai/governance': {
+        get: { summary: 'Get AI Feature Governance Defaults', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/antigravity/sessions': {
+        get: { summary: 'List Antigravity Agent Sessions', tags: ['AI & Security'], responses: okResp },
+        post: { summary: 'Create Agent Session', tags: ['AI & Security'], responses: createdResp },
+      },
+      '/api/antigravity/scheduled-tasks': {
+        get: { summary: 'List Scheduled Agent Tasks', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/digital-twin/config': {
+        get: { summary: 'Get Digital Twin Configuration', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups': {
+        get: { summary: 'List RBAC Permission Groups', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/sso/config': {
+        get: { summary: 'Get Enterprise SSO Configuration', tags: ['AI & Security'], responses: okResp },
+      },
     };
 
     const schemas: Record<string, any> = {};

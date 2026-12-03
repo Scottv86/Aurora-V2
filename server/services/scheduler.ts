@@ -8,6 +8,7 @@ import { ActionRegistry } from '../workflow/actions/core';
 
 export class AutomationScheduler {
   private static intervalId: NodeJS.Timeout | null = null;
+  private static tickCount: number = 0;
 
   /**
    * Starts the background scheduler daemon (polls once every 60 seconds).
@@ -47,6 +48,8 @@ export class AutomationScheduler {
    */
   private static async pollAndRun() {
     const now = new Date();
+    const currentTick = this.tickCount++;
+    const isSlowCycle = currentTick % 5 === 0; // Run heavy tenant/table scans every 5 minutes instead of every 60s
     
     // Check SLA warning and breach deadlines
     await this.checkSLAs();
@@ -54,17 +57,19 @@ export class AutomationScheduler {
     // Resume paused workflow Wait / SLA (DELAY) nodes whose waitUntil has elapsed
     await this.checkWorkflowDelays();
 
-    // Check KPI metric threshold alerts & workflow triggers
-    await this.checkKpiThresholds();
-
-    // Check statutory Record Disposal Schedules (RDS) and purge expired records
-    await this.checkRecordDisposalSchedules();
-
     // Check time-sensitive reminders & workflow follow-up alerts
     await this.checkDueReminders();
 
-    // Check automated Directory Deduplication procedures
-    await DedupeService.checkScheduledDedupe();
+    if (isSlowCycle) {
+      // Check KPI metric threshold alerts & workflow triggers (5-minute cadence)
+      await this.checkKpiThresholds();
+
+      // Check statutory Record Disposal Schedules (RDS) and purge expired records (5-minute cadence)
+      await this.checkRecordDisposalSchedules();
+
+      // Check automated Directory Deduplication procedures (5-minute cadence)
+      await DedupeService.checkScheduledDedupe();
+    }
 
     // Fetch and execute active Antigravity scheduled tasks
     try {

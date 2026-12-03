@@ -1354,8 +1354,18 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search automations..."
-              className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-3 text-xs focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-all dark:text-white"
+              className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-8 text-xs focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-all dark:text-white"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -3316,8 +3326,18 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
               value={triggerSearch}
               onChange={(e) => setTriggerSearch(e.target.value)}
               placeholder="Search triggers (e.g. Created, Status, Cron, SLA...)"
-              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
             />
+            {triggerSearch && (
+              <button
+                type="button"
+                onClick={() => setTriggerSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
@@ -3381,8 +3401,18 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
               value={actionSearch}
               onChange={(e) => setActionSearch(e.target.value)}
               placeholder="Search actions (e.g. Create record, Email, Webhook, AI...)"
-              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+              className="w-full h-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
             />
+            {actionSearch && (
+              <button
+                type="button"
+                onClick={() => setActionSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {['All', 'Records & Data', 'Communication', 'Logic & Flow', 'AI & Documents', 'Integrations', 'Service Desk'].map(cat => (

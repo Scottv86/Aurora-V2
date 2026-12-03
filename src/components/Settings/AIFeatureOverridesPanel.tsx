@@ -6,6 +6,7 @@ import {
   XCircle,
   Sliders,
   Save,
+  X,
 } from 'lucide-react';
 import { 
   AI_FEATURES_CATALOG, 
@@ -179,8 +180,18 @@ export const AIFeatureOverridesPanel: React.FC<AIFeatureOverridesPanelProps> = (
             placeholder="Search AI features..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="pl-9 h-9 text-xs"
+            className="pl-9 pr-8 h-9 text-xs"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
         {/* Category Pills */}

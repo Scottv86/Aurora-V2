@@ -46,7 +46,10 @@ export const ComputeMatrix = () => {
   useEffect(() => {
     if (session?.access_token) {
       fetchCompute();
-      const interval = setInterval(fetchCompute, 10000);
+      const interval = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        fetchCompute();
+      }, 30000);
       return () => clearInterval(interval);
     }
   }, [session?.access_token]);

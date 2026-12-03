@@ -1728,7 +1728,7 @@ export const GlobalListsSettings = () => {
         }
       />
 
-      <div className="flex-1 px-6 lg:px-10 pt-6 pb-16 relative z-10 space-y-5">
+      <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
         {/* Compact Search & Filter Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full sm:w-64">
@@ -1738,8 +1738,18 @@ export const GlobalListsSettings = () => {
               placeholder="Search lists..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+              className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:border-indigo-500 transition-colors text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
@@ -2956,8 +2966,18 @@ const CellEditor = ({ column, value, itemData, allColumns, members = [], onChang
                      placeholder="Filter tags..."
                      value={tagSearch}
                      onChange={(e) => setTagSearch(e.target.value)}
-                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-6 pr-2 py-1 text-xs outline-none"
+                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-6 pr-7 py-1 text-xs outline-none"
                    />
+                   {tagSearch && (
+                     <button
+                       type="button"
+                       onClick={() => setTagSearch('')}
+                       aria-label="Clear search"
+                       className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                     >
+                       <X size={12} />
+                     </button>
+                   )}
                  </div>
                  <div className="max-h-48 overflow-y-auto custom-scrollbar space-y-1">
                    {((column.options || []) as string[])
@@ -3010,8 +3030,18 @@ const CellEditor = ({ column, value, itemData, allColumns, members = [], onChang
                      placeholder="Search member..."
                      value={userSearch}
                      onChange={(e) => setUserSearch(e.target.value)}
-                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-6 pr-2 py-1 text-xs outline-none"
+                     className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-6 pr-7 py-1 text-xs outline-none"
                    />
+                   {userSearch && (
+                     <button
+                       type="button"
+                       onClick={() => setUserSearch('')}
+                       aria-label="Clear search"
+                       className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                     >
+                       <X size={12} />
+                     </button>
+                   )}
                  </div>
                  <div className="max-h-48 overflow-y-auto custom-scrollbar space-y-1">
                    {members

@@ -54,7 +54,6 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [rightSidebarTab, setRightSidebarTab] = useState<'inspector' | 'debugger' | 'architect'>('inspector');
   const [saving, setSaving] = useState(false);
-  const isInitializedRef = React.useRef(false);
 
   React.useEffect(() => {
     if (initialWorkflow) {
@@ -74,17 +73,8 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
         });
       }
     }
-    setTimeout(() => {
-      isInitializedRef.current = true;
-      onDirtyChange?.(false);
-    }, 100);
-  }, [initialWorkflow, builderContext.parentModuleId, builderContext.hostId, builderContext.hostType]);
-
-  React.useEffect(() => {
-    if (isInitializedRef.current) {
-      onDirtyChange?.(true);
-    }
-  }, [name, description, associatedModuleId, currentWorkflow, onDirtyChange]);
+    onDirtyChange?.(false);
+  }, [initialWorkflow?.id, builderContext.parentModuleId, builderContext.hostId, builderContext.hostType]);
 
   const effectiveFields = React.useMemo(() => {
     if (fields && fields.length > 0) return fields;
@@ -183,7 +173,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
             {builderContext.mode === 'global' && (
               <select
                 value={associatedModuleId}
-                onChange={(e) => setAssociatedModuleId(e.target.value)}
+                onChange={(e) => { setAssociatedModuleId(e.target.value); onDirtyChange?.(true); }}
                 className="h-8 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
                 title="Associate Workflow with a Module or keep Global"
               >

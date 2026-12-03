@@ -6,7 +6,8 @@ import {
   Clock, 
   Zap, 
   Search, 
-  ChevronRight 
+  ChevronRight,
+  X 
 } from 'lucide-react';
 import { AgentBlueprint, AgentRunLog } from '../../../types/agent';
 
@@ -104,8 +105,18 @@ export const AgentAnalyticsView: React.FC<AgentAnalyticsViewProps> = ({ blueprin
               placeholder="Filter logs..."
               value={searchLog}
               onChange={(e) => setSearchLog(e.target.value)}
-              className="w-full pl-7 pr-3 py-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-[11px]"
+              className="w-full pl-7 pr-7 py-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-[11px]"
             />
+            {searchLog && (
+              <button
+                type="button"
+                onClick={() => setSearchLog('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
         </div>
 

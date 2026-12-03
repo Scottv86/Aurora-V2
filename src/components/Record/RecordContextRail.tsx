@@ -1576,8 +1576,18 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                           placeholder="Search team..."
                           value={assigneeSearch}
                           onChange={(e) => setAssigneeSearch(e.target.value)}
-                          className="w-full pl-7 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                          className="w-full pl-7 pr-7 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
                         />
+                        {assigneeSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setAssigneeSearch('')}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
                       </div>
 
                       {/* Quick Actions */}
@@ -1801,9 +1811,19 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                           placeholder="Search members..."
                           value={participantSearch}
                           onChange={(e) => setParticipantSearch(e.target.value)}
-                          className="w-full pl-7 pr-2.5 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                          className="w-full pl-7 pr-7 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
                           autoFocus
                         />
+                        {participantSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setParticipantSearch('')}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
                       </div>
 
                       {/* Quick Actions */}

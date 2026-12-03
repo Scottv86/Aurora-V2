@@ -644,4 +644,185 @@ router.post('/operating-calendars', async (req: any, res) => {
   }
 });
 
+/**
+ * GET /api/platform/settings-overview
+ * Lightweight aggregated telemetry & studio inventory counts for the Settings Overview Admin Home.
+ */
+router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
+  try {
+    const headerTenantId = req.headers['x-tenant-id'] as string | undefined;
+    const tenantId = headerTenantId || req.user?.tenantIds?.[0];
+    if (!tenantId) {
+      return res.status(400).json({ error: 'Missing tenant context' });
+    }
+    if (!req.user?.isSuperAdmin && !req.user?.tenantIds?.includes(tenantId)) {
+      return res.status(403).json({ error: 'Forbidden: tenant access denied' });
+    }
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const safe = <T,>(promise: Promise<T>, fallback: T): Promise<T> =>
+      promise.catch(() => fallback);
+
+    const [
+      solutionsCount,
+      brandsCount,
+      modulesList,
+      listsCount,
+      queriesCount,
+      savedViewsCount,
+      metricsCount,
+      rulesCount,
+      rolesCount,
+      connectorsList,
+      workflowsCount,
+      automationsList,
+      agentsCount,
+      formsCount,
+      sitesCount,
+      templatesCount,
+      reportsCount,
+      aiKeysList,
+      aiUsageAgg,
+      inboxAccountsList,
+      paymentGatewaysList,
+      posRegistersCount,
+      catalogItemsCount,
+      webhooksCount,
+    ] = await Promise.all([
+      safe(globalPrisma.solutionBlueprint.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.brandKit.count({ where: { tenantId } }), 0),
+      safe(
+        globalPrisma.module.findMany({
+          where: { tenantId },
+          select: { id: true, type: true, enabled: true, config: true },
+        }),
+        [] as Array<{ id: string; type: string; enabled: boolean; config: any }>
+      ),
+      safe(globalPrisma.globalList.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.savedQuery.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.savedView.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.kpiDefinition.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.validationRuleset.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.permissionGroup.count({ where: { tenantId } }), 0),
+      safe(
+        globalPrisma.tenantConnector.findMany({
+          where: { tenantId },
+          select: { id: true, isActive: true },
+        }),
+        [] as Array<{ id: string; isActive: boolean }>
+      ),
+      safe(globalPrisma.workflow.count({ where: { tenantId } }), 0),
+      safe(
+        globalPrisma.automation.findMany({
+          where: { tenantId },
+          select: { id: true, isActive: true },
+        }),
+        [] as Array<{ id: string; isActive: boolean }>
+      ),
+      safe(globalPrisma.agent.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.form.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.site.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.documentTemplate.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.report.count({ where: { tenantId } }), 0),
+      safe(
+        globalPrisma.tenantAIKey.findMany({
+          where: { tenantId },
+          select: { id: true, provider: true, status: true, isDefault: true },
+        }),
+        [] as Array<{ id: string; provider: string; status: string; isDefault: boolean }>
+      ),
+      safe(
+        globalPrisma.aIUsageMetric.aggregate({
+          where: { tenantId, timestamp: { gte: thirtyDaysAgo } },
+          _sum: { totalTokens: true, estimatedCost: true },
+          _count: true,
+        }),
+        { _sum: { totalTokens: 0, estimatedCost: 0 }, _count: 0 }
+      ),
+      safe(
+        globalPrisma.inboxAccount.findMany({
+          where: { tenantId },
+          select: { id: true, status: true, isShared: true },
+        }),
+        [] as Array<{ id: string; status: string; isShared: boolean }>
+      ),
+      safe(
+        globalPrisma.paymentGatewayConnection.findMany({
+          where: { tenantId },
+          select: { id: true, isEnabled: true, isTestMode: true, healthStatus: true },
+        }),
+        [] as Array<{ id: string; isEnabled: boolean; isTestMode: boolean; healthStatus: string }>
+      ),
+      safe(globalPrisma.posRegister.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.catalogItem.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.webhookSubscription.count({ where: { tenantId } }), 0),
+    ]);
+
+    const recordModules = modulesList.filter((m) => m.type !== 'PAGE');
+    const pageModules = modulesList.filter((m) => m.type === 'PAGE');
+    const draftModulesCount = recordModules.filter((m) => {
+      const cfg = (m.config || {}) as any;
+      return Boolean(cfg.hasUnpublishedChanges || cfg.draftConfig || cfg.deploymentStatus === 'draft');
+    }).length;
+
+    const activeConnectorsCount = connectorsList.filter((c) => c.isActive).length;
+    const activeAutomationsCount = automationsList.filter((a) => a.isActive).length;
+    const activeAIKeys = aiKeysList.filter((k) => k.status === 'active');
+    const connectedMailboxes = inboxAccountsList.filter((m) => m.status === 'CONNECTED');
+    const erroredMailboxes = inboxAccountsList.filter((m) => m.status === 'ERROR');
+    const enabledGateways = paymentGatewaysList.filter((g) => g.isEnabled);
+    const sandboxGateways = enabledGateways.filter((g) => g.isTestMode);
+    const unhealthyGateways = enabledGateways.filter(
+      (g) => g.healthStatus && g.healthStatus.toUpperCase() !== 'HEALTHY'
+    );
+
+    res.json({
+      counts: {
+        solutions: solutionsCount,
+        brands: brandsCount,
+        modules: recordModules.length,
+        pages: pageModules.length,
+        draftModules: draftModulesCount,
+        lists: listsCount,
+        queries: queriesCount,
+        searches: savedViewsCount,
+        metrics: metricsCount,
+        rules: rulesCount,
+        roles: rolesCount,
+        integrations: connectorsList.length,
+        activeIntegrations: activeConnectorsCount,
+        workflows: workflowsCount,
+        automations: automationsList.length,
+        activeAutomations: activeAutomationsCount,
+        agents: agentsCount,
+        forms: formsCount,
+        sites: sitesCount,
+        content: templatesCount,
+        reports: reportsCount,
+        mailboxes: inboxAccountsList.length,
+        connectedMailboxes: connectedMailboxes.length,
+        erroredMailboxes: erroredMailboxes.length,
+        sharedMailboxes: inboxAccountsList.filter((m) => m.isShared).length,
+        paymentGateways: paymentGatewaysList.length,
+        enabledPaymentGateways: enabledGateways.length,
+        sandboxPaymentGateways: sandboxGateways.length,
+        unhealthyPaymentGateways: unhealthyGateways.length,
+        posRegisters: posRegistersCount,
+        pricingItems: catalogItemsCount,
+        webhooks: webhooksCount,
+      },
+      ai: {
+        byokKeyCount: activeAIKeys.length,
+        providers: Array.from(new Set(activeAIKeys.map((k) => k.provider))),
+        requests30d: aiUsageAgg._count || 0,
+        tokens30d: aiUsageAgg._sum?.totalTokens || 0,
+        estimatedCost30d: Number((aiUsageAgg._sum?.estimatedCost || 0).toFixed(4)),
+      },
+    });
+  } catch (err: any) {
+    console.error('[PlatformAPI] Settings Overview Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

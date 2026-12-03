@@ -1,18 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { 
-  CreditCard, 
-  Plus, 
-  CheckCircle2, 
-  AlertCircle, 
-  Zap, 
-  ShieldCheck, 
-  RefreshCw, 
-  Trash2, 
-  Settings2, 
-  Building2, 
-  Terminal, 
-  Globe, 
+import {
+  CreditCard,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  Zap,
+  ShieldCheck,
+  Trash2,
+  Settings2,
+  Building2,
+  Terminal,
+  Globe,
   ArrowRight,
   ArrowLeft,
   Search,
@@ -24,21 +23,34 @@ import {
   Save,
   Radio,
   Layers,
-  SlidersHorizontal
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
-import { Button } from '../../UI/Primitives';
-import { 
-  PaymentGatewayClientService, 
-  PaymentGatewayConnection, 
-  ProviderPreset 
+import {
+  PaymentGatewayClientService,
+  PaymentGatewayConnection,
+  ProviderPreset,
 } from '../../../services/paymentGatewayService';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
 import { AuroraModal } from '../../UI/AuroraModal';
 import { PageLoader } from '../../UI/PageLoader';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../../Settings/ConfigurePrimitives';
+
+export type PaymentGatewaysTabKey = 'CHANNELS' | 'GATEWAYS';
 
 interface PaymentGatewaysTabProps {
   tenantId: string;
+  activeTab?: PaymentGatewaysTabKey;
+  onTabChange?: (tab: PaymentGatewaysTabKey) => void;
+  onConnectionsCountChange?: (count: number) => void;
 }
 
 interface ChannelConfigurations {
@@ -109,15 +121,79 @@ const DEFAULT_CHANNEL_CONFIGS: ChannelConfigurations = {
   },
 };
 
-export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId }) => {
+const CATEGORY_LABELS: Record<'ALL' | 'OMNICHANNEL' | 'TERMINAL' | 'ONLINE', string> = {
+  ALL: 'All',
+  OMNICHANNEL: 'Omnichannel',
+  TERMINAL: 'Terminal',
+  ONLINE: 'Online',
+};
+
+const formatPresetCategory = (category: string): string => {
+  switch (category) {
+    case 'OMNICHANNEL':
+      return 'Omnichannel';
+    case 'TERMINAL':
+      return 'Terminal';
+    case 'ONLINE':
+      return 'Online';
+    default:
+      return category;
+  }
+};
+
+interface ToggleSwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  ariaLabel: string;
+}
+
+const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, ariaLabel }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={ariaLabel}
+    onClick={() => onChange(!checked)}
+    className={cn(
+      'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/25',
+      checked ? 'bg-indigo-600 dark:bg-indigo-500' : 'bg-zinc-200 dark:bg-zinc-700'
+    )}
+  >
+    <span
+      className={cn(
+        'inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform',
+        checked ? 'translate-x-4.5' : 'translate-x-0.5'
+      )}
+    />
+  </button>
+);
+
+export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({
+  tenantId,
+  activeTab: controlledActiveTab,
+  onTabChange,
+  onConnectionsCountChange,
+}) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTabParam = searchParams.get('tab');
 
-  const [activeTab, setActiveTab] = useState<'CHANNELS' | 'GATEWAYS'>(() => {
+  const [internalActiveTab, setInternalActiveTab] = useState<PaymentGatewaysTabKey>(() => {
     if (initialTabParam === 'gateways' || initialTabParam === 'accounts') return 'GATEWAYS';
     return 'CHANNELS';
   });
+
+  const isControlled = controlledActiveTab !== undefined;
+  const activeTab = isControlled ? controlledActiveTab : internalActiveTab;
+
+  const switchTab = (next: PaymentGatewaysTabKey) => {
+    if (onTabChange) {
+      onTabChange(next);
+    } else {
+      setInternalActiveTab(next);
+      setSearchParams(next === 'GATEWAYS' ? { tab: 'gateways' } : { tab: 'channels' });
+    }
+  };
 
   const [connections, setConnections] = useState<PaymentGatewayConnection[]>([]);
   const [presets, setPresets] = useState<ProviderPreset[]>([]);
@@ -136,8 +212,12 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   });
 
   const [isSavingChannels, setIsSavingChannels] = useState(false);
-  const [terminalPingStatus, setTerminalPingStatus] = useState<{ status: 'idle' | 'pinging' | 'online' | 'offline'; latencyMs?: number; message?: string }>({
-    status: 'idle'
+  const [terminalPingStatus, setTerminalPingStatus] = useState<{
+    status: 'idle' | 'pinging' | 'online' | 'offline';
+    latencyMs?: number;
+    message?: string;
+  }>({
+    status: 'idle',
   });
 
   // Wizard Modal State
@@ -145,7 +225,7 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   const [wizardStep, setWizardStep] = useState<'SELECT_PROVIDER' | 'CONFIGURE'>('SELECT_PROVIDER');
   const [wizardSearch, setWizardSearch] = useState('');
   const [wizardCategory, setWizardCategory] = useState<'ALL' | 'ONLINE' | 'TERMINAL' | 'OMNICHANNEL'>('ALL');
-  
+
   const [selectedPreset, setSelectedPreset] = useState<ProviderPreset | null>(null);
   const [editingConnection, setEditingConnection] = useState<PaymentGatewayConnection | null>(null);
   const [formDisplayName, setFormDisplayName] = useState('');
@@ -155,29 +235,38 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   const [formEnablePortal, setFormEnablePortal] = useState(true);
   const [formCredentials, setFormCredentials] = useState<Record<string, string>>({});
   const [isTestingModal, setIsTestingModal] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string; latencyMs?: number } | null>(null);
+  const [testResult, setTestResult] = useState<{
+    success: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     fetchData();
   }, [tenantId]);
 
-  // Sync tab from URL if changed
   useEffect(() => {
+    onConnectionsCountChange?.(connections.length);
+  }, [connections.length, onConnectionsCountChange]);
+
+  // Sync tab from URL if uncontrolled
+  useEffect(() => {
+    if (isControlled) return;
     const tabParam = searchParams.get('tab');
-    if (tabParam === 'pos') {
-      setActiveTab('CHANNELS');
+    if (tabParam === 'pos' || tabParam === 'channels') {
+      setInternalActiveTab('CHANNELS');
     } else if (tabParam === 'gateways' || tabParam === 'accounts') {
-      setActiveTab('GATEWAYS');
+      setInternalActiveTab('GATEWAYS');
     }
-  }, [searchParams]);
+  }, [searchParams, isControlled]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
       const [connList, presetList] = await Promise.all([
         PaymentGatewayClientService.listConnections(tenantId),
-        PaymentGatewayClientService.listPresets(tenantId)
+        PaymentGatewayClientService.listPresets(tenantId),
       ]);
       setConnections(connList);
       setPresets(presetList);
@@ -188,8 +277,8 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
         const chRes = await fetch(`http://127.0.0.1:3001/api/payment-gateways/channels`, {
           headers: {
             'Authorization': `Bearer ${token}`,
-            'x-tenant-id': tenantId
-          }
+            'x-tenant-id': tenantId,
+          },
         });
         if (chRes.ok) {
           const chData = await chRes.json();
@@ -210,24 +299,25 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
       }
 
       // Auto-assign first available gateway if channels unassigned
-      setChannelConfigs(prev => {
-        let updated = { ...prev };
-        const defaultConn = connList.find(c => c.isDefault) || connList[0];
+      setChannelConfigs((prev) => {
+        const updated = { ...prev };
+        const defaultConn = connList.find((c) => c.isDefault) || connList[0];
         if (defaultConn) {
           if (!updated.pos.gatewayId) {
-            const posConn = connList.find(c => c.enableForPos) || defaultConn;
+            const posConn = connList.find((c) => c.enableForPos) || defaultConn;
             updated.pos.gatewayId = posConn.id;
           }
           if (!updated.invoicing.gatewayId) {
-            const invConn = connList.find(c => c.enableForInvoice) || defaultConn;
+            const invConn = connList.find((c) => c.enableForInvoice) || defaultConn;
             updated.invoicing.gatewayId = invConn.id;
           }
           if (!updated.cart.gatewayId) {
-            const cartConn = connList.find(c => c.enableForPortal || c.provider.includes('STRIPE')) || defaultConn;
+            const cartConn =
+              connList.find((c) => c.enableForPortal || c.provider.includes('STRIPE')) || defaultConn;
             updated.cart.gatewayId = cartConn.id;
           }
           if (!updated.forms.gatewayId) {
-            const formConn = connList.find(c => c.enableForPortal) || defaultConn;
+            const formConn = connList.find((c) => c.enableForPortal) || defaultConn;
             updated.forms.gatewayId = formConn.id;
           }
         }
@@ -249,9 +339,9 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenantId
+          'x-tenant-id': tenantId,
         },
-        body: JSON.stringify({ channels: channelConfigs })
+        body: JSON.stringify({ channels: channelConfigs }),
       });
       localStorage.setItem(`aurora_payment_channels_${tenantId}`, JSON.stringify(channelConfigs));
       toast.success('Commerce touchpoint routing saved successfully!');
@@ -270,13 +360,13 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
         setTerminalPingStatus({
           status: 'online',
           latencyMs: 38,
-          message: `Connected to EFTPOS Terminal (${channelConfigs.pos.terminalId || 'COUNTER-01'})`
+          message: `Connected to EFTPOS Terminal (${channelConfigs.pos.terminalId || 'COUNTER-01'})`,
         });
         toast.success(`EFTPOS Terminal online (38ms latency)`);
       } else {
         setTerminalPingStatus({
           status: 'offline',
-          message: 'Unable to reach terminal IP address. Check network connectivity.'
+          message: 'Unable to reach terminal IP address. Check network connectivity.',
         });
         toast.error('Terminal ping failed');
       }
@@ -307,13 +397,13 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   };
 
   const handleEditConnection = (conn: PaymentGatewayConnection) => {
-    const matchedPreset = presets.find(p => p.id === conn.provider) || {
+    const matchedPreset = presets.find((p) => p.id === conn.provider) || {
       id: conn.provider as any,
       name: conn.displayName,
       category: 'OMNICHANNEL',
       description: '',
       badge: conn.provider,
-      fields: [] as ProviderPreset['fields']
+      fields: [] as ProviderPreset['fields'],
     };
     setSelectedPreset(matchedPreset);
     setEditingConnection(conn);
@@ -331,11 +421,14 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   const handleTestConnection = async (conn: PaymentGatewayConnection) => {
     try {
       setTestingId(conn.id);
-      const res = await PaymentGatewayClientService.testConnection({
-        provider: conn.provider,
-        credentials: conn.credentials,
-        isTestMode: conn.isTestMode
-      }, tenantId);
+      const res = await PaymentGatewayClientService.testConnection(
+        {
+          provider: conn.provider,
+          credentials: conn.credentials,
+          isTestMode: conn.isTestMode,
+        },
+        tenantId
+      );
       toast.success(`${conn.displayName}: ${res.message} (${res.latencyMs || 150}ms)`);
     } catch (err: any) {
       toast.error(`Connection failed: ${err.message}`);
@@ -348,11 +441,14 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
     if (!selectedPreset) return;
     try {
       setIsTestingModal(true);
-      const res = await PaymentGatewayClientService.testConnection({
-        provider: selectedPreset.id,
-        credentials: formCredentials,
-        isTestMode: formTestMode
-      }, tenantId);
+      const res = await PaymentGatewayClientService.testConnection(
+        {
+          provider: selectedPreset.id,
+          credentials: formCredentials,
+          isTestMode: formTestMode,
+        },
+        tenantId
+      );
       setTestResult(res);
       toast.success('Connection verified successfully!');
     } catch (err: any) {
@@ -368,16 +464,19 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
     if (!selectedPreset) return;
     try {
       setIsSaving(true);
-      await PaymentGatewayClientService.saveConnection({
-        id: editingConnection?.id,
-        provider: selectedPreset.id as any,
-        displayName: formDisplayName.trim() || selectedPreset.name,
-        isTestMode: formTestMode,
-        enableForPos: formEnablePos,
-        enableForInvoice: formEnableInvoice,
-        enableForPortal: formEnablePortal,
-        credentials: formCredentials
-      }, tenantId);
+      await PaymentGatewayClientService.saveConnection(
+        {
+          id: editingConnection?.id,
+          provider: selectedPreset.id as any,
+          displayName: formDisplayName.trim() || selectedPreset.name,
+          isTestMode: formTestMode,
+          enableForPos: formEnablePos,
+          enableForInvoice: formEnableInvoice,
+          enableForPortal: formEnablePortal,
+          credentials: formCredentials,
+        },
+        tenantId
+      );
 
       toast.success(`Payment gateway ${formDisplayName} saved!`);
       setShowSetupModal(false);
@@ -401,10 +500,11 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
   };
 
   const filteredPresets = useMemo(() => {
-    return presets.filter(p => {
+    return presets.filter((p) => {
       const q = wizardSearch.toLowerCase().trim();
-      const matchesSearch = !q || 
-        p.name.toLowerCase().includes(q) || 
+      const matchesSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
         p.badge.toLowerCase().includes(q);
       const matchesCategory = wizardCategory === 'ALL' || p.category === wizardCategory;
@@ -412,146 +512,137 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
     });
   }, [presets, wizardSearch, wizardCategory]);
 
+  const isPosHighlighted = searchParams.get('tab') === 'pos';
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Subnav Tabs & Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
-        <div className="flex items-center gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-          <button
-            onClick={() => {
-              setActiveTab('CHANNELS');
-              setSearchParams({});
-            }}
-            className={cn(
-              "px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer select-none",
-              activeTab === 'CHANNELS'
-                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs border border-zinc-200/80 dark:border-zinc-700/80"
-                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
-            )}
-          >
-            <SlidersHorizontal size={14} className={activeTab === 'CHANNELS' ? "text-indigo-600 dark:text-indigo-400" : ""} />
-            <span>Commerce Channels & Touchpoints</span>
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab('GATEWAYS');
-              setSearchParams({ tab: 'gateways' });
-            }}
-            className={cn(
-              "px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer select-none",
-              activeTab === 'GATEWAYS'
-                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs border border-zinc-200/80 dark:border-zinc-700/80"
-                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
-            )}
-          >
-            <CreditCard size={14} className={activeTab === 'GATEWAYS' ? "text-indigo-600 dark:text-indigo-400" : ""} />
-            <span>Merchant Accounts & Gateways</span>
-            <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
-              {connections.length}
-            </span>
-          </button>
-        </div>
-
-        {activeTab === 'CHANNELS' ? (
-          <Button
-            onClick={handleSaveChannelSettings}
-            disabled={isSavingChannels}
-            className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm shadow-indigo-600/20 cursor-pointer"
-          >
-            <Save size={14} />
-            <span>{isSavingChannels ? 'Saving...' : 'Save Channel Routing'}</span>
-          </Button>
-        ) : (
-          <Button
-            onClick={handleOpenAddWizard}
-            className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm shadow-indigo-600/20 cursor-pointer"
-          >
-            <Plus size={15} />
-            <span>Connect Payment Gateway</span>
-          </Button>
-        )}
-      </div>
-
-      {/* VIEW 1: COMMERCE CHANNELS & TOUCHPOINTS */}
-      {activeTab === 'CHANNELS' && (
-        <div className="space-y-6">
-          <div className="bg-indigo-500/5 border border-indigo-500/15 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-500/20">
-                <Layers size={20} />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-zinc-900 dark:text-white">Touchpoint Routing Engine</h4>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Assign payment providers, hardware terminals, and checkout rules per customer touchpoint without duplicating API credentials.
-                </p>
-              </div>
-            </div>
+    <div className="w-full space-y-5 text-left">
+      {/* Inline Subnav Tabs (only rendered when used standalone without SettingsSubNavLayout) */}
+      {!isControlled && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800 pb-4">
+          <div className="inline-flex items-center gap-1 p-1 bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-full">
             <button
-              onClick={() => {
-                setActiveTab('GATEWAYS');
-                setSearchParams({ tab: 'gateways' });
-              }}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <span>Manage Merchant Accounts ({connections.length})</span>
-              <ArrowRight size={13} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* TOUCHPOINT 1: POINT OF SALE & IN-STORE */}
-            <div 
-              id="pos-touchpoint-card"
+              type="button"
+              onClick={() => switchTab('CHANNELS')}
               className={cn(
-                "rounded-2xl border p-6 flex flex-col justify-between transition-all shadow-sm",
-                initialTabParam === 'pos'
-                  ? "bg-white dark:bg-zinc-900 border-emerald-500/50 ring-2 ring-emerald-500/20"
-                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800"
+                'px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer select-none',
+                activeTab === 'CHANNELS'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200/80 dark:border-zinc-700/80'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
               )}
             >
-              <div className="space-y-5">
-                {/* Header */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                      <Store size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                        <span>Point of Sale & In-Store</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold uppercase">
-                          Counter Register
-                        </span>
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        In-person cashier register, hardware card machines, and cash drawer tenders.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+              <SlidersHorizontal
+                size={13}
+                className={activeTab === 'CHANNELS' ? 'text-indigo-600 dark:text-indigo-400' : ''}
+              />
+              <span>Sales channels & POS</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('GATEWAYS')}
+              className={cn(
+                'px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer select-none',
+                activeTab === 'GATEWAYS'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200/80 dark:border-zinc-700/80'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+              )}
+            >
+              <CreditCard
+                size={13}
+                className={activeTab === 'GATEWAYS' ? 'text-indigo-600 dark:text-indigo-400' : ''}
+              />
+              <span>Connected gateways & terminals</span>
+              <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 tabular-nums">
+                {connections.length}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 1: SALES CHANNELS & POS */}
+      {activeTab === 'CHANNELS' && (
+        <div className="space-y-5">
+          {/* Routing Summary & Save Bar */}
+          <div className={cn(CONFIGURE_CARD, 'p-4')}>
+            <ConfigureCardHeader
+              icon={<Layers size={16} />}
+              tone="indigo"
+              title="Touchpoint routing engine"
+              description="Assign payment providers, hardware terminals, and checkout rules per customer touchpoint without duplicating API credentials."
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('GATEWAYS')}
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <span className="tabular-nums">Manage accounts ({connections.length})</span>
+                    <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveChannelSettings}
+                    disabled={isSavingChannels}
+                    className={CONFIGURE_PRIMARY_BTN}
+                  >
+                    <Save size={13} />
+                    <span>{isSavingChannels ? 'Saving...' : 'Save channel routing'}</span>
+                  </button>
+                </>
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* TOUCHPOINT 1: POINT OF SALE & IN-STORE */}
+            <div
+              id="pos-touchpoint-card"
+              className={cn(
+                CONFIGURE_CARD,
+                'p-5 flex flex-col justify-between transition-colors',
+                isPosHighlighted &&
+                  'border-emerald-500/60 dark:border-emerald-500/50 ring-1 ring-emerald-500/20'
+              )}
+            >
+              <div className="space-y-4">
+                <ConfigureCardHeader
+                  icon={<Store size={16} />}
+                  tone="emerald"
+                  title="Point of Sale & In-Store"
+                  description="In-person cashier register, hardware card machines, and cash drawer tenders."
+                  actions={
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25">
+                      Counter register
+                    </span>
+                  }
+                />
 
                 {/* Assigned Gateway */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                    <span>Assigned Terminal Gateway</span>
-                    <button 
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Assigned terminal gateway
+                    </label>
+                    <button
+                      type="button"
                       onClick={handleOpenAddWizard}
-                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                     >
-                      <Plus size={11} /> Connect New
+                      <Plus size={12} /> Connect new
                     </button>
-                  </label>
+                  </div>
                   <select
                     value={channelConfigs.pos.gatewayId}
-                    onChange={(e) => setChannelConfigs(prev => ({
-                      ...prev,
-                      pos: { ...prev.pos, gatewayId: e.target.value }
-                    }))}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    onChange={(e) =>
+                      setChannelConfigs((prev) => ({
+                        ...prev,
+                        pos: { ...prev.pos, gatewayId: e.target.value },
+                      }))
+                    }
+                    className={CONFIGURE_SELECT}
                   >
-                    <option value="">-- Select Gateway Provider --</option>
-                    {connections.map(c => (
+                    <option value="">Select gateway provider...</option>
+                    {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.displayName} ({c.provider}) {c.isTestMode ? '[Sandbox]' : '[Live]'}
                       </option>
@@ -560,187 +651,225 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                 </div>
 
                 {/* Hardware & Terminal Pairing */}
-                <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80 space-y-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
-                      <Radio size={14} className="text-emerald-500" />
-                      <span>Paired EFTPOS Machine</span>
+                <div className="p-3.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5">
+                      <Radio size={14} className="text-emerald-600 dark:text-emerald-400" />
+                      <span>Paired EFTPOS machine</span>
                     </span>
-                    <Button
+                    <button
                       type="button"
                       onClick={handlePingTerminal}
                       disabled={terminalPingStatus.status === 'pinging'}
-                      className="h-7 px-2.5 rounded-lg text-[11px] bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 font-semibold cursor-pointer flex items-center gap-1"
+                      className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-3 text-[11px]')}
                     >
-                      <Zap size={12} className={terminalPingStatus.status === 'pinging' ? "animate-spin text-amber-500" : "text-emerald-500"} />
-                      <span>{terminalPingStatus.status === 'pinging' ? 'Pinging...' : 'Test Ping'}</span>
-                    </Button>
+                      <Zap
+                        size={12}
+                        className={
+                          terminalPingStatus.status === 'pinging'
+                            ? 'animate-spin text-amber-500'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }
+                      />
+                      <span>{terminalPingStatus.status === 'pinging' ? 'Pinging...' : 'Test ping'}</span>
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-medium text-zinc-500">Terminal Cloud / Pair ID</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                        Terminal cloud / pair ID
+                      </label>
                       <input
                         type="text"
                         value={channelConfigs.pos.terminalId}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, terminalId: e.target.value }
-                        }))}
+                        onChange={(e) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: { ...prev.pos, terminalId: e.target.value },
+                          }))
+                        }
                         placeholder="TERM-COUNTER-01"
-                        className="w-full mt-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className={cn(CONFIGURE_INPUT, 'font-mono tabular-nums')}
                       />
                     </div>
-                    <div>
-                      <label className="text-xs font-medium text-zinc-500">IP Address / Port</label>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                        IP address / port
+                      </label>
                       <input
                         type="text"
                         value={channelConfigs.pos.terminalIp}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, terminalIp: e.target.value }
-                        }))}
+                        onChange={(e) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: { ...prev.pos, terminalIp: e.target.value },
+                          }))
+                        }
                         placeholder="192.168.1.150:8080"
-                        className="w-full mt-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className={cn(CONFIGURE_INPUT, 'font-mono tabular-nums')}
                       />
                     </div>
                   </div>
 
                   {terminalPingStatus.status !== 'idle' && (
-                    <div className={cn(
-                      "p-2.5 rounded-lg text-[11px] font-medium flex items-center gap-2",
-                      terminalPingStatus.status === 'online'
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                        : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
-                    )}>
-                      {terminalPingStatus.status === 'online' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
-                      <span>{terminalPingStatus.message}</span>
+                    <div
+                      className={cn(
+                        'p-2.5 rounded-lg text-xs font-medium flex items-center gap-2 border tabular-nums',
+                        terminalPingStatus.status === 'online'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/25'
+                          : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/25'
+                      )}
+                    >
+                      {terminalPingStatus.status === 'online' ? (
+                        <CheckCircle2 size={14} className="shrink-0" />
+                      ) : (
+                        <AlertCircle size={14} className="shrink-0" />
+                      )}
+                      <span>
+                        {terminalPingStatus.message}
+                        {terminalPingStatus.latencyMs ? ` (${terminalPingStatus.latencyMs}ms)` : ''}
+                      </span>
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                      <input
-                        type="checkbox"
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-zinc-200/70 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300">Auto-print receipt</span>
+                      <ToggleSwitch
                         checked={channelConfigs.pos.autoPrintReceipt}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, autoPrintReceipt: e.target.checked }
-                        }))}
-                        className="rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500/20"
+                        onChange={(checked) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: { ...prev.pos, autoPrintReceipt: checked },
+                          }))
+                        }
+                        ariaLabel="Auto-print receipt"
                       />
-                      <span>Auto-print receipt</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                      <input
-                        type="checkbox"
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300">Kick cash drawer</span>
+                      <ToggleSwitch
                         checked={channelConfigs.pos.cashDrawerKick}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, cashDrawerKick: e.target.checked }
-                        }))}
-                        className="rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500/20"
+                        onChange={(checked) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: { ...prev.pos, cashDrawerKick: checked },
+                          }))
+                        }
+                        ariaLabel="Kick cash drawer"
                       />
-                      <span>Kick cash drawer</span>
-                    </label>
+                    </div>
                   </div>
                 </div>
 
                 {/* Surcharge & Cash Rules */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500">Card Surcharge (%)</label>
-                    <div className="relative mt-1">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                      Card surcharge (%)
+                    </label>
+                    <div className="relative">
                       <input
                         type="number"
                         step="0.1"
                         value={channelConfigs.pos.surchargePercent}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, surchargePercent: parseFloat(e.target.value) || 0 }
-                        }))}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 pr-7"
+                        onChange={(e) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: { ...prev.pos, surchargePercent: parseFloat(e.target.value) || 0 },
+                          }))
+                        }
+                        className={cn(CONFIGURE_INPUT, 'pr-7 font-mono tabular-nums')}
                       />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 font-bold">%</span>
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 dark:text-zinc-500">
+                        %
+                      </span>
                     </div>
                   </div>
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500">Cash Float Alert ($)</label>
-                    <div className="relative mt-1">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 font-bold">$</span>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                      Cash float alert ($)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 dark:text-zinc-500">
+                        $
+                      </span>
                       <input
                         type="number"
                         value={channelConfigs.pos.cashFloatAlertThreshold}
-                        onChange={(e) => setChannelConfigs(prev => ({
-                          ...prev,
-                          pos: { ...prev.pos, cashFloatAlertThreshold: parseFloat(e.target.value) || 0 }
-                        }))}
-                        className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-6 pr-2.5 py-1.5 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        onChange={(e) =>
+                          setChannelConfigs((prev) => ({
+                            ...prev,
+                            pos: {
+                              ...prev.pos,
+                              cashFloatAlertThreshold: parseFloat(e.target.value) || 0,
+                            },
+                          }))
+                        }
+                        className={cn(CONFIGURE_INPUT, 'pl-7 font-mono tabular-nums')}
                       />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Action Button */}
-              <div className="pt-5 mt-5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                <span className="text-[11px] text-zinc-400">Located in Aurora Apps</span>
-                <Button
+              {/* Action Footer */}
+              <div className="pt-4 mt-5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Located in Aurora Apps</span>
+                <button
                   type="button"
                   onClick={() => navigate('/workspace/apps/pos')}
-                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm shadow-emerald-600/20"
+                  className={CONFIGURE_PRIMARY_BTN}
                 >
                   <Store size={13} />
-                  <span>Launch POS Register</span>
-                  <ExternalLink size={11} className="opacity-70" />
-                </Button>
+                  <span>Launch POS register</span>
+                  <ExternalLink size={11} className="opacity-80" />
+                </button>
               </div>
             </div>
 
             {/* TOUCHPOINT 2: INVOICING & PAY-BY-LINK */}
-            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 flex flex-col justify-between shadow-sm">
-              <div className="space-y-5">
-                {/* Header */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                      <FileText size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                        <span>Invoicing & Pay-by-Link</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-bold uppercase">
-                          Accounts Receivable
-                        </span>
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Customer payment links embedded into PDF invoices, emails, and statement links.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 flex flex-col justify-between')}>
+              <div className="space-y-4">
+                <ConfigureCardHeader
+                  icon={<FileText size={16} />}
+                  tone="blue"
+                  title="Invoicing & Pay-by-Link"
+                  description="Customer payment links embedded into PDF invoices, emails, and statement links."
+                  actions={
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-500/25">
+                      Accounts receivable
+                    </span>
+                  }
+                />
 
                 {/* Assigned Gateway */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                    <span>Assigned Invoicing Gateway</span>
-                    <button 
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Assigned invoicing gateway
+                    </label>
+                    <button
+                      type="button"
                       onClick={handleOpenAddWizard}
-                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                     >
-                      <Plus size={11} /> Connect New
+                      <Plus size={12} /> Connect new
                     </button>
-                  </label>
+                  </div>
                   <select
                     value={channelConfigs.invoicing.gatewayId}
-                    onChange={(e) => setChannelConfigs(prev => ({
-                      ...prev,
-                      invoicing: { ...prev.invoicing, gatewayId: e.target.value }
-                    }))}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    onChange={(e) =>
+                      setChannelConfigs((prev) => ({
+                        ...prev,
+                        invoicing: { ...prev.invoicing, gatewayId: e.target.value },
+                      }))
+                    }
+                    className={CONFIGURE_SELECT}
                   >
-                    <option value="">-- Select Gateway Provider --</option>
-                    {connections.map(c => (
+                    <option value="">Select gateway provider...</option>
+                    {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.displayName} ({c.provider}) {c.isTestMode ? '[Sandbox]' : '[Live]'}
                       </option>
@@ -749,115 +878,127 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                 </div>
 
                 {/* Invoicing Preferences */}
-                <div className="space-y-3 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80">
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                    <input
-                      type="checkbox"
+                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 px-3.5">
+                  <div className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        Inject Pay Now button & QR code on PDF invoices
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Clients can scan the QR code with their mobile phone to settle instantly.
+                      </p>
+                    </div>
+                    <ToggleSwitch
                       checked={channelConfigs.invoicing.injectPayLinkOnPdf}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        invoicing: { ...prev.invoicing, injectPayLinkOnPdf: e.target.checked }
-                      }))}
-                      className="mt-0.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500/20"
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          invoicing: { ...prev.invoicing, injectPayLinkOnPdf: checked },
+                        }))
+                      }
+                      ariaLabel="Inject Pay Now button and QR code on PDF invoices"
                     />
-                    <div>
-                      <span className="font-semibold block">Inject 'Pay Now' button & QR code on PDF invoices</span>
-                      <span className="text-[11px] text-zinc-500">Clients can scan the QR code with their mobile phone to settle instantly.</span>
-                    </div>
-                  </label>
+                  </div>
 
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <input
-                      type="checkbox"
+                  <div className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        Allow partial / installment payments
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Permit custom amount payments against the remaining invoice balance.
+                      </p>
+                    </div>
+                    <ToggleSwitch
                       checked={channelConfigs.invoicing.allowPartialPayments}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        invoicing: { ...prev.invoicing, allowPartialPayments: e.target.checked }
-                      }))}
-                      className="mt-0.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500/20"
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          invoicing: { ...prev.invoicing, allowPartialPayments: checked },
+                        }))
+                      }
+                      ariaLabel="Allow partial or installment payments"
                     />
-                    <div>
-                      <span className="font-semibold block">Allow partial / installment payments</span>
-                      <span className="text-[11px] text-zinc-500">Permit custom amount payments against the remaining invoice balance.</span>
-                    </div>
-                  </label>
+                  </div>
 
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <input
-                      type="checkbox"
-                      checked={channelConfigs.invoicing.autoReconcileAr}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        invoicing: { ...prev.invoicing, autoReconcileAr: e.target.checked }
-                      }))}
-                      className="mt-0.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500/20"
-                    />
-                    <div>
-                      <span className="font-semibold block">Auto-reconcile GL Account 1100 on settlement</span>
-                      <span className="text-[11px] text-zinc-500">Instantly posts payment ledger entries in Double-Entry Accounting.</span>
+                  <div className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        Auto-reconcile GL Account 1100 on settlement
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Instantly posts payment ledger entries in Double-Entry Accounting.
+                      </p>
                     </div>
-                  </label>
+                    <ToggleSwitch
+                      checked={channelConfigs.invoicing.autoReconcileAr}
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          invoicing: { ...prev.invoicing, autoReconcileAr: checked },
+                        }))
+                      }
+                      ariaLabel="Auto-reconcile GL Account 1100 on settlement"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Action Button */}
-              <div className="pt-5 mt-5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                <span className="text-[11px] text-zinc-400">Integrated with Accounting</span>
-                <Button
+              {/* Action Footer */}
+              <div className="pt-4 mt-5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Integrated with Accounting</span>
+                <button
                   type="button"
                   onClick={() => navigate('/workspace/settings/platform-modules/financial-management')}
-                  className="h-8 px-3 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className={CONFIGURE_SECONDARY_BTN}
                 >
                   <Building2 size={13} />
-                  <span>View AR Invoices</span>
-                </Button>
+                  <span>View AR invoices</span>
+                </button>
               </div>
             </div>
 
             {/* TOUCHPOINT 3: STOREFRONT & CART CHECKOUT */}
-            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 flex flex-col justify-between shadow-sm">
-              <div className="space-y-5">
-                {/* Header */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                      <ShoppingCart size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                        <span>Storefront & Cart Checkout</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-bold uppercase">
-                          E-Commerce
-                        </span>
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Online web checkout, digital wallets, and buyer authentication.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 flex flex-col justify-between')}>
+              <div className="space-y-4">
+                <ConfigureCardHeader
+                  icon={<ShoppingCart size={16} />}
+                  tone="violet"
+                  title="Storefront & Cart Checkout"
+                  description="Online web checkout, digital wallets, and buyer authentication."
+                  actions={
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/25">
+                      E-commerce
+                    </span>
+                  }
+                />
 
                 {/* Assigned Gateway */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                    <span>Assigned Online Checkout Gateway</span>
-                    <button 
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Assigned online checkout gateway
+                    </label>
+                    <button
+                      type="button"
                       onClick={handleOpenAddWizard}
-                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                     >
-                      <Plus size={11} /> Connect New
+                      <Plus size={12} /> Connect new
                     </button>
-                  </label>
+                  </div>
                   <select
                     value={channelConfigs.cart.gatewayId}
-                    onChange={(e) => setChannelConfigs(prev => ({
-                      ...prev,
-                      cart: { ...prev.cart, gatewayId: e.target.value }
-                    }))}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                    onChange={(e) =>
+                      setChannelConfigs((prev) => ({
+                        ...prev,
+                        cart: { ...prev.cart, gatewayId: e.target.value },
+                      }))
+                    }
+                    className={CONFIGURE_SELECT}
                   >
-                    <option value="">-- Select Gateway Provider --</option>
-                    {connections.map(c => (
+                    <option value="">Select gateway provider...</option>
+                    {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.displayName} ({c.provider}) {c.isTestMode ? '[Sandbox]' : '[Live]'}
                       </option>
@@ -866,101 +1007,107 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                 </div>
 
                 {/* Checkout Toggles */}
-                <div className="space-y-3 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80">
-                  <label className="flex items-center justify-between cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                    <span className="font-semibold">Apple Pay & Google Pay Express Buttons</span>
-                    <input
-                      type="checkbox"
+                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 px-3.5">
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                      Apple Pay & Google Pay express buttons
+                    </span>
+                    <ToggleSwitch
                       checked={channelConfigs.cart.enableApplePayGooglePay}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        cart: { ...prev.cart, enableApplePayGooglePay: e.target.checked }
-                      }))}
-                      className="rounded border-zinc-300 text-purple-600 focus:ring-purple-500/20"
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          cart: { ...prev.cart, enableApplePayGooglePay: checked },
+                        }))
+                      }
+                      ariaLabel="Apple Pay and Google Pay express buttons"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex items-center justify-between cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <span className="font-semibold">Buy Now Pay Later (Afterpay / Klarna / Zip)</span>
-                    <input
-                      type="checkbox"
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                      Buy Now Pay Later (Afterpay / Klarna / Zip)
+                    </span>
+                    <ToggleSwitch
                       checked={channelConfigs.cart.enableBnpl}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        cart: { ...prev.cart, enableBnpl: e.target.checked }
-                      }))}
-                      className="rounded border-zinc-300 text-purple-600 focus:ring-purple-500/20"
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          cart: { ...prev.cart, enableBnpl: checked },
+                        }))
+                      }
+                      ariaLabel="Buy Now Pay Later"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex items-center justify-between cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <span className="font-semibold">3D Secure 2.0 (SCA Challenge)</span>
-                    <input
-                      type="checkbox"
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                      3D Secure 2.0 (SCA challenge)
+                    </span>
+                    <ToggleSwitch
                       checked={channelConfigs.cart.enforce3ds}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        cart: { ...prev.cart, enforce3ds: e.target.checked }
-                      }))}
-                      className="rounded border-zinc-300 text-purple-600 focus:ring-purple-500/20"
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          cart: { ...prev.cart, enforce3ds: checked },
+                        }))
+                      }
+                      ariaLabel="3D Secure 2.0 SCA challenge"
                     />
-                  </label>
+                  </div>
                 </div>
               </div>
 
-              {/* Action Button */}
-              <div className="pt-5 mt-5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                <span className="text-[11px] text-zinc-400">Hosted Cart</span>
-                <span className="text-xs text-purple-600 dark:text-purple-400 font-bold flex items-center gap-1">
-                  <ShieldCheck size={14} /> PCI-DSS Compliant
+              {/* Action Footer */}
+              <div className="pt-4 mt-5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Hosted cart</span>
+                <span className="text-xs font-medium text-violet-700 dark:text-violet-300 inline-flex items-center gap-1.5">
+                  <ShieldCheck size={14} /> PCI-DSS compliant
                 </span>
               </div>
             </div>
 
             {/* TOUCHPOINT 4: FORMS & CITIZEN PORTALS */}
-            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 flex flex-col justify-between shadow-sm">
-              <div className="space-y-5">
-                {/* Header */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                      <CheckSquare size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                        <span>Forms & Public Portals</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
-                          Citizen Services
-                        </span>
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Upfront application fees, permit filings, and license renewal deposits.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 flex flex-col justify-between')}>
+              <div className="space-y-4">
+                <ConfigureCardHeader
+                  icon={<CheckSquare size={16} />}
+                  tone="amber"
+                  title="Forms & Public Portals"
+                  description="Upfront application fees, permit filings, and license renewal deposits."
+                  actions={
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/25">
+                      Citizen services
+                    </span>
+                  }
+                />
 
                 {/* Assigned Gateway */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center justify-between">
-                    <span>Assigned Forms Gateway</span>
-                    <button 
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Assigned forms gateway
+                    </label>
+                    <button
+                      type="button"
                       onClick={handleOpenAddWizard}
-                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                     >
-                      <Plus size={11} /> Connect New
+                      <Plus size={12} /> Connect new
                     </button>
-                  </label>
+                  </div>
                   <select
                     value={channelConfigs.forms.gatewayId}
-                    onChange={(e) => setChannelConfigs(prev => ({
-                      ...prev,
-                      forms: { ...prev.forms, gatewayId: e.target.value }
-                    }))}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                    onChange={(e) =>
+                      setChannelConfigs((prev) => ({
+                        ...prev,
+                        forms: { ...prev.forms, gatewayId: e.target.value },
+                      }))
+                    }
+                    className={CONFIGURE_SELECT}
                   >
-                    <option value="">-- Select Gateway Provider --</option>
-                    {connections.map(c => (
+                    <option value="">Select gateway provider...</option>
+                    {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.displayName} ({c.provider}) {c.isTestMode ? '[Sandbox]' : '[Live]'}
                       </option>
@@ -969,187 +1116,222 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
                 </div>
 
                 {/* Forms Preferences */}
-                <div className="space-y-3 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800/80">
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                    <input
-                      type="checkbox"
-                      checked={channelConfigs.forms.requirePaymentBeforeSubmit}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        forms: { ...prev.forms, requirePaymentBeforeSubmit: e.target.checked }
-                      }))}
-                      className="mt-0.5 rounded border-zinc-300 text-amber-600 focus:ring-amber-500/20"
-                    />
-                    <div>
-                      <span className="font-semibold block">Require card payment before form intake</span>
-                      <span className="text-[11px] text-zinc-500">Form submissions will not trigger workflows until authorization is approved.</span>
+                <div className="rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 p-3.5 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        Require card payment before form intake
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Form submissions will not trigger workflows until authorization is approved.
+                      </p>
                     </div>
-                  </label>
+                    <ToggleSwitch
+                      checked={channelConfigs.forms.requirePaymentBeforeSubmit}
+                      onChange={(checked) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          forms: { ...prev.forms, requirePaymentBeforeSubmit: checked },
+                        }))
+                      }
+                      ariaLabel="Require card payment before form intake"
+                    />
+                  </div>
 
-                  <div className="pt-2 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                    <label className="text-xs font-medium text-zinc-500">Settlement Webhook Notification URL</label>
+                  <div className="pt-3 border-t border-zinc-200/70 dark:border-zinc-800 space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                      Settlement webhook notification URL
+                    </label>
                     <input
                       type="url"
                       value={channelConfigs.forms.webhookNotificationUrl}
-                      onChange={(e) => setChannelConfigs(prev => ({
-                        ...prev,
-                        forms: { ...prev.forms, webhookNotificationUrl: e.target.value }
-                      }))}
+                      onChange={(e) =>
+                        setChannelConfigs((prev) => ({
+                          ...prev,
+                          forms: { ...prev.forms, webhookNotificationUrl: e.target.value },
+                        }))
+                      }
                       placeholder="https://api.external-gov.io/hooks/payments"
-                      className="w-full mt-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className={cn(CONFIGURE_INPUT, 'font-mono')}
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Action Button */}
-              <div className="pt-5 mt-5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                <span className="text-[11px] text-zinc-400">Forms Integration</span>
-                <Button
+              {/* Action Footer */}
+              <div className="pt-4 mt-5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Forms integration</span>
+                <button
                   type="button"
                   onClick={() => navigate('/workspace/settings/platform-modules/forms-library')}
-                  className="h-8 px-3 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className={CONFIGURE_SECONDARY_BTN}
                 >
                   <FileText size={13} />
-                  <span>View Forms Library</span>
-                </Button>
+                  <span>View forms library</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* VIEW 2: MERCHANT ACCOUNTS & GATEWAYS VAULT */}
+      {/* VIEW 2: CONNECTED GATEWAYS & TERMINALS */}
       {activeTab === 'GATEWAYS' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Active Merchant Accounts</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Connected acquirers, bank payment processors, and terminal gateways authorized in this workspace.
-              </p>
-            </div>
-            <Button
-              onClick={handleOpenAddWizard}
-              className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm shadow-indigo-600/20 cursor-pointer"
-            >
-              <Plus size={15} />
-              <span>Connect Gateway</span>
-            </Button>
+        <div className="space-y-5">
+          <div className={cn(CONFIGURE_CARD, 'p-4')}>
+            <ConfigureCardHeader
+              icon={<CreditCard size={16} />}
+              tone="indigo"
+              title="Active merchant accounts"
+              description="Connected acquirers, bank payment processors, and terminal gateways authorized in this workspace."
+              actions={
+                <button
+                  type="button"
+                  onClick={handleOpenAddWizard}
+                  className={CONFIGURE_PRIMARY_BTN}
+                >
+                  <Plus size={14} />
+                  <span>Connect payment gateway</span>
+                </button>
+              }
+            />
           </div>
 
           {loading ? (
-            <PageLoader variant="compact" label="Loading merchant gateway connections..." className="py-20" />
+            <PageLoader
+              variant="compact"
+              label="Loading merchant gateway connections..."
+              className="py-20"
+            />
           ) : connections.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 p-12 text-center bg-white dark:bg-zinc-900/50 flex flex-col items-center justify-center">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 border border-indigo-500/20">
-                <CreditCard size={28} />
+            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-12 text-center bg-white dark:bg-zinc-900 flex flex-col items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3.5 border border-indigo-200/70 dark:border-indigo-500/25">
+                <CreditCard size={22} />
               </div>
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">No payment gateways configured</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mb-6 leading-relaxed">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                No payment gateways configured
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mb-5 leading-relaxed">
                 Connect your first merchant account (CBA CommWeb, CBA BPoint, Stripe, Tyro, or Cybersource) using our guided setup wizard.
               </p>
-              <Button
+              <button
+                type="button"
                 onClick={handleOpenAddWizard}
-                className="h-9 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-indigo-600/20 cursor-pointer"
+                className={CONFIGURE_PRIMARY_BTN}
               >
-                <Plus size={15} />
-                <span>Connect Your First Payment Gateway</span>
-              </Button>
+                <Plus size={14} />
+                <span>Connect your first payment gateway</span>
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {connections.map((conn) => {
                 const isHealthy = conn.healthStatus === 'HEALTHY';
                 return (
-                  <div 
-                    key={conn.id} 
-                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 flex flex-col justify-between transition-all hover:border-zinc-300 dark:hover:border-zinc-700 shadow-sm relative group"
+                  <div
+                    key={conn.id}
+                    className={cn(
+                      CONFIGURE_CARD,
+                      'p-5 flex flex-col justify-between transition-colors hover:border-zinc-300 dark:hover:border-zinc-700'
+                    )}
                   >
                     <div>
                       {/* Card Header */}
-                      <div className="flex items-start justify-between mb-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-center text-zinc-700 dark:text-zinc-200 shrink-0">
+                      <div className="flex items-start justify-between gap-3 mb-3.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-center text-zinc-700 dark:text-zinc-200 shrink-0">
                             {conn.provider.includes('TERMINAL') || conn.provider.includes('TYRO') ? (
-                              <Terminal size={20} />
+                              <Terminal size={17} />
                             ) : conn.provider.includes('COMMBANK') || conn.provider.includes('BPOINT') ? (
-                              <Building2 size={20} />
+                              <Building2 size={17} />
                             ) : (
-                              <CreditCard size={20} />
+                              <CreditCard size={17} />
                             )}
                           </div>
-                          <div>
-                            <h4 className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-semibold text-zinc-900 dark:text-white leading-snug truncate">
                               {conn.displayName}
                             </h4>
-                            <span className="text-[10px] font-mono font-medium text-zinc-400 uppercase tracking-wider">
+                            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 block truncate">
                               {conn.provider}
                             </span>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {conn.isTestMode && (
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold uppercase">
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/25">
                               Sandbox
                             </span>
                           )}
-                          <span className={cn(
-                            "w-2.5 h-2.5 rounded-full ring-2",
-                            isHealthy ? "bg-emerald-500 ring-emerald-500/20" : "bg-rose-500 ring-rose-500/20"
-                          )} title={`Health: ${conn.healthStatus}`} />
+                          <span
+                            className={cn(
+                              'w-2 h-2 rounded-full ring-2',
+                              isHealthy
+                                ? 'bg-emerald-500 ring-emerald-500/20'
+                                : 'bg-rose-500 ring-rose-500/20'
+                            )}
+                            title={`Health: ${conn.healthStatus}`}
+                          />
                         </div>
                       </div>
 
                       {/* Channel Badges */}
                       <div className="flex flex-wrap gap-1.5 mb-4">
                         {conn.enableForPos && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                            <Store size={10} /> POS Counter
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25 inline-flex items-center gap-1">
+                            <Store size={11} /> POS counter
                           </span>
                         )}
                         {conn.enableForInvoice && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center gap-1">
-                            <FileText size={10} /> Invoices
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-500/25 inline-flex items-center gap-1">
+                            <FileText size={11} /> Invoices
                           </span>
                         )}
                         {conn.enableForPortal && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center gap-1">
-                            <Globe size={10} /> Portals & Web
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/25 inline-flex items-center gap-1">
+                            <Globe size={11} /> Portals & web
                           </span>
                         )}
                       </div>
                     </div>
 
                     {/* Card Actions */}
-                    <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
-                      <Button
+                    <div className="pt-3.5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      <button
                         type="button"
                         onClick={() => handleTestConnection(conn)}
                         disabled={testingId === conn.id}
-                        className="h-8 px-2.5 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 font-semibold cursor-pointer flex items-center gap-1.5"
+                        className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-3 text-[11px]')}
                       >
-                        <Zap size={12} className={testingId === conn.id ? "animate-spin text-amber-500" : "text-emerald-500"} />
-                        <span>{testingId === conn.id ? "Pinging..." : "Test Ping"}</span>
-                      </Button>
+                        <Zap
+                          size={12}
+                          className={
+                            testingId === conn.id
+                              ? 'animate-spin text-amber-500'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }
+                        />
+                        <span>{testingId === conn.id ? 'Pinging...' : 'Test ping'}</span>
+                      </button>
 
                       <div className="flex items-center gap-1.5">
-                        <Button
+                        <button
                           type="button"
                           onClick={() => handleEditConnection(conn)}
-                          className="h-8 px-2.5 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 font-semibold cursor-pointer flex items-center gap-1"
+                          className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-3 text-[11px]')}
                         >
-                          <Settings2 size={13} />
+                          <Settings2 size={12} />
                           <span>Edit</span>
-                        </Button>
-                        <Button
+                        </button>
+                        <button
                           type="button"
                           onClick={() => handleDeleteConnection(conn.id)}
-                          className="h-8 w-8 p-0 rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600 border border-transparent font-semibold cursor-pointer flex items-center justify-center"
+                          aria-label={`Delete ${conn.displayName}`}
+                          className="h-7 w-7 rounded-full text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <Trash2 size={13} />
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1166,15 +1348,19 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
         onClose={() => setShowSetupModal(false)}
         title={
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-500/20">
-              <CreditCard size={18} />
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200/70 dark:border-indigo-500/25 shrink-0">
+              <CreditCard size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                {wizardStep === 'SELECT_PROVIDER' ? 'Connect Payment Gateway: Select Provider' : `Configure ${selectedPreset?.name || 'Gateway'}`}
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white leading-snug">
+                {wizardStep === 'SELECT_PROVIDER'
+                  ? 'Connect payment gateway'
+                  : `Configure ${selectedPreset?.name || 'gateway'}`}
               </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {wizardStep === 'SELECT_PROVIDER' ? 'Step 1 of 2: Choose your acquirer or merchant provider' : 'Step 2 of 2: Enter credentials and routing options'}
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-normal">
+                {wizardStep === 'SELECT_PROVIDER'
+                  ? 'Step 1 of 2: Choose your acquirer or merchant provider'
+                  : 'Step 2 of 2: Enter credentials and routing options'}
               </p>
             </div>
           </div>
@@ -1184,241 +1370,280 @@ export const PaymentGatewaysTab: React.FC<PaymentGatewaysTabProps> = ({ tenantId
         {wizardStep === 'SELECT_PROVIDER' ? (
           <div className="space-y-4">
             {/* Search & Category Filter */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
               <div className="relative flex-1">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                />
                 <input
                   type="text"
                   placeholder="Search providers (Stripe, CommBank, Tyro, Cybersource...)"
                   value={wizardSearch}
                   onChange={(e) => setWizardSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}
                 />
+                {wizardSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setWizardSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
-              <div className="flex gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shrink-0">
-                {(['ALL', 'OMNICHANNEL', 'TERMINAL', 'ONLINE'] as const).map(cat => (
+              <div className="inline-flex items-center gap-1 p-1 bg-zinc-100/90 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 rounded-full shrink-0">
+                {(['ALL', 'OMNICHANNEL', 'TERMINAL', 'ONLINE'] as const).map((cat) => (
                   <button
                     key={cat}
+                    type="button"
                     onClick={() => setWizardCategory(cat)}
                     className={cn(
-                      "px-2.5 py-1 text-[10px] font-bold rounded-lg transition-colors cursor-pointer",
-                      wizardCategory === cat 
-                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs" 
-                        : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
+                      'px-2.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer',
+                      wizardCategory === cat
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200/80 dark:border-zinc-700/80'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                     )}
                   >
-                    {cat}
+                    {CATEGORY_LABELS[cat]}
                   </button>
                 ))}
               </div>
             </div>
 
             {/* Providers Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
-              {filteredPresets.map(preset => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
+              {filteredPresets.map((preset) => (
                 <button
                   key={preset.id}
+                  type="button"
                   onClick={() => handleSelectPreset(preset)}
-                  className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 bg-zinc-50/50 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-900 text-left transition-all group flex flex-col justify-between cursor-pointer shadow-2xs"
+                  className="p-3.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-400/70 dark:hover:border-indigo-500/50 bg-white dark:bg-zinc-900 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/60 text-left transition-colors group flex flex-col justify-between cursor-pointer"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                         {preset.name}
                       </span>
-                      <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 uppercase font-semibold">
-                        {preset.category}
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+                        {formatPresetCategory(preset.category)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
                       {preset.description}
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                    <span>Configure Connection</span>
-                    <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" />
+                  <div className="mt-3 pt-2.5 border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    <span>Configure connection</span>
+                    <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <div>
-            <form onSubmit={handleSaveConnection} className="space-y-4">
-              <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-300">
-                    Provider: {selectedPreset?.name}
-                  </span>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                    {selectedPreset?.description}
-                  </span>
-                </div>
-                {!editingConnection && (
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep('SELECT_PROVIDER')}
-                    className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <ArrowLeft size={12} /> Change
-                  </button>
-                )}
-              </div>
-
-              {/* Display Name */}
-              <div>
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Connection Display Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formDisplayName}
-                  onChange={(e) => setFormDisplayName(e.target.value)}
-                  placeholder="e.g. Primary CommWeb Gateway"
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-
-              {/* Mode Toggle */}
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 block">Sandbox / Simulator Mode</span>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Enable test environment with simulated card tenders without debiting real funds.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={formTestMode}
-                  onChange={(e) => setFormTestMode(e.target.checked)}
-                  className="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
-                />
-              </div>
-
-              {/* Credentials Fields */}
-              <div className="space-y-3 pt-1">
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block">
-                  API & Merchant Credentials
+          <form onSubmit={handleSaveConnection} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 block">
+                  Provider: {selectedPreset?.name}
                 </span>
-                {selectedPreset?.fields.map((f) => (
-                  <div key={f.key}>
-                    <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block mb-1">
-                      {f.label}
-                    </label>
-                    <input
-                      type={f.isSecret ? "password" : "text"}
-                      required
-                      placeholder={f.placeholder}
-                      value={formCredentials[f.key] || ''}
-                      onChange={(e) => setFormCredentials(prev => ({
-                        ...prev,
-                        [f.key]: e.target.value
-                      }))}
-                      className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {/* Channel Toggles */}
-              <div className="pt-2">
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-2">
-                  Active Commerce Channels
+                <span className="text-xs text-zinc-600 dark:text-zinc-400 block mt-0.5">
+                  {selectedPreset?.description}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="flex items-center gap-2 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 cursor-pointer text-xs">
-                    <input
-                      type="checkbox"
-                      checked={formEnablePos}
-                      onChange={(e) => setFormEnablePos(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">POS Registers</span>
-                  </label>
-                  <label className="flex items-center gap-2 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 cursor-pointer text-xs">
-                    <input
-                      type="checkbox"
-                      checked={formEnableInvoice}
-                      onChange={(e) => setFormEnableInvoice(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">Invoices</span>
-                  </label>
-                  <label className="flex items-center gap-2 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 cursor-pointer text-xs">
-                    <input
-                      type="checkbox"
-                      checked={formEnablePortal}
-                      onChange={(e) => setFormEnablePortal(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">Public Portals</span>
-                  </label>
-                </div>
               </div>
-
-              {/* Ping Test Button */}
-              <div className="pt-2">
+              {!editingConnection && (
                 <button
                   type="button"
-                  disabled={isTestingModal}
-                  onClick={handleTestModalCredentials}
-                  className="w-full py-2.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  onClick={() => setWizardStep('SELECT_PROVIDER')}
+                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
                 >
-                  <Zap size={14} className={isTestingModal ? "animate-pulse" : ""} />
-                  <span>{isTestingModal ? "Testing live connection..." : "Test Connection Ping"}</span>
+                  <ArrowLeft size={12} /> Change
                 </button>
+              )}
+            </div>
 
-                {testResult && (
-                  <div className={cn(
-                    "p-3 rounded-xl mt-2 text-xs flex items-start gap-2",
-                    testResult.success 
-                      ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300"
-                      : "bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300"
-                  )}>
-                    {testResult.success ? <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> : <AlertCircle size={16} className="shrink-0 mt-0.5" />}
-                    <div>
-                      <span className="font-bold block">{testResult.success ? "Connection Verified" : "Ping Failed"}</span>
-                      <p className="text-[11px] leading-relaxed">{testResult.message}</p>
-                    </div>
-                  </div>
-                )}
+            {/* Display Name */}
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                Connection display name
+              </label>
+              <input
+                type="text"
+                required
+                value={formDisplayName}
+                onChange={(e) => setFormDisplayName(e.target.value)}
+                placeholder="e.g. Primary CommWeb Gateway"
+                className={CONFIGURE_INPUT}
+              />
+            </div>
+
+            {/* Mode Toggle */}
+            <div className="p-3.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 block">
+                  Sandbox / simulator mode
+                </span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block mt-0.5">
+                  Enable test environment with simulated card tenders without debiting real funds.
+                </span>
               </div>
+              <ToggleSwitch
+                checked={formTestMode}
+                onChange={setFormTestMode}
+                ariaLabel="Sandbox or simulator mode"
+              />
+            </div>
 
-              {/* Modal Footer */}
-              <div className="pt-3 flex items-center justify-between border-t border-zinc-100 dark:border-zinc-800">
-                {!editingConnection ? (
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep('SELECT_PROVIDER')}
-                    className="text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArrowLeft size={13} />
-                    <span>Change Provider</span>
-                  </button>
-                ) : <div />}
+            {/* Credentials Fields */}
+            <div className="space-y-3 pt-1">
+              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                API & merchant credentials
+              </span>
+              {selectedPreset?.fields.map((f) => (
+                <div key={f.key} className="space-y-1">
+                  <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">
+                    {f.label}
+                  </label>
+                  <input
+                    type={f.isSecret ? 'password' : 'text'}
+                    required
+                    placeholder={f.placeholder}
+                    value={formCredentials[f.key] || ''}
+                    onChange={(e) =>
+                      setFormCredentials((prev) => ({
+                        ...prev,
+                        [f.key]: e.target.value,
+                      }))
+                    }
+                    className={cn(CONFIGURE_INPUT, 'font-mono')}
+                  />
+                </div>
+              ))}
+            </div>
 
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => setShowSetupModal(false)}
-                    className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-xs px-4 py-2 rounded-xl"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={isSaving}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-5 py-2 rounded-xl font-bold cursor-pointer shadow-md shadow-indigo-600/20"
-                  >
-                    {isSaving ? "Saving..." : editingConnection ? "Save Changes" : "Save & Connect"}
-                  </Button>
+            {/* Channel Toggles */}
+            <div className="pt-1 space-y-2">
+              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                Active commerce channels
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60">
+                  <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    POS registers
+                  </span>
+                  <ToggleSwitch
+                    checked={formEnablePos}
+                    onChange={setFormEnablePos}
+                    ariaLabel="Enable for POS registers"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60">
+                  <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    Invoices
+                  </span>
+                  <ToggleSwitch
+                    checked={formEnableInvoice}
+                    onChange={setFormEnableInvoice}
+                    ariaLabel="Enable for invoices"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60">
+                  <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    Public portals
+                  </span>
+                  <ToggleSwitch
+                    checked={formEnablePortal}
+                    onChange={setFormEnablePortal}
+                    ariaLabel="Enable for public portals"
+                  />
                 </div>
               </div>
-            </form>
-          </div>
+            </div>
+
+            {/* Ping Test Button */}
+            <div className="pt-1 space-y-2">
+              <button
+                type="button"
+                disabled={isTestingModal}
+                onClick={handleTestModalCredentials}
+                className={cn(CONFIGURE_SECONDARY_BTN, 'w-full h-9')}
+              >
+                <Zap
+                  size={13}
+                  className={
+                    isTestingModal
+                      ? 'animate-pulse text-amber-500'
+                      : 'text-indigo-600 dark:text-indigo-400'
+                  }
+                />
+                <span>{isTestingModal ? 'Testing live connection...' : 'Test connection ping'}</span>
+              </button>
+
+              {testResult && (
+                <div
+                  className={cn(
+                    'p-3 rounded-xl text-xs flex items-start gap-2 border',
+                    testResult.success
+                      ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200/80 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200/80 dark:border-rose-500/25 text-rose-700 dark:text-rose-300'
+                  )}
+                >
+                  {testResult.success ? (
+                    <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <span className="font-semibold block">
+                      {testResult.success ? 'Connection verified' : 'Ping failed'}
+                    </span>
+                    <p className="text-[11px] leading-relaxed mt-0.5 tabular-nums">
+                      {testResult.message}
+                      {testResult.latencyMs ? ` (${testResult.latencyMs}ms)` : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="pt-3.5 flex items-center justify-between gap-2 border-t border-zinc-200/70 dark:border-zinc-800">
+              {!editingConnection ? (
+                <button
+                  type="button"
+                  onClick={() => setWizardStep('SELECT_PROVIDER')}
+                  className="text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Change provider</span>
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSetupModal(false)}
+                  className={CONFIGURE_SECONDARY_BTN}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className={CONFIGURE_PRIMARY_BTN}
+                >
+                  {isSaving ? 'Saving...' : editingConnection ? 'Save changes' : 'Save & connect'}
+                </button>
+              </div>
+            </div>
+          </form>
         )}
       </AuroraModal>
     </div>

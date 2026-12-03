@@ -195,14 +195,15 @@ export const fetchRecords = async (
   token: string,
   page: number = 1,
   pageSize: number = 25,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; search?: string }
 ) => {
   const effectiveToken = token || localStorage.getItem('aurora_token') || '';
   if (!effectiveToken || effectiveToken === 'undefined' || !tenantId) {
     return { records: [], total: 0 };
   }
 
-  const cacheKey = `${moduleId}:${page}:${pageSize}`;
+  const trimmedSearch = (options?.search || '').trim();
+  const cacheKey = `${moduleId}:${page}:${pageSize}:${trimmedSearch}`;
   const now = Date.now();
   const cached = recordsCache.get(cacheKey);
 
@@ -216,7 +217,8 @@ export const fetchRecords = async (
   }
 
   const performFetch = async () => {
-    const res = await fetch(`${DATA_API_URL}/records?moduleId=${moduleId}&page=${page}&limit=${pageSize}`, {
+    const searchParam = trimmedSearch ? `&search=${encodeURIComponent(trimmedSearch)}` : '';
+    const res = await fetch(`${DATA_API_URL}/records?moduleId=${moduleId}&page=${page}&limit=${pageSize}${searchParam}`, {
       headers: {
         'Authorization': `Bearer ${effectiveToken}`,
         'x-tenant-id': tenantId

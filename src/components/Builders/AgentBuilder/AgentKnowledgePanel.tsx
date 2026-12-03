@@ -23,7 +23,8 @@ import {
   Zap, 
   ListOrdered, 
   Brain, 
-  Bookmark 
+  Bookmark,
+  X 
 } from 'lucide-react';
 import { AgentBlueprint, AgentGuardrails, AgentToolBinding, AgentMemoryEntry, AgentMemoryConfig } from '../../../types/agent';
 import { ContextSource } from '../../../types/solutions';
@@ -489,8 +490,18 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
                   placeholder="Search tools & connectors..."
                   value={toolSearch}
                   onChange={(e) => setToolSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-8 py-1.5 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
+                {toolSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setToolSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
               <button
                 onClick={() => setIsCustomToolModalOpen(true)}

@@ -23,16 +23,25 @@ import {
   ArrowRight,
   Repeat,
   Activity,
+  Loader2,
 } from 'lucide-react';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { API_BASE_URL } from '../../../config';
 import { Modal } from '../../../components/UI/TabsAndModal';
-import { Button, Input, Select, Badge } from '../../../components/UI/Primitives';
+import { Input, Select, Badge } from '../../../components/UI/Primitives';
 import {
   SettingsSubNavLayout,
   SettingsSubNavItem,
 } from '../../../components/Settings/SettingsSubNavLayout';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  ConfigureCardHeader,
+} from '../../../components/Settings/ConfigurePrimitives';
 import { toast } from 'sonner';
 import { PageLoader } from '../../../components/UI/PageLoader';
 
@@ -462,86 +471,80 @@ export const PeopleOrgSettings = () => {
       onTabChange={(id) => setActiveTab(id as any)}
       actions={
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
+          <button
+            type="button"
             onClick={() => navigate('/workspace/apps/directory')}
-            className="flex items-center gap-1.5 text-xs text-zinc-300 border-zinc-700 hover:bg-zinc-800 cursor-pointer"
+            className={CONFIGURE_SECONDARY_BTN}
           >
-            <Users size={14} className="text-indigo-400" />
+            <Users size={14} className="text-indigo-600 dark:text-indigo-400" />
             <span>Open Directory</span>
-            <ExternalLink size={12} className="opacity-60" />
-          </Button>
-          <Button
-            variant="secondary"
+            <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/workspace/settings/platform-modules/global-lists')}
-            className="flex items-center gap-1.5 text-xs text-zinc-300 border-zinc-700 hover:bg-zinc-800 cursor-pointer"
+            className={CONFIGURE_SECONDARY_BTN}
           >
-            <Layers size={14} className="text-indigo-400" />
+            <Layers size={14} className="text-indigo-600 dark:text-indigo-400" />
             <span>Global Lists Studio</span>
-            <ExternalLink size={12} className="opacity-60" />
-          </Button>
+            <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+          </button>
         </div>
       }
     >
-      <div className="max-w-5xl space-y-6 pb-20 animate-in fade-in duration-150">
+      <div className="w-full space-y-5 animate-in fade-in duration-150">
         {activeTab === 'lists' && (
-          <div className="space-y-6 animate-in fade-in duration-150">
+          <div className="space-y-5 animate-in fade-in duration-150">
             {/* Global Lists Master Data Banner */}
-            <div className="bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/40 rounded-2xl p-4 flex items-start justify-between gap-4">
+            <div className="bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/25 rounded-xl p-4 flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                   <Layers size={16} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white">
-                    Unified Master Data Engine: Global Lists
+                  <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                    Unified master data engine: Global Lists
                   </h4>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
                     Directory statuses, classifications, industries, legal structures, and relationship types are centrally backed by Aurora's database-backed Global Lists. Manage custom codes, color pills, import/export, directional flow, and effective dates in one place.
                   </p>
                 </div>
               </div>
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
                 onClick={() => navigate('/workspace/settings/platform-modules/global-lists')}
-                className="shrink-0 text-xs font-semibold cursor-pointer"
+                className={cn(CONFIGURE_SECONDARY_BTN, 'shrink-0')}
               >
-                Global Lists Studio <ExternalLink size={12} className="ml-1 text-indigo-500" />
-              </Button>
+                <span>Global Lists Studio</span>
+                <ExternalLink size={12} className="text-indigo-600 dark:text-indigo-400" />
+              </button>
             </div>
 
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             {/* Directory Statuses Card */}
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Activity size={16} className="text-indigo-500" />
-                  <div>
-                    <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                      Directory Statuses
-                    </h3>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Configurable lifecycle statuses for People & Organisations. Every status change is logged in the entity's status history.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    navigate(
-                      `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
-                        dirConfig.statusesListId || 'Directory Statuses'
-                      )}`
-                    )
-                  }
-                  className="text-xs cursor-pointer"
-                >
-                  Manage in Global Lists <ExternalLink size={11} className="ml-1" />
-                </Button>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Activity size={16} />}
+                tone="emerald"
+                title="Directory statuses"
+                description="Configurable lifecycle statuses for People & Organisations. Every status change is logged in the entity's status history."
+                actions={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
+                          dirConfig.statusesListId || 'Directory Statuses'
+                        )}`
+                      )
+                    }
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <span>Manage in Global Lists</span>
+                    <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+                  </button>
+                }
+              />
 
               <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 {(dirConfig.statuses && dirConfig.statuses.length > 0
@@ -560,11 +563,11 @@ export const PeopleOrgSettings = () => {
                   <span
                     key={st.code || st.label}
                     title={st.description || undefined}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200/80 dark:border-zinc-700/60"
                   >
                     <span>{st.label || st.code}</span>
                     {st.requireReason && (
-                      <span className="text-[9.5px] font-semibold uppercase tracking-wider px-1 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25">
                         Reason
                       </span>
                     )}
@@ -574,35 +577,29 @@ export const PeopleOrgSettings = () => {
             </div>
 
             {/* Directory Classifications Card */}
-            <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Tags size={16} className="text-indigo-500" />
-                  <div>
-                    <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                      Directory Classifications
-                    </h3>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Multi-select relationship badges for directory segmentation, filtering, and access rules.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    navigate(
-                      `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
-                        dirConfig.classificationsListId || 'Directory Classifications'
-                      )}`
-                    )
-                  }
-                  className="text-xs cursor-pointer"
-                >
-                  Manage in Global Lists <ExternalLink size={11} className="ml-1" />
-                </Button>
-              </div>
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Tags size={16} />}
+                tone="indigo"
+                title="Directory classifications"
+                description="Multi-select relationship badges for directory segmentation, filtering, and access rules."
+                actions={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
+                          dirConfig.classificationsListId || 'Directory Classifications'
+                        )}`
+                      )
+                    }
+                    className={CONFIGURE_SECONDARY_BTN}
+                  >
+                    <span>Manage in Global Lists</span>
+                    <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+                  </button>
+                }
+              />
 
               <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 {(dirConfig.classificationDetails && dirConfig.classificationDetails.length > 0
@@ -626,7 +623,7 @@ export const PeopleOrgSettings = () => {
                 ).map((tag: any) => (
                   <span
                     key={tag.code || tag.label}
-                    className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60"
+                    className="px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200/80 dark:border-zinc-700/60"
                   >
                     {tag.label || tag.code}
                   </span>
@@ -634,24 +631,16 @@ export const PeopleOrgSettings = () => {
               </div>
             </div>
 
-              {/* Industry Sectors Card */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Briefcase size={16} className="text-indigo-500" />
-                    <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                        Directory Industries
-                      </h3>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Standardized industry vertical taxonomies populated in organization profiles.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
+            {/* Industry Sectors Card */}
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Briefcase size={16} />}
+                tone="blue"
+                title="Directory industries"
+                description="Standardized industry vertical taxonomies populated in organization profiles."
+                actions={
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     onClick={() =>
                       navigate(
                         `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
@@ -659,54 +648,48 @@ export const PeopleOrgSettings = () => {
                         )}`
                       )
                     }
-                    className="text-xs cursor-pointer"
+                    className={CONFIGURE_SECONDARY_BTN}
                   >
-                    Manage in Global Lists <ExternalLink size={11} className="ml-1" />
-                  </Button>
-                </div>
+                    <span>Manage in Global Lists</span>
+                    <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+                  </button>
+                }
+              />
 
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                  {(dirConfig.industries && dirConfig.industries.length > 0
-                    ? dirConfig.industries
-                    : [
-                        { code: 'TECH', label: 'Technology & Software' },
-                        { code: 'FIN_SERVICES', label: 'Financial Services & Banking' },
-                        { code: 'HEALTHCARE', label: 'Healthcare & Life Sciences' },
-                        { code: 'MANUFACTURING', label: 'Manufacturing & Engineering' },
-                        { code: 'RETAIL', label: 'Retail & Consumer Goods' },
-                        { code: 'PROF_SERVICES', label: 'Professional Services & Consulting' },
-                        { code: 'CONSTRUCTION', label: 'Construction & Real Estate' },
-                        { code: 'ENERGY', label: 'Energy, Oil & Gas' },
-                      ]
-                  ).map((ind: any) => (
-                    <span
-                      key={ind.code || ind.label}
-                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60"
-                    >
-                      {ind.label || ind.code}
-                    </span>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                {(dirConfig.industries && dirConfig.industries.length > 0
+                  ? dirConfig.industries
+                  : [
+                      { code: 'TECH', label: 'Technology & Software' },
+                      { code: 'FIN_SERVICES', label: 'Financial Services & Banking' },
+                      { code: 'HEALTHCARE', label: 'Healthcare & Life Sciences' },
+                      { code: 'MANUFACTURING', label: 'Manufacturing & Engineering' },
+                      { code: 'RETAIL', label: 'Retail & Consumer Goods' },
+                      { code: 'PROF_SERVICES', label: 'Professional Services & Consulting' },
+                      { code: 'CONSTRUCTION', label: 'Construction & Real Estate' },
+                      { code: 'ENERGY', label: 'Energy, Oil & Gas' },
+                    ]
+                ).map((ind: any) => (
+                  <span
+                    key={ind.code || ind.label}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200/80 dark:border-zinc-700/60"
+                  >
+                    {ind.label || ind.code}
+                  </span>
+                ))}
               </div>
+            </div>
 
-              {/* Legal Organisation Structures Card */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Building2 size={16} className="text-indigo-500" />
-                    <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                        Legal Organisation Structures
-                      </h3>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Recognized company structures, trusts, partnerships, and legal registration entities.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
+            {/* Legal Organisation Structures Card */}
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={<Building2 size={16} />}
+                tone="violet"
+                title="Legal organisation structures"
+                description="Recognized company structures, trusts, partnerships, and legal registration entities."
+                actions={
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     onClick={() =>
                       navigate(
                         `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
@@ -714,55 +697,49 @@ export const PeopleOrgSettings = () => {
                         )}`
                       )
                     }
-                    className="text-xs cursor-pointer"
+                    className={CONFIGURE_SECONDARY_BTN}
                   >
-                    Manage in Global Lists <ExternalLink size={11} className="ml-1" />
-                  </Button>
-                </div>
+                    <span>Manage in Global Lists</span>
+                    <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+                  </button>
+                }
+              />
 
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                  {(dirConfig.legalStructures && dirConfig.legalStructures.length > 0
-                    ? dirConfig.legalStructures
-                    : [
-                        { code: 'COMPANY', label: 'Company' },
-                        { code: 'PTY_LTD', label: 'Private Limited (Pty Ltd)' },
-                        { code: 'PUBLIC_LISTED', label: 'Public Listed' },
-                        { code: 'TRUST', label: 'Trust' },
-                        { code: 'PARTNERSHIP', label: 'Partnership' },
-                        { code: 'SOLE_TRADER', label: 'Sole Trader' },
-                        { code: 'NON_PROFIT', label: 'Non-Profit / Charity' },
-                        { code: 'GOVERNMENT', label: 'Government Agency' },
-                        { code: 'LLC', label: 'Limited Liability Company (LLC)' },
-                      ]
-                  ).map((ls: any) => (
-                    <span
-                      key={ls.code || ls.label}
-                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60"
-                    >
-                      {ls.label || ls.code}
-                    </span>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                {(dirConfig.legalStructures && dirConfig.legalStructures.length > 0
+                  ? dirConfig.legalStructures
+                  : [
+                      { code: 'COMPANY', label: 'Company' },
+                      { code: 'PTY_LTD', label: 'Private Limited (Pty Ltd)' },
+                      { code: 'PUBLIC_LISTED', label: 'Public Listed' },
+                      { code: 'TRUST', label: 'Trust' },
+                      { code: 'PARTNERSHIP', label: 'Partnership' },
+                      { code: 'SOLE_TRADER', label: 'Sole Trader' },
+                      { code: 'NON_PROFIT', label: 'Non-Profit / Charity' },
+                      { code: 'GOVERNMENT', label: 'Government Agency' },
+                      { code: 'LLC', label: 'Limited Liability Company (LLC)' },
+                    ]
+                ).map((ls: any) => (
+                  <span
+                    key={ls.code || ls.label}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200/80 dark:border-zinc-700/60"
+                  >
+                    {ls.label || ls.code}
+                  </span>
+                ))}
               </div>
+            </div>
 
-              {/* Directory Relationship Types Card */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Shapes size={16} className="text-indigo-500" />
-                    <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                        Directory Relationship Types
-                      </h3>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Standardized relationship rules and graph connection types between people and organisations.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
+            {/* Directory Relationship Types Card */}
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4 xl:col-span-2')}>
+              <ConfigureCardHeader
+                icon={<Shapes size={16} />}
+                tone="amber"
+                title="Directory relationship types"
+                description="Standardized relationship rules and graph connection types between people and organisations."
+                actions={
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     onClick={() =>
                       navigate(
                         `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(
@@ -770,103 +747,111 @@ export const PeopleOrgSettings = () => {
                         )}`
                       )
                     }
-                    className="text-xs cursor-pointer"
+                    className={CONFIGURE_SECONDARY_BTN}
                   >
-                    Manage in Global Lists <ExternalLink size={11} className="ml-1" />
-                  </Button>
-                </div>
+                    <span>Manage in Global Lists</span>
+                    <ExternalLink size={12} className="text-zinc-400 dark:text-zinc-500" />
+                  </button>
+                }
+              />
 
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                  {(dirConfig.relationshipTypes && dirConfig.relationshipTypes.length > 0
-                    ? dirConfig.relationshipTypes
-                    : [
-                        { code: 'EMPLOYEE', label: 'Employee', inverseLabel: 'Employer' },
-                        { code: 'DIRECTOR', label: 'Director / Executive', inverseLabel: 'Directorship' },
-                        { code: 'OWNER', label: 'Beneficial Owner / Shareholder', inverseLabel: 'Owned Entity' },
-                        { code: 'SUBSIDIARY', label: 'Subsidiary', inverseLabel: 'Parent Company' },
-                        { code: 'PARENT_COMPANY', label: 'Parent Company', inverseLabel: 'Subsidiary' },
-                        { code: 'PRIMARY_CONTACT', label: 'Primary Contact', inverseLabel: 'Represented Entity' },
-                        { code: 'BILLING_CONTACT', label: 'Billing Contact', inverseLabel: 'Client Account' },
-                        { code: 'PARTNER', label: 'Partner / Alliance', inverseLabel: 'Partner / Alliance' },
-                        { code: 'CONTRACTOR', label: 'Contractor / Consultant', inverseLabel: 'Client' },
-                        { code: 'ADVISOR', label: 'Advisor / Legal Counsel', inverseLabel: 'Advised Entity' },
-                        { code: 'SUPPLIER', label: 'Supplier / Vendor', inverseLabel: 'Purchaser' },
-                        { code: 'CLIENT', label: 'Client / Customer', inverseLabel: 'Provider' },
-                        { code: 'SPOUSE', label: 'Spouse / Domestic Partner', inverseLabel: 'Spouse' },
-                        { code: 'PARENT', label: 'Parent', inverseLabel: 'Child' },
-                        { code: 'CHILD', label: 'Child', inverseLabel: 'Parent' },
-                      ]
-                  ).map((rel: any) => (
-                    <span
-                      key={rel.code || rel.label}
-                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200 dark:border-zinc-700/60 inline-flex items-center gap-1.5"
-                    >
-                      <span>{rel.label || rel.code}</span>
-                      {rel.inverseLabel && rel.inverseLabel !== (rel.label || rel.code) && (
-                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-normal">
-                          ↔ {rel.inverseLabel}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                {(dirConfig.relationshipTypes && dirConfig.relationshipTypes.length > 0
+                  ? dirConfig.relationshipTypes
+                  : [
+                      { code: 'EMPLOYEE', label: 'Employee', inverseLabel: 'Employer' },
+                      { code: 'DIRECTOR', label: 'Director / Executive', inverseLabel: 'Directorship' },
+                      { code: 'OWNER', label: 'Beneficial Owner / Shareholder', inverseLabel: 'Owned Entity' },
+                      { code: 'SUBSIDIARY', label: 'Subsidiary', inverseLabel: 'Parent Company' },
+                      { code: 'PARENT_COMPANY', label: 'Parent Company', inverseLabel: 'Subsidiary' },
+                      { code: 'PRIMARY_CONTACT', label: 'Primary Contact', inverseLabel: 'Represented Entity' },
+                      { code: 'BILLING_CONTACT', label: 'Billing Contact', inverseLabel: 'Client Account' },
+                      { code: 'PARTNER', label: 'Partner / Alliance', inverseLabel: 'Partner / Alliance' },
+                      { code: 'CONTRACTOR', label: 'Contractor / Consultant', inverseLabel: 'Client' },
+                      { code: 'ADVISOR', label: 'Advisor / Legal Counsel', inverseLabel: 'Advised Entity' },
+                      { code: 'SUPPLIER', label: 'Supplier / Vendor', inverseLabel: 'Purchaser' },
+                      { code: 'CLIENT', label: 'Client / Customer', inverseLabel: 'Provider' },
+                      { code: 'SPOUSE', label: 'Spouse / Domestic Partner', inverseLabel: 'Spouse' },
+                      { code: 'PARENT', label: 'Parent', inverseLabel: 'Child' },
+                      { code: 'CHILD', label: 'Child', inverseLabel: 'Parent' },
+                    ]
+                ).map((rel: any) => (
+                  <span
+                    key={rel.code || rel.label}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 text-xs font-medium border border-zinc-200/80 dark:border-zinc-700/60 inline-flex items-center gap-1.5"
+                  >
+                    <span>{rel.label || rel.code}</span>
+                    {rel.inverseLabel && rel.inverseLabel !== (rel.label || rel.code) && (
+                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500 font-normal">
+                        ↔ {rel.inverseLabel}
+                      </span>
+                    )}
+                  </span>
+                ))}
               </div>
             </div>
-          )}
+            </div>
+          </div>
+        )}
 
           {activeTab === 'fields' && (
-            <div className="space-y-6 animate-in fade-in duration-150">
+            <div className="space-y-5 animate-in fade-in duration-150">
               {/* Custom Metadata Fields Builder */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
-                      Custom Metadata Fields
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                      Custom metadata fields
                     </h3>
-                    <p className="text-xs text-zinc-500">
-                      Extend Directory records with tenant-specific attributes rendered in Create Modals, Directory Profiles, and Lookup Mappings.
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Extend Directory records with tenant-specific attributes rendered in create modals, directory profiles, and lookup mappings.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleOpenFieldModal()}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-500 transition-all shadow-md shadow-indigo-500/10 cursor-pointer"
+                    className={CONFIGURE_PRIMARY_BTN}
                   >
-                    <Plus size={15} />
-                    <span>Define Custom Field</span>
+                    <Plus size={14} />
+                    <span>Define custom field</span>
                   </button>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs overflow-hidden">
+                <div className={cn(CONFIGURE_CARD, 'overflow-hidden')}>
                   {dirConfig.customFields.length === 0 ? (
                     <div className="p-12 text-center space-y-3">
-                      <div className="w-14 h-14 bg-indigo-500/10 rounded-2xl flex items-center justify-center mx-auto text-indigo-500 border border-indigo-500/20">
-                        <Sparkles size={26} />
+                      <div className="w-11 h-11 bg-indigo-50 dark:bg-indigo-500/15 rounded-xl flex items-center justify-center mx-auto text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25">
+                        <Sparkles size={20} />
                       </div>
-                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                        No Custom Directory Fields Defined Yet
+                      <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                        No custom directory fields defined yet
                       </h4>
-                      <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
                         Add custom fields such as "KYC Risk Tier", "Account Region", "NDA Signed Date", or "Vendor SLA Tier" to capture structured data on People and Organisations.
                       </p>
-                      <Button size="sm" onClick={() => handleOpenFieldModal()} className="mt-2">
-                        <Plus size={14} className="mr-1.5" /> Create First Field
-                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenFieldModal()}
+                        className={cn(CONFIGURE_PRIMARY_BTN, 'mt-2')}
+                      >
+                        <Plus size={14} />
+                        <span>Create first field</span>
+                      </button>
                     </div>
                   ) : (
-                    <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
                       {dirConfig.customFields.map((field) => (
                         <div
                           key={field.id}
                           className="flex items-center justify-between p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
                         >
-                          <div className="flex items-center gap-3.5">
-                            <div className="w-10 h-10 bg-indigo-500/10 border border-indigo-500/20 rounded-xl flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                              <Database size={18} />
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-8 h-8 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 rounded-lg flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                              <Database size={15} />
                             </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-bold text-zinc-900 dark:text-white">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-sm font-medium text-zinc-900 dark:text-white">
                                   {field.label}
                                 </p>
                                 <Badge
@@ -877,18 +862,24 @@ export const PeopleOrgSettings = () => {
                                       ? 'indigo'
                                       : 'zinc'
                                   }
-                                  className="text-[9px]"
+                                  className="text-[10px]"
                                 >
-                                  {field.scope}
+                                  {field.scope === 'PERSON'
+                                    ? 'Person'
+                                    : field.scope === 'ORGANIZATION'
+                                    ? 'Organisation'
+                                    : 'All'}
                                 </Badge>
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                                   {field.type}
                                 </span>
                                 {field.required && (
-                                  <span className="text-[10px] font-bold text-rose-500">Required</span>
+                                  <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                                    Required
+                                  </span>
                                 )}
                               </div>
-                              <p className="text-xs text-zinc-500 mt-0.5 font-mono">
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono truncate">
                                 customData.{field.key}
                                 {field.options && field.options.length > 0
                                   ? ` • Options: [${field.options.join(', ')}]`
@@ -896,18 +887,18 @@ export const PeopleOrgSettings = () => {
                               </p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleOpenFieldModal(field)}
-                              className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                             >
                               <Edit3 size={15} />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteCustomField(field.id)}
-                              className="p-2 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                             >
                               <Trash2 size={15} />
                             </button>
@@ -922,20 +913,22 @@ export const PeopleOrgSettings = () => {
           )}
 
           {activeTab === 'governance' && (
-            <div className="space-y-6 animate-in fade-in duration-150">
+            <div className="space-y-5 animate-in fade-in duration-150">
               {/* Governance & Deduplication Switches */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs space-y-4">
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <ShieldCheck size={18} className="text-emerald-500" />
-                  Automated Governance & Deduplication
-                </h3>
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+                <ConfigureCardHeader
+                  icon={<ShieldCheck size={16} />}
+                  tone="emerald"
+                  title="Automated governance & deduplication"
+                  description="Control pre-creation conflict checks, relationship synchronization, and scheduled duplicate scans."
+                />
                 <div className="space-y-3">
-                  <label className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800 cursor-pointer">
+                  <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer">
                     <div>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                        Pre-Creation Duplicate Conflict Guardrail
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                        Pre-creation duplicate conflict guardrail
                       </p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                         Automatically check email, tax ID (ABN/EIN), and legal name before creating new records.
                       </p>
                     </div>
@@ -948,16 +941,16 @@ export const PeopleOrgSettings = () => {
                           requireDeduplicationCheck: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded text-indigo-600"
+                      className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer shrink-0"
                     />
                   </label>
 
-                  <label className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800 cursor-pointer">
+                  <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer">
                     <div>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                        Auto-Synchronize Primary Organisation & Relationship Graph
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                        Auto-synchronize primary organisation & relationship graph
                       </p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                         Automatically create or update an EMPLOYEE PartyRelationship when a Person's Primary Organisation is assigned.
                       </p>
                     </div>
@@ -970,40 +963,45 @@ export const PeopleOrgSettings = () => {
                           autoCreatePrimaryOrgRelationship: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded text-indigo-600"
+                      className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer shrink-0"
                     />
                   </label>
 
                   {/* Automated Deduplication Procedure Schedule */}
-                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Clock size={16} className="text-indigo-500" />
+                  <div className="p-4 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200/80 dark:border-zinc-800 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                          <Clock size={15} />
+                        </div>
                         <div>
-                          <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                            Automated Deduplication Procedure Schedule
+                          <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+                            Automated deduplication procedure schedule
                           </p>
-                          <p className="text-[11px] text-zinc-500">
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                             Configure how often Aurora automatically scans, flags, or merges duplicate entities.
                           </p>
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        loading={runningDedupeProcedure}
+                      <button
+                        type="button"
+                        disabled={runningDedupeProcedure}
                         onClick={handleRunDedupeProcedure}
-                        className="gap-1.5 shrink-0"
+                        className={cn(CONFIGURE_PRIMARY_BTN, 'shrink-0')}
                       >
-                        <Play size={12} className={cn(runningDedupeProcedure ? 'hidden' : 'fill-current')} />
-                        <span>Run Now</span>
-                      </Button>
+                        {runningDedupeProcedure ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Play size={12} className="fill-current" />
+                        )}
+                        <span>{runningDedupeProcedure ? 'Running...' : 'Run now'}</span>
+                      </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div>
-                        <label className="text-xs font-medium text-zinc-400 block mb-1">
-                          Procedure Frequency
+                        <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1.5">
+                          Procedure frequency
                         </label>
                         <select
                           value={dirConfig.dedupeSchedule?.frequency || 'DAILY'}
@@ -1022,7 +1020,7 @@ export const PeopleOrgSettings = () => {
                               },
                             })
                           }
-                          className="w-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-900 dark:text-white cursor-pointer"
+                          className={CONFIGURE_SELECT}
                         >
                           <option value="OFF">Disabled (Manual Only)</option>
                           <option value="HOURLY">Every Hour</option>
@@ -1034,8 +1032,8 @@ export const PeopleOrgSettings = () => {
                       </div>
 
                       <div>
-                        <label className="text-xs font-medium text-zinc-400 block mb-1">
-                          Preferred Run Time
+                        <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1.5">
+                          Preferred run time
                         </label>
                         <input
                           type="time"
@@ -1054,15 +1052,15 @@ export const PeopleOrgSettings = () => {
                               },
                             })
                           }
-                          className="w-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white"
+                          className={cn(CONFIGURE_INPUT, 'tabular-nums')}
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs font-medium text-zinc-400 block mb-1">
-                          Matching Sensitivity
+                        <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1.5">
+                          Matching sensitivity
                         </label>
                         <select
                           value={dirConfig.dedupeSchedule?.sensitivity || 'BALANCED'}
@@ -1080,7 +1078,7 @@ export const PeopleOrgSettings = () => {
                               },
                             })
                           }
-                          className="w-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
+                          className={CONFIGURE_SELECT}
                         >
                           <option value="STRICT">Strict (Tax ID & Email Only)</option>
                           <option value="BALANCED">Balanced (+ Phone & Clean Name)</option>
@@ -1089,7 +1087,7 @@ export const PeopleOrgSettings = () => {
                       </div>
 
                       <div className="flex flex-col justify-end">
-                        <label className="flex items-center gap-2.5 cursor-pointer p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700">
+                        <label className="flex items-center gap-2.5 cursor-pointer px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
                           <input
                             type="checkbox"
                             checked={dirConfig.dedupeSchedule?.autoMergeExact || false}
@@ -1107,13 +1105,13 @@ export const PeopleOrgSettings = () => {
                                 },
                               })
                             }
-                            className="w-4 h-4 rounded text-indigo-600"
+                            className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer shrink-0"
                           />
                           <div>
-                            <p className="text-xs font-semibold text-zinc-900 dark:text-white">
-                              Auto-Merge Exact Matches
+                            <p className="text-xs font-medium text-zinc-900 dark:text-white leading-snug">
+                              Auto-merge exact matches
                             </p>
-                            <p className="text-[10px] text-zinc-500">
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                               Auto-merge 98%+ confidence matches into oldest master
                             </p>
                           </div>
@@ -1122,16 +1120,16 @@ export const PeopleOrgSettings = () => {
                     </div>
 
                     {/* Run Stats */}
-                    <div className="flex flex-wrap items-center justify-between text-[11px] text-zinc-500 pt-2 border-t border-zinc-200/40 dark:border-zinc-800/40 gap-2">
+                    <div className="flex flex-wrap items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 pt-3 border-t border-zinc-200/80 dark:border-zinc-800 gap-2 tabular-nums">
                       <span>
-                        Last Procedure Run:{' '}
-                        <strong className="text-zinc-700 dark:text-zinc-300">
+                        Last procedure run:{' '}
+                        <strong className="font-medium text-zinc-800 dark:text-zinc-200">
                           {dirConfig.dedupeSchedule?.lastRunAt
                             ? new Date(dirConfig.dedupeSchedule.lastRunAt).toLocaleString()
                             : 'Never run'}
                         </strong>
                         {dirConfig.dedupeSchedule?.lastRunStats && (
-                          <span className="text-zinc-400 ml-1">
+                          <span className="text-zinc-500 dark:text-zinc-400 ml-1">
                             ({dirConfig.dedupeSchedule.lastRunStats.partiesScanned} scanned,{' '}
                             {dirConfig.dedupeSchedule.lastRunStats.autoMergedCount || 0} merged,{' '}
                             {dirConfig.dedupeSchedule.lastRunStats.clustersFound} flagged)
@@ -1141,8 +1139,8 @@ export const PeopleOrgSettings = () => {
                       {dirConfig.dedupeSchedule?.nextRunAt &&
                         dirConfig.dedupeSchedule?.frequency !== 'OFF' && (
                           <span>
-                            Next Run:{' '}
-                            <strong className="text-indigo-600 dark:text-indigo-400">
+                            Next run:{' '}
+                            <strong className="font-medium text-indigo-600 dark:text-indigo-400">
                               {new Date(dirConfig.dedupeSchedule.nextRunAt).toLocaleString()}
                             </strong>
                           </span>
@@ -1182,22 +1180,28 @@ export const PeopleOrgSettings = () => {
             required
             disabled={!!editingItem}
           />
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-zinc-500">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
               Description
             </label>
             <textarea
-              className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors"
               rows={3}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-3 pt-4">
-            <Button variant="ghost" type="button" onClick={() => setIsModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className={CONFIGURE_SECONDARY_BTN}
+            >
               Cancel
-            </Button>
-            <Button type="submit">Save Changes</Button>
+            </button>
+            <button type="submit" className={CONFIGURE_PRIMARY_BTN}>
+              Save changes
+            </button>
           </div>
         </form>
       </Modal>
@@ -1206,7 +1210,7 @@ export const PeopleOrgSettings = () => {
       <Modal
         isOpen={isFieldModalOpen}
         onClose={() => setIsFieldModalOpen(false)}
-        title={editingField ? 'Edit Custom Directory Field' : 'Define Custom Directory Field'}
+        title={editingField ? 'Edit custom directory field' : 'Define custom directory field'}
       >
         <form onSubmit={handleSaveCustomField} className="space-y-4 py-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1292,20 +1296,25 @@ export const PeopleOrgSettings = () => {
               type="checkbox"
               checked={fieldForm.required}
               onChange={(e) => setFieldForm({ ...fieldForm, required: e.target.checked })}
-              className="w-4 h-4 rounded text-indigo-600"
+              className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
             />
-            <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-              Mark field as Required during entity creation
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Mark field as required during entity creation
             </span>
           </label>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-            <Button variant="ghost" type="button" onClick={() => setIsFieldModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setIsFieldModalOpen(false)}
+              className={CONFIGURE_SECONDARY_BTN}
+            >
               Cancel
-            </Button>
-            <Button type="submit" loading={savingConfig}>
-              {editingField ? 'Update Field' : 'Add Custom Field'}
-            </Button>
+            </button>
+            <button type="submit" disabled={savingConfig} className={CONFIGURE_PRIMARY_BTN}>
+              {savingConfig && <Loader2 size={12} className="animate-spin" />}
+              <span>{editingField ? 'Update field' : 'Add custom field'}</span>
+            </button>
           </div>
         </form>
       </Modal>
@@ -1320,7 +1329,7 @@ const TaxonomyList = ({
   onAdd,
   onEdit,
   onDelete,
-  addLabel = 'Add Schema',
+  addLabel = 'Add schema',
 }: {
   title: string;
   items: Taxonomy[];
@@ -1331,27 +1340,28 @@ const TaxonomyList = ({
   addLabel?: string;
 }) => (
   <div className="space-y-4">
-    <div className="flex items-center justify-between">
-      <h3 className="text-lg font-bold text-zinc-900 dark:text-white">{title}</h3>
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">{title}</h3>
       <button
+        type="button"
         onClick={onAdd}
-        className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-500 transition-all shadow-md shadow-indigo-500/10"
+        className={CONFIGURE_PRIMARY_BTN}
       >
-        <Plus size={15} />
+        <Plus size={14} />
         <span>{addLabel}</span>
       </button>
     </div>
-    <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs overflow-hidden min-h-[200px]">
+    <div className={cn(CONFIGURE_CARD, 'overflow-hidden min-h-[200px]')}>
       {loading ? (
         <PageLoader variant="compact" label="Loading taxonomies..." className="py-20" />
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-zinc-400">
-          <Database size={40} className="mb-4 opacity-20" />
-          <p className="text-sm font-bold">No records found</p>
-          <p className="text-xs">Add your first type to get started</p>
+          <Database size={36} className="mb-3 opacity-25" />
+          <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">No records found</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Add your first type to get started</p>
         </div>
       ) : (
-        <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800">
           {items.map((item) => (
             <TaxonomyItem
               key={item.id}
@@ -1376,29 +1386,31 @@ const TaxonomyItem = ({
   onDelete: () => void;
 }) => (
   <div className="flex items-center justify-between p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-    <div className="flex items-center gap-4">
-      <div className="w-10 h-10 bg-zinc-100 dark:bg-white/5 rounded-xl flex items-center justify-center text-zinc-500">
-        <Database size={20} />
+    <div className="flex items-center gap-3">
+      <div className="w-8 h-8 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-400 shrink-0">
+        <Database size={15} />
       </div>
       <div>
-        <p className="text-sm font-bold text-zinc-900 dark:text-white">{item.name}</p>
-        <p className="text-xs text-zinc-500 mt-0.5">
-          {item.slug} • {item.usage} Records Active
+        <p className="text-sm font-medium text-zinc-900 dark:text-white">{item.name}</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+          {item.slug} • {item.usage} records active
         </p>
       </div>
     </div>
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1">
       <button
+        type="button"
         onClick={onEdit}
-        className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+        className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
       >
-        <Edit3 size={16} />
+        <Edit3 size={15} />
       </button>
       <button
+        type="button"
         onClick={onDelete}
-        className="p-2 text-zinc-400 hover:text-red-500 transition-colors"
+        className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
       >
-        <Trash2 size={16} />
+        <Trash2 size={15} />
       </button>
     </div>
   </div>

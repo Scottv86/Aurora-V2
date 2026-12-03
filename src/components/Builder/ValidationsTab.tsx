@@ -22,6 +22,7 @@ import {
   Info,
   PanelLeft,
   PanelRight,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -819,8 +820,18 @@ export const ValidationsTab: React.FC<ValidationsTabProps> = ({
                 value={ruleSearchQuery}
                 onChange={(e) => setRuleSearchQuery(e.target.value)}
                 placeholder="Search rules..."
-                className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 transition-colors dark:text-zinc-100"
+                className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:border-indigo-500 transition-colors dark:text-zinc-100"
               />
+              {ruleSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setRuleSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1917,8 +1928,18 @@ export const ValidationsTab: React.FC<ValidationsTabProps> = ({
                   value={refSearchQuery}
                   onChange={(e) => setRefSearchQuery(e.target.value)}
                   placeholder={refTab === 'fields' ? 'Search fields...' : 'Search functions...'}
-                  className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs focus:outline-none focus:border-indigo-500 dark:text-zinc-100"
+                  className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:border-indigo-500 dark:text-zinc-100"
                 />
+                {refSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setRefSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
               {/* Dense Flat Click-to-Insert List */}

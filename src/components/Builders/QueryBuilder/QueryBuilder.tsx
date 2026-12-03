@@ -162,21 +162,23 @@ LIMIT 50;`
   );
 
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const isInitializedRef = React.useRef(false);
 
-  // Track query builder modifications
-  useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
-    }
-  }, [name, description, category, tags, sqlQuery, parameters, columnsConfig, cacheTtl]);
+  // Track query builder modifications via baseline snapshot comparison
+  const serializedQueryState = useMemo(() => JSON.stringify({
+    name, description, category, tags, sqlQuery, parameters, columnsConfig, cacheTtl
+  }), [name, description, category, tags, sqlQuery, parameters, columnsConfig, cacheTtl]);
+  const baselineQuerySnapshotRef = React.useRef<string | null>(null);
+  const lastQueryIdRef = React.useRef<string | undefined>(initialQuery?.id);
 
   useEffect(() => {
-    setTimeout(() => {
-      isInitializedRef.current = true;
+    if (baselineQuerySnapshotRef.current === null || lastQueryIdRef.current !== initialQuery?.id) {
+      baselineQuerySnapshotRef.current = serializedQueryState;
+      lastQueryIdRef.current = initialQuery?.id;
       setIsDirty(false);
-    }, 150);
-  }, [initialQuery]);
+      return;
+    }
+    setIsDirty(serializedQueryState !== baselineQuerySnapshotRef.current);
+  }, [serializedQueryState, initialQuery?.id]);
 
   // Schema state
   const [schema, setSchema] = useState<SchemaData>({ physicalTables: [], customModules: [] });
@@ -786,6 +788,8 @@ LIMIT 50;`
     try {
       if (draftMode) {
         const draftSaved = { ...payload, id: queryId || `query_${Date.now()}` } as SavedQueryEntity;
+        baselineQuerySnapshotRef.current = serializedQueryState;
+        setIsDirty(false);
         toast.success(`Query "${draftSaved.name}" updated in Solution draft.`);
         if (onSaveSuccess) onSaveSuccess(draftSaved);
         onClose();
@@ -811,6 +815,7 @@ LIMIT 50;`
       const savedData: SavedQueryEntity = await res.json();
       setQueryId(savedData.id);
       setStatus(savedData.status);
+      baselineQuerySnapshotRef.current = serializedQueryState;
       setIsDirty(false);
       toast.success(targetStatus === 'PUBLISHED' ? 'Query Published Successfully!' : 'Draft Saved');
       if (onSaveSuccess) onSaveSuccess(savedData);
@@ -1025,8 +1030,18 @@ LIMIT 50;`
                     value={schemaSearch}
                     onChange={e => setSchemaSearch(e.target.value)}
                     placeholder="Search tables & fields..."
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
                   />
+                  {schemaSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSchemaSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1681,8 +1696,18 @@ LIMIT 50;`
                                                   value={unpackSearchFilter}
                                                   onChange={e => setUnpackSearchFilter(e.target.value)}
                                                   placeholder="Search label, slug, or ID..."
-                                                  className="w-full pl-7 pr-3 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-200 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 font-sans"
+                                                  className="w-full pl-7 pr-7 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-200 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 font-sans"
                                                 />
+                                                {unpackSearchFilter && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => setUnpackSearchFilter('')}
+                                                    aria-label="Clear search"
+                                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                                  >
+                                                    <X size={12} />
+                                                  </button>
+                                                )}
                                               </div>
 
                                               <div className="max-h-56 overflow-y-auto space-y-0.5 py-1">

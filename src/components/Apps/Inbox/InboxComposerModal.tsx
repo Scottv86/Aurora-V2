@@ -420,18 +420,23 @@ export const InboxComposerModal: React.FC<InboxComposerModalProps> = ({
         >
       
       {/* Header Bar */}
-      <div className="px-4 py-3 bg-zinc-900 text-white flex items-center justify-between shrink-0 select-none">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+      <div
+        className={cn(
+          "px-4 py-3 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white flex items-center justify-between shrink-0 select-none",
+          !isMinimized && "border-b border-zinc-200 dark:border-zinc-800"
+        )}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
           <span className="text-xs font-bold truncate">
             {subject || 'New Message'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 text-zinc-400">
+        <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400 shrink-0">
           <button
             onClick={() => setIsMinimized(!isMinimized)}
-            className="p-1 hover:text-white rounded hover:bg-zinc-800 transition-colors"
+            className="p-1 hover:text-zinc-900 dark:hover:text-white rounded hover:bg-zinc-200/80 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <Minus size={14} />
           </button>
@@ -440,13 +445,13 @@ export const InboxComposerModal: React.FC<InboxComposerModalProps> = ({
               setIsFullscreen(!isFullscreen);
               setIsMinimized(false);
             }}
-            className="p-1 hover:text-white rounded hover:bg-zinc-800 transition-colors"
+            className="p-1 hover:text-zinc-900 dark:hover:text-white rounded hover:bg-zinc-200/80 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button
             onClick={onClose}
-            className="p-1 hover:text-white rounded hover:bg-zinc-800 transition-colors"
+            className="p-1 hover:text-zinc-900 dark:hover:text-white rounded hover:bg-zinc-200/80 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X size={14} />
           </button>

@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { 
-  Building2, 
-  Globe2, 
-  Search, 
+import {
+  Building2,
+  Globe2,
+  Search,
   Settings2,
   Building,
-  Save
+  Save,
 } from 'lucide-react';
-import { Button } from '../../components/UI/Primitives';
 import { usePlatform } from '../../hooks/usePlatform';
 import { LicenseGate, LicenseRestrictedPlaceholder } from '../../components/Auth/LicenseGate';
 import { GeneralSettings } from '../../components/Settings/Organization/GeneralSettings';
@@ -15,6 +14,7 @@ import { RegionalSettings } from '../../components/Settings/Organization/Regiona
 import { MetadataSettings } from '../../components/Settings/Organization/MetadataSettings';
 import { WorkspaceSettings } from '../../components/Settings/Organization/WorkspaceSettings';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
+import { CONFIGURE_PRIMARY_BTN } from '../../components/Settings/ConfigurePrimitives';
 import { PageLoader } from '../../components/UI/PageLoader';
 
 export const OrganizationPage = () => {
@@ -22,33 +22,40 @@ export const OrganizationPage = () => {
   const [activeTab, setActiveTab] = useState('general');
 
   if (isLoading) {
-    return <PageLoader label="Syncing Organisation..." fullscreen={false} className="min-h-[500px]" />;
+    return (
+      <PageLoader
+        variant="panel"
+        label="Syncing Organisation..."
+        icon={Building}
+        className="min-h-[500px]"
+      />
+    );
   }
 
   const subNavItems: SettingsSubNavItem[] = [
-    { 
-      id: 'general', 
-      label: 'General', 
+    {
+      id: 'general',
+      label: 'General',
       icon: Building2,
-      description: 'Profile & identity' 
+      description: 'Profile & identity',
     },
-    { 
-      id: 'regional', 
-      label: 'Localization', 
+    {
+      id: 'regional',
+      label: 'Localization',
       icon: Globe2,
-      description: 'Timezones & currency' 
+      description: 'Timezones & currency',
     },
-    { 
-      id: 'metadata', 
-      label: 'SEO & Social', 
+    {
+      id: 'metadata',
+      label: 'SEO & Social',
       icon: Search,
-      description: 'Meta tags & sharing' 
+      description: 'Meta tags & sharing',
     },
-    { 
-      id: 'workspace', 
-      label: 'Workspace', 
+    {
+      id: 'workspace',
+      label: 'Workspace',
       icon: Settings2,
-      description: 'Default layouts & home' 
+      description: 'Default layouts & home',
     },
   ];
 
@@ -62,14 +69,14 @@ export const OrganizationPage = () => {
         activeId={activeTab}
         onTabChange={setActiveTab}
         actions={
-          <Button 
-            type="submit" 
+          <button
+            type="submit"
             form="org-settings-form"
-            className="gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md shadow-indigo-500/20"
+            className={CONFIGURE_PRIMARY_BTN}
           >
-            <Save size={18} />
+            <Save size={14} />
             Save Changes
-          </Button>
+          </button>
         }
       >
         {activeTab === 'general' && (

@@ -481,12 +481,24 @@ router.delete('/threads/:id', async (req: Request, res: Response) => {
   }
 });
 
+// Prevent multi-tab sync storms: enforce a 2-minute per-account cooldown unless ?force=true or ?reparse=true
+const accountSyncCooldown = new Map<string, number>();
+const ACCOUNT_SYNC_COOLDOWN_MS = 2 * 60 * 1000;
+
 /**
  * POST /api/inbox/accounts/:id/sync
  */
 router.post('/accounts/:id/sync', async (req: Request, res: Response) => {
   try {
     const tenantId = (req.headers['x-tenant-id'] as string) || 'default-tenant';
+    const forceSync = req.query.force === 'true' || req.query.reparse === 'true';
+    const cooldownKey = `${tenantId}:${req.params.id}`;
+    const lastSyncMs = accountSyncCooldown.get(cooldownKey) || 0;
+    if (!forceSync && Date.now() - lastSyncMs < ACCOUNT_SYNC_COOLDOWN_MS) {
+      return res.json({ success: true, newMessagesCount: 0, newThreads: [], throttled: true });
+    }
+    accountSyncCooldown.set(cooldownKey, Date.now());
+
     await ensureTenantDbSeed(tenantId);
 
     let account = await globalPrisma.inboxAccount.findUnique({
@@ -592,22 +604,31 @@ router.post('/accounts/:id/sync', async (req: Request, res: Response) => {
               });
               newCount++;
             } else {
-              // Update existing message with cleanly decoded body & snippet
-              await globalPrisma.inboxMessage.update({
-                where: { id: exists.id },
-                data: {
-                  bodyHtml: msg.bodyHtml || `<p>${msg.bodyText}</p>`,
-                  bodyText: msg.bodyText || '',
-                  snippet: msg.snippet || ''
-                }
-              });
-              await globalPrisma.inboxThread.update({
-                where: { id: exists.threadId },
-                data: {
-                  subject: msg.subject || 'No Subject',
-                  snippet: msg.snippet || ''
-                }
-              });
+              // Only write if content actually changed (prevents WAL/Disk IO amplification)
+              const nextBodyHtml = msg.bodyHtml || `<p>${msg.bodyText}</p>`;
+              const nextBodyText = msg.bodyText || '';
+              const nextSnippet = msg.snippet || '';
+              if (
+                exists.bodyHtml !== nextBodyHtml ||
+                exists.bodyText !== nextBodyText ||
+                exists.snippet !== nextSnippet
+              ) {
+                await globalPrisma.inboxMessage.update({
+                  where: { id: exists.id },
+                  data: {
+                    bodyHtml: nextBodyHtml,
+                    bodyText: nextBodyText,
+                    snippet: nextSnippet
+                  }
+                });
+                await globalPrisma.inboxThread.update({
+                  where: { id: exists.threadId },
+                  data: {
+                    subject: msg.subject || 'No Subject',
+                    snippet: nextSnippet
+                  }
+                });
+              }
             }
           }
 
@@ -710,6 +731,26 @@ router.post('/accounts/:id/sync', async (req: Request, res: Response) => {
     });
 
     res.json({ success: true, newMessagesCount: newCount, newThreads });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/inbox/unread-count
+ * Lightweight count-only endpoint for nav badge polling (avoids joining messages & attachments).
+ */
+router.get('/unread-count', async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req.headers['x-tenant-id'] as string) || 'default-tenant';
+    const unreadCount = await globalPrisma.inboxThread.count({
+      where: {
+        tenantId,
+        folder: 'inbox',
+        isRead: false
+      }
+    });
+    res.json({ unreadCount });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

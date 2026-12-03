@@ -521,8 +521,18 @@ const extractModuleFields = (mod?: any): any[] => {
                       value={targetSearchQuery}
                       onChange={(e) => setTargetSearchQuery(e.target.value)}
                       placeholder="Search destination..."
-                      className="w-full pl-7 pr-2.5 py-1 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100"
+                      className="w-full pl-7 pr-7 py-1 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-zinc-900 dark:text-zinc-100"
                     />
+                    {targetSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setTargetSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

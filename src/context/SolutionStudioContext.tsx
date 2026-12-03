@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   SolutionBlueprint,
   SolutionArtifact,
@@ -138,11 +138,26 @@ export const SolutionStudioProvider: React.FC<SolutionStudioProviderProps> = ({
   const [activeCanvasTab, setActiveCanvasTab] = useState<StudioCanvasTab>('preview');
   const [pinnedContext, setPinnedContext] = useState<PinnedChatContext | null>(null);
   const [activeModalArtifactId, setActiveModalArtifactId] = useState<string | null>(null);
-  const [isDirty, setIsDirty] = useState(false);
+  const [isDirty, setIsDirtyState] = useState(false);
 
-  const isInitializedRef = useRef(false);
+  const serializedSolutionState = useMemo(
+    () => JSON.stringify({ solutionName, contextSources, connectedModules, artifacts, savedNotes }),
+    [solutionName, contextSources, connectedModules, artifacts, savedNotes]
+  );
+  const serializedSolutionStateRef = useRef(serializedSolutionState);
+  serializedSolutionStateRef.current = serializedSolutionState;
+  const baselineSolutionSnapshotRef = useRef<string | null>(null);
+  const pendingSolutionBaselineRef = useRef<boolean>(true);
+
+  const setIsDirty = useCallback((dirty: boolean) => {
+    if (!dirty) {
+      baselineSolutionSnapshotRef.current = serializedSolutionStateRef.current;
+    }
+    setIsDirtyState(dirty);
+  }, []);
 
   useEffect(() => {
+    pendingSolutionBaselineRef.current = true;
     if (initialSolution) {
       if (initialSolution.name) setSolutionNameState(initialSolution.name);
       if (initialSolution.version) setSolutionVersion(initialSolution.version);
@@ -170,19 +185,18 @@ export const SolutionStudioProvider: React.FC<SolutionStudioProviderProps> = ({
           : [];
       if (loadedVersions.length > 0) setVersions(loadedVersions);
     }
-
-    const timer = setTimeout(() => {
-      isInitializedRef.current = true;
-      setIsDirty(false);
-    }, 120);
-    return () => clearTimeout(timer);
+    setIsDirtyState(false);
   }, [initialSolution?.id]);
 
   useEffect(() => {
-    if (isInitializedRef.current) {
-      setIsDirty(true);
+    if (pendingSolutionBaselineRef.current || baselineSolutionSnapshotRef.current === null) {
+      baselineSolutionSnapshotRef.current = serializedSolutionState;
+      pendingSolutionBaselineRef.current = false;
+      setIsDirtyState(false);
+      return;
     }
-  }, [solutionName, contextSources, connectedModules, artifacts, savedNotes]);
+    setIsDirtyState(serializedSolutionState !== baselineSolutionSnapshotRef.current);
+  }, [serializedSolutionState]);
 
   const setSolutionName = useCallback((name: string) => {
     setSolutionNameState(name);

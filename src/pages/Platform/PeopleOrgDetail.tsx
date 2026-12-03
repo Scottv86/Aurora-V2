@@ -1680,8 +1680,18 @@ export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
                         placeholder="Filter associated records..."
                         value={linkedSearch}
                         onChange={(e) => setLinkedSearch(e.target.value)}
-                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 w-52"
+                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 w-52"
                       />
+                      {linkedSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setLinkedSearch('')}
+                          aria-label="Clear search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </div>
 
                     <button
@@ -1872,8 +1882,18 @@ export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
                         placeholder="Search feed events, fields, actors..."
                         value={feedSearch}
                         onChange={(e) => setFeedSearch(e.target.value)}
-                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 w-56"
+                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 w-56"
                       />
+                      {feedSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setFeedSearch('')}
+                          aria-label="Clear search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

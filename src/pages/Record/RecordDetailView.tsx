@@ -18,7 +18,6 @@ import {
   Edit2,
   ArrowLeft,
   ChevronRight,
-  ChevronLeft,
   ChevronDown,
   History,
   AlertCircle,
@@ -77,7 +76,7 @@ import { Module, ModuleField } from '../../types/platform';
 import { getSharedSocket } from '../../lib/socketClient';
 import { useQueryClient } from '@tanstack/react-query';
 import { calculateDefaultValue } from '../../services/fieldService';
-import { getCachedRecordById, getCachedRecords, primeRecordCache, invalidateModuleRecordsCache, updateCachedRecordInModule } from '../../services/dataService';
+import { getCachedRecordById, primeRecordCache, invalidateModuleRecordsCache, updateCachedRecordInModule } from '../../services/dataService';
 import { CollapsibleFieldGroup } from '../../components/UI/CollapsibleFieldGroup';
 import { WorkflowPreview } from '../../components/Builder/Workflow/WorkflowPreview';
 import { ScheduleActivityModal } from '../../components/Platform/ScheduleActivityModal';
@@ -253,60 +252,6 @@ export const RecordDetailView = ({
       setEditData(prev => ({ ...initialRecordProp, ...prev }));
     }
   }, [initialRecordProp, recordId]);
-
-  const siblingRecordIds = useMemo<string[]>(() => {
-    if (!moduleId) return [];
-    const listCache = builderCache.get<any[]>(`records_${tenant?.id || 'default'}_${moduleId}`);
-    if (Array.isArray(listCache) && listCache.length > 0) {
-      return listCache.map((r: any) => r?.id).filter(Boolean);
-    }
-    const memCached = getCachedRecords(moduleId, 1, 25);
-    if (memCached?.records?.length) {
-      return memCached.records.map((r: any) => r?.id).filter(Boolean);
-    }
-    return [];
-  }, [moduleId, tenant?.id, recordId]);
-
-  const currentSiblingIndex = useMemo(() => {
-    if (!recordId || siblingRecordIds.length === 0) return -1;
-    return siblingRecordIds.indexOf(recordId);
-  }, [recordId, siblingRecordIds]);
-
-  const handleNavigateSibling = useCallback((direction: 'prev' | 'next') => {
-    if (currentSiblingIndex === -1 || siblingRecordIds.length <= 1) return;
-    const targetIdx = direction === 'prev' ? currentSiblingIndex - 1 : currentSiblingIndex + 1;
-    if (targetIdx < 0 || targetIdx >= siblingRecordIds.length) return;
-    const targetId = siblingRecordIds[targetIdx];
-    if (!targetId) return;
-    if (pageId) {
-      navigate(`/workspace/pages/${pageId}/modules/${routeModuleId || moduleId}/records/${targetId}`);
-    } else if (queueId) {
-      navigate(`/workspace/queues/${queueId}/modules/${routeModuleId || moduleId}/records/${targetId}`);
-    } else {
-      navigate(`/workspace/modules/${routeModuleId || moduleId}/records/${targetId}`);
-    }
-  }, [currentSiblingIndex, siblingRecordIds, pageId, queueId, routeModuleId, moduleId, navigate]);
-
-  // Keyboard shortcuts [ and ] to step between Prev / Next records
-  useEffect(() => {
-    if (isModal || isEmbedded || siblingRecordIds.length <= 1) return;
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === '[') {
-        e.preventDefault();
-        handleNavigateSibling('prev');
-      } else if (e.key === ']') {
-        e.preventDefault();
-        handleNavigateSibling('next');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isModal, isEmbedded, siblingRecordIds.length, handleNavigateSibling]);
 
   const getBackUrl = useCallback(() => {
     if (parentModuleId && parentRecordId) {
@@ -4654,40 +4599,13 @@ export const RecordDetailView = ({
               <ArrowLeft size={15} />
             </button>
           ) : !isEmbedded ? (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Link
-                to={getBackUrl()}
-                className="w-8 h-8 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-colors flex items-center justify-center shrink-0"
-                title="Back"
-              >
-                <ArrowLeft size={15} />
-              </Link>
-              {currentSiblingIndex !== -1 && siblingRecordIds.length > 1 && (
-                <div className="hidden sm:flex items-center h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg overflow-hidden">
-                  <button
-                    type="button"
-                    disabled={currentSiblingIndex <= 0}
-                    onClick={() => handleNavigateSibling('prev')}
-                    className="h-full px-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                    title="Previous record ( [ )"
-                  >
-                    <ChevronLeft size={13} />
-                  </button>
-                  <span className="px-1.5 text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 select-none">
-                    {currentSiblingIndex + 1}/{siblingRecordIds.length}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={currentSiblingIndex >= siblingRecordIds.length - 1}
-                    onClick={() => handleNavigateSibling('next')}
-                    className="h-full px-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                    title="Next record ( ] )"
-                  >
-                    <ChevronRight size={13} />
-                  </button>
-                </div>
-              )}
-            </div>
+            <Link
+              to={getBackUrl()}
+              className="w-8 h-8 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg transition-colors flex items-center justify-center shrink-0"
+              title="Back"
+            >
+              <ArrowLeft size={15} />
+            </Link>
           ) : null
         }
         iconSlot={!isEmbedded && Icon ? <Icon size={16} /> : undefined}
@@ -5202,9 +5120,19 @@ export const RecordDetailView = ({
                               placeholder="Search tabs..."
                               value={overflowSearchQuery}
                               onChange={(e) => setOverflowSearchQuery(e.target.value)}
-                              className="w-full bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 text-xs pl-6 pr-2 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                              className="w-full bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 text-xs pl-6 pr-7 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                               autoFocus
                             />
+                            {overflowSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setOverflowSearchQuery('')}
+                                aria-label="Clear search"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <X size={12} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       )}

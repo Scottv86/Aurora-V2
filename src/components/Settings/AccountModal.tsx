@@ -29,17 +29,11 @@ import {
   Plane,
   DollarSign,
   FileText,
-  Maximize2,
-  Minimize2,
-  Briefcase,
-  Calendar,
   Sparkles
 } from 'lucide-react';
 import {
   AuroraModal,
   AuroraModalHeader,
-  AuroraModalFooter,
-  AURORA_MODAL_CANCEL_BTN,
 } from '../UI/AuroraModal';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -92,7 +86,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
   const { theme, toggleTheme } = useTheme();
 
   const [activeTab, setActiveTab] = useState<TabType>(initialTab || 'hr-overview');
-  const [isFullScreen, setIsFullScreen] = useState(false);
 
   // Workforce & HR Hub state & operations
   const {
@@ -357,242 +350,150 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
   const activeAvatar = avatarUrl || resolvedAvatarUrl;
 
+  const navItemClass = (tab: TabType) =>
+    `w-full flex items-center gap-2.5 px-3.5 py-2 rounded-full text-xs transition-colors ${
+      activeTab === tab
+        ? 'bg-zinc-200/75 dark:bg-zinc-800 text-zinc-900 dark:text-white font-semibold'
+        : 'text-zinc-600 dark:text-zinc-400 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
+    }`;
+
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15 focus:outline-none transition-colors';
+
+  const cardClass =
+    'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800';
+
+  const primaryBtnClass =
+    'inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors disabled:opacity-50 shrink-0';
+
   return (
     <AuroraModal
       isOpen={isOpen}
       onClose={onClose}
-      className={`transition-all duration-200 text-zinc-900 dark:text-zinc-100 ${
-        isFullScreen ? 'w-[98vw] h-[96vh] max-w-none' : 'max-w-[96vw] 2xl:max-w-[1720px] h-[92vh]'
-      }`}
+      containerClassName="p-2 sm:p-3"
+      className="w-full h-full max-w-none max-h-none rounded-2xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
     >
       <AuroraModalHeader
         title={resolvedName}
-        badge={isSuperAdmin ? 'Super Admin' : activeLicence}
-        subtitle={authUser?.email || platformUser?.email || 'Account Settings'}
+        subtitle={`${authUser?.email || platformUser?.email || 'Account Settings'} · ${isSuperAdmin ? 'Super Admin' : activeLicence}`}
         icon={
           activeAvatar && !imgError ? (
             <img 
               src={activeAvatar} 
               alt={resolvedName} 
               onError={() => setImgError(true)}
-              className="w-full h-full object-cover rounded-xl" 
+              className="w-full h-full object-cover rounded-full" 
             />
           ) : (
-            <span className="font-bold text-xs">{getInitials()}</span>
+            <span className="font-semibold text-xs">{getInitials()}</span>
           )
         }
-        tone="indigo"
+        tone="zinc"
+        className="bg-white dark:bg-zinc-950 border-zinc-200/80 dark:border-zinc-800/80 py-3.5"
         onClose={onClose}
-        actions={
-          <button
-            type="button"
-            onClick={() => setIsFullScreen(!isFullScreen)}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
-            title={isFullScreen ? 'Exit Full Screen' : 'Expand to Full Screen'}
-          >
-            {isFullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-        }
       />
 
-      {/* Body Layout (Sidebar + Tab Content) */}
+      {/* Body Layout (Google Account Rail + Tonal Canvas) */}
             <div className="flex flex-1 overflow-hidden">
               
               {/* Navigation Sidebar */}
-              <div className="w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-3 bg-zinc-50/40 dark:bg-zinc-950/40 space-y-4 overflow-y-auto">
+              <div className="w-64 shrink-0 border-r border-zinc-200/80 dark:border-zinc-800/80 px-3 py-4 bg-white dark:bg-zinc-950 space-y-5 overflow-y-auto">
                 
-                {/* SECTION 1: WORKSPACE & HR */}
-                <div className="space-y-1">
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    My Workplace & HR
-                  </div>
-
-                  <button
-                    onClick={() => setActiveTab('hr-overview')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-overview'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Sparkles size={15} />
-                    Overview
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-leave')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-leave'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Plane size={15} />
-                    Leave & Time Off
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-timesheet')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-timesheet'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Clock size={15} />
-                    Weekly Timesheets
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-arrangements')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-arrangements'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <MapPin size={15} />
-                    Work Arrangements
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-pay')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-pay'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <DollarSign size={15} />
-                    Pay & Remuneration
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-requests')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-requests'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <FileText size={15} />
-                    Requests & Claims
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab('hr-credentials')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'hr-credentials'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Award size={15} />
-                    Skills & Credentials
-                  </button>
-                </div>
-
-                {/* SECTION 2: PERSONAL IDENTITY */}
-                <div className="space-y-1 pt-2 border-t border-zinc-200 dark:border-zinc-800/80">
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                {/* SECTION 1: MY PROFILE */}
+                <div className="space-y-0.5">
+                  <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                     My Profile
                   </div>
 
-                  <button
-                    onClick={() => setActiveTab('profile')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'profile'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <UserIcon size={15} />
+                  <button onClick={() => setActiveTab('profile')} className={navItemClass('profile')}>
+                    <UserIcon size={15} className="shrink-0 opacity-75" />
                     Profile & Contacts
                   </button>
 
-                  <button
-                    onClick={() => setActiveTab('licence')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'licence'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <BadgeCheck size={15} />
+                  <button onClick={() => setActiveTab('licence')} className={navItemClass('licence')}>
+                    <BadgeCheck size={15} className="shrink-0 opacity-75" />
                     Licence Type
                   </button>
                 </div>
 
-                {/* SECTION 3: SYSTEM SETTINGS */}
-                <div className="space-y-1 pt-2 border-t border-zinc-200 dark:border-zinc-800/80">
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                {/* SECTION 2: MY WORKPLACE & HR */}
+                <div className="space-y-0.5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+                  <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                    My Workplace & HR
+                  </div>
+
+                  <button onClick={() => setActiveTab('hr-overview')} className={navItemClass('hr-overview')}>
+                    <Sparkles size={15} className="shrink-0 opacity-75" />
+                    Overview
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-leave')} className={navItemClass('hr-leave')}>
+                    <Plane size={15} className="shrink-0 opacity-75" />
+                    Leave & Time Off
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-timesheet')} className={navItemClass('hr-timesheet')}>
+                    <Clock size={15} className="shrink-0 opacity-75" />
+                    Weekly Timesheets
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-arrangements')} className={navItemClass('hr-arrangements')}>
+                    <MapPin size={15} className="shrink-0 opacity-75" />
+                    Work Arrangements
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-pay')} className={navItemClass('hr-pay')}>
+                    <DollarSign size={15} className="shrink-0 opacity-75" />
+                    Pay & Remuneration
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-requests')} className={navItemClass('hr-requests')}>
+                    <FileText size={15} className="shrink-0 opacity-75" />
+                    Requests & Claims
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-credentials')} className={navItemClass('hr-credentials')}>
+                    <Award size={15} className="shrink-0 opacity-75" />
+                    Skills & Credentials
+                  </button>
+                </div>
+
+                {/* SECTION 3: SYSTEM & SECURITY */}
+                <div className="space-y-0.5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+                  <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                     System & Security
                   </div>
 
-                  <button
-                    onClick={() => setActiveTab('security')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'security'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <ShieldCheck size={15} />
+                  <button onClick={() => setActiveTab('security')} className={navItemClass('security')}>
+                    <ShieldCheck size={15} className="shrink-0 opacity-75" />
                     Security & Auth
                   </button>
 
-                  <button
-                    onClick={() => setActiveTab('preferences')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'preferences'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Sliders size={15} />
+                  <button onClick={() => setActiveTab('preferences')} className={navItemClass('preferences')}>
+                    <Sliders size={15} className="shrink-0 opacity-75" />
                     UX Preferences
                   </button>
 
-                  <button
-                    onClick={() => setActiveTab('notifications')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'notifications'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Bell size={15} />
+                  <button onClick={() => setActiveTab('notifications')} className={navItemClass('notifications')}>
+                    <Bell size={15} className="shrink-0 opacity-75" />
                     Notifications
                   </button>
 
-                  <button
-                    onClick={() => setActiveTab('developer')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'developer'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <KeyRound size={15} />
+                  <button onClick={() => setActiveTab('developer')} className={navItemClass('developer')}>
+                    <KeyRound size={15} className="shrink-0 opacity-75" />
                     Developer Keys
                   </button>
 
-                  <button
-                    onClick={() => setActiveTab('workspaces')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      activeTab === 'workspaces'
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Building2 size={15} />
+                  <button onClick={() => setActiveTab('workspaces')} className={navItemClass('workspaces')}>
+                    <Building2 size={15} className="shrink-0 opacity-75" />
                     Workspaces & License
                   </button>
                 </div>
               </div>
 
               {/* Main Content Area */}
-              <div className="flex-1 p-6 overflow-y-auto">
+              <div className="flex-1 bg-[#f8f9fa] dark:bg-zinc-950/60 px-6 sm:px-10 py-8 overflow-y-auto">
+                <div className={activeTab.startsWith('hr-') ? 'max-w-6xl mx-auto' : 'max-w-5xl mx-auto'}>
 
                 {/* HR HUB TABS */}
                 {activeTab === 'hr-overview' && (
@@ -676,18 +577,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {activeTab === 'profile' && (
                   <form onSubmit={handleSaveProfile} className="w-full space-y-6">
                     {/* Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <h3 className="text-base font-bold text-zinc-900 dark:text-white">Personal Profile & Workplace Identity</h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">Manage your identity, professional job details, emergency contacts, and residential records</p>
+                        <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Profile & Contacts</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Manage your identity, job details, emergency contacts, and residential records.</p>
                       </div>
                       <button
                         type="submit"
                         disabled={isSavingProfile}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-indigo-500/20 disabled:opacity-50 shrink-0 self-start sm:self-auto"
+                        className={`${primaryBtnClass} self-start sm:self-auto`}
                       >
-                        {isSavingProfile && <RefreshCw size={14} className="animate-spin" />}
-                        Save Profile Changes
+                        {isSavingProfile && <RefreshCw size={13} className="animate-spin" />}
+                        Save changes
                       </button>
                     </div>
 
@@ -701,133 +602,132 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                     />
 
                     {/* 2-Column Responsive Layout */}
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 w-full items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
                       
                       {/* Left Column (8 cols): Primary Profile Form */}
-                      <div className="xl:col-span-8 space-y-6">
+                      <div className="xl:col-span-8 space-y-5">
                         
                         {/* Section 1: Basic Identity Information */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <UserIcon size={14} className="text-indigo-500" />
-                            Basic Identity
+                        <div className={`${cardClass} p-6 space-y-4`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Basic identity
                           </h4>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">First Name</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">First name</label>
                               <input
                                 type="text"
                                 value={firstName}
                                 onChange={(e) => setFirstName(e.target.value)}
-                                placeholder="First Name"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                placeholder="First name"
+                                className={inputClass}
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Last Name</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Last name</label>
                               <input
                                 type="text"
                                 value={lastName}
                                 onChange={(e) => setLastName(e.target.value)}
-                                placeholder="Last Name"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                placeholder="Last name"
+                                className={inputClass}
                               />
                             </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Display Name</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Display name</label>
                               <input
                                 type="text"
                                 value={displayName}
                                 onChange={(e) => setDisplayName(e.target.value)}
                                 placeholder="How your name appears in Aurora"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Job Title / Position</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Job title</label>
                               <input
                                 type="text"
                                 value={jobTitle}
                                 onChange={(e) => setJobTitle(e.target.value)}
                                 placeholder="e.g. Systems Analyst"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                           </div>
 
                           <div>
-                            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Professional Bio / Mission</label>
+                            <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Bio</label>
                             <textarea
                               rows={3}
                               value={bio}
                               onChange={(e) => setBio(e.target.value)}
                               placeholder="Brief summary of your responsibilities, team function, or active focus..."
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                              className={inputClass}
                             />
                           </div>
                         </div>
 
                         {/* Section 2: Contact Information */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Clock size={14} className="text-purple-500" />
-                            Work & Personal Contact Details
+                        <div className={`${cardClass} p-6 space-y-4`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Contact details
                           </h4>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Primary Work Email</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Primary work email</label>
                               <div className="relative">
                                 <input
                                   type="email"
                                   disabled
                                   value={authUser?.email || platformUser?.email || ''}
-                                  className="w-full px-3.5 py-2.5 pr-20 rounded-xl bg-zinc-100 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 cursor-not-allowed"
+                                  className="w-full px-3.5 py-2.5 pr-20 rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 cursor-not-allowed"
                                 />
-                                <span className="absolute right-2.5 top-2.5 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/60 rounded">
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                  <Check size={12} />
                                   Verified
                                 </span>
                               </div>
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">Secondary / Personal Email</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Personal email</label>
                               <input
                                 type="email"
                                 value={personalEmail}
                                 onChange={(e) => setPersonalEmail(e.target.value)}
                                 placeholder="personal.email@gmail.com"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                                Emergency Contact (Next of Kin)
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                                Emergency contact
                               </label>
                               <input
                                 type="text"
                                 value={emergencyContact}
                                 onChange={(e) => setEmergencyContact(e.target.value)}
                                 placeholder="e.g. Sarah Powers (Spouse) - +61 400 123 456"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                                Residential / Home Address
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                                Home address
                               </label>
                               <input
                                 type="text"
                                 value={homeAddress}
                                 onChange={(e) => setHomeAddress(e.target.value)}
                                 placeholder="e.g. Level 14, 200 George Street, Sydney NSW 2000"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                           </div>
@@ -835,17 +735,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                       </div>
 
-                      {/* Right Column (4 cols): Profile Showcase & Employment Passport */}
-                      <div className="xl:col-span-4 space-y-5">
-                        
-                        {/* Avatar & Photo Showcase Card */}
-                        <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 text-center space-y-4">
-                          <div className="flex flex-col items-center">
-                            <div 
+                      {/* Right Column (4 cols): Unified Account Summary & Workforce Passport */}
+                      <div className="xl:col-span-4">
+                        <div className={`${cardClass} overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800`}>
+                          {/* Circular Avatar Upload */}
+                          <div className="p-6 flex flex-col items-center text-center">
+                            <button
+                              type="button"
                               onClick={() => fileInputRef.current?.click()}
-                              className="relative w-28 h-28 rounded-3xl bg-gradient-to-tr from-indigo-500 via-purple-600 to-pink-500 p-1 shadow-xl shadow-indigo-500/20 cursor-pointer group"
+                              className="relative group rounded-full focus:outline-none focus:ring-2 focus:ring-zinc-900/20 dark:focus:ring-white/20"
+                              title="Change profile photo"
                             >
-                              <div className="w-full h-full rounded-[22px] overflow-hidden bg-zinc-900 flex items-center justify-center text-white text-3xl font-bold relative">
+                              <div className="w-20 h-20 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-xl font-semibold relative">
                                 {activeAvatar && !imgError ? (
                                   <img 
                                     src={activeAvatar} 
@@ -856,71 +757,53 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                                 ) : (
                                   getInitials()
                                 )}
-                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold">
-                                  <Camera size={22} className="mb-1" />
-                                  <span>Change Photo</span>
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                  <Camera size={18} />
                                 </div>
                               </div>
-                            </div>
-
-                            <h4 className="text-base font-bold text-zinc-900 dark:text-white mt-3">
-                              {resolvedName}
-                            </h4>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                              {authUser?.email || platformUser?.email}
-                            </p>
-
-                            <div className="flex items-center gap-2 mt-2">
-                              <span className="px-2.5 py-0.5 text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full border border-indigo-500/20">
-                                {jobTitle || 'Systems Analyst'}
+                              <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-sm flex items-center justify-center text-zinc-600 dark:text-zinc-300 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-700 transition-colors">
+                                <Camera size={13} />
                               </span>
-                              <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-full border border-emerald-500/20">
-                                Active
-                              </span>
-                            </div>
-                          </div>
+                            </button>
 
-                          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
                             <button
                               type="button"
                               onClick={() => fileInputRef.current?.click()}
-                              className="w-full py-2 px-3 rounded-xl bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-semibold border border-zinc-200 dark:border-zinc-700 transition-colors flex items-center justify-center gap-2"
+                              className="mt-3 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors"
                             >
-                              <Camera size={14} />
-                              Upload New Avatar Photo
+                              Change profile photo
                             </button>
                           </div>
-                        </div>
 
-                        {/* Employment Passport Card */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800/80 space-y-3">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Briefcase size={14} className="text-amber-500" />
-                            Workforce Passport
-                          </h4>
+                          {/* Workforce Passport Rows */}
+                          <div className="p-5 space-y-3">
+                            <h4 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                              Workforce passport
+                            </h4>
 
-                          <div className="space-y-2 text-xs">
-                            <div className="flex items-center justify-between py-1 border-b border-zinc-200/60 dark:border-zinc-800/60">
-                              <span className="text-zinc-500">Department / Team</span>
-                              <span className="font-semibold text-zinc-900 dark:text-white">Core Engineering</span>
-                            </div>
-                            <div className="flex items-center justify-between py-1 border-b border-zinc-200/60 dark:border-zinc-800/60">
-                              <span className="text-zinc-500">Contract Arrangement</span>
-                              <span className="font-semibold text-zinc-900 dark:text-white">Hybrid (3/2)</span>
-                            </div>
-                            <div className="flex items-center justify-between py-1 border-b border-zinc-200/60 dark:border-zinc-800/60">
-                              <span className="text-zinc-500">Workstation / Desk</span>
-                              <span className="font-semibold text-zinc-900 dark:text-white">Sydney HQ - Desk 4B</span>
-                            </div>
-                            <div className="flex items-center justify-between py-1">
-                              <span className="text-zinc-500">Digital Twin Delegation</span>
-                              <span className="font-semibold text-purple-400 flex items-center gap-1">
-                                <Sparkles size={12} /> Active & Ready
-                              </span>
+                            <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80 text-xs">
+                              <div className="flex items-center justify-between py-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Department</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Core Engineering</span>
+                              </div>
+                              <div className="flex items-center justify-between py-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Contract</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Hybrid (3/2)</span>
+                              </div>
+                              <div className="flex items-center justify-between py-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Workstation</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Sydney HQ · 4B</span>
+                              </div>
+                              <div className="flex items-center justify-between pt-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Digital Twin</span>
+                                <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  Active
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
-
                       </div>
 
                     </div>
@@ -931,110 +814,110 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {activeTab === 'licence' && (
                   <div className="space-y-6 w-full">
                     <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Licence Type & Capabilities</h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">View your active platform licence tier, feature capabilities, and seat privileges</p>
+                      <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Licence Type & Capabilities</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">View your active platform licence tier, feature capabilities, and seat privileges.</p>
                     </div>
 
-                    {/* Active Licence Highlight Banner */}
-                    <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-teal-500/5 border border-indigo-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    {/* Active Licence Summary Card */}
+                    <div className={`${cardClass} p-6 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-sm font-bold text-indigo-600 dark:text-indigo-400">
-                          <Award size={18} />
-                          Active Licence Tier: <span className="text-zinc-900 dark:text-white">{activeLicence}</span>
+                        <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                          <BadgeCheck size={16} className="text-zinc-500 dark:text-zinc-400" />
+                          Active licence: {activeLicence}
                         </div>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-2xl">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
                           Your enterprise seat is provisioned with full module development rights, distributed computing matrix access, Antigravity AI sub-agents, and high-frequency webhook triggers.
                         </p>
                       </div>
-                      <span className="px-4 py-2 text-xs font-extrabold bg-indigo-600 text-white rounded-xl shadow-lg shadow-indigo-600/20 flex items-center gap-1.5 shrink-0 self-start md:self-auto">
-                        <BadgeCheck size={16} /> Enterprise {activeLicence} Tier
+                      <span className="px-3.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-full shrink-0 self-start md:self-auto">
+                        Enterprise {activeLicence}
                       </span>
                     </div>
 
                     {/* 3-Column Licence Tiers Grid */}
                     <div className="space-y-3">
-                      <h4 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Available Platform Tiers</h4>
+                      <h4 className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Available platform tiers</h4>
                       
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 w-full">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
                         {/* Developer Licence Card */}
-                        <div className={`p-5 rounded-2xl border flex flex-col justify-between transition-all ${
+                        <div className={`p-5 rounded-2xl border flex flex-col justify-between transition-colors ${
                           activeLicence === 'Developer'
-                            ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-500/50 ring-2 ring-indigo-500/20 shadow-md'
-                            : 'bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800'
+                            ? 'bg-white dark:bg-zinc-900 border-indigo-600 dark:border-indigo-500'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800'
                         }`}>
                           <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <div className="font-bold text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-                                <Zap size={16} className="text-indigo-500" />
-                                Developer Licence
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                                <Zap size={15} className="text-zinc-500" />
+                                Developer
                               </div>
                               {activeLicence === 'Developer' ? (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-950/80 px-2 py-0.5 rounded-full border border-indigo-500/20">Current Tier</span>
+                                <span className="text-[10px] font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full">Current</span>
                               ) : (
-                                <button onClick={() => toast.info('Licence upgrade request submitted to administrator')} className="text-[10px] font-bold text-indigo-600 hover:underline">Request Upgrade</button>
+                                <button onClick={() => toast.info('Licence upgrade request submitted to administrator')} className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:underline">Request</button>
                               )}
                             </div>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400">Designed for engineers building modules, executing CLI commands, and configuring sub-agents.</p>
-                            <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Module Editor & Schema Catalog</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Compute Matrix Sandboxes</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Antigravity Sub-agents & Swarms</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Personal API Tokens & CLI Access</div>
+                            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Module Editor & Schema Catalog</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Compute Matrix Sandboxes</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Antigravity Sub-agents & Swarms</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Personal API Tokens & CLI Access</div>
                             </div>
                           </div>
-                          <div className="mt-5 pt-3 border-t border-zinc-200/50 dark:border-zinc-800/50 text-[11px] text-zinc-400">
+                          <div className="mt-5 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400">
                             Seat assigned by organization admin
                           </div>
                         </div>
 
                         {/* Standard Licence Card */}
-                        <div className={`p-5 rounded-2xl border flex flex-col justify-between transition-all ${
+                        <div className={`p-5 rounded-2xl border flex flex-col justify-between transition-colors ${
                           activeLicence === 'Standard'
-                            ? 'bg-purple-50/60 dark:bg-purple-950/30 border-purple-500/50 ring-2 ring-purple-500/20 shadow-md'
-                            : 'bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800'
+                            ? 'bg-white dark:bg-zinc-900 border-indigo-600 dark:border-indigo-500'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800'
                         }`}>
                           <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <div className="font-bold text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-                                <UserIcon size={16} className="text-purple-500" />
-                                Standard Member
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                                <UserIcon size={15} className="text-zinc-500" />
+                                Standard
                               </div>
                               {activeLicence === 'Standard' && (
-                                <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-950/80 px-2 py-0.5 rounded-full border border-purple-500/20">Current Tier</span>
+                                <span className="text-[10px] font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full">Current</span>
                               )}
                             </div>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400">Ideal for team operations, automated triage queues, document workflows, and AI chat.</p>
-                            <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Triage & Work Queue Management</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Aurora Drive Cloud Storage</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> AI Assistant Interactive Chat</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-emerald-500" /> Operational Analytics & Reports</div>
+                            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Triage & Work Queue Management</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Aurora Drive Cloud Storage</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> AI Assistant Interactive Chat</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Operational Analytics & Reports</div>
                             </div>
                           </div>
-                          <div className="mt-5 pt-3 border-t border-zinc-200/50 dark:border-zinc-800/50 text-[11px] text-zinc-400">
+                          <div className="mt-5 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400">
                             Standard enterprise seat
                           </div>
                         </div>
 
                         {/* AI Agent Seat Licence Card */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
+                        <div className={`${cardClass} p-5 flex flex-col justify-between`}>
                           <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <div className="font-bold text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-                                <Laptop size={16} className="text-teal-500" />
-                                AI Agent Synthetic Seat
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                                <Laptop size={15} className="text-zinc-500" />
+                                AI Agent Seat
                               </div>
-                              <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-100 dark:bg-teal-950/80 px-2 py-0.5 rounded-full border border-teal-500/20">Autonomous Seat</span>
+                              <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full">Autonomous</span>
                             </div>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400">Autonomous compute seat for background AI agents, automated handovers, and Digital Twins.</p>
-                            <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-                              <div className="flex items-center gap-2"><Check size={14} className="text-teal-500" /> 24/7 Digital Twin Standby</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-teal-500" /> Overnight Batch Automation</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-teal-500" /> Morning Handover Synthesis</div>
-                              <div className="flex items-center gap-2"><Check size={14} className="text-teal-500" /> Dedicated Background Token Pool</div>
+                            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> 24/7 Digital Twin Standby</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Overnight Batch Automation</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Morning Handover Synthesis</div>
+                              <div className="flex items-center gap-2"><Check size={13} className="text-zinc-400 shrink-0" /> Dedicated Background Token Pool</div>
                             </div>
                           </div>
-                          <div className="mt-5 pt-3 border-t border-zinc-200/50 dark:border-zinc-800/50 text-[11px] text-zinc-400">
+                          <div className="mt-5 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400">
                             Available across all enterprise plans
                           </div>
                         </div>
@@ -1047,48 +930,48 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {activeTab === 'security' && (
                   <div className="space-y-6 w-full">
                     <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Security & Authentication</h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Manage your credentials, 2FA, active login sessions, and enterprise identity security</p>
+                      <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Security & Authentication</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Manage your password, two-factor authentication, and active device sessions.</p>
                     </div>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 w-full items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
                       {/* Left Column (7 cols): Password Change Form */}
-                      <div className="xl:col-span-7 space-y-6">
-                        <form onSubmit={handleChangePassword} className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-5">
-                          <div className="flex items-center justify-between pb-3 border-b border-zinc-200/60 dark:border-zinc-800/60">
-                            <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                              <Lock size={15} className="text-indigo-500" />
-                              Change Account Password
+                      <div className="xl:col-span-7">
+                        <form onSubmit={handleChangePassword} className={`${cardClass} p-6 space-y-5`}>
+                          <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                            <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                              <Lock size={14} className="text-zinc-400" />
+                              Change password
                             </h4>
-                            <span className="text-[11px] text-zinc-500">Last changed 42 days ago</span>
+                            <span className="text-[11px] text-zinc-400">Last changed 42 days ago</span>
                           </div>
 
                           <div>
-                            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Current Password</label>
+                            <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Current password</label>
                             <input
                               type="password"
                               value={currentPassword}
                               onChange={(e) => setCurrentPassword(e.target.value)}
                               placeholder="••••••••••••"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                              className={inputClass}
                             />
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">New Password</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">New password</label>
                               <div className="relative">
                                 <input
                                   type={showNewPassword ? 'text' : 'password'}
                                   value={newPassword}
                                   onChange={(e) => setNewPassword(e.target.value)}
                                   placeholder="Min 8 characters"
-                                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                  className={`${inputClass} pr-10`}
                                 />
                                 <button
                                   type="button"
                                   onClick={() => setShowNewPassword(!showNewPassword)}
-                                  className="absolute right-3 top-3 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
                                 >
                                   {showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                                 </button>
@@ -1096,102 +979,104 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                             </div>
 
                             <div>
-                              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Confirm New Password</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Confirm new password</label>
                               <input
                                 type="password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 placeholder="Re-enter password"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                           </div>
 
-                          <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-500/20 text-[11px] text-zinc-600 dark:text-zinc-400 space-y-1">
-                            <p className="font-semibold text-indigo-600 dark:text-indigo-400">Password Requirements:</p>
-                            <p>• Minimum 8 characters • At least one uppercase letter and one special symbol • No common passwords</p>
-                          </div>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Use at least 8 characters with an uppercase letter and a symbol.
+                          </p>
 
-                          <div className="flex justify-end pt-2">
+                          <div className="flex justify-end pt-1">
                             <button
                               type="submit"
                               disabled={isUpdatingPassword || !newPassword}
-                              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-600/20 disabled:opacity-50"
+                              className={primaryBtnClass}
                             >
-                              {isUpdatingPassword ? 'Updating Password...' : 'Update Password'}
+                              {isUpdatingPassword ? 'Updating...' : 'Update password'}
                             </button>
                           </div>
                         </form>
                       </div>
 
                       {/* Right Column (5 cols): 2FA & Active Sessions */}
-                      <div className="xl:col-span-5 space-y-6">
+                      <div className="xl:col-span-5 space-y-5">
                         {/* Two-Factor Authentication Status */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <div className="flex items-center justify-between">
+                        <div className={`${cardClass} p-5 space-y-3`}>
+                          <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                              <div className="p-2.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl">
-                                <Shield size={20} />
+                              <div className="p-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-xl">
+                                <Shield size={17} />
                               </div>
                               <div>
-                                <div className="text-xs font-bold text-zinc-900 dark:text-white">Two-Factor Auth (2FA)</div>
-                                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">TOTP Authenticator Protection</div>
+                                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Two-factor authentication</div>
+                                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">TOTP authenticator app</div>
                               </div>
                             </div>
                             <button
+                              type="button"
                               onClick={() => {
                                 setIs2FAEnabled(!is2FAEnabled);
                                 toast.info(is2FAEnabled ? '2FA disabled for session' : '2FA verification prompt initiated');
                               }}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors shrink-0 ${
                                 is2FAEnabled
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-300'
+                                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                  : 'border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                               }`}
                             >
-                              {is2FAEnabled ? 'Active' : 'Enable 2FA'}
+                              {is2FAEnabled ? 'Enabled' : 'Turn on'}
                             </button>
                           </div>
-                          <p className="text-[11px] text-zinc-500 leading-relaxed">
-                            Requires an authentication code from Google Authenticator, 1Password, or YubiKey whenever you log in from an untrusted browser.
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            Requires an authentication code from Google Authenticator, 1Password, or YubiKey when signing in from an unrecognized device.
                           </p>
                         </div>
 
                         {/* Active Sessions */}
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-3">
+                        <div className={`${cardClass} p-5 space-y-3`}>
                           <div className="flex items-center justify-between">
-                            <h4 className="text-xs font-bold text-zinc-900 dark:text-white">Active Device Sessions</h4>
+                            <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Active sessions</h4>
                             <button
+                              type="button"
                               onClick={() => toast.success('Logged out of all other devices')}
-                              className="text-[11px] text-red-500 hover:text-red-600 font-semibold"
+                              className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 font-medium transition-colors"
                             >
                               Sign out others
                             </button>
                           </div>
 
-                          <div className="space-y-2">
-                            <div className="p-3 rounded-xl bg-white dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-xs">
+                          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                            <div className="py-2.5 flex items-center justify-between text-xs">
                               <div className="flex items-center gap-3">
-                                <Laptop size={16} className="text-indigo-500" />
+                                <Laptop size={15} className="text-zinc-400 shrink-0" />
                                 <div>
-                                  <div className="font-bold text-zinc-900 dark:text-white">Current Web Browser</div>
-                                  <div className="text-[11px] text-zinc-500">Windows 11 • Chrome 127 • 127.0.0.1</div>
+                                  <div className="font-medium text-zinc-900 dark:text-zinc-100">Current Web Browser</div>
+                                  <div className="text-[11px] text-zinc-500">Windows 11 · Chrome · 127.0.0.1</div>
                                 </div>
                               </div>
-                              <span className="px-2 py-0.5 text-[10px] font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 rounded-full border border-emerald-500/20">
-                                Active Now
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Now
                               </span>
                             </div>
 
-                            <div className="p-3 rounded-xl bg-white dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-xs opacity-75">
+                            <div className="pt-2.5 flex items-center justify-between text-xs">
                               <div className="flex items-center gap-3">
-                                <KeyRound size={16} className="text-purple-500" />
+                                <KeyRound size={15} className="text-zinc-400 shrink-0" />
                                 <div>
-                                  <div className="font-bold text-zinc-900 dark:text-white">Antigravity CLI (agy)</div>
-                                  <div className="text-[11px] text-zinc-500">CLI Daemon • Adelaide, AU</div>
+                                  <div className="font-medium text-zinc-900 dark:text-zinc-100">Antigravity CLI (agy)</div>
+                                  <div className="text-[11px] text-zinc-500">CLI Daemon · Adelaide, AU</div>
                                 </div>
                               </div>
-                              <span className="px-2 py-0.5 text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 rounded-full">
+                              <span className="text-[11px] text-zinc-400">
                                 4h ago
                               </span>
                             </div>
@@ -1205,26 +1090,26 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {/* TAB 4: PREFERENCES */}
                 {activeTab === 'preferences' && (
                   <div className="space-y-6 w-full">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <h3 className="text-base font-bold text-zinc-900 dark:text-white">Interface & Regional Preferences</h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">Customize visual appearance, timezone, date conventions, and workspace default views</p>
+                        <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">UX Preferences</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Customize visual appearance, timezone, date conventions, and default workspace views.</p>
                       </div>
                       <button
+                        type="button"
                         onClick={() => toast.success('Preferences saved successfully!')}
-                        className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 transition-all self-start sm:self-auto"
+                        className={`${primaryBtnClass} self-start sm:self-auto`}
                       >
-                        Save Preferences
+                        Save preferences
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 w-full items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
                       {/* Left Column (6 cols): Appearance & UI */}
-                      <div className="xl:col-span-6 space-y-6">
-                        <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Sun size={15} className="text-indigo-500" />
-                            Theme & Appearance
+                      <div className="xl:col-span-6 space-y-5">
+                        <div className={`${cardClass} p-6 space-y-4`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Appearance
                           </h4>
                           
                           <div className="grid grid-cols-3 gap-3">
@@ -1234,14 +1119,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                                 setSelectedTheme('dark');
                                 if (theme !== 'dark') toggleTheme();
                               }}
-                              className={`p-4 rounded-xl border flex flex-col items-center gap-2.5 text-xs font-bold transition-all ${
+                              className={`p-4 rounded-xl border flex flex-col items-center gap-2 text-xs font-medium transition-colors ${
                                 theme === 'dark'
-                                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/20'
-                                  : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                  ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300'
+                                  : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                               }`}
                             >
-                              <Moon size={20} />
-                              Dark Mode
+                              <Moon size={18} />
+                              Dark
                             </button>
 
                             <button
@@ -1250,42 +1135,41 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                                 setSelectedTheme('light');
                                 if (theme !== 'light') toggleTheme();
                               }}
-                              className={`p-4 rounded-xl border flex flex-col items-center gap-2.5 text-xs font-bold transition-all ${
+                              className={`p-4 rounded-xl border flex flex-col items-center gap-2 text-xs font-medium transition-colors ${
                                 theme === 'light'
-                                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/20'
-                                  : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                  ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300'
+                                  : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                               }`}
                             >
-                              <Sun size={20} />
-                              Light Mode
+                              <Sun size={18} />
+                              Light
                             </button>
 
                             <button
                               type="button"
                               onClick={() => setSelectedTheme('system')}
-                              className={`p-4 rounded-xl border flex flex-col items-center gap-2.5 text-xs font-bold transition-all ${
+                              className={`p-4 rounded-xl border flex flex-col items-center gap-2 text-xs font-medium transition-colors ${
                                 selectedTheme === 'system'
-                                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/20'
-                                  : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                  ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300'
+                                  : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                               }`}
                             >
-                              <Laptop size={20} />
-                              System Auto
+                              <Laptop size={18} />
+                              System
                             </button>
                           </div>
                         </div>
 
-                        <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Sliders size={15} className="text-purple-500" />
-                            Default Workspace Landing
+                        <div className={`${cardClass} p-6 space-y-4`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Default workspace landing
                           </h4>
                           <div>
-                            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">Initial View on Login</label>
+                            <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Initial view on login</label>
                             <select
                               value={defaultView}
                               onChange={(e) => setDefaultView(e.target.value)}
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                              className={inputClass}
                             >
                               <option value="dashboard">Executive Dashboard (Overview & Analytics)</option>
                               <option value="triage">Triage Work Queue (Priority Actions)</option>
@@ -1297,22 +1181,21 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                       </div>
 
                       {/* Right Column (6 cols): Regional & Localization */}
-                      <div className="xl:col-span-6 space-y-6">
-                        <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Globe size={15} className="text-amber-500" />
-                            Regional & Date Formats
+                      <div className="xl:col-span-6">
+                        <div className={`${cardClass} p-6 space-y-4`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Regional & date formats
                           </h4>
 
                           <div className="space-y-4">
                             <div>
-                              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">Timezone</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Timezone</label>
                               <div className="relative">
-                                <Globe size={15} className="absolute left-3.5 top-3 text-zinc-400" />
+                                <Globe size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                                 <select
                                   value={timezone}
                                   onChange={(e) => setTimezone(e.target.value)}
-                                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                  className={`${inputClass} pl-10`}
                                 >
                                   <option value="UTC">UTC (Coordinated Universal Time)</option>
                                   <option value="America/New_York">Eastern Time (US & Canada - UTC-5)</option>
@@ -1326,13 +1209,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                             </div>
 
                             <div>
-                              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">Date Display Format</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Date display format</label>
                               <div className="relative">
-                                <Clock size={15} className="absolute left-3.5 top-3 text-zinc-400" />
+                                <Clock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                                 <select
                                   value={dateFormat}
                                   onChange={(e) => setDateFormat(e.target.value)}
-                                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                  className={`${inputClass} pl-10`}
                                 >
                                   <option value="YYYY-MM-DD">YYYY-MM-DD (ISO standard, e.g. 2026-11-13)</option>
                                   <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 13/11/2026)</option>
@@ -1351,84 +1234,83 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {activeTab === 'notifications' && (
                   <div className="space-y-6 w-full">
                     <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Notification Settings & Alerts</h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Configure how and when Aurora delivers system notifications, audit alerts, and digest summaries</p>
+                      <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Notifications</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Choose how and when Aurora delivers system alerts and digest summaries.</p>
                     </div>
 
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 w-full items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
                       {/* Left Column (8 cols): Event Subscriptions */}
-                      <div className="xl:col-span-8 space-y-4">
-                        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                      <div className={`xl:col-span-8 ${cardClass} divide-y divide-zinc-100 dark:divide-zinc-800`}>
+                        <label className="p-4.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors">
                           <div>
-                            <div className="text-xs font-bold text-zinc-900 dark:text-white">Workflow & Module Execution Failures</div>
-                            <div className="text-[11px] text-zinc-500">Instant toast and push alert when a running module pipeline encounters an exception</div>
+                            <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">Workflow & module execution failures</div>
+                            <div className="text-[11px] text-zinc-500 mt-0.5">Instant alert when a running module pipeline encounters an exception</div>
                           </div>
                           <input
                             type="checkbox"
                             checked={notifyWorkflowFailures}
                             onChange={(e) => setNotifyWorkflowFailures(e.target.checked)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
                           />
-                        </div>
+                        </label>
 
-                        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                        <label className="p-4.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors">
                           <div>
-                            <div className="text-xs font-bold text-zinc-900 dark:text-white">AI Builder & Sub-agent Completion</div>
-                            <div className="text-[11px] text-zinc-500">Notify when an async AI workflow generation or sub-agent background task concludes</div>
+                            <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">AI builder & sub-agent completion</div>
+                            <div className="text-[11px] text-zinc-500 mt-0.5">Notify when an async AI workflow generation or background task finishes</div>
                           </div>
                           <input
                             type="checkbox"
                             checked={notifyAITasks}
                             onChange={(e) => setNotifyAITasks(e.target.checked)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
                           />
-                        </div>
+                        </label>
 
-                        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                        <label className="p-4.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors">
                           <div>
-                            <div className="text-xs font-bold text-zinc-900 dark:text-white">System Infrastructure & Health Warnings</div>
-                            <div className="text-[11px] text-zinc-500">Alert for cluster latency spikes, quota limits, or compute node status changes</div>
+                            <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">System infrastructure & health warnings</div>
+                            <div className="text-[11px] text-zinc-500 mt-0.5">Alert for cluster latency spikes, quota limits, or compute node changes</div>
                           </div>
                           <input
                             type="checkbox"
                             checked={notifySystemHealth}
                             onChange={(e) => setNotifySystemHealth(e.target.checked)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
                           />
-                        </div>
+                        </label>
 
-                        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between">
+                        <label className="p-4.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors">
                           <div>
-                            <div className="text-xs font-bold text-zinc-900 dark:text-white">Team Mentions & Leave Handover Requests</div>
-                            <div className="text-[11px] text-zinc-500">Alert when a colleague delegates work items, approves leave, or requests your signoff</div>
+                            <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">Team mentions & handover requests</div>
+                            <div className="text-[11px] text-zinc-500 mt-0.5">Alert when a colleague delegates work, approves leave, or requests sign-off</div>
                           </div>
                           <input
                             type="checkbox"
                             checked={notifyMentions}
                             onChange={(e) => setNotifyMentions(e.target.checked)}
-                            className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
                           />
-                        </div>
+                        </label>
                       </div>
 
                       {/* Right Column (4 cols): Delivery Frequency */}
-                      <div className="xl:col-span-4 space-y-6">
-                        <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                            <Bell size={14} className="text-indigo-500" />
-                            Email Digest Frequency
+                      <div className="xl:col-span-4">
+                        <div className={`${cardClass} p-5 space-y-3`}>
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Email digest frequency
                           </h4>
                           <select
                             value={emailDigest}
                             onChange={(e) => setEmailDigest(e.target.value as any)}
-                            className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                            className={inputClass}
                           >
-                            <option value="instant">Instant Real-Time Emails</option>
-                            <option value="daily">Daily Morning Digest (08:00 AM)</option>
-                            <option value="off">Off (In-App Bell Only)</option>
+                            <option value="instant">Instant real-time emails</option>
+                            <option value="daily">Daily morning digest (08:00 AM)</option>
+                            <option value="off">Off (in-app bell only)</option>
                           </select>
-                          <p className="text-[11px] text-zinc-500 leading-relaxed">
-                            Daily summaries consolidate all unread workplace requests, timesheet approvals, and module run results into one clean briefing.
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            Daily summaries consolidate unread workplace requests, timesheet approvals, and module run results into one briefing.
                           </p>
                         </div>
                       </div>
@@ -1439,122 +1321,124 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {/* TAB 6: DEVELOPER KEYS */}
                 {activeTab === 'developer' && (
                   <div className="space-y-6 w-full">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <h3 className="text-base font-bold text-zinc-900 dark:text-white">Personal Access Tokens (PATs)</h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">Tokens for authenticating Antigravity CLI (`agy`), automated GitHub actions, and custom API pipelines</p>
+                        <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Developer Keys</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Personal access tokens for authenticating the Antigravity CLI, CI pipelines, and APIs.</p>
                       </div>
                       <button
+                        type="button"
                         onClick={() => setIsCreatingToken(true)}
-                        className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 transition-all self-start sm:self-auto"
+                        className={`${primaryBtnClass} self-start sm:self-auto`}
                       >
                         <Plus size={14} />
-                        New Access Token
+                        New access token
                       </button>
                     </div>
 
                     {/* Generated Token Warning Banner */}
                     {generatedKey && (
-                      <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
-                        <div className="flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      <div className={`${cardClass} p-4 border-emerald-500/40 space-y-2`}>
+                        <div className="flex items-center justify-between text-xs font-medium text-emerald-700 dark:text-emerald-400">
                           <span className="flex items-center gap-1.5">
-                            <CheckCircle2 size={16} /> Token Generated Successfully!
+                            <CheckCircle2 size={15} /> Token generated
                           </span>
-                          <span className="text-[10px] text-emerald-500">Copy now, it won't be shown again.</span>
+                          <span className="text-[11px] text-zinc-500">Copy now — it won&apos;t be shown again.</span>
                         </div>
-                        <div className="flex items-center gap-2 bg-white dark:bg-zinc-950 p-2.5 rounded-xl border border-emerald-500/30 text-xs font-mono">
+                        <div className="flex items-center gap-2 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-mono">
                           <span className="flex-1 truncate select-all">{generatedKey}</span>
                           <button
+                            type="button"
                             onClick={() => copyToClipboard(generatedKey, 'Access token')}
-                            className="p-1.5 text-zinc-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+                            className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-lg transition-colors"
                           >
-                            <Copy size={15} />
+                            <Copy size={14} />
                           </button>
                         </div>
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 w-full items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
                       {/* Left Column (5 cols): Token Creation & CLI Quickstart */}
-                      <div className="xl:col-span-5 space-y-6">
-                        {/* Create Token Modal / Inline Form */}
+                      <div className="xl:col-span-5">
                         {isCreatingToken ? (
-                          <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-indigo-500/40 shadow-xl space-y-4">
-                            <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                              <KeyRound size={15} className="text-indigo-500" />
-                              Generate New Access Token
+                          <div className={`${cardClass} p-5 space-y-4`}>
+                            <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              Generate new access token
                             </h4>
                             <div>
-                              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">Token Name / Purpose</label>
+                              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Token name</label>
                               <input
                                 type="text"
                                 value={newTokenName}
                                 onChange={(e) => setNewTokenName(e.target.value)}
                                 placeholder="e.g. CI/CD Deployment Token"
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                className={inputClass}
                               />
                             </div>
                             <div className="flex justify-end gap-2 pt-1">
                               <button
+                                type="button"
                                 onClick={() => setIsCreatingToken(false)}
-                                className="px-3 py-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl text-xs font-semibold"
+                                className="px-4 py-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full text-xs font-medium transition-colors"
                               >
                                 Cancel
                               </button>
                               <button
+                                type="button"
                                 onClick={handleCreateToken}
-                                className="px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 hover:bg-indigo-500"
+                                className={primaryBtnClass}
                               >
-                                Generate Token
+                                Generate
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-3">
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-                              <Zap size={14} className="text-indigo-500" />
-                              CLI Quickstart (`agy`)
+                          <div className={`${cardClass} p-5 space-y-3`}>
+                            <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              CLI quickstart
                             </h4>
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                              Use personal access tokens to connect local developer workstations or terminal sessions to Aurora:
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                              Use personal access tokens to authenticate local workstations or terminal sessions:
                             </p>
-                            <pre className="p-3 rounded-xl bg-zinc-900 text-zinc-200 text-xs font-mono overflow-x-auto border border-zinc-800">
+                            <pre className="p-3 rounded-xl bg-zinc-900 text-zinc-200 text-xs font-mono overflow-x-auto">
                               <code>agy login --token agy_live_...</code>
                             </pre>
-                            <p className="text-[11px] text-zinc-500">
-                              Tokens grant equivalent API privileges to your active platform user license.
+                            <p className="text-[11px] text-zinc-400">
+                              Tokens inherit the API privileges of your active licence.
                             </p>
                           </div>
                         )}
                       </div>
 
                       {/* Right Column (7 cols): Active Tokens List */}
-                      <div className="xl:col-span-7 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                            Active Tokens ({tokens.length})
+                      <div className={`xl:col-span-7 ${cardClass} overflow-hidden`}>
+                        <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Active tokens ({tokens.length})
                           </h4>
-                          <span className="text-[11px] text-zinc-500">Auto-expires in 90 days</span>
+                          <span className="text-[11px] text-zinc-400">Auto-expires in 90 days</span>
                         </div>
 
-                        <div className="space-y-2.5">
+                        <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
                           {tokens.map((t) => (
-                            <div key={t.id} className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between text-xs hover:border-indigo-500/40 transition-colors">
-                              <div className="space-y-1">
-                                <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                                  <KeyRound size={15} className="text-indigo-500" />
+                            <div key={t.id} className="px-5 py-3.5 flex items-center justify-between text-xs hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors">
+                              <div className="space-y-0.5">
+                                <div className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                                  <KeyRound size={14} className="text-zinc-400" />
                                   {t.name}
                                 </div>
                                 <div className="text-[11px] text-zinc-500 font-mono">
-                                  {t.prefix}•••••••••••• • Last accessed {t.lastUsed}
+                                  {t.prefix}•••••••••••• · Last used {t.lastUsed}
                                 </div>
                               </div>
                               <button
+                                type="button"
                                 onClick={() => handleRevokeToken(t.id)}
-                                className="p-2 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition-colors"
-                                title="Revoke Token"
+                                className="p-2 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-full transition-colors"
+                                title="Revoke token"
                               >
-                                <Trash2 size={15} />
+                                <Trash2 size={14} />
                               </button>
                             </div>
                           ))}
@@ -1568,50 +1452,46 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                 {activeTab === 'workspaces' && (
                   <div className="space-y-6 w-full">
                     <div>
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white">Tenant Memberships & Scope</h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Overview of your organizational tenant partitions, license entitlements, and role scopes</p>
+                      <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Workspaces & License</h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Overview of your organizational tenant partitions, licence entitlements, and role scopes.</p>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full items-start">
-                      <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
+                      <div className={`${cardClass} p-6 space-y-4`}>
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                            <ShieldCheck size={16} className="text-purple-500" />
-                            Super Administrator Scope
+                          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Super administrator scope
                           </span>
-                          <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
-                            isSuperAdmin 
-                              ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-400 border border-purple-200 dark:border-purple-800' 
-                              : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
-                          }`}>
-                            {isSuperAdmin ? 'ENABLED' : 'DISABLED'}
+                          <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                            {isSuperAdmin ? 'Enabled' : 'Disabled'}
                           </span>
                         </div>
 
-                        <div className="text-xs text-zinc-500 space-y-2 border-t border-zinc-200 dark:border-zinc-800 pt-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-500">Active Role ID</span>
-                            <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200">{currentRoleId || platformUser?.role || 'Default Member'}</span>
+                        <div className="text-xs divide-y divide-zinc-100 dark:divide-zinc-800 border-t border-zinc-100 dark:border-zinc-800">
+                          <div className="flex items-center justify-between py-2.5">
+                            <span className="text-zinc-500 dark:text-zinc-400">Active role</span>
+                            <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">{currentRoleId || platformUser?.role || 'Default Member'}</span>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-500">Tenant Count</span>
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">{tenantIds.length || 1} Organization Partition(s)</span>
+                          <div className="flex items-center justify-between py-2.5">
+                            <span className="text-zinc-500 dark:text-zinc-400">Tenants</span>
+                            <span className="font-medium text-zinc-900 dark:text-zinc-100">{tenantIds.length || 1} organization partition(s)</span>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-500">Cluster Zone</span>
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">ap-southeast-2 (Sydney)</span>
+                          <div className="flex items-center justify-between pt-2.5">
+                            <span className="text-zinc-500 dark:text-zinc-400">Cluster zone</span>
+                            <span className="font-medium text-zinc-900 dark:text-zinc-100">ap-southeast-2 (Sydney)</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="p-6 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 space-y-3">
-                        <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-                          <Building2 size={16} /> Active Enterprise Tier ({activeLicence})
+                      <div className={`${cardClass} p-6 space-y-3`}>
+                        <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                          <Building2 size={15} className="text-zinc-400" />
+                          Enterprise tier · {activeLicence}
                         </div>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                          Your tenant account holds complete authorization for Module Studio, High-Performance Analytics Engine, Distributed Compute Matrix, and Antigravity AI Sub-agents.
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                          Your tenant account includes access to Module Studio, Analytics Engine, Distributed Compute Matrix, and Antigravity AI Sub-agents.
                         </p>
-                        <div className="pt-2 text-[11px] text-zinc-500">
+                        <div className="pt-2 text-[11px] text-zinc-400">
                           To request additional tenant seats or custom resource allocations, contact your organization IT administrator.
                         </div>
                       </div>
@@ -1619,19 +1499,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                   </div>
                 )}
 
+                </div>
               </div>
             </div>
-
-      {/* Footer */}
-      <AuroraModalFooter>
-        <button
-          type="button"
-          onClick={onClose}
-          className={AURORA_MODAL_CANCEL_BTN}
-        >
-          Close
-        </button>
-      </AuroraModalFooter>
     </AuroraModal>
   );
 };

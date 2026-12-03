@@ -20,7 +20,7 @@ import {
   XCircle,
   Lock
 } from 'lucide-react';
-import { Button, Badge, cn } from '../../components/UI/Primitives';
+import { Badge, cn } from '../../components/UI/Primitives';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -29,6 +29,16 @@ import {
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../components/UI/AuroraModal';
 import { SettingsSubNavLayout, SettingsSubNavItem } from '../../components/Settings/SettingsSubNavLayout';
+import {
+  CONFIGURE_CARD,
+  CONFIGURE_INPUT,
+  CONFIGURE_SELECT,
+  CONFIGURE_PRIMARY_BTN,
+  CONFIGURE_SECONDARY_BTN,
+  CONFIGURE_TABLE_WRAP,
+  CONFIGURE_THEAD,
+  ConfigureCardHeader,
+} from '../../components/Settings/ConfigurePrimitives';
 import { PageLoader } from '../../components/UI/PageLoader';
 import { AI_FEATURES_CATALOG, AI_CATEGORY_LABELS, AIFeatureCategory } from '../../types/aiGovernance';
 import { toast } from 'sonner';
@@ -124,16 +134,16 @@ const OpenRouterLogo = ({ className = "w-5 h-5" }: { className?: string }) => (
 );
 
 const PROVIDERS = [
-  { id: 'google', name: 'Google Gemini', icon: GeminiLogo, desc: 'Gemini 3.5 Flash, 3.1 Flash-Lite, 2.0 Flash & 1.5 Pro models', color: 'from-blue-500 to-indigo-600' },
-  { id: 'openai', name: 'OpenAI', icon: OpenAILogo, desc: 'GPT-4o, GPT-4o-mini, o1, o1-mini & o3-mini models', color: 'from-emerald-500 to-teal-600' },
-  { id: 'anthropic', name: 'Anthropic', icon: AnthropicLogo, desc: 'Claude 3.5 Sonnet, 3.5 Haiku & 3 Opus models', color: 'from-amber-500 to-orange-600' },
-  { id: 'groq', name: 'Groq', icon: GroqLogo, desc: 'Ultra-fast LPU inference (Llama 3.3 70B, DeepSeek R1, Mixtral)', color: 'from-orange-500 to-amber-600' },
-  { id: 'openrouter', name: 'OpenRouter', icon: OpenRouterLogo, desc: 'Unified gateway to 100+ AI models & open weights', color: 'from-violet-500 to-purple-600' },
-  { id: 'xai', name: 'xAI Grok', icon: XAILogo, desc: 'Grok-2 & Grok vision models', color: 'from-purple-500 to-pink-600' },
-  { id: 'deepseek', name: 'DeepSeek', icon: DeepSeekLogo, desc: 'DeepSeek-V3 & DeepSeek-R1 reasoning models', color: 'from-cyan-500 to-blue-600' },
-  { id: 'azure_openai', name: 'Azure OpenAI', icon: AzureLogo, desc: 'Enterprise isolated Azure OpenAI deployments', color: 'from-blue-600 to-cyan-600' },
-  { id: 'aws_bedrock', name: 'AWS Bedrock', icon: AWSLogo, desc: 'Amazon Bedrock managed model endpoints', color: 'from-amber-600 to-yellow-600' },
-  { id: 'ollama', name: 'Ollama / Local AI', icon: OllamaLogo, desc: 'Self-hosted air-gapped local models (Llama 3.3, Qwen 2.5, DeepSeek R1)', color: 'from-zinc-600 to-zinc-800' }
+  { id: 'google', name: 'Google Gemini', icon: GeminiLogo, desc: 'Gemini 3.5 Flash, 3.1 Flash-Lite, 2.0 Flash & 1.5 Pro models', badgeTone: 'bg-blue-50 dark:bg-blue-500/15 border-blue-200/70 dark:border-blue-500/25 text-blue-600 dark:text-blue-400' },
+  { id: 'openai', name: 'OpenAI', icon: OpenAILogo, desc: 'GPT-4o, GPT-4o-mini, o1, o1-mini & o3-mini models', badgeTone: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400' },
+  { id: 'anthropic', name: 'Anthropic', icon: AnthropicLogo, desc: 'Claude 3.5 Sonnet, 3.5 Haiku & 3 Opus models', badgeTone: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400' },
+  { id: 'groq', name: 'Groq', icon: GroqLogo, desc: 'Ultra-fast LPU inference (Llama 3.3 70B, DeepSeek R1, Mixtral)', badgeTone: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400' },
+  { id: 'openrouter', name: 'OpenRouter', icon: OpenRouterLogo, desc: 'Unified gateway to 100+ AI models & open weights', badgeTone: 'bg-violet-50 dark:bg-violet-500/15 border-violet-200/70 dark:border-violet-500/25 text-violet-600 dark:text-violet-400' },
+  { id: 'xai', name: 'xAI Grok', icon: XAILogo, desc: 'Grok-2 & Grok vision models', badgeTone: 'bg-violet-50 dark:bg-violet-500/15 border-violet-200/70 dark:border-violet-500/25 text-violet-600 dark:text-violet-400' },
+  { id: 'deepseek', name: 'DeepSeek', icon: DeepSeekLogo, desc: 'DeepSeek-V3 & DeepSeek-R1 reasoning models', badgeTone: 'bg-blue-50 dark:bg-blue-500/15 border-blue-200/70 dark:border-blue-500/25 text-blue-600 dark:text-blue-400' },
+  { id: 'azure_openai', name: 'Azure OpenAI', icon: AzureLogo, desc: 'Enterprise isolated Azure OpenAI deployments', badgeTone: 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400' },
+  { id: 'aws_bedrock', name: 'AWS Bedrock', icon: AWSLogo, desc: 'Amazon Bedrock managed model endpoints', badgeTone: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400' },
+  { id: 'ollama', name: 'Ollama / Local AI', icon: OllamaLogo, desc: 'Self-hosted air-gapped local models (Llama 3.3, Qwen 2.5, DeepSeek R1)', badgeTone: 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300' }
 ];
 
 export const AISettingsPage = () => {
@@ -418,20 +428,22 @@ export const AISettingsPage = () => {
       onTabChange={setActiveTab}
       actions={
         activeTab === 'governance' ? (
-          <Button 
+          <button
+            type="button"
             onClick={handleSaveGovernanceDefaults}
             disabled={savingGovernance}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-2 shadow-md shadow-indigo-500/20"
+            className={CONFIGURE_PRIMARY_BTN}
           >
-            <ShieldCheck size={16} /> {savingGovernance ? 'Saving...' : 'Save AI Policies'}
-          </Button>
+            <ShieldCheck size={14} /> {savingGovernance ? 'Saving...' : 'Save AI policies'}
+          </button>
         ) : (
-          <Button 
+          <button
+            type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-2 shadow-md shadow-indigo-500/20"
+            className={CONFIGURE_PRIMARY_BTN}
           >
-            <Plus size={16} /> Add API Key
-          </Button>
+            <Plus size={14} /> Add API key
+          </button>
         )
       }
     >
@@ -441,52 +453,53 @@ export const AISettingsPage = () => {
         <>
           {/* TAB 0: AI FEATURE GOVERNANCE & POLICY GATING */}
           {activeTab === 'governance' && (
-            <div className="w-full space-y-6">
+            <div className="w-full space-y-5">
               {/* Governance Stats Banner */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold">
-                    <CheckCircle2 size={20} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3')}>
+                  <div className="w-8 h-8 rounded-lg border bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <CheckCircle2 size={16} />
                   </div>
-                  <div>
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Active Features</p>
-                    <p className="text-xl font-extrabold text-zinc-900 dark:text-white">
-                      {enabledFeaturesCount} <span className="text-xs text-zinc-400 font-normal">/ {AI_FEATURES_CATALOG.length}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Active features</p>
+                    <p className="text-lg font-semibold text-zinc-900 dark:text-white tabular-nums leading-tight mt-0.5">
+                      {enabledFeaturesCount}{' '}
+                      <span className="text-xs text-zinc-400 dark:text-zinc-500 font-normal">/ {AI_FEATURES_CATALOG.length}</span>
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold">
-                    <XCircle size={20} />
+                <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3')}>
+                  <div className="w-8 h-8 rounded-lg border bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <XCircle size={16} />
                   </div>
-                  <div>
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Restricted Features</p>
-                    <p className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Restricted features</p>
+                    <p className="text-lg font-semibold text-zinc-900 dark:text-white tabular-nums leading-tight mt-0.5">
                       {restrictedFeaturesCount}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-bold">
-                    <Users size={20} />
+                <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3')}>
+                  <div className="w-8 h-8 rounded-lg border bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Users size={16} />
                   </div>
-                  <div>
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Teams Configured</p>
-                    <p className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Teams configured</p>
+                    <p className="text-lg font-semibold text-zinc-900 dark:text-white tabular-nums leading-tight mt-0.5">
                       {teamsList.length}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center font-bold">
-                    <Shield size={20} />
+                <div className={cn(CONFIGURE_CARD, 'p-4 flex items-center gap-3')}>
+                  <div className="w-8 h-8 rounded-lg border bg-violet-50 dark:bg-violet-500/15 border-violet-200/70 dark:border-violet-500/25 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                    <Shield size={16} />
                   </div>
-                  <div>
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">User Overrides</p>
-                    <p className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">User overrides</p>
+                    <p className="text-lg font-semibold text-zinc-900 dark:text-white tabular-nums leading-tight mt-0.5">
                       {memberOverridesCount}
                     </p>
                   </div>
@@ -494,40 +507,37 @@ export const AISettingsPage = () => {
               </div>
 
               {/* Presets & Controls Card */}
-              <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 border border-indigo-500/20 backdrop-blur-xl space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <h3 className="text-base font-extrabold text-zinc-900 dark:text-white flex items-center gap-2">
-                      <Sparkles className="text-indigo-500" size={18} />
-                      Governance Quick Presets
-                    </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Apply pre-configured compliance templates across all {AI_FEATURES_CATALOG.length} platform AI capabilities with one click.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button 
+              <div className={cn(CONFIGURE_CARD, 'p-5')}>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <ConfigureCardHeader
+                    icon={<Sparkles size={16} />}
+                    tone="indigo"
+                    title="Governance quick presets"
+                    description={`Apply pre-configured compliance templates across all ${AI_FEATURES_CATALOG.length} platform AI capabilities with one click.`}
+                  />
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
                       type="button"
                       onClick={() => handleApplyPreset('all')}
-                      className="text-xs font-bold gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex items-center transition-all shadow-sm"
+                      className={CONFIGURE_SECONDARY_BTN}
                     >
-                      <CheckCircle2 size={13} className="text-emerald-500" />
+                      <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
                       Full Enterprise AI
                     </button>
-                    <button 
+                    <button
                       type="button"
                       onClick={() => handleApplyPreset('productivity')}
-                      className="text-xs font-bold gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex items-center transition-all shadow-sm"
+                      className={CONFIGURE_SECONDARY_BTN}
                     >
-                      <Sliders size={13} className="text-indigo-500" />
+                      <Sliders size={13} className="text-indigo-600 dark:text-indigo-400" />
                       Strict Productivity
                     </button>
-                    <button 
+                    <button
                       type="button"
                       onClick={() => handleApplyPreset('zero')}
-                      className="text-xs font-bold gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200/60 dark:border-rose-900/30 bg-rose-50/50 dark:bg-rose-950/20 hover:bg-rose-100/60 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center transition-all shadow-sm"
+                      className="h-8 px-3.5 rounded-full bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100/80 dark:hover:bg-rose-500/20 border border-rose-200/80 dark:border-rose-500/25 text-rose-700 dark:text-rose-400 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <XCircle size={13} className="text-rose-500" />
+                      <XCircle size={13} className="text-rose-600 dark:text-rose-400" />
                       Air-Gapped (Zero AI)
                     </button>
                   </div>
@@ -540,10 +550,10 @@ export const AISettingsPage = () => {
                   type="button"
                   onClick={() => setSelectedCategory('all')}
                   className={cn(
-                    "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap border",
+                    'h-8 px-3.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer tabular-nums',
                     selectedCategory === 'all'
-                      ? "bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25"
-                      : "bg-zinc-100/80 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 border-zinc-200/60 dark:border-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200'
                   )}
                 >
                   All Features ({AI_FEATURES_CATALOG.length})
@@ -557,10 +567,10 @@ export const AISettingsPage = () => {
                       key={catKey}
                       onClick={() => setSelectedCategory(catKey)}
                       className={cn(
-                        "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap border",
+                        'h-8 px-3.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer tabular-nums',
                         isCatSelected
-                          ? "bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/25"
-                          : "bg-zinc-100/80 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-400 border-zinc-200/60 dark:border-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200'
                       )}
                     >
                       {AI_CATEGORY_LABELS[catKey].title} ({count})
@@ -570,49 +580,54 @@ export const AISettingsPage = () => {
               </div>
 
               {/* Features List Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredFeatures.map(feat => {
                   const isEnabled = featureDefaults[feat.key] !== false;
                   return (
-                    <div 
+                    <div
                       key={feat.key}
                       className={cn(
-                        "p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4",
-                        isEnabled 
-                          ? "bg-white dark:bg-white/5 border-zinc-200 dark:border-zinc-800 shadow-sm"
-                          : "bg-zinc-50/70 dark:bg-white/[0.02] border-zinc-200/60 dark:border-zinc-800/60 opacity-80"
+                        CONFIGURE_CARD,
+                        'p-4 flex flex-col justify-between gap-3.5 transition-colors',
+                        !isEnabled && 'bg-zinc-50/70 dark:bg-zinc-900/50 border-zinc-200/60 dark:border-zinc-800/60'
                       )}
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className={cn(
-                              "w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors",
-                              isEnabled
-                                ? "bg-indigo-500/10 text-indigo-500 dark:bg-indigo-500/20"
-                                : "bg-zinc-200 dark:bg-zinc-800 text-zinc-400"
-                            )}>
-                              <Cpu size={18} />
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className={cn(
+                                'w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors',
+                                isEnabled
+                                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400'
+                                  : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200/80 dark:border-zinc-700/80 text-zinc-400 dark:text-zinc-500'
+                              )}
+                            >
+                              <Cpu size={16} />
                             </div>
-                            <div>
-                              <h4 className="font-bold text-sm text-zinc-900 dark:text-zinc-100">{feat.name}</h4>
-                              <span className="text-[10px] font-mono text-zinc-400">{feat.key}</span>
+                            <div className="min-w-0">
+                              <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 leading-snug truncate">
+                                {feat.name}
+                              </h4>
+                              <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 block truncate">
+                                {feat.key}
+                              </span>
                             </div>
                           </div>
-                          
+
                           {/* Toggle Switch */}
                           <button
                             type="button"
                             onClick={() => handleToggleFeature(feat.key)}
                             className={cn(
-                              "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                              isEnabled ? "bg-indigo-600" : "bg-zinc-300 dark:bg-zinc-700"
+                              'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                              isEnabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
                             )}
                           >
                             <span
                               className={cn(
-                                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                                isEnabled ? "translate-x-5" : "translate-x-0"
+                                'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-2xs ring-0 transition duration-200 ease-in-out',
+                                isEnabled ? 'translate-x-4' : 'translate-x-0'
                               )}
                             />
                           </button>
@@ -623,12 +638,12 @@ export const AISettingsPage = () => {
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800/50 text-[11px]">
-                        <span className="text-zinc-400 font-medium">
+                      <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800/80 text-xs">
+                        <span className="text-zinc-500 dark:text-zinc-400 font-medium">
                           {AI_CATEGORY_LABELS[feat.category].title}
                         </span>
-                        <Badge variant={isEnabled ? 'green' : 'zinc'} className="text-[10px] font-bold">
-                          {isEnabled ? 'Enabled Org-Wide' : 'Restricted Org-Wide'}
+                        <Badge variant={isEnabled ? 'green' : 'zinc'} className="text-[11px] font-medium">
+                          {isEnabled ? 'Enabled org-wide' : 'Restricted org-wide'}
                         </Badge>
                       </div>
                     </div>
@@ -637,91 +652,105 @@ export const AISettingsPage = () => {
               </div>
 
               {/* Bottom Info Note */}
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 text-center">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400 text-center">
                 Changes apply immediately as baseline defaults for all users unless overridden at the team or member level.
               </div>
             </div>
           )}
+
           {activeTab === 'keys' && (
-            <div className="w-full space-y-6">
-              <div className="p-5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 backdrop-blur-xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg shadow-indigo-500/5">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold border border-indigo-500/30">
-                    <Sparkles size={20} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100">Default Baseline Active Model</h4>
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40">
-                        Zero-Config Baseline
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-0.5 font-medium">
-                      Powered by Gemini 3.1 Flash-Lite (Free Tier)
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Rate Limit Protection: <strong className="text-emerald-600 dark:text-emerald-400">5 RPM Intercept Active</strong></span>
+            <div className="w-full space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-4 flex flex-col md:flex-row md:items-center justify-between gap-4')}>
+                <ConfigureCardHeader
+                  icon={<Sparkles size={16} />}
+                  tone="indigo"
+                  title={
+                    <span className="inline-flex items-center gap-2 flex-wrap">
+                      <span>Default baseline active model</span>
+                      <Badge variant="green" className="text-[11px] font-medium">
+                        Zero-config baseline
+                      </Badge>
+                    </span>
+                  }
+                  description="Powered by Gemini 3.1 Flash-Lite (Free Tier)"
+                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Rate limit protection:{' '}
+                    <span className="font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      5 RPM intercept active
+                    </span>
+                  </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {PROVIDERS.map((prov) => {
                   const existingKeys = keys.filter(k => k.provider === prov.id);
                   const isConnected = existingKeys.length > 0;
                   const Icon = prov.icon;
 
                   return (
-                    <div key={prov.id} className="p-6 rounded-3xl bg-white/40 dark:bg-white/[0.03] backdrop-blur-xl border border-zinc-200/80 dark:border-white/5 shadow-xl shadow-black/5 dark:shadow-none hover:shadow-2xl transition-all flex flex-col justify-between space-y-4">
+                    <div
+                      key={prov.id}
+                      className={cn(
+                        CONFIGURE_CARD,
+                        'p-4 flex flex-col justify-between gap-4 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors'
+                      )}
+                    >
                       <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <div className={cn("w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center text-white shadow-md", prov.color)}>
-                            <Icon className="w-5 h-5" />
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <div className={cn('w-8 h-8 rounded-lg border flex items-center justify-center shrink-0', prov.badgeTone)}>
+                            <Icon className="w-4 h-4" />
                           </div>
-                          <Badge variant={isConnected ? 'green' : 'zinc'} className="text-[10px] font-black uppercase tracking-wider">
-                            {isConnected ? 'Connected' : 'Not Configured'}
+                          <Badge variant={isConnected ? 'green' : 'zinc'} className="text-[11px] font-medium">
+                            {isConnected ? 'Connected' : 'Not configured'}
                           </Badge>
                         </div>
-                        <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-50">{prov.name}</h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{prov.desc}</p>
+                        <h3 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">{prov.name}</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">{prov.desc}</p>
                       </div>
 
                       {isConnected ? (
-                        <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                        <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
                           {existingKeys.map(k => (
-                            <div key={k.id} className="flex items-center justify-between text-xs">
-                              <span className="font-mono text-zinc-600 dark:text-zinc-300 font-bold">{k.keyHint}</span>
-                              <div className="flex items-center gap-1">
-                                <button 
-                                  onClick={() => handleTestConnection(k.provider, k.id, k.baseUrl || undefined)} 
-                                  className="p-1 text-zinc-400 hover:text-blue-500" 
+                            <div
+                              key={k.id}
+                              className="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800"
+                            >
+                              <span className="font-mono text-zinc-700 dark:text-zinc-300 font-medium truncate">{k.keyHint}</span>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleTestConnection(k.provider, k.id, k.baseUrl || undefined)}
+                                  className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                   title="Test Connection"
                                 >
-                                  <RefreshCw size={14} />
+                                  <RefreshCw size={13} />
                                 </button>
-                                <button 
-                                  onClick={() => handleDeleteKey(k.id)} 
-                                  className="p-1 text-zinc-400 hover:text-red-500" 
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteKey(k.id)}
+                                  className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                   title="Delete Key"
                                 >
-                                  <Trash2 size={14} />
+                                  <Trash2 size={13} />
                                 </button>
                               </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <Button 
+                        <button
+                          type="button"
                           onClick={() => {
                             setSelectedProvider(prov.id);
                             setIsAddModalOpen(true);
                           }}
-                          variant="secondary"
-                          className="w-full text-xs font-bold py-2 mt-2"
+                          className={cn(CONFIGURE_SECONDARY_BTN, 'w-full')}
                         >
-                          Configure Key
-                        </Button>
+                          Configure key
+                        </button>
                       )}
                     </div>
                   );
@@ -732,123 +761,114 @@ export const AISettingsPage = () => {
 
           {/* TAB 2: ROUTING & SYSTEM TOPOLOGY */}
           {activeTab === 'routing' && (
-            <div className="space-y-6">
-              <div className="p-6 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-6">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500">
-                      <Cpu size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
-                        4-Tier Connection Architecture
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        Multi-tiered AI backend selector supporting zero-config native baseline, enterprise VPC, BYOK, and custom OpenAI-compatible endpoints.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+            <div className="space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Cpu size={16} />}
+                  tone="indigo"
+                  title="4-tier connection architecture"
+                  description="Multi-tiered AI backend selector supporting zero-config native baseline, enterprise VPC, BYOK, and custom OpenAI-compatible endpoints."
+                />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {/* Tier 1 */}
-                  <div className="p-4 rounded-xl bg-zinc-950/60 border border-indigo-500/40 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <div className="p-4 rounded-lg bg-indigo-50/40 dark:bg-indigo-500/[0.06] border border-indigo-200/80 dark:border-indigo-500/30 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                         <Zap size={14} /> Tier 1: Aurora Native AI (Default)
                       </span>
-                      <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        Active Free Tier
-                      </span>
+                      <Badge variant="green" className="text-[11px] font-medium">
+                        Active free tier
+                      </Badge>
                     </div>
-                    <p className="text-xs font-semibold text-zinc-200">
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       Gemini 3.1 Flash-Lite (Native Baseline)
                     </p>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                       Zero-configuration platform baseline using Google Gemini Free Tier via GEMINI_API_KEY. Optimized for speed and cost efficiency.
                     </p>
                   </div>
 
                   {/* Tier 2 */}
-                  <div className="p-4 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                         <ShieldCheck size={14} /> Tier 2: Tenant-Hosted Native AI
                       </span>
-                      <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        Enterprise Orgs
-                      </span>
+                      <Badge variant="amber" className="text-[11px] font-medium">
+                        Enterprise orgs
+                      </Badge>
                     </div>
-                    <p className="text-xs font-semibold text-zinc-200">
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       Private Endpoint Docker Container
                     </p>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                       Runs self-hosted model containers inside tenant private cloud (VPC) with custom endpoint URLs and tokens.
                     </p>
                   </div>
 
                   {/* Tier 3 */}
-                  <div className="p-4 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-violet-600 dark:text-violet-400 flex items-center gap-1.5">
                         <Key size={14} /> Tier 3: OpenRouter & BYOK
                       </span>
-                      <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                      <Badge variant="indigo" className="text-[11px] font-medium">
                         Supabase Vault
-                      </span>
+                      </Badge>
                     </div>
-                    <p className="text-xs font-semibold text-zinc-200">
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       Claude 3.5 Sonnet, GPT-4o, DeepSeek-V3
                     </p>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                       Encrypted API keys stored in Vault. Direct tenant billing with Anthropic, OpenAI, or OpenRouter.
                     </p>
                   </div>
 
                   {/* Tier 4 */}
-                  <div className="p-4 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
                         <Cpu size={14} /> Tier 4: Custom Local Models
                       </span>
-                      <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                        OpenAI Compatible
-                      </span>
+                      <Badge variant="blue" className="text-[11px] font-medium">
+                        OpenAI compatible
+                      </Badge>
                     </div>
-                    <p className="text-xs font-semibold text-zinc-200">
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       Ollama / Local LLM Endpoints
                     </p>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                       Air-gapped flexibility. Connects local OpenAI-compatible endpoints with custom headers.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="p-6 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-6">
-                <div>
-                  <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50">Preset Capability Tiers</h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Map capability tiers to your preferred model. When users select Low, Medium, or High in Aurora Chat, requests are automatically routed to these model configurations.
-                  </p>
-                </div>
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<Sliders size={16} />}
+                  tone="blue"
+                  title="Preset capability tiers"
+                  description="Map capability tiers to your preferred model. When users select Low, Medium, or High in Aurora Chat, requests are automatically routed to these model configurations."
+                />
 
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* LOW TIER */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-green-500/10 text-green-600 flex items-center justify-center font-bold">
-                        <Zap size={18} />
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg border bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <Zap size={16} />
                       </div>
-                      <div>
-                        <h4 className="font-bold text-sm">Low (Fast / Budget Tier)</h4>
-                        <p className="text-xs text-zinc-400">High speed, lowest latency, ideal for quick triage & simple responses.</p>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Low (Fast / Budget Tier)</h4>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">High speed, lowest latency, ideal for quick triage & simple responses.</p>
                       </div>
                     </div>
                     <select
                       value={mapping.lowModel}
                       onChange={(e) => setMapping({ ...mapping, lowModel: e.target.value })}
-                      className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs font-mono font-bold"
+                      className={cn(CONFIGURE_SELECT, 'md:w-80 shrink-0 font-mono')}
                     >
                       <optgroup label="Direct Providers">
                         <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Aurora Default)</option>
@@ -869,20 +889,20 @@ export const AISettingsPage = () => {
                   </div>
 
                   {/* MEDIUM TIER */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center font-bold">
-                        <Cpu size={18} />
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg border bg-blue-50 dark:bg-blue-500/15 border-blue-200/70 dark:border-blue-500/25 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <Cpu size={16} />
                       </div>
-                      <div>
-                        <h4 className="font-bold text-sm">Medium (Balanced Workhorse)</h4>
-                        <p className="text-xs text-zinc-400">Balanced intelligence & speed for everyday enterprise assistant workflows.</p>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Medium (Balanced Workhorse)</h4>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Balanced intelligence & speed for everyday enterprise assistant workflows.</p>
                       </div>
                     </div>
                     <select
                       value={mapping.mediumModel}
                       onChange={(e) => setMapping({ ...mapping, mediumModel: e.target.value })}
-                      className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs font-mono font-bold"
+                      className={cn(CONFIGURE_SELECT, 'md:w-80 shrink-0 font-mono')}
                     >
                       <optgroup label="Direct Providers">
                         <option value="llama-3.3-70b-versatile">Groq Llama 3.3 70B Versatile</option>
@@ -903,20 +923,20 @@ export const AISettingsPage = () => {
                   </div>
 
                   {/* HIGH TIER */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 flex items-center justify-center font-bold">
-                        <Sparkles size={18} />
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg border bg-violet-50 dark:bg-violet-500/15 border-violet-200/70 dark:border-violet-500/25 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                        <Sparkles size={16} />
                       </div>
-                      <div>
-                        <h4 className="font-bold text-sm">High (Pro Reasoning & Deep Analysis)</h4>
-                        <p className="text-xs text-zinc-400">Flagship reasoning models for complex architecture & long context analysis.</p>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">High (Pro Reasoning & Deep Analysis)</h4>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Flagship reasoning models for complex architecture & long context analysis.</p>
                       </div>
                     </div>
                     <select
                       value={mapping.highModel}
                       onChange={(e) => setMapping({ ...mapping, highModel: e.target.value })}
-                      className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs font-mono font-bold"
+                      className={cn(CONFIGURE_SELECT, 'md:w-80 shrink-0 font-mono')}
                     >
                       <optgroup label="Direct Providers">
                         <option value="llama-3.3-70b-versatile">Groq Llama 3.3 70B Versatile</option>
@@ -937,14 +957,15 @@ export const AISettingsPage = () => {
                   </div>
                 </div>
 
-                <div className="pt-4 flex justify-end">
-                  <Button 
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
                     onClick={handleSaveConfig}
                     disabled={savingConfig}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                    className={CONFIGURE_PRIMARY_BTN}
                   >
-                    {savingConfig ? 'Saving...' : 'Save Tier Routing'}
-                  </Button>
+                    {savingConfig ? 'Saving...' : 'Save tier routing'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -952,94 +973,98 @@ export const AISettingsPage = () => {
 
           {/* TAB 3: USAGE & TELEMETRY */}
           {activeTab === 'telemetry' && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* Stat Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="p-5 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-xs font-black text-zinc-400 uppercase tracking-wider">Total Requests</p>
-                  <p className="text-2xl font-black text-zinc-900 dark:text-zinc-50 mt-1">{usage.summary.totalRequests}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total requests</p>
+                  <p className="text-xl font-semibold text-zinc-900 dark:text-white tabular-nums mt-1">
+                    {usage.summary.totalRequests.toLocaleString()}
+                  </p>
                 </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-xs font-black text-zinc-400 uppercase tracking-wider">Total Tokens</p>
-                  <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
+                <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total tokens</p>
+                  <p className="text-xl font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums mt-1">
                     {usage.summary.totalTokens.toLocaleString()}
                   </p>
                 </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-xs font-black text-zinc-400 uppercase tracking-wider">Prompt / Completion</p>
-                  <p className="text-base font-bold text-zinc-700 dark:text-zinc-300 mt-1">
+                <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Prompt / completion</p>
+                  <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums mt-2">
                     {usage.summary.promptTokens.toLocaleString()} / {usage.summary.completionTokens.toLocaleString()}
                   </p>
                 </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-xs font-black text-zinc-400 uppercase tracking-wider">Est. Provider Cost</p>
-                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                <div className={cn(CONFIGURE_CARD, 'p-4')}>
+                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Est. provider cost</p>
+                  <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
                     ${usage.summary.estimatedCostUSD.toFixed(4)}
                   </p>
                 </div>
               </div>
 
               {/* Real-Time Rolling Limit Gauges */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-6">
-                <div>
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
-                    <BarChart3 className="text-blue-500" size={18} /> Real-Time Rolling Usage Limits & Gauges
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Tracks model activity across rolling time windows (matching IDE/Antigravity rate limit indicators).
-                  </p>
-                </div>
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<BarChart3 size={16} />}
+                  tone="blue"
+                  title="Real-time rolling usage limits & gauges"
+                  description="Tracks model activity across rolling time windows (matching IDE/Antigravity rate limit indicators)."
+                />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* 5-Hour Window */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-medium">
                       <span className="text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                        <Zap size={14} className="text-amber-500" /> 5-Hour Rolling Window
+                        <Zap size={14} className="text-amber-500" /> 5-hour rolling window
                       </span>
-                      <span className="text-blue-600 dark:text-blue-400 font-mono">
-                        {usage.rollingLimits?.fiveHour.percentage || 0}% Capacity
+                      <span className="text-indigo-600 dark:text-indigo-400 font-mono tabular-nums">
+                        {usage.rollingLimits?.fiveHour.percentage || 0}% capacity
                       </span>
                     </div>
 
-                    <div className="h-3 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                      <div 
+                    <div className="h-2 w-full bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+                      <div
                         className={cn(
-                          "h-full transition-all duration-500 rounded-full",
-                          (usage.rollingLimits?.fiveHour.percentage || 0) > 80 ? "bg-red-500" : "bg-gradient-to-r from-blue-500 to-indigo-600"
+                          'h-full transition-all duration-500 rounded-full',
+                          (usage.rollingLimits?.fiveHour.percentage || 0) > 80
+                            ? 'bg-rose-500'
+                            : 'bg-indigo-600 dark:bg-indigo-500'
                         )}
                         style={{ width: `${Math.max(5, usage.rollingLimits?.fiveHour.percentage || 0)}%` }}
                       />
                     </div>
 
-                    <div className="flex justify-between items-center text-[10px] text-zinc-500 font-mono">
+                    <div className="flex justify-between items-center text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                       <span>{usage.rollingLimits?.fiveHour.tokensUsed.toLocaleString() || 0} / {usage.rollingLimits?.fiveHour.tokenBudget.toLocaleString() || 250000} tokens</span>
                       <span>5h rolling window</span>
                     </div>
                   </div>
 
                   {/* 7-Day Window */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-medium">
                       <span className="text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                        <BarChart3 size={14} className="text-purple-500" /> 7-Day Weekly Window
+                        <BarChart3 size={14} className="text-violet-500" /> 7-day weekly window
                       </span>
-                      <span className="text-purple-600 dark:text-purple-400 font-mono">
-                        {usage.rollingLimits?.sevenDay.percentage || 0}% Capacity
+                      <span className="text-violet-600 dark:text-violet-400 font-mono tabular-nums">
+                        {usage.rollingLimits?.sevenDay.percentage || 0}% capacity
                       </span>
                     </div>
 
-                    <div className="h-3 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                      <div 
+                    <div className="h-2 w-full bg-zinc-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
+                      <div
                         className={cn(
-                          "h-full transition-all duration-500 rounded-full",
-                          (usage.rollingLimits?.sevenDay.percentage || 0) > 80 ? "bg-red-500" : "bg-gradient-to-r from-purple-500 to-pink-600"
+                          'h-full transition-all duration-500 rounded-full',
+                          (usage.rollingLimits?.sevenDay.percentage || 0) > 80
+                            ? 'bg-rose-500'
+                            : 'bg-violet-600 dark:bg-violet-500'
                         )}
                         style={{ width: `${Math.max(5, usage.rollingLimits?.sevenDay.percentage || 0)}%` }}
                       />
                     </div>
 
-                    <div className="flex justify-between items-center text-[10px] text-zinc-500 font-mono">
+                    <div className="flex justify-between items-center text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                       <span>{usage.rollingLimits?.sevenDay.tokensUsed.toLocaleString() || 0} / {usage.rollingLimits?.sevenDay.tokenBudget.toLocaleString() || 5000000} tokens</span>
                       <span>7d rolling window</span>
                     </div>
@@ -1048,26 +1073,31 @@ export const AISettingsPage = () => {
               </div>
 
               {/* Benchmark Rates Table */}
-              <div className="p-6 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-4">
-                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">BYOK Provider Benchmark Rate Table (per 1M Tokens)</h3>
+              <div className={CONFIGURE_TABLE_WRAP}>
+                <div className="px-5 py-4 border-b border-zinc-200/80 dark:border-zinc-800">
+                  <ConfigureCardHeader
+                    title="BYOK provider benchmark rate table"
+                    description="Reference pricing per 1M prompt and completion tokens."
+                  />
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-400 uppercase">
-                        <th className="py-2 px-3">Model</th>
-                        <th className="py-2 px-3">Prompt Rate / 1M</th>
-                        <th className="py-2 px-3">Completion Rate / 1M</th>
-                        <th className="py-2 px-3">Category</th>
+                    <thead className={CONFIGURE_THEAD}>
+                      <tr>
+                        <th className="py-2.5 px-4 font-semibold">Model</th>
+                        <th className="py-2.5 px-4 font-semibold">Prompt rate / 1M</th>
+                        <th className="py-2.5 px-4 font-semibold">Completion rate / 1M</th>
+                        <th className="py-2.5 px-4 font-semibold">Category</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50 font-mono">
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                       {Object.entries(usage.pricingCatalog || {}).map(([model, info]: [string, any]) => (
-                        <tr key={model}>
-                          <td className="py-2.5 px-3 font-bold text-zinc-900 dark:text-zinc-100">{model}</td>
-                          <td className="py-2.5 px-3 text-emerald-600 dark:text-emerald-400">${info.promptPer1M.toFixed(2)}</td>
-                          <td className="py-2.5 px-3 text-emerald-600 dark:text-emerald-400">${info.completionPer1M.toFixed(2)}</td>
-                          <td className="py-2.5 px-3 font-sans">
-                            <Badge variant={info.promptPer1M === 0 ? 'green' : 'zinc'} className="text-[9px]">
+                        <tr key={model} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
+                          <td className="py-2.5 px-4 font-mono font-semibold text-zinc-900 dark:text-zinc-100">{model}</td>
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-emerald-600 dark:text-emerald-400">${info.promptPer1M.toFixed(2)}</td>
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-emerald-600 dark:text-emerald-400">${info.completionPer1M.toFixed(2)}</td>
+                          <td className="py-2.5 px-4">
+                            <Badge variant={info.promptPer1M === 0 ? 'green' : 'zinc'} className="text-[11px] font-medium">
                               {info.promptPer1M === 0 ? 'Free / Local' : 'Commercial API'}
                             </Badge>
                           </td>
@@ -1082,69 +1112,68 @@ export const AISettingsPage = () => {
 
           {/* TAB 4: DATA PRIVACY & GOVERNANCE */}
           {activeTab === 'privacy' && (
-            <div className="max-w-4xl space-y-6">
-              <div className="p-6 rounded-2xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 space-y-6">
-                <div>
-                  <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
-                    <ShieldCheck className="text-emerald-500" /> Data Privacy & Zero Training Guarantees
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Aurora guarantees that your organization's prompt payloads are transmitted directly to your BYOK providers and strictly bound by enterprise non-training API terms.
-                  </p>
-                </div>
+            <div className="w-full space-y-5">
+              <div className={cn(CONFIGURE_CARD, 'p-5 space-y-5')}>
+                <ConfigureCardHeader
+                  icon={<ShieldCheck size={16} />}
+                  tone="emerald"
+                  title="Data privacy & zero training guarantees"
+                  description="Aurora guarantees that your organization's prompt payloads are transmitted directly to your BYOK providers and strictly bound by enterprise non-training API terms."
+                />
 
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                   {/* Zero Data Retention Toggle */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-start justify-between gap-4">
                     <div>
-                      <h4 className="font-bold text-sm">Enforce Zero Data Retention (ZDR)</h4>
-                      <p className="text-xs text-zinc-400 mt-0.5">Appends ZDR header flags where supported to prevent provider logging.</p>
+                      <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Enforce Zero Data Retention (ZDR)</h4>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Appends ZDR header flags where supported to prevent provider logging.</p>
                     </div>
-                    <input 
+                    <input
                       type="checkbox"
                       checked={mapping.zeroDataRetention}
                       onChange={(e) => setMapping({ ...mapping, zeroDataRetention: e.target.checked })}
-                      className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
+                      className="w-4 h-4 accent-indigo-600 rounded cursor-pointer shrink-0"
                     />
                   </div>
 
                   {/* PII Redaction Toggle */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4">
                     <div>
-                      <h4 className="font-bold text-sm">Client-Side PII Masking & Redaction</h4>
-                      <p className="text-xs text-zinc-400 mt-0.5">Automatically redacts SSNs, credit card numbers, and API tokens before transmission.</p>
+                      <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Client-side PII masking & redaction</h4>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Automatically redacts SSNs, credit card numbers, and API tokens before transmission.</p>
                     </div>
-                    <input 
+                    <input
                       type="checkbox"
                       checked={mapping.piiRedaction}
                       onChange={(e) => setMapping({ ...mapping, piiRedaction: e.target.checked })}
-                      className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
+                      className="w-4 h-4 accent-indigo-600 rounded cursor-pointer shrink-0"
                     />
                   </div>
 
                   {/* Local Only Toggle */}
-                  <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                  <div className="p-4 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-4">
                     <div>
-                      <h4 className="font-bold text-sm">Enforce Local / Air-Gapped Models Only</h4>
-                      <p className="text-xs text-zinc-400 mt-0.5">Blocks all cloud AI providers and forces routing exclusively through local Ollama/vLLM endpoints.</p>
+                      <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Enforce local / air-gapped models only</h4>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Blocks all cloud AI providers and forces routing exclusively through local Ollama/vLLM endpoints.</p>
                     </div>
-                    <input 
+                    <input
                       type="checkbox"
                       checked={mapping.allowLocalOnly}
                       onChange={(e) => setMapping({ ...mapping, allowLocalOnly: e.target.checked })}
-                      className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
+                      className="w-4 h-4 accent-indigo-600 rounded cursor-pointer shrink-0"
                     />
                   </div>
                 </div>
 
-                <div className="pt-4 flex justify-end">
-                  <Button 
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
                     onClick={handleSaveConfig}
                     disabled={savingConfig}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                    className={CONFIGURE_PRIMARY_BTN}
                   >
-                    {savingConfig ? 'Saving...' : 'Save Privacy Controls'}
-                  </Button>
+                    {savingConfig ? 'Saving...' : 'Save privacy controls'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1167,36 +1196,36 @@ export const AISettingsPage = () => {
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Key Alias / Name</label>
-            <input 
-              type="text" 
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Key alias / name</label>
+            <input
+              type="text"
               value={keyAlias}
               onChange={(e) => setKeyAlias(e.target.value)}
               placeholder="e.g. Primary Enterprise Key"
-              className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-bold"
+              className={CONFIGURE_INPUT}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">API Key / Token</label>
-            <input 
-              type="password" 
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">API key / token</label>
+            <input
+              type="password"
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
               placeholder="sk-..."
-              className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
+              className={cn(CONFIGURE_INPUT, 'font-mono')}
             />
           </div>
 
           {(selectedProvider === 'azure_openai' || selectedProvider === 'ollama' || selectedProvider === 'openrouter') && (
             <div>
-              <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Custom Endpoint Base URL</label>
-              <input 
-                type="text" 
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Custom endpoint base URL</label>
+              <input
+                type="text"
                 value={baseUrlInput}
                 onChange={(e) => setBaseUrlInput(e.target.value)}
                 placeholder="https://your-resource.openai.azure.com/"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-300 dark:border-zinc-700 text-xs font-mono"
+                className={cn(CONFIGURE_INPUT, 'font-mono')}
               />
             </div>
           )}

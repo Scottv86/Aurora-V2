@@ -140,9 +140,11 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     return availableModules.find((m: any) => m.id === moduleId) || availableModules[0];
   }, [availableModules, moduleId]);
 
-  // Auto set module ID if unset
+  // Auto set module ID if unset (without marking the KPI dirty)
+  const autoDefaultedModuleRef = React.useRef(false);
   useEffect(() => {
     if (!moduleId && availableModules.length > 0) {
+      autoDefaultedModuleRef.current = true;
       setModuleId(availableModules[0].id);
     }
   }, [availableModules, moduleId]);
@@ -222,16 +224,33 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     return selectedModule?.fields || [];
   }, [sourceType, selectedModule]);
 
-  // Mark dirty (skip initial hydration render)
-  const hasHydratedRef = React.useRef(false);
+  // Track dirty state via baseline snapshot comparison (immune to StrictMode & auto-defaulting)
+  const serializedKpiState = useMemo(() => JSON.stringify({
+    name, slug, description, category, iconName, sourceType, moduleId,
+    aggregateType, aggregateField, timeHorizon, filters, targetValue,
+    thresholds, format, currencyCode, decimalPrecision, prefix, suffix,
+    compactNotation, defaultVariant, allowExternalEmbed, certified,
+    ownerName, allowedRolesText, trendDirection, status
+  }), [
+    name, slug, description, category, iconName, sourceType, moduleId,
+    aggregateType, aggregateField, timeHorizon, filters, targetValue,
+    thresholds, format, currencyCode, decimalPrecision, prefix, suffix,
+    compactNotation, defaultVariant, allowExternalEmbed, certified,
+    ownerName, allowedRolesText, trendDirection, status
+  ]);
+  const baselineSnapshotRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!hasHydratedRef.current) {
-      hasHydratedRef.current = true;
+    if (baselineSnapshotRef.current === null || autoDefaultedModuleRef.current) {
+      baselineSnapshotRef.current = serializedKpiState;
+      autoDefaultedModuleRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
       return;
     }
-    setIsDirty(true);
-    onDirtyChange?.(true);
-  }, [name, description, category, iconName, sourceType, moduleId, aggregateType, aggregateField, timeHorizon, filters, targetValue, thresholds, format, currencyCode, decimalPrecision]);
+    const dirty = serializedKpiState !== baselineSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
+  }, [serializedKpiState]);
 
   // Add Filter Rule
   const handleAddFilter = () => {
@@ -286,14 +305,18 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       if (draftMode) {
         const draftSaved = { ...currentDraft, id: initialKpi?.id || `kpi_${Date.now()}` } as KpiDefinition;
         toast.success(`Metric "${draftSaved.name}" updated in Solution draft.`);
+        baselineSnapshotRef.current = serializedKpiState;
         setIsDirty(false);
+        onDirtyChange?.(false);
         if (onSaveSuccess) onSaveSuccess(draftSaved);
         onClose();
         return;
       }
       const saved = await KpiService.saveKpi(tenantId, currentDraft);
       toast.success(initialKpi ? 'KPI Metric updated successfully!' : 'KPI Metric created successfully!');
+      baselineSnapshotRef.current = serializedKpiState;
       setIsDirty(false);
+      onDirtyChange?.(false);
       if (onSaveSuccess) onSaveSuccess(saved);
       onClose();
     } catch (err: any) {
