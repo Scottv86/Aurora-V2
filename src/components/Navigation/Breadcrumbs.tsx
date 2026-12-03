@@ -22,6 +22,7 @@ const PATH_MAP: Record<string, string> = {
   organization: 'Organisation',
   'ai-services': 'AI Services',
   branding: 'Branding',
+  'brand-builder': 'Brands',
   navigation: 'Menus',
   'roles-access': 'Roles & Permissions',
   subscriptions: 'Subscriptions',
