@@ -1,5 +1,5 @@
 import { Workflow, WorkflowNode } from '../../src/types/platform';
-import { ActionRegistry } from '../workflow/actions/core';
+import { resolveAction } from '../workflow/actions/core';
 import { globalPrisma } from '../lib/prisma';
 import { emitTenantUpdate } from '../socket';
 import { SlaService } from './slaService';
@@ -204,7 +204,7 @@ export class WorkflowEngine {
     layout?: any[]
   ) {
     const actionType = node.config?.actionType;
-    const action = ActionRegistry[actionType];
+    const action = resolveAction(actionType);
     
     let tenantId = '';
     try {
@@ -250,11 +250,17 @@ export class WorkflowEngine {
 
         const recordContext = {
           id: dbRecord.id,
+          tenantId: dbRecord.tenantId,
+          moduleId: dbRecord.moduleId,
           status: dbRecord.status,
           ...(dbRecord.data as Record<string, any> || {})
         };
 
-        resultOutput = await action.execute(recordContext, node.config);
+        resultOutput = await action.execute(recordContext, node.config, {
+          tenantId: dbRecord.tenantId,
+          moduleId: dbRecord.moduleId,
+          db: globalPrisma
+        });
         success = true;
       } catch (error: any) {
         errorMessage = error.message || 'Unknown action error';

@@ -1,5 +1,5 @@
 import { WorkflowEngine } from './workflowEngine';
-import { ActionRegistry } from '../workflow/actions/core';
+import { resolveAction } from '../workflow/actions/core';
 
 export interface AutomationAction {
   id?: string;
@@ -9,6 +9,7 @@ export interface AutomationAction {
     | 'GET_RECORD' 
     | 'SEND_EMAIL' 
     | 'SEND_INTERNAL_PING' 
+    | 'SLACK'
     | 'SET_ASSIGNEE'
     | 'ADD_PARTICIPANT'
     | 'REMOVE_PARTICIPANT'
@@ -16,7 +17,10 @@ export interface AutomationAction {
     | 'SWITCH_CASE'
     | 'LOOP_FOREACH'
     | 'DELAY'
+    | 'AI_SUMMARIZE'
     | 'GEMINI_PROMPT'
+    | 'AI_AGENT'
+    | 'INVOKE_AGENT'
     | 'GENERATE_PDF'
     | 'GOOGLE_SHEETS_SYNC'
     | 'STRIPE_PAYMENT_LINK'
@@ -25,8 +29,10 @@ export interface AutomationAction {
     | 'CREATE_NOTE'
     | 'PIN_RECORD_NOTE'
     | 'ROUTE_TO_MODULE'
+    | 'WEBHOOK'
     | 'ALLOCATE_SERVICE_DESK_SESSION'
-    | 'SEND_SERVICE_DESK_MESSAGE';
+    | 'SEND_SERVICE_DESK_MESSAGE'
+    | string;
   config: any;
 }
 
@@ -214,247 +220,8 @@ export class AutomationEngine {
 
       try {
       switch (action.type) {
-        case 'CREATE_RECORD': {
-          const targetModuleId = action.config.targetModuleId;
-          if (!targetModuleId) throw new Error('targetModuleId is required for CREATE_RECORD');
-
-          const interpolatedData = this.interpolateObject(action.config.fields || {}, context);
-          const finalData = await this.generateKeysAndAutonumbers(targetModuleId, interpolatedData, db);
-
-          const created = await db.record.create({
-            data: {
-              tenantId,
-              moduleId: targetModuleId,
-              data: finalData,
-              status: 'New'
-            }
-          });
-          output = await this.getMappedRecord(created, targetModuleId, db);
-          break;
-        }
-
-        case 'SET_ASSIGNEE': {
-          const targetType = action.config.targetType || 'TRIGGERING';
-          let targetRecordId = null;
-
-          if (targetType === 'TRIGGERING') {
-            targetRecordId = context.trigger.record?.id;
-          } else {
-            targetRecordId = this.interpolateString(action.config.recordId || '', context);
-          }
-
-          if (!targetRecordId) throw new Error('Could not resolve target record ID for SET_ASSIGNEE');
-
-          const existing = await db.record.findUnique({
-            where: { id: targetRecordId }
-          });
-
-          if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
-
-          const assignmentType = action.config.assignmentType || 'USER';
-          let chosenAssigneeId = '';
-
-          if (assignmentType === 'USER') {
-            chosenAssigneeId = this.interpolateString(action.config.assigneeId || '', context);
-          } else if (assignmentType === 'TEAM' || assignmentType === 'POSITION') {
-            const teamId = action.config.teamId;
-            const positionId = action.config.positionId;
-
-            // 1. Get all active members in the team or position
-            const members = await db.tenantMember.findMany({
-              where: {
-                tenantId: existing.tenantId,
-                ...(assignmentType === 'TEAM' ? { teamId } : { positionId }),
-                status: 'Active'
-              }
-            });
-
-            if (members.length === 0) {
-              console.warn(`[Automation Engine] No active members found for assignmentType ${assignmentType} (targetId: ${assignmentType === 'TEAM' ? teamId : positionId})`);
-            } else {
-              const memberIds = members.map(m => m.id);
-
-              // 2. Fetch recent records to check latest assignments (up to 200 records)
-              const recentRecords = await db.record.findMany({
-                where: { tenantId: existing.tenantId },
-                orderBy: { updatedAt: 'desc' },
-                take: 200
-              });
-
-              // Map each memberId to the updatedAt timestamp of their most recent assignment
-              const memberLastAssignedMap: Record<string, number> = {};
-              memberIds.forEach(mId => {
-                memberLastAssignedMap[mId] = 0; // default (never assigned)
-              });
-
-              for (const rec of recentRecords) {
-                const rData = rec.data as Record<string, any> || {};
-                const assId = rData.assigneeId;
-                if (assId && memberIds.includes(assId) && memberLastAssignedMap[assId] === 0) {
-                  memberLastAssignedMap[assId] = rec.updatedAt.getTime();
-                }
-              }
-
-              const recentAssignments = memberIds.map(mId => ({
-                memberId: mId,
-                lastAssignedAt: memberLastAssignedMap[mId]
-              }));
-
-              // Sort ascending so least recently assigned (or never assigned) comes first
-              recentAssignments.sort((a, b) => a.lastAssignedAt - b.lastAssignedAt);
-              chosenAssigneeId = recentAssignments[0].memberId;
-            }
-          }
-
-          const mergedData = {
-            ...(existing.data as Record<string, any> || {})
-          };
-
-          if (chosenAssigneeId) {
-            mergedData.assigneeId = chosenAssigneeId;
-          }
-
-          const finalData = await this.generateKeysAndAutonumbers(existing.moduleId, mergedData, db);
-
-          const updated = await db.record.update({
-            where: { id: targetRecordId },
-            data: {
-              data: finalData
-            }
-          });
-          output = await this.getMappedRecord(updated, existing.moduleId, db);
-          break;
-        }
-
-        case 'ADD_PARTICIPANT': {
-          const targetType = action.config.targetType || 'TRIGGERING';
-          let targetRecordId = targetType === 'TRIGGERING' ? context.trigger.record?.id : this.interpolateString(action.config.recordId || '', context);
-          if (!targetRecordId) throw new Error('Could not resolve target record ID for ADD_PARTICIPANT');
-          const existing = await db.record.findUnique({ where: { id: targetRecordId } });
-          if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
-          const participantId = this.interpolateString(action.config.participantId || action.config.assigneeId || '', context);
-          if (participantId) {
-            const mergedData = { ...(existing.data as Record<string, any> || {}) };
-            const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
-            if (!currentP.includes(participantId)) {
-              mergedData.participantIds = [...currentP, participantId];
-              const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
-              output = await this.getMappedRecord(updated, existing.moduleId, db);
-            } else {
-              output = await this.getMappedRecord(existing, existing.moduleId, db);
-            }
-          }
-          break;
-        }
-
-        case 'REMOVE_PARTICIPANT': {
-          const targetType = action.config.targetType || 'TRIGGERING';
-          let targetRecordId = targetType === 'TRIGGERING' ? context.trigger.record?.id : this.interpolateString(action.config.recordId || '', context);
-          if (!targetRecordId) throw new Error('Could not resolve target record ID for REMOVE_PARTICIPANT');
-          const existing = await db.record.findUnique({ where: { id: targetRecordId } });
-          if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
-          const participantId = this.interpolateString(action.config.participantId || action.config.assigneeId || '', context);
-          if (participantId) {
-            const mergedData = { ...(existing.data as Record<string, any> || {}) };
-            const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
-            mergedData.participantIds = currentP.filter((id: string) => id !== participantId);
-            const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
-            output = await this.getMappedRecord(updated, existing.moduleId, db);
-          }
-          break;
-        }
-
-        case 'UPDATE_RECORD': {
-          const targetType = action.config.targetType || 'TRIGGERING';
-          let targetRecordId = null;
-
-          if (targetType === 'TRIGGERING') {
-            targetRecordId = context.trigger.record?.id;
-          } else {
-            targetRecordId = this.interpolateString(action.config.recordId || '', context);
-          }
-
-          if (!targetRecordId) throw new Error('Could not resolve target record ID for UPDATE_RECORD');
-
-          const interpolatedData = this.interpolateObject(action.config.fields || {}, context);
-
-          const existing = await db.record.findUnique({
-            where: { id: targetRecordId }
-          });
-
-          if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
-
-          const mergedData = {
-            ...(existing.data as Record<string, any> || {}),
-            ...interpolatedData
-          };
-
-          const finalData = await this.generateKeysAndAutonumbers(existing.moduleId, mergedData, db);
-
-          const updated = await db.record.update({
-            where: { id: targetRecordId },
-            data: {
-              data: finalData
-            }
-          });
-          output = await this.getMappedRecord(updated, existing.moduleId, db);
-          break;
-        }
-
-        case 'GET_RECORD': {
-          const targetModuleId = action.config.targetModuleId;
-          const queryField = action.config.queryField;
-          const queryValueRaw = action.config.queryValue;
-
-          if (!targetModuleId || !queryField) throw new Error('targetModuleId and queryField are required for GET_RECORD');
-
-          const queryValue = this.interpolateString(queryValueRaw || '', context);
-
-          const records = await db.record.findMany({
-            where: {
-              moduleId: targetModuleId,
-              tenantId
-            }
-          });
-
-          const match = records.find((r: any) => {
-            const rData = r.data as Record<string, any>;
-            return String(rData?.[queryField]) === String(queryValue);
-          });
-
-          if (match) {
-            output = await this.getMappedRecord(match, targetModuleId, db);
-          } else {
-            output = null;
-          }
-          break;
-        }
-
-        case 'SEND_EMAIL': {
-          const to = this.interpolateString(action.config.to || '', context);
-          const subject = this.interpolateString(action.config.subject || '', context);
-          const body = this.interpolateString(action.config.body || '', context);
-
-          const emailRes = await ActionRegistry['EMAIL'].execute(
-            { ...(context.trigger.record || {}), tenantId },
-            { to, subject, body }
-          );
-          output = { sent: true, simulated: !emailRes.smtpSent, to, subject, ...emailRes };
-          break;
-        }
-
-        case 'SEND_INTERNAL_PING': {
-          const message = this.interpolateString(action.config.message || '', context);
-          const channel = this.interpolateString(action.config.channel || 'system', context);
-
-          const notifyRes = await ActionRegistry['NOTIFY'].execute(
-            { ...(context.trigger.record || {}), tenantId },
-            { channel, message }
-          );
-          output = { success: true, channel, message, ...notifyRes };
-          break;
-        }
-
+        // Pipeline control-flow primitives (unique to sequential Automation pipelines;
+        // Workflows model branching and waits as graph nodes).
         case 'IF_CONDITION': {
           const condition = action.config.condition;
           const thenSteps = action.config.thenSteps || [];
@@ -535,64 +302,17 @@ export class AutomationEngine {
           break;
         }
 
-        case 'ALLOCATE_SERVICE_DESK_SESSION': {
-          const sessionId = this.interpolateString(
-            action.config.sessionId || context.trigger.record?.id || '',
-            context
-          );
-          const ownerType = action.config.ownerType || 'AI_AGENT';
-          const ownerId = this.interpolateString(action.config.ownerId || '', context);
-          const ownerName = this.interpolateString(action.config.ownerName || 'Assigned Specialist', context);
-          if (sessionId && db.serviceDeskSession) {
-            const updatedSession = await db.serviceDeskSession.update({
-              where: { id: sessionId },
-              data: {
-                assignedOwnerType: ownerType,
-                assignedOwnerId: ownerId || null,
-                assignedOwnerName: ownerName,
-                status: ownerType === 'AI_AGENT' ? 'ACTIVE_AI' : 'ACTIVE_HUMAN'
-              }
-            });
-            output = { sessionId: updatedSession.id, assignedOwnerType: ownerType, assignedOwnerId: ownerId };
-          } else {
-            output = { sessionId, assignedOwnerType: ownerType, assignedOwnerId: ownerId, simulated: true };
-          }
-          break;
-        }
-
-        case 'SEND_SERVICE_DESK_MESSAGE': {
-          const sessionId = this.interpolateString(
-            action.config.sessionId || context.trigger.record?.id || '',
-            context
-          );
-          const content = this.interpolateString(action.config.message || '', context);
-          const senderType = action.config.senderType || 'SYSTEM';
-          const senderName = this.interpolateString(action.config.senderName || 'Aurora Automation', context);
-          if (sessionId && content && db.serviceDeskMessage) {
-            const createdMsg = await db.serviceDeskMessage.create({
-              data: {
-                sessionId,
-                tenantId,
-                senderType,
-                senderName,
-                content,
-                messageType: 'TEXT'
-              }
-            });
-            output = { messageId: createdMsg.id, sessionId, content };
-          } else {
-            output = { sessionId, content, simulated: true };
-          }
-          break;
-        }
-
         default: {
-          // Check if it is a shared action from the core ActionRegistry (with INVOKE_AGENT -> AI_AGENT alias)
-          const resolvedType = action.type === 'INVOKE_AGENT' ? 'AI_AGENT' : action.type;
-          const sharedAction = ActionRegistry[resolvedType];
+          // Execute via the shared ActionRegistry used by both Workflows and Automations
+          const sharedAction = resolveAction(action.type);
           if (sharedAction) {
             const interpolatedConfig = this.interpolateObject(action.config || {}, context);
-            output = await sharedAction.execute(context.trigger.record, interpolatedConfig);
+            output = await sharedAction.execute(context.trigger.record, interpolatedConfig, {
+              tenantId,
+              db,
+              getMappedRecord: this.getMappedRecord.bind(this),
+              generateKeysAndAutonumbers: this.generateKeysAndAutonumbers.bind(this),
+            });
             break;
           }
           throw new Error(`Unsupported action type: ${action.type}`);

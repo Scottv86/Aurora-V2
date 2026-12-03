@@ -7,28 +7,14 @@ import {
   Clock,
   Play,
   CircleDot,
-  Mail,
-  MessageSquare,
-  RefreshCw,
-  FileText,
-  Globe,
-  Sparkles as SparklesIcon,
-  Bot,
   Layers,
-  FilePlus2,
-  Bell,
-  CheckCircle2,
-  Wand2,
-  CreditCard,
-  Table,
-  Pin,
   Plus,
   AlertCircle,
   GripVertical,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { WorkflowNodeType, WorkflowSubstep } from '../../../types/platform';
-import { ACTION_LIBRARY } from './workflowConstants';
+import { getActionSummary, resolveActionDefinition } from '../../../lib/actionLibrary';
 
 const iconMap: Record<WorkflowNodeType, any> = {
   START: Play,
@@ -38,27 +24,6 @@ const iconMap: Record<WorkflowNodeType, any> = {
   DELAY: Clock,
   END: CircleDot,
   ZONE: Layers,
-};
-
-const actionIconMap: Record<string, any> = {
-  CREATE_RECORD: FilePlus2,
-  UPDATE: RefreshCw,
-  ROUTE_TO_MODULE: GitFork,
-  EMAIL: Mail,
-  NOTIFY: Bell,
-  SLACK: MessageSquare,
-  CREATE_NOTE: FileText,
-  PIN_RECORD_NOTE: Pin,
-  CREATE_REMINDER: Clock,
-  COMPLETE_REMINDER: CheckCircle2,
-  PDF: FileText,
-  STRIPE_PAYMENT_LINK: CreditCard,
-  AI_SUMMARIZE: SparklesIcon,
-  GEMINI_PROMPT: Wand2,
-  AI_AGENT: Bot,
-  WEBHOOK: Globe,
-  GOOGLE_SHEETS_SYNC: Table,
-  RUN_AUTOMATION: Play,
 };
 
 function getNodeSummary(data: any): { text: string; needsConfig?: boolean } | null {
@@ -92,30 +57,7 @@ function getNodeSummary(data: any): { text: string; needsConfig?: boolean } | nu
   }
 
   if (type === 'ACTION') {
-    if (!data.actionType) {
-      return { text: 'Select an action to configure', needsConfig: true };
-    }
-    const actionMeta = ACTION_LIBRARY.find((a) => a.id === data.actionType);
-    switch (data.actionType) {
-      case 'EMAIL':
-        return { text: config.to ? `To: ${config.to}` : 'Configure recipient & subject', needsConfig: !config.to };
-      case 'SLACK':
-        return { text: config.channel ? `Channel: ${config.channel}` : 'Configure Slack channel', needsConfig: !config.channel };
-      case 'UPDATE': {
-        const count = Object.keys(config.fields || {}).length;
-        return { text: count > 0 ? `Updates ${count} field${count === 1 ? '' : 's'}` : 'Add field updates', needsConfig: count === 0 };
-      }
-      case 'WEBHOOK':
-        return { text: config.url ? `${config.method || 'POST'} ${config.url}` : 'Configure webhook URL', needsConfig: !config.url };
-      case 'AI_AGENT':
-        return { text: config.agentName ? `Agent: ${config.agentName}` : 'Assign autonomous agent' };
-      case 'NOTIFY':
-        return { text: config.channel ? `Notify #${config.channel}` : 'Configure notification message' };
-      case 'CREATE_REMINDER':
-        return { text: config.title || 'Configure reminder details' };
-      default:
-        return { text: actionMeta?.desc || data.actionType };
-    }
+    return getActionSummary(data.actionType, config);
   }
 
   if (type === 'DELAY') {
@@ -141,10 +83,14 @@ function getNodeSummary(data: any): { text: string; needsConfig?: boolean } | nu
 
 export const CustomWorkflowNode = ({ data, id, selected }: any) => {
   const nodeType = data.type as WorkflowNodeType;
-  let Icon = iconMap[nodeType] || Activity;
+  const actionMeta =
+    nodeType === 'ACTION' && data.actionType
+      ? resolveActionDefinition(data.actionType)
+      : null;
 
-  if (nodeType === 'ACTION' && data.actionType && actionIconMap[data.actionType]) {
-    Icon = actionIconMap[data.actionType];
+  let Icon = iconMap[nodeType] || Activity;
+  if (actionMeta?.icon) {
+    Icon = actionMeta.icon;
   }
 
   const accentColor =
@@ -172,10 +118,6 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
   const accentHex = accentHexMap[accentColor as keyof typeof accentHexMap];
   const summary = getNodeSummary(data);
 
-  const actionMeta =
-    nodeType === 'ACTION' && data.actionType
-      ? ACTION_LIBRARY.find((a) => a.id === data.actionType)
-      : null;
   const typeBadge =
     nodeType === 'ACTION'
       ? actionMeta?.label || data.actionType || 'Action'

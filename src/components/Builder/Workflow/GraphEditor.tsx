@@ -34,6 +34,11 @@ import {
   PALETTE_NODE_ITEMS,
 } from './workflowConstants';
 import {
+  getActionDefaultConfig,
+  normalizeActionType,
+  resolveActionDefinition,
+} from '../../../lib/actionLibrary';
+import {
   DropTarget,
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -157,7 +162,9 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
     updateNodeConfig(nodeId, { [targetField]: newVal });
   };
 
-  switch (actionType) {
+  const canonicalActionType = normalizeActionType(actionType);
+
+  switch (canonicalActionType) {
     case 'RUN_AUTOMATION':
       const mappedParams = config.inputs || {};
       return (
@@ -258,7 +265,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
         </div>
       );
 
-    case 'EMAIL':
+    case 'SEND_EMAIL':
       return (
         <div className="space-y-4">
           <div className="space-y-2">
@@ -359,7 +366,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
         </div>
       );
 
-    case 'UPDATE':
+    case 'UPDATE_RECORD':
       return (
         <div className="space-y-4">
           <label className="text-xs font-medium text-zinc-400 px-1">Field Updates</label>
@@ -425,7 +432,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
         </div>
       );
 
-    case 'PDF': {
+    case 'GENERATE_PDF': {
       const docTemplates = getDocumentTemplates();
       return (
         <div className="space-y-4">
@@ -570,7 +577,7 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
         </div>
       );
 
-    case 'NOTIFY':
+    case 'SEND_INTERNAL_PING':
       return (
         <div className="space-y-4">
           <div className="space-y-2">
@@ -601,12 +608,22 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
       return (
         <div className="space-y-4">
           <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Note Title</label>
+            <input
+              type="text"
+              placeholder={canonicalActionType === 'PIN_RECORD_NOTE' ? 'Important Alert' : 'Operational Note'}
+              value={config.title || ''}
+              onChange={(e) => updateNodeConfig(nodeId, { title: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+          <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-400 px-1">Note Content</label>
             <textarea
               rows={3}
               placeholder="e.g. Escalated automatically for {{title}}"
-              value={config.content || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { content: e.target.value })}
+              value={config.body ?? config.content ?? ''}
+              onChange={(e) => updateNodeConfig(nodeId, { body: e.target.value })}
               className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
             />
           </div>
@@ -631,9 +648,9 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
               <label className="text-xs font-medium text-zinc-400 px-1">Due Expression</label>
               <input
                 type="text"
-                placeholder="e.g. in 2 days"
-                value={config.dueDate || ''}
-                onChange={(e) => updateNodeConfig(nodeId, { dueDate: e.target.value })}
+                placeholder="e.g. +2 days at 09:00"
+                value={config.dueOffset ?? config.dueDate ?? ''}
+                onChange={(e) => updateNodeConfig(nodeId, { dueOffset: e.target.value })}
                 className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
               />
             </div>
@@ -730,8 +747,8 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
             <input
               type="text"
               placeholder="Google Sheet ID"
-              value={config.spreadsheetId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { spreadsheetId: e.target.value })}
+              value={config.sheetId ?? config.spreadsheetId ?? ''}
+              onChange={(e) => updateNodeConfig(nodeId, { sheetId: e.target.value })}
               className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
             />
           </div>
@@ -759,6 +776,149 @@ const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
               value={config.targetModuleId || ''}
               onChange={(e) => updateNodeConfig(nodeId, { targetModuleId: e.target.value })}
               className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+        </div>
+      );
+
+    case 'SET_ASSIGNEE':
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Assignment Mode</label>
+            <select
+              value={config.assignmentType || 'USER'}
+              onChange={(e) => updateNodeConfig(nodeId, { assignmentType: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            >
+              <option value="USER">Specific User</option>
+              <option value="TEAM">Team (Round-Robin)</option>
+              <option value="POSITION">Position (Round-Robin)</option>
+            </select>
+          </div>
+          {(config.assignmentType || 'USER') === 'USER' && (
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-400 px-1">Assignee User ID or Variable</label>
+              <input
+                type="text"
+                placeholder="e.g. member_id or {{ownerId}}"
+                value={config.assigneeId || ''}
+                onChange={(e) => updateNodeConfig(nodeId, { assigneeId: e.target.value })}
+                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+          )}
+          {config.assignmentType === 'TEAM' && (
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-400 px-1">Team ID</label>
+              <input
+                type="text"
+                placeholder="Team UUID"
+                value={config.teamId || ''}
+                onChange={(e) => updateNodeConfig(nodeId, { teamId: e.target.value })}
+                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+          )}
+          {config.assignmentType === 'POSITION' && (
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-400 px-1">Position ID</label>
+              <input
+                type="text"
+                placeholder="Position UUID"
+                value={config.positionId || ''}
+                onChange={(e) => updateNodeConfig(nodeId, { positionId: e.target.value })}
+                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+          )}
+        </div>
+      );
+
+    case 'ADD_PARTICIPANT':
+    case 'REMOVE_PARTICIPANT':
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Participant User ID or Variable</label>
+            <input
+              type="text"
+              placeholder="e.g. member_id or {{reviewerId}}"
+              value={config.participantId || ''}
+              onChange={(e) => updateNodeConfig(nodeId, { participantId: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+        </div>
+      );
+
+    case 'COMPLETE_REMINDER':
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Match Mode</label>
+            <select
+              value={config.match || 'ALL_ON_RECORD'}
+              onChange={(e) => updateNodeConfig(nodeId, { match: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            >
+              <option value="ALL_ON_RECORD">All Pending Reminders on Record</option>
+              <option value="BY_TITLE">Match by Title Keyword</option>
+            </select>
+          </div>
+          {config.match === 'BY_TITLE' && (
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-400 px-1">Title Contains</label>
+              <input
+                type="text"
+                placeholder="e.g. Follow up"
+                value={config.titleContains || ''}
+                onChange={(e) => updateNodeConfig(nodeId, { titleContains: e.target.value })}
+                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+          )}
+        </div>
+      );
+
+    case 'ALLOCATE_SERVICE_DESK_SESSION':
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Owner Type</label>
+            <select
+              value={config.ownerType || 'AI_AGENT'}
+              onChange={(e) => updateNodeConfig(nodeId, { ownerType: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            >
+              <option value="AI_AGENT">AI Agent</option>
+              <option value="HUMAN">Human Specialist</option>
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Owner Name</label>
+            <input
+              type="text"
+              placeholder="e.g. Tier 2 Support"
+              value={config.ownerName || ''}
+              onChange={(e) => updateNodeConfig(nodeId, { ownerName: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+        </div>
+      );
+
+    case 'SEND_SERVICE_DESK_MESSAGE':
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-zinc-400 px-1">Message Content</label>
+            <textarea
+              rows={3}
+              placeholder="e.g. Your ticket {{title}} has been escalated."
+              value={config.message || ''}
+              onChange={(e) => updateNodeConfig(nodeId, { message: e.target.value })}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
             />
           </div>
         </div>
@@ -1586,7 +1746,8 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                       action.category.toLowerCase().includes(q);
                     return matchesCategory && matchesSearch;
                   });
-                  const currentActionType = nodes.find(n => n.id === selectedNodeId)?.data.actionType;
+                  const rawActionType = nodes.find(n => n.id === selectedNodeId)?.data.actionType;
+                  const currentActionType = rawActionType ? normalizeActionType(rawActionType) : undefined;
 
                   if (filteredActions.length === 0) {
                     return (
@@ -1609,7 +1770,17 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                             onClick={() => {
                               setNodes(nds => nds.map(node => 
                                 node.id === selectedNodeId 
-                                  ? { ...node, data: { ...node.data, actionType: action.id } }
+                                  ? {
+                                      ...node,
+                                      data: {
+                                        ...node.data,
+                                        actionType: action.id,
+                                        config:
+                                          normalizeActionType(node.data.actionType || '') === action.id
+                                            ? node.data.config
+                                            : getActionDefaultConfig(action.id),
+                                      },
+                                    }
                                   : node
                               ));
                               setShowActionModal(false);
@@ -2216,14 +2387,14 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                                    <div className="flex items-center gap-2.5">
                                      <div className="p-1.5 bg-indigo-500/10 text-indigo-500 rounded-md group-hover:bg-indigo-500 group-hover:text-white transition-colors">
                                        {(() => {
-                                         const currentAction = ACTION_LIBRARY.find(a => a.id === nodes.find(n => n.id === selectedNodeId)?.data.actionType);
+                                         const currentAction = resolveActionDefinition(nodes.find(n => n.id === selectedNodeId)?.data.actionType);
                                          const Icon = currentAction?.icon || Zap;
                                          return <Icon size={14} />;
                                        })()}
                                      </div>
                                      <div className="text-left">
                                        <p className="text-xs font-medium text-zinc-900 dark:text-white">
-                                         {ACTION_LIBRARY.find(a => a.id === nodes.find(n => n.id === selectedNodeId)?.data.actionType)?.label || 'Select an Action'}
+                                         {resolveActionDefinition(nodes.find(n => n.id === selectedNodeId)?.data.actionType)?.label || 'Select an Action'}
                                        </p>
                                        <p className="text-[10px] text-zinc-500">Click to change</p>
                                      </div>

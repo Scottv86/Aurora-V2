@@ -1,21 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { usePositions } from '../../hooks/usePositions';
 import { API_BASE_URL } from '../../config';
 import { 
   Zap, Plus, Trash2, CheckCircle2, XCircle, 
-  Mail, MessageSquare, ChevronDown, ChevronUp, RefreshCw, Database,
-  ArrowRight, ToggleLeft, ToggleRight, Clock, HelpCircle, Search, Sparkles, Code, Play, Layers,
-  Copy, GripVertical, UserCheck, GitFork, Route, RotateCw, FileText, Grid, CreditCard,
-  Bell, CheckSquare, StickyNote, Pin, Bot, Globe, ChevronLeft, ChevronRight, X, Filter
+  ChevronDown, ChevronUp, RefreshCw,
+  ArrowRight, ToggleLeft, ToggleRight, Clock, HelpCircle, Search, Sparkles, Code, Play,
+  Copy, GripVertical, ChevronLeft, ChevronRight, X, Filter
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, flattenFields } from '../../lib/utils';
 import { PLATFORM_MODULES } from '../../config/platformModules';
 import { DeleteConfirmationModal } from '../Common/DeleteConfirmationModal';
 import { AuroraModal, AuroraModalHeader } from '../UI/AuroraModal';
+import {
+  ACTION_COLOR_CLASSES,
+  getActionCategoriesForScope,
+  getActionDefaultConfig,
+  getActionsForScope,
+  normalizeActionType,
+  resolveActionDefinition,
+} from '../../lib/actionLibrary';
 
 interface AutomationsTabProps {
   moduleId: string | undefined;
@@ -720,33 +726,8 @@ const TRIGGER_CATALOG = [
   { id: 'SERVICE_DESK_RESOLVED', label: 'Service Desk Resolved', category: 'Service Desk', desc: 'When a chat or call session is closed' },
 ];
 
-const ACTION_CATALOG = [
-  { id: 'CREATE_RECORD', label: 'Create Record', category: 'Records & Data', desc: 'Insert a new record into any module', icon: Database },
-  { id: 'UPDATE_RECORD', label: 'Update Record', category: 'Records & Data', desc: 'Modify fields on the triggering or target record', icon: RefreshCw },
-  { id: 'GET_RECORD', label: 'Fetch Record', category: 'Records & Data', desc: 'Look up a record by field value', icon: ArrowRight },
-  { id: 'SET_ASSIGNEE', label: 'Set Assignee', category: 'Records & Data', desc: 'Assign record ownership to a user', icon: UserCheck },
-  { id: 'ADD_PARTICIPANT', label: 'Add Participant', category: 'Records & Data', desc: 'Add a collaborator to the record', icon: UserCheck },
-  { id: 'REMOVE_PARTICIPANT', label: 'Remove Participant', category: 'Records & Data', desc: 'Remove a collaborator from the record', icon: UserCheck },
-  { id: 'ROUTE_TO_MODULE', label: 'Route to Module', category: 'Records & Data', desc: 'Move or copy record data to another module', icon: GitFork },
-  { id: 'SEND_EMAIL', label: 'Send Email', category: 'Communication', desc: 'Dispatch a templated email via SMTP', icon: Mail },
-  { id: 'SEND_INTERNAL_PING', label: 'Internal Ping', category: 'Communication', desc: 'Post a notification to an internal channel', icon: MessageSquare },
-  { id: 'CREATE_NOTE', label: 'Create Note', category: 'Communication', desc: 'Log an operational note on the record', icon: StickyNote },
-  { id: 'PIN_RECORD_NOTE', label: 'Pin Alert Note', category: 'Communication', desc: 'Pin a high-visibility banner note on the record', icon: Pin },
-  { id: 'CREATE_REMINDER', label: 'Create Reminder', category: 'Communication', desc: 'Schedule a follow-up reminder task', icon: Bell },
-  { id: 'COMPLETE_REMINDER', label: 'Complete Reminder', category: 'Communication', desc: 'Mark matching record reminders as done', icon: CheckSquare },
-  { id: 'IF_CONDITION', label: 'Condition Branch', category: 'Logic & Flow', desc: 'Branch execution with If / Else rules', icon: GitFork },
-  { id: 'SWITCH_CASE', label: 'Switch Path', category: 'Logic & Flow', desc: 'Route based on matching field values', icon: Route },
-  { id: 'LOOP_FOREACH', label: 'Loop (For Each)', category: 'Logic & Flow', desc: 'Iterate over a list of items', icon: RotateCw },
-  { id: 'DELAY', label: 'Wait / Delay', category: 'Logic & Flow', desc: 'Pause execution for a set number of seconds', icon: Clock },
-  { id: 'GEMINI_PROMPT', label: 'Gemini AI Prompt', category: 'AI & Documents', desc: 'Run a Gemini prompt and capture structured output', icon: Sparkles },
-  { id: 'INVOKE_AGENT', label: 'Invoke AI Agent', category: 'AI & Documents', desc: 'Delegate work to an autonomous AI coworker', icon: Bot },
-  { id: 'GENERATE_PDF', label: 'Generate PDF', category: 'AI & Documents', desc: 'Create a PDF document from a template', icon: FileText },
-  { id: 'WEBHOOK', label: 'Outbound Webhook', category: 'Integrations', desc: 'Send an HTTP request to an external API', icon: Globe },
-  { id: 'GOOGLE_SHEETS_SYNC', label: 'Google Sheets Sync', category: 'Integrations', desc: 'Append record data to a Google Sheet', icon: Grid },
-  { id: 'STRIPE_PAYMENT_LINK', label: 'Stripe Payment Link', category: 'Integrations', desc: 'Generate a Stripe checkout payment link', icon: CreditCard },
-  { id: 'ALLOCATE_SERVICE_DESK_SESSION', label: 'Allocate Service Desk', category: 'Service Desk', desc: 'Route chat or call to an AI or human agent', icon: UserCheck },
-  { id: 'SEND_SERVICE_DESK_MESSAGE', label: 'Service Desk Reply', category: 'Service Desk', desc: 'Send an automated Service Desk message', icon: MessageSquare },
-];
+const ACTION_CATALOG = getActionsForScope('automation');
+const AUTOMATION_ACTION_CATEGORIES = getActionCategoriesForScope('automation');
 
 interface AutomationsTabProps {
   moduleId: string | undefined;
@@ -1121,33 +1102,8 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
   };
 
   const handleAddAction = (type: string) => {
-    const defaultConfigs: Record<string, any> = {
-      CREATE_RECORD: { targetModuleId: '', fields: {} },
-      UPDATE_RECORD: { targetType: 'TRIGGERING', recordId: '', fields: {} },
-      GET_RECORD: { targetModuleId: '', queryField: '', queryValue: '' },
-      SEND_EMAIL: { to: '', subject: '', body: '' },
-      SEND_INTERNAL_PING: { channel: 'general', message: '' },
-      SET_ASSIGNEE: { targetType: 'TRIGGERING', recordId: '', assigneeId: '' },
-      ADD_PARTICIPANT: { targetType: 'TRIGGERING', recordId: '', participantId: '' },
-      REMOVE_PARTICIPANT: { targetType: 'TRIGGERING', recordId: '', participantId: '' },
-      IF_CONDITION: { condition: '', thenSteps: [], elseSteps: [] },
-      SWITCH_CASE: { switchValue: '', cases: {}, defaultSteps: [] },
-      LOOP_FOREACH: { arrayPath: '', loopSteps: [] },
-      DELAY: { delaySeconds: '5' },
-      GEMINI_PROMPT: { prompt: '' },
-      GENERATE_PDF: { template: 'Default Invoice' },
-      GOOGLE_SHEETS_SYNC: { sheetId: '' },
-      STRIPE_PAYMENT_LINK: { amount: 1000 },
-      ROUTE_TO_MODULE: { targetModuleId: '', fieldMapping: {}, archiveSource: true },
-      CREATE_REMINDER: { title: 'Follow up on {{name}}', dueOffset: '+3 days at 09:00', priority: 'MEDIUM', assignedTo: '{{ownerId}}', description: '' },
-      COMPLETE_REMINDER: { match: 'ALL_ON_RECORD', titleContains: '' },
-      CREATE_NOTE: { title: 'Operational Note', body: '', color: 'zinc', isPinned: false },
-      PIN_RECORD_NOTE: { title: 'Important Alert', body: '', color: 'amber' },
-      INVOKE_AGENT: { agentId: '', promptTemplate: 'Evaluate record {{id}} and execute required task', outputVariable: 'agent_result' },
-      WEBHOOK: { url: '', method: 'POST', headers: {} }
-    };
-
-    const newActions = [...actions, { type, config: defaultConfigs[type] || {} }];
+    const canonicalType = normalizeActionType(type);
+    const newActions = [...actions, { type: canonicalType, config: getActionDefaultConfig(canonicalType) }];
     setActions(newActions);
     setExpandedActionIdx(newActions.length - 1);
   };
@@ -1621,10 +1577,10 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       <span className="w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-[10px] font-bold">{idx + 1}</span>
                       <div>
                         <p className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                          {action.config?.stepName || action.type.replace(/_/g, ' ')}
+                          {action.config?.stepName || resolveActionDefinition(action.type)?.label || action.type.replace(/_/g, ' ')}
                         </p>
                         <p className="text-[8px] text-zinc-400 mt-0.5">
-                          {action.config?.stepName ? action.type.replace(/_/g, ' ') : 'Configure step details'}
+                          {action.config?.stepName ? (resolveActionDefinition(action.type)?.label || action.type.replace(/_/g, ' ')) : 'Configure step details'}
                         </p>
                       </div>
                     </div>
@@ -1889,7 +1845,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       )}
 
                       {/* Update Record Form */}
-                      {action.type === 'UPDATE_RECORD' && (
+                      {normalizeActionType(action.type) === 'UPDATE_RECORD' && (
                         <div className="space-y-3">
                           <div className="space-y-1">
                             <label className="text-[10px] font-bold text-zinc-400">Target Record Type</label>
@@ -2075,7 +2031,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       )}
 
                       {/* Generate PDF Form */}
-                      {action.type === 'GENERATE_PDF' && (
+                      {normalizeActionType(action.type) === 'GENERATE_PDF' && (
                         <div className="space-y-1">
                           <label className="text-[10px] font-bold text-zinc-400">PDF Template Identifier</label>
                           <input 
@@ -2536,7 +2492,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       )}
 
                       {/* Send Email Form */}
-                      {action.type === 'SEND_EMAIL' && (
+                      {normalizeActionType(action.type) === 'SEND_EMAIL' && (
                         <div className="space-y-3">
                           <div className="space-y-1">
                             <label className="text-[10px] font-bold text-zinc-400">Recipient Email (To)</label>
@@ -2583,7 +2539,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       )}
 
                       {/* Send Internal Ping Form */}
-                      {action.type === 'SEND_INTERNAL_PING' && (
+                      {normalizeActionType(action.type) === 'SEND_INTERNAL_PING' && (
                         <div className="space-y-3">
                           <div className="space-y-1">
                             <label className="text-[10px] font-bold text-zinc-400">Notification Channel</label>
@@ -2615,8 +2571,75 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                         </div>
                       )}
 
+                      {/* Slack / Channel Alert Form */}
+                      {action.type === 'SLACK' && (
+                        <div className="space-y-3">
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold text-zinc-400">Slack / Workspace Channel</label>
+                            <input
+                              type="text"
+                              value={action.config.channel || ''}
+                              onChange={(e) => {
+                                const updated = [...actions];
+                                updated[idx].config.channel = e.target.value;
+                                setActions(updated);
+                              }}
+                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
+                              placeholder="#general"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold text-zinc-400">Message Template</label>
+                            <textarea
+                              value={action.config.message || ''}
+                              onChange={(e) => {
+                                const updated = [...actions];
+                                updated[idx].config.message = e.target.value;
+                                setActions(updated);
+                              }}
+                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-16 focus:outline-none focus:border-indigo-500/50"
+                              placeholder="New update on {{ trigger.record.id }}"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* AI Summarize Form */}
+                      {action.type === 'AI_SUMMARIZE' && (
+                        <div className="space-y-3">
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold text-zinc-400">Source Field (Optional)</label>
+                            <input
+                              type="text"
+                              value={action.config.sourceField || ''}
+                              onChange={(e) => {
+                                const updated = [...actions];
+                                updated[idx].config.sourceField = e.target.value;
+                                setActions(updated);
+                              }}
+                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
+                              placeholder="Leave blank to summarize entire record"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold text-zinc-400">Target Field (Optional)</label>
+                            <input
+                              type="text"
+                              value={action.config.targetField || ''}
+                              onChange={(e) => {
+                                const updated = [...actions];
+                                updated[idx].config.targetField = e.target.value;
+                                setActions(updated);
+                              }}
+                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
+                              placeholder="e.g. ai_summary"
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       {/* Invoke AI Agent Form */}
-                      {action.type === 'INVOKE_AGENT' && (
+                      {normalizeActionType(action.type) === 'AI_AGENT' && (
                         <div className="space-y-3">
                           <div className="space-y-1">
                             <label className="text-[10px] font-bold text-zinc-400">Select Digital Coworker</label>
@@ -3415,7 +3438,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {['All', 'Records & Data', 'Communication', 'Logic & Flow', 'AI & Documents', 'Integrations', 'Service Desk'].map(cat => (
+            {AUTOMATION_ACTION_CATEGORIES.map(cat => (
               <button
                 key={cat}
                 type="button"
@@ -3441,6 +3464,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
               return matchesCat && matchesQ;
             }).map(act => {
               const Icon = act.icon;
+              const badgeClasses = ACTION_COLOR_CLASSES[act.color] || ACTION_COLOR_CLASSES.indigo;
               return (
                 <button
                   key={act.id}
@@ -3452,7 +3476,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                   className="group p-4 rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-zinc-50/60 dark:hover:bg-zinc-900 text-left transition-all flex flex-col gap-2.5 cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', badgeClasses)}>
                       <Icon size={16} />
                     </div>
                     <span className="text-[10px] font-medium text-zinc-400">{act.category}</span>

@@ -7,23 +7,38 @@ import { NotesService } from '../../services/notesService';
 import { RemindersService } from '../../services/remindersService';
 import { GoogleGenAI } from '@google/genai';
 
-export interface WorkflowAction {
-  type: string;
-  execute(record: any, config: any): Promise<any>;
+export interface ActionExecutionContext {
+  tenantId?: string;
+  moduleId?: string;
+  db?: any;
+  getMappedRecord?: (recordObj: any, moduleId: string, db: any) => Promise<any>;
+  generateKeysAndAutonumbers?: (targetModuleId: string, dataObject: Record<string, any>, db: any) => Promise<Record<string, any>>;
 }
 
-async function resolveRecordContext(record: any): Promise<{ tenantId: string; moduleId?: string; recordId?: string; recordData: Record<string, any> }> {
+export interface WorkflowAction {
+  type: string;
+  execute(record: any, config: any, ctx?: ActionExecutionContext): Promise<any>;
+}
+
+async function resolveRecordContext(
+  record: any,
+  ctx?: ActionExecutionContext
+): Promise<{ tenantId: string; moduleId?: string; recordId?: string; recordData: Record<string, any>; db: any }> {
+  const db = ctx?.db || globalPrisma;
   const recordData = record?.data && typeof record.data === 'object'
     ? { ...record.data, id: record.id, status: record.status }
     : { ...(record || {}) };
 
-  if (record?.tenantId) {
-    return { tenantId: record.tenantId, moduleId: record.moduleId, recordId: record.id, recordData };
+  const resolvedTenantId = ctx?.tenantId || record?.tenantId;
+  const resolvedModuleId = ctx?.moduleId || record?.moduleId;
+
+  if (resolvedTenantId) {
+    return { tenantId: resolvedTenantId, moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
   }
 
   if (record?.id) {
     try {
-      const dbRec = await globalPrisma.record.findUnique({
+      const dbRec = await db.record.findUnique({
         where: { id: record.id },
         select: { tenantId: true, moduleId: true, data: true, status: true }
       });
@@ -31,19 +46,19 @@ async function resolveRecordContext(record: any): Promise<{ tenantId: string; mo
         const merged = dbRec.data && typeof dbRec.data === 'object'
           ? { ...(dbRec.data as Record<string, any>), ...recordData, id: record.id, status: dbRec.status }
           : recordData;
-        return { tenantId: dbRec.tenantId, moduleId: dbRec.moduleId, recordId: record.id, recordData: merged };
+        return { tenantId: dbRec.tenantId, moduleId: resolvedModuleId || dbRec.moduleId, recordId: record.id, recordData: merged, db };
       }
     } catch (_) {}
   }
 
   try {
-    const firstTenant = await globalPrisma.tenant.findFirst({ select: { id: true } });
+    const firstTenant = await db.tenant.findFirst({ select: { id: true } });
     if (firstTenant) {
-      return { tenantId: firstTenant.id, moduleId: record?.moduleId, recordId: record?.id, recordData };
+      return { tenantId: firstTenant.id, moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
     }
   } catch (_) {}
 
-  return { tenantId: 'tenant_default', moduleId: record?.moduleId, recordId: record?.id, recordData };
+  return { tenantId: 'tenant_default', moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
 }
 
 function interpolateTemplate(template: string, data: Record<string, any>): string {
@@ -264,13 +279,13 @@ export function parseRelativeDate(expr: string | undefined | null, baseDate = ne
 export const ActionRegistry: Record<string, WorkflowAction> = {
   'CREATE_RECORD': {
     type: 'CREATE_RECORD',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordData } = await resolveRecordContext(record);
-      let targetModuleId = moduleId;
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordData, db } = await resolveRecordContext(record, ctx);
+      let targetModuleId = config.targetModuleId || moduleId;
 
-      if (config.targetModule) {
+      if (!config.targetModuleId && config.targetModule) {
         const ref = String(config.targetModule).trim();
-        const mod = await globalPrisma.module.findFirst({
+        const mod = await db.module.findFirst({
           where: {
             tenantId,
             OR: [
@@ -305,61 +320,256 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
         targetData[k] = typeof v === 'string' ? interpolateTemplate(v, recordData) : v;
       }
 
-      const createdRecord = await globalPrisma.record.create({
+      const finalData = ctx?.generateKeysAndAutonumbers
+        ? await ctx.generateKeysAndAutonumbers(targetModuleId, targetData, db)
+        : targetData;
+
+      const createdRecord = await db.record.create({
         data: {
           tenantId,
           moduleId: targetModuleId,
-          status: targetData.status ? String(targetData.status) : 'New',
-          data: targetData
+          status: finalData.status ? String(finalData.status) : 'New',
+          data: finalData
         }
       });
 
       emitTenantUpdate(tenantId, 'record_created', createdRecord);
+      if (ctx?.getMappedRecord) {
+        const mapped = await ctx.getMappedRecord(createdRecord, targetModuleId, db);
+        return { ...mapped, success: true, recordId: createdRecord.id, moduleId: targetModuleId };
+      }
       return { success: true, recordId: createdRecord.id, moduleId: targetModuleId };
     }
   },
   'UPDATE_RECORD': {
     type: 'UPDATE_RECORD',
-    async execute(record, config) {
-      const existing = await globalPrisma.record.findUnique({
-        where: { id: record.id }
-      });
-      if (existing) {
-        const existingData = (existing.data as any) || {};
-        const updatedData = { ...existingData, ...config.fields };
-        await globalPrisma.record.update({
-          where: { id: record.id },
-          data: { data: updatedData }
-        });
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const targetType = config.targetType || 'TRIGGERING';
+      const targetRecordId =
+        targetType === 'TRIGGERING'
+          ? recordId
+          : interpolateTemplate(config.recordId || '', recordData);
+
+      if (!targetRecordId) {
+        throw new Error('Could not resolve target record ID for UPDATE_RECORD');
       }
-      return { success: true };
+
+      const existing = await db.record.findUnique({
+        where: { id: targetRecordId }
+      });
+      if (!existing) {
+        if (ctx?.db) {
+          throw new Error(`Record with ID ${targetRecordId} not found`);
+        }
+        return { success: true };
+      }
+
+      const interpolatedFields: Record<string, any> = {};
+      for (const [k, v] of Object.entries(config.fields || {})) {
+        interpolatedFields[k] = typeof v === 'string' ? interpolateTemplate(v, recordData) : v;
+      }
+
+      const existingData = (existing.data as Record<string, any>) || {};
+      const mergedData = { ...existingData, ...interpolatedFields };
+      const finalData = ctx?.generateKeysAndAutonumbers
+        ? await ctx.generateKeysAndAutonumbers(existing.moduleId, mergedData, db)
+        : mergedData;
+
+      const updated = await db.record.update({
+        where: { id: targetRecordId },
+        data: { data: finalData }
+      });
+
+      if (ctx?.getMappedRecord) {
+        const mapped = await ctx.getMappedRecord(updated, existing.moduleId, db);
+        return { ...mapped, success: true };
+      }
+      return { success: true, recordId: targetRecordId };
     }
   },
-  'UPDATE': {
-    type: 'UPDATE',
-    async execute(record, config) {
-      const existing = await globalPrisma.record.findUnique({
-        where: { id: record.id }
-      });
-      if (existing) {
-        const existingData = (existing.data as any) || {};
-        const updatedData = { ...existingData, ...config.fields };
-        await globalPrisma.record.update({
-          where: { id: record.id },
-          data: { data: updatedData }
-        });
+  'GET_RECORD': {
+    type: 'GET_RECORD',
+    async execute(record, config, ctx) {
+      const { tenantId, recordData, db } = await resolveRecordContext(record, ctx);
+      const targetModuleId = config.targetModuleId;
+      const queryField = config.queryField;
+      const queryValueRaw = config.queryValue;
+
+      if (!targetModuleId || !queryField) {
+        throw new Error('targetModuleId and queryField are required for GET_RECORD');
       }
-      return { success: true };
+
+      const queryValue = interpolateTemplate(queryValueRaw || '', recordData);
+      const records = await db.record.findMany({
+        where: { moduleId: targetModuleId, tenantId }
+      });
+
+      const match = records.find((r: any) => {
+        const rData = (r.data as Record<string, any>) || {};
+        return String(rData?.[queryField]) === String(queryValue);
+      });
+
+      if (!match) return null;
+      if (ctx?.getMappedRecord) {
+        return ctx.getMappedRecord(match, targetModuleId, db);
+      }
+      return { id: match.id, status: match.status, ...((match.data as Record<string, any>) || {}) };
     }
   },
-  'NOTIFY': {
-    type: 'NOTIFY',
-    async execute(record, config) {
-      const { tenantId, recordData } = await resolveRecordContext(record);
+  'SET_ASSIGNEE': {
+    type: 'SET_ASSIGNEE',
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const targetType = config.targetType || 'TRIGGERING';
+      const targetRecordId =
+        targetType === 'TRIGGERING'
+          ? recordId
+          : interpolateTemplate(config.recordId || '', recordData);
+
+      if (!targetRecordId) throw new Error('Could not resolve target record ID for SET_ASSIGNEE');
+
+      const existing = await db.record.findUnique({ where: { id: targetRecordId } });
+      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
+
+      const assignmentType = config.assignmentType || 'USER';
+      let chosenAssigneeId = '';
+
+      if (assignmentType === 'USER') {
+        chosenAssigneeId = interpolateTemplate(config.assigneeId || '', recordData);
+      } else if (assignmentType === 'TEAM' || assignmentType === 'POSITION') {
+        const teamId = config.teamId;
+        const positionId = config.positionId;
+
+        const members = await db.tenantMember.findMany({
+          where: {
+            tenantId: existing.tenantId,
+            ...(assignmentType === 'TEAM' ? { teamId } : { positionId }),
+            status: 'Active'
+          }
+        });
+
+        if (members.length === 0) {
+          console.warn(`[Action: SET_ASSIGNEE] No active members found for ${assignmentType} (${assignmentType === 'TEAM' ? teamId : positionId})`);
+        } else {
+          const memberIds = members.map((m: any) => m.id);
+          const recentRecords = await db.record.findMany({
+            where: { tenantId: existing.tenantId },
+            orderBy: { updatedAt: 'desc' },
+            take: 200
+          });
+
+          const memberLastAssignedMap: Record<string, number> = {};
+          memberIds.forEach((mId: string) => {
+            memberLastAssignedMap[mId] = 0;
+          });
+
+          for (const rec of recentRecords) {
+            const rData = (rec.data as Record<string, any>) || {};
+            const assId = rData.assigneeId;
+            if (assId && memberIds.includes(assId) && memberLastAssignedMap[assId] === 0) {
+              memberLastAssignedMap[assId] = rec.updatedAt.getTime();
+            }
+          }
+
+          const recentAssignments = memberIds.map((mId: string) => ({
+            memberId: mId,
+            lastAssignedAt: memberLastAssignedMap[mId]
+          }));
+          recentAssignments.sort((a: any, b: any) => a.lastAssignedAt - b.lastAssignedAt);
+          chosenAssigneeId = recentAssignments[0].memberId;
+        }
+      }
+
+      const mergedData = { ...((existing.data as Record<string, any>) || {}) };
+      if (chosenAssigneeId) {
+        mergedData.assigneeId = chosenAssigneeId;
+      }
+
+      const finalData = ctx?.generateKeysAndAutonumbers
+        ? await ctx.generateKeysAndAutonumbers(existing.moduleId, mergedData, db)
+        : mergedData;
+
+      const updated = await db.record.update({
+        where: { id: targetRecordId },
+        data: { data: finalData }
+      });
+
+      if (ctx?.getMappedRecord) {
+        return ctx.getMappedRecord(updated, existing.moduleId, db);
+      }
+      return { success: true, assigneeId: chosenAssigneeId, recordId: targetRecordId };
+    }
+  },
+  'ADD_PARTICIPANT': {
+    type: 'ADD_PARTICIPANT',
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const targetType = config.targetType || 'TRIGGERING';
+      const targetRecordId =
+        targetType === 'TRIGGERING'
+          ? recordId
+          : interpolateTemplate(config.recordId || '', recordData);
+      if (!targetRecordId) throw new Error('Could not resolve target record ID for ADD_PARTICIPANT');
+
+      const existing = await db.record.findUnique({ where: { id: targetRecordId } });
+      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
+
+      const participantId = interpolateTemplate(config.participantId || config.assigneeId || '', recordData);
+      if (!participantId) {
+        return ctx?.getMappedRecord ? ctx.getMappedRecord(existing, existing.moduleId, db) : { success: true };
+      }
+
+      const mergedData = { ...((existing.data as Record<string, any>) || {}) };
+      const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
+      if (!currentP.includes(participantId)) {
+        mergedData.participantIds = [...currentP, participantId];
+        const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
+        return ctx?.getMappedRecord
+          ? ctx.getMappedRecord(updated, existing.moduleId, db)
+          : { success: true, participantIds: mergedData.participantIds };
+      }
+      return ctx?.getMappedRecord
+        ? ctx.getMappedRecord(existing, existing.moduleId, db)
+        : { success: true, participantIds: currentP };
+    }
+  },
+  'REMOVE_PARTICIPANT': {
+    type: 'REMOVE_PARTICIPANT',
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const targetType = config.targetType || 'TRIGGERING';
+      const targetRecordId =
+        targetType === 'TRIGGERING'
+          ? recordId
+          : interpolateTemplate(config.recordId || '', recordData);
+      if (!targetRecordId) throw new Error('Could not resolve target record ID for REMOVE_PARTICIPANT');
+
+      const existing = await db.record.findUnique({ where: { id: targetRecordId } });
+      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
+
+      const participantId = interpolateTemplate(config.participantId || config.assigneeId || '', recordData);
+      if (!participantId) {
+        return ctx?.getMappedRecord ? ctx.getMappedRecord(existing, existing.moduleId, db) : { success: true };
+      }
+
+      const mergedData = { ...((existing.data as Record<string, any>) || {}) };
+      const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
+      mergedData.participantIds = currentP.filter((id: string) => id !== participantId);
+      const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
+      return ctx?.getMappedRecord
+        ? ctx.getMappedRecord(updated, existing.moduleId, db)
+        : { success: true, participantIds: mergedData.participantIds };
+    }
+  },
+  'SEND_INTERNAL_PING': {
+    type: 'SEND_INTERNAL_PING',
+    async execute(record, config, ctx) {
+      const { tenantId, recordData } = await resolveRecordContext(record, ctx);
       const interpolatedMsg = interpolateTemplate(config.message || 'Record notification triggered', recordData);
-      const channel = config.channel || 'general';
+      const channel = interpolateTemplate(config.channel || 'general', recordData);
       const chatMsg = await postInternalChatMessage(tenantId, channel, interpolatedMsg, 'Aurora Notification');
-      return { success: true, message: interpolatedMsg, messageId: chatMsg?.id };
+      return { success: true, channel, message: interpolatedMsg, messageId: chatMsg?.id };
     }
   },
   'SLACK': {
@@ -411,17 +621,20 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'AI_AGENT': {
     type: 'AI_AGENT',
-    async execute(record, config) {
-      const { recordId, recordData } = await resolveRecordContext(record);
-      const task = interpolateTemplate(config.task || 'Evaluate operational risk and recommended next steps', recordData);
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const task = interpolateTemplate(
+        config.task || config.promptTemplate || 'Evaluate operational risk and recommended next steps',
+        recordData
+      );
       const prompt = `You are an enterprise operations AI agent. Task: ${task}\nRecord JSON:\n${JSON.stringify(recordData, null, 2)}\nProvide a concise operational assessment.`;
       const analysis = await runGeminiTextPrompt(prompt, `Automated Risk & Triage Assessment for ${recordData.name || recordData.title || recordId || 'record'}: Low risk — ready for standard processing.`);
 
       if (recordId && config.targetField) {
         try {
-          const existing = await globalPrisma.record.findUnique({ where: { id: recordId } });
+          const existing = await db.record.findUnique({ where: { id: recordId } });
           if (existing) {
-            await globalPrisma.record.update({
+            await db.record.update({
               where: { id: recordId },
               data: { data: { ...((existing.data as any) || {}), [config.targetField]: analysis } }
             });
@@ -433,17 +646,17 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'AI_SUMMARIZE': {
     type: 'AI_SUMMARIZE',
-    async execute(record, config) {
-      const { recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const sourceText = config.sourceField ? String(recordData[config.sourceField] ?? JSON.stringify(recordData)) : JSON.stringify(recordData);
       const prompt = `Summarize the following operational record content in 2-3 concise sentences:\n\n${sourceText}`;
       const summary = await runGeminiTextPrompt(prompt, `Summary: ${sourceText.slice(0, 180)}`);
 
       if (recordId && config.targetField) {
         try {
-          const existing = await globalPrisma.record.findUnique({ where: { id: recordId } });
+          const existing = await db.record.findUnique({ where: { id: recordId } });
           if (existing) {
-            await globalPrisma.record.update({
+            await db.record.update({
               where: { id: recordId },
               data: { data: { ...((existing.data as any) || {}), [config.targetField]: summary } }
             });
@@ -453,21 +666,21 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
       return { success: true, summary };
     }
   },
-  'EMAIL': {
-    type: 'EMAIL',
-    async execute(record, config) {
-      const { tenantId, recordId, recordData } = await resolveRecordContext(record);
+  'SEND_EMAIL': {
+    type: 'SEND_EMAIL',
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const to = interpolateTemplate(config.to || recordData.email || '', recordData);
       const subject = interpolateTemplate(config.subject || 'Aurora Operational Notification', recordData);
       const body = interpolateTemplate(config.body || '', recordData);
 
       let smtpSent = false;
       try {
-        let account = await globalPrisma.inboxAccount.findFirst({
+        let account = await db.inboxAccount.findFirst({
           where: { tenantId }
         });
         if (!account && to) {
-          account = await globalPrisma.inboxAccount.create({
+          account = await db.inboxAccount.create({
             data: {
               tenantId,
               name: 'Aurora System Outbox',
@@ -498,7 +711,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
             smtpSent = sendRes.success;
           }
 
-          const thread = await globalPrisma.inboxThread.create({
+          const thread = await db.inboxThread.create({
             data: {
               tenantId,
               accountId: account.id,
@@ -511,7 +724,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
             }
           });
 
-          await globalPrisma.inboxMessage.create({
+          await db.inboxMessage.create({
             data: {
               threadId: thread.id,
               senderName: account.name,
@@ -525,10 +738,10 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
           });
         }
       } catch (err) {
-        console.warn('[Action: EMAIL] Persistence/SMTP warning:', err);
+        console.warn('[Action: SEND_EMAIL] Persistence/SMTP warning:', err);
       }
 
-      return { success: true, to, subject, smtpSent };
+      return { success: true, sent: true, simulated: !smtpSent, to, subject, smtpSent };
     }
   },
   'WEBHOOK': {
@@ -657,9 +870,9 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'GOOGLE_SHEETS_SYNC': {
     type: 'GOOGLE_SHEETS_SYNC',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordData } = await resolveRecordContext(record);
-      const sheetId = config.sheetId || 'default-sheet';
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordData } = await resolveRecordContext(record, ctx);
+      const sheetId = config.sheetId || config.spreadsheetId || 'default-sheet';
       const webhookUrl = config.webhookUrl || process.env.GOOGLE_SHEETS_WEBHOOK_URL;
 
       if (webhookUrl && webhookUrl.startsWith('http')) {
@@ -849,12 +1062,12 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'CREATE_REMINDER': {
     type: 'CREATE_REMINDER',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record, ctx);
       const title = interpolateTemplate(config.title || 'Follow up on record', recordData);
       const description = config.description ? interpolateTemplate(config.description, recordData) : undefined;
       
-      const dueExpr = config.dueOffset || config.dueAt || '+1 day at 09:00';
+      const dueExpr = config.dueOffset || config.dueAt || config.dueDate || '+1 day at 09:00';
       const interpolatedDueExpr = interpolateTemplate(dueExpr, recordData);
       const dueAt = parseRelativeDate(interpolatedDueExpr);
 
@@ -937,10 +1150,10 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'CREATE_NOTE': {
     type: 'CREATE_NOTE',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record, ctx);
       const title = config.title ? interpolateTemplate(config.title, recordData) : undefined;
-      const body = interpolateTemplate(config.body || 'Automated operational note', recordData);
+      const body = interpolateTemplate(config.body || config.content || 'Automated operational note', recordData);
       const color = config.color || 'zinc';
       const isPinned = Boolean(config.isPinned);
 
@@ -963,10 +1176,10 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'PIN_RECORD_NOTE': {
     type: 'PIN_RECORD_NOTE',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record, ctx);
       const title = config.title ? interpolateTemplate(config.title, recordData) : 'Important Notice';
-      const body = interpolateTemplate(config.body || 'High priority alert pinned by system automation', recordData);
+      const body = interpolateTemplate(config.body || config.content || 'High priority alert pinned by system automation', recordData);
       const color = config.color || 'amber';
 
       const note = await NotesService.createNote(tenantId, {
@@ -985,6 +1198,83 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
 
       return { success: true, noteId: note.id };
     }
+  },
+  'ALLOCATE_SERVICE_DESK_SESSION': {
+    type: 'ALLOCATE_SERVICE_DESK_SESSION',
+    async execute(record, config, ctx) {
+      const { recordData, db } = await resolveRecordContext(record, ctx);
+      const sessionId = interpolateTemplate(config.sessionId || recordData.id || '', recordData);
+      const ownerType = config.ownerType || 'AI_AGENT';
+      const ownerId = interpolateTemplate(config.ownerId || '', recordData);
+      const ownerName = interpolateTemplate(config.ownerName || 'Assigned Specialist', recordData);
+
+      if (sessionId && db.serviceDeskSession) {
+        const updatedSession = await db.serviceDeskSession.update({
+          where: { id: sessionId },
+          data: {
+            assignedOwnerType: ownerType,
+            assignedOwnerId: ownerId || null,
+            assignedOwnerName: ownerName,
+            status: ownerType === 'AI_AGENT' ? 'ACTIVE_AI' : 'ACTIVE_HUMAN'
+          }
+        });
+        return { success: true, sessionId: updatedSession.id, assignedOwnerType: ownerType, assignedOwnerId: ownerId };
+      }
+      return { success: true, sessionId, assignedOwnerType: ownerType, assignedOwnerId: ownerId, simulated: true };
+    }
+  },
+  'SEND_SERVICE_DESK_MESSAGE': {
+    type: 'SEND_SERVICE_DESK_MESSAGE',
+    async execute(record, config, ctx) {
+      const { tenantId, recordData, db } = await resolveRecordContext(record, ctx);
+      const sessionId = interpolateTemplate(config.sessionId || recordData.id || '', recordData);
+      const content = interpolateTemplate(config.message || '', recordData);
+      const senderType = config.senderType || 'SYSTEM';
+      const senderName = interpolateTemplate(config.senderName || 'Aurora Automation', recordData);
+
+      if (sessionId && content && db.serviceDeskMessage) {
+        const createdMsg = await db.serviceDeskMessage.create({
+          data: {
+            sessionId,
+            tenantId,
+            senderType,
+            senderName,
+            content,
+            messageType: 'TEXT'
+          }
+        });
+        return { success: true, messageId: createdMsg.id, sessionId, content };
+      }
+      return { success: true, sessionId, content, simulated: true };
+    }
   }
 };
+
+/**
+ * Legacy and alternate action type aliases mapped to their canonical shared ActionRegistry ID.
+ */
+export const ACTION_ALIASES: Record<string, string> = {
+  UPDATE: 'UPDATE_RECORD',
+  EMAIL: 'SEND_EMAIL',
+  NOTIFY: 'SEND_INTERNAL_PING',
+  PDF: 'GENERATE_PDF',
+  GENERATE_DOC: 'GENERATE_PDF',
+  INVOKE_AGENT: 'AI_AGENT',
+};
+
+// Keep legacy alias keys directly accessible on ActionRegistry for backwards compatibility
+for (const [alias, canonical] of Object.entries(ACTION_ALIASES)) {
+  if (!ActionRegistry[alias] && ActionRegistry[canonical]) {
+    ActionRegistry[alias] = ActionRegistry[canonical];
+  }
+}
+
+export function getCanonicalActionType(actionType: string): string {
+  return ACTION_ALIASES[actionType] || actionType;
+}
+
+export function resolveAction(actionType?: string): WorkflowAction | undefined {
+  if (!actionType) return undefined;
+  return ActionRegistry[getCanonicalActionType(actionType)] || ActionRegistry[actionType];
+}
 

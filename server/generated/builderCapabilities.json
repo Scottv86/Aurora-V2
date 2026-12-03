@@ -1,16 +1,17 @@
 {
-  "generatedAt": "2026-11-28T10:49:14.026Z",
+  "generatedAt": "2026-12-03T22:08:06.333Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
     "src/lib/formFieldUtils.ts",
     "src/lib/validationEngine.ts",
     "server/services/automationEngine.ts",
+    "server/workflow/actions/core.ts",
     "server/services/formulaService.ts"
   ],
   "builders": {
     "MODULE": {
-      "fieldTypesCount": 64,
+      "fieldTypesCount": 65,
       "fieldTypes": [
         "text",
         "longText",
@@ -75,7 +76,8 @@
         "rollup",
         "relationship_m2m",
         "booking",
-        "booking_slot"
+        "booking_slot",
+        "global_metric"
       ],
       "fieldProperties": {
         "id": "string",
@@ -132,6 +134,7 @@
         "autonumberStart": "number",
         "autonumberDigits": "number",
         "connectorId": "string",
+        "metricConfig": "GlobalMetricEmbedConfig",
         "showInTable": "boolean",
         "inlineEdit": "boolean",
         "columnWidth": "number",
@@ -286,7 +289,35 @@
         "description": "string",
         "required": "boolean",
         "allowOverride": "boolean"
-      }
+      },
+      "sharedActionTypes": [
+        "CREATE_RECORD",
+        "UPDATE_RECORD",
+        "GET_RECORD",
+        "SET_ASSIGNEE",
+        "ADD_PARTICIPANT",
+        "REMOVE_PARTICIPANT",
+        "SEND_INTERNAL_PING",
+        "SLACK",
+        "GENERATE_DOC",
+        "PDF",
+        "AI_AGENT",
+        "AI_SUMMARIZE",
+        "SEND_EMAIL",
+        "WEBHOOK",
+        "RUN_AUTOMATION",
+        "GEMINI_PROMPT",
+        "GENERATE_PDF",
+        "GOOGLE_SHEETS_SYNC",
+        "STRIPE_PAYMENT_LINK",
+        "ROUTE_TO_MODULE",
+        "CREATE_REMINDER",
+        "COMPLETE_REMINDER",
+        "CREATE_NOTE",
+        "PIN_RECORD_NOTE",
+        "ALLOCATE_SERVICE_DESK_SESSION",
+        "SEND_SERVICE_DESK_MESSAGE"
+      ]
     },
     "FORM": {
       "fieldPlacementProperties": {
@@ -421,19 +452,35 @@
     "AUTOMATION": {
       "engineActionTypes": [
         "CREATE_RECORD",
+        "UPDATE_RECORD",
+        "GET_RECORD",
         "SET_ASSIGNEE",
         "ADD_PARTICIPANT",
         "REMOVE_PARTICIPANT",
-        "UPDATE_RECORD",
-        "GET_RECORD",
-        "SEND_EMAIL",
         "SEND_INTERNAL_PING",
+        "SLACK",
+        "GENERATE_DOC",
+        "PDF",
+        "AI_AGENT",
+        "AI_SUMMARIZE",
+        "SEND_EMAIL",
+        "WEBHOOK",
+        "RUN_AUTOMATION",
+        "GEMINI_PROMPT",
+        "GENERATE_PDF",
+        "GOOGLE_SHEETS_SYNC",
+        "STRIPE_PAYMENT_LINK",
+        "ROUTE_TO_MODULE",
+        "CREATE_REMINDER",
+        "COMPLETE_REMINDER",
+        "CREATE_NOTE",
+        "PIN_RECORD_NOTE",
+        "ALLOCATE_SERVICE_DESK_SESSION",
+        "SEND_SERVICE_DESK_MESSAGE",
         "IF_CONDITION",
         "SWITCH_CASE",
         "LOOP_FOREACH",
-        "DELAY",
-        "ALLOCATE_SERVICE_DESK_SESSION",
-        "SEND_SERVICE_DESK_MESSAGE"
+        "DELAY"
       ]
     }
   }

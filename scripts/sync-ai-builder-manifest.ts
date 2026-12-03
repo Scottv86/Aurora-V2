@@ -138,10 +138,17 @@ function main() {
   const validationRuleProps = extractInterfaceProps(validationSf, 'ValidationRule');
   const validationOperators = extractUnionLiterals(validationSf, 'ValidationOperator');
 
-  // Automation Engine live action & trigger types
-  const automationActions = extractRegexStringList(
+  // Shared Action Registry + Automation control-flow action types
+  const sharedRegistryActions = extractRegexStringList(
+    'server/workflow/actions/core.ts',
+    /^\s*['"]([A-Z][A-Z0-9_]{2,})['"]\s*:\s*\{/gm
+  );
+  const automationControlFlowActions = extractRegexStringList(
     'server/services/automationEngine.ts',
     /case\s+['"]([A-Z][A-Z0-9_]{2,})['"]\s*:/g
+  );
+  const automationActions = Array.from(
+    new Set([...sharedRegistryActions, ...automationControlFlowActions])
   );
 
   const manifest = {
@@ -152,6 +159,7 @@ function main() {
       'src/lib/formFieldUtils.ts',
       'src/lib/validationEngine.ts',
       'server/services/automationEngine.ts',
+      'server/workflow/actions/core.ts',
       'server/services/formulaService.ts',
     ],
     builders: {
@@ -177,6 +185,7 @@ function main() {
         nodeProperties: workflowNodeProps,
         edgeProperties: workflowEdgeProps,
         substepProperties: workflowSubstepProps,
+        ...(sharedRegistryActions.length > 0 ? { sharedActionTypes: sharedRegistryActions } : {}),
       },
       FORM: {
         fieldPlacementProperties: formFieldProps,
