@@ -1303,6 +1303,8 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     enabled: !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN)
   });
 
+  const recordsQueryEnabled = !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN);
+
   const {
     data: recordsResult,
     isLoading: recordsQueryLoading,
@@ -1322,7 +1324,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         queueId ? undefined : { search: debouncedSearchQuery }
       );
     },
-    enabled: !isPreview && !!tenant?.id && !!moduleId && !platformLoading && (!!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN),
+    enabled: recordsQueryEnabled,
     placeholderData: (previousData, previousQuery) => {
       // Only keep previous page data when paginating within the SAME module.
       // Never carry previous module's records into a newly navigated module.
@@ -1423,7 +1425,20 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
   const isSessionReady = !!session?.access_token || !!(import.meta as any).env.VITE_DEV_TOKEN;
   const isModuleMismatched = !isPreview && !!moduleData && !!moduleId && !doesModuleMatchId(moduleData, moduleId);
   const loading = moduleQueryLoading || !isSessionReady || isModuleMismatched;
-  const recordsLoading = recordsQueryLoading || recordsIsPlaceholderData || (recordsQueryFetching && records.length === 0);
+  // Prevent a 1-frame empty-state flash between recordsResult resolving (or being read from cache)
+  // and the effect syncing recordsResult.records into local `records` state.
+  const hasPendingRecordsSync =
+    !isPreview &&
+    !recordsIsPlaceholderData &&
+    Array.isArray(recordsResult?.records) &&
+    recordsResult.records.length > 0 &&
+    records.length === 0;
+  const recordsLoading =
+    (!isPreview && !recordsQueryEnabled && records.length === 0) ||
+    recordsQueryLoading ||
+    recordsIsPlaceholderData ||
+    (recordsQueryFetching && records.length === 0) ||
+    hasPendingRecordsSync;
 
   // Real-time optimistic synchronization for embedded and global record updates
   const handleEmbeddedRecordUpdate = useCallback((updated: any) => {
@@ -3439,11 +3454,11 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
 
   const renderSplitView = () => {
     return (
-      <div className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden bg-zinc-100/50 dark:bg-zinc-950">
+      <div key="layout-split" className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden bg-zinc-100/50 dark:bg-zinc-950">
         {/* Left Sidebar: Record Navigator */}
         <div
           className={cn(
-            "h-full flex flex-col shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-all duration-300 relative z-20",
+            "h-full flex flex-col shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-[width] duration-200 ease-out relative z-20",
             isSidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-80 lg:w-96"
           )}
         >
@@ -3569,7 +3584,23 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
 
           {/* Record Items List */}
           <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
-            {splitRecords.length === 0 ? (
+            {splitRecords.length === 0 && recordsLoading ? (
+              <div className="space-y-1.5">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 border border-zinc-200/70 dark:border-zinc-800/70 bg-white dark:bg-zinc-900 space-y-2 animate-pulse"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-4 w-16 rounded bg-zinc-100 dark:bg-zinc-800" />
+                      <div className="h-4 w-14 rounded bg-zinc-100 dark:bg-zinc-800" />
+                    </div>
+                    <div className="h-3.5 w-4/5 rounded bg-zinc-100 dark:bg-zinc-800" />
+                    <div className="h-3 w-1/2 rounded bg-zinc-100 dark:bg-zinc-800" />
+                  </div>
+                ))}
+              </div>
+            ) : splitRecords.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mx-auto text-zinc-400">
                   <Search size={18} />
@@ -3793,6 +3824,8 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 }}
               />
             </div>
+          ) : recordsLoading ? (
+            <PageLoader variant="panel" label="Loading records..." className="h-full flex-1" />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center space-y-4">
               <div className="w-16 h-16 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl flex items-center justify-center text-zinc-400 shadow-xs">
@@ -6721,7 +6754,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     const tbConfig = (interfaceSettings.master as any)?.toolbar || {};
 
     return (
-      <div className="flex-1 h-full min-h-0 flex flex-col w-full overflow-hidden">
+      <div key="layout-table" className="flex-1 h-full min-h-0 flex flex-col w-full overflow-hidden">
         <Table 
           key={`module_table_${moduleIdRaw || moduleData?.id}`}
           filterScopeId={moduleIdRaw || moduleData?.id}
@@ -7307,28 +7340,28 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           interfaceSettings.master.layoutType === 'split' ? (
             renderSplitView()
           ) : interfaceSettings.master.layoutType === 'pipeline' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderPipelineView()}</div>
+            <div key="layout-pipeline" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderPipelineView()}</div>
           ) : interfaceSettings.master.layoutType === 'kanban' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderKanbanView()}</div>
+            <div key="layout-kanban" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderKanbanView()}</div>
           ) : interfaceSettings.master.layoutType === 'calendar' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderCalendarView()}</div>
+            <div key="layout-calendar" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderCalendarView()}</div>
           ) : interfaceSettings.master.layoutType === 'map' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderMapView()}</div>
+            <div key="layout-map" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderMapView()}</div>
           ) : interfaceSettings.master.layoutType === 'cards' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderCardsView()}</div>
+            <div key="layout-cards" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderCardsView()}</div>
           ) : interfaceSettings.master.layoutType === 'portfolio' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderPortfolioView()}</div>
+            <div key="layout-portfolio" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderPortfolioView()}</div>
           ) : interfaceSettings.master.layoutType === 'timeline' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderTimelineView()}</div>
+            <div key="layout-timeline" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderTimelineView()}</div>
           ) : interfaceSettings.master.layoutType === 'gantt' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderGanttView()}</div>
+            <div key="layout-gantt" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderGanttView()}</div>
           ) : interfaceSettings.master.layoutType === 'analytics' ? (
-            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderAnalyticsView()}</div>
+            <div key="layout-analytics" className="flex-1 p-6 overflow-y-auto custom-scrollbar">{renderAnalyticsView()}</div>
           ) : (
             renderTableView()
           )
         ) : (
-          <div className="flex-1 p-8 flex items-center justify-center">
+          <div key="layout-empty" className="flex-1 p-8 flex items-center justify-center">
             <div className="p-12 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl text-center space-y-4 max-w-md w-full">
               <div className="w-16 h-16 bg-zinc-50 dark:bg-zinc-900 rounded-full flex items-center justify-center mx-auto border border-zinc-200 dark:border-zinc-800">
                 <Icon size={24} className="text-zinc-400 dark:text-zinc-600" />

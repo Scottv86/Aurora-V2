@@ -1447,11 +1447,11 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
 
   // Render Split View
   const renderSplitView = () => (
-    <div className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden bg-zinc-100/50 dark:bg-zinc-950">
+    <div key="queue-layout-split" className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden bg-zinc-100/50 dark:bg-zinc-950">
       {/* Left Navigator Rail */}
       <div
         className={cn(
-          "h-full flex flex-col shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-all duration-300 relative z-20",
+          "h-full flex flex-col shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-[width] duration-200 ease-out relative z-20",
           isSidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-80 lg:w-96"
         )}
       >

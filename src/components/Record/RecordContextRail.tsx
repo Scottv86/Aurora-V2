@@ -1191,11 +1191,11 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
   }
 
   return (
-    <div className="shrink-0 h-full flex transition-all duration-300 select-none">
+    <div className="shrink-0 h-full flex select-none">
       {/* 1. Main Content Drawer Panel (Smooth slide in/out matching record navigator) */}
       <div
         className={cn(
-          "h-full border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col overflow-hidden shrink-0 transition-all duration-300 relative",
+          "h-full border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col overflow-hidden shrink-0 transition-[width] duration-200 ease-out relative",
           isCollapsed ? "w-0 overflow-hidden border-l-0 pointer-events-none" : "w-80 xl:w-96"
         )}
       >
