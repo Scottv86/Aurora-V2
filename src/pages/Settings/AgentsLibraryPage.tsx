@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { toast } from 'sonner';
 import { AgentBlueprint } from '../../types/agent';
 import { NewAgentModal } from '../../components/Modals/NewAgentModal';
@@ -23,8 +23,8 @@ import { builderCache } from '../../utils/builderCache';
 import { createDefaultAgentBlueprint } from '../../services/agentBuilderService';
 
 export const AgentsLibraryPage: React.FC = () => {
-  const { tenant, refreshMembers } = usePlatform();
-  const { members } = useUsers();
+  const { tenant, refreshMembers, isLoading } = usePlatform();
+  const { members, loading: membersLoading } = useUsers();
   const cacheKey = `agents_${tenant?.id || 'default'}`;
 
   const [agents, setAgents] = useState<AgentBlueprint[]>(() => {
@@ -243,7 +243,9 @@ export const AgentsLibraryPage: React.FC = () => {
         </div>
 
         {/* Agent Cards Grid or Empty State */}
-        {filteredAgents.length === 0 ? (
+        {(isLoading || membersLoading) && agents.length === 0 ? (
+          <BuilderLibraryLoader icon={Bot} label="Loading agents..." />
+        ) : filteredAgents.length === 0 ? (
           <EmptyState
             icon={Bot}
             title={search ? "No agents match your search" : "No agents created yet"}

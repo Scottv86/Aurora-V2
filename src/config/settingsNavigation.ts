@@ -273,6 +273,16 @@ export const SETTINGS_CATALOG: SettingsCatalogItem[] = [
     tags: ['reports', 'analytics', 'charts', 'exports'],
     countKey: 'reports',
   },
+  {
+    id: 'testing',
+    label: 'Tests',
+    description: 'Automated test suites, process recordings, assertions, and deploy gates for Aurora & external apps.',
+    iconName: 'FlaskConical',
+    to: '/workspace/settings/testing',
+    group: 'Studios',
+    tags: ['tests', 'testing', 'test studio', 'qa', 'uat', 'recording', 'automation', 'suites', 'playwright', 'external'],
+    countKey: 'testSuites',
+  },
 
   // Platform Operations
   {
@@ -406,15 +416,6 @@ export const SETTINGS_CATALOG: SettingsCatalogItem[] = [
     group: 'Developer',
     tags: ['api', 'developer', 'keys', 'endpoints', 'rest', 'webhooks'],
     countKey: 'webhooks',
-  },
-  {
-    id: 'testing',
-    label: 'Testing',
-    description: 'Automated test suites, sandbox simulation, and QA harness.',
-    iconName: 'FlaskConical',
-    to: '/workspace/settings/testing',
-    group: 'Developer',
-    tags: ['testing', 'qa', 'sandbox', 'validation', 'suites'],
   },
 ];
 

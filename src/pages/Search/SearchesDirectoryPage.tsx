@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, ArrowRight, Sliders, 
-  Plus, Lock, ChevronRight, X
+  Plus, Lock, ChevronRight, X, AlertTriangle
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -16,10 +16,18 @@ import { cn } from '../../lib/utils';
 
 export const SearchesDirectoryPage: React.FC = () => {
   const navigate = useNavigate();
-  const { tenant, isBuilderFullscreen, setIsBuilderFullscreen } = usePlatform();
+  const { tenant, user, isBuilderFullscreen, setIsBuilderFullscreen } = usePlatform();
   const { session } = useAuth();
-  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || 'dev-token';
-  const tenantId = tenant?.id || 't1';
+  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
+  const tenantId = tenant?.id || '';
+
+  const isAdmin = useMemo(() => {
+    const u: any = user;
+    if (!u) return false;
+    if (u.isSuperAdmin || u.isTenantAdmin) return true;
+    const role = String(u.roleId || u.role || '').toLowerCase();
+    return role === 'admin' || role === 'tenant admin' || role === 'owner';
+  }, [user]);
 
   useEffect(() => {
     return () => {
@@ -29,17 +37,21 @@ export const SearchesDirectoryPage: React.FC = () => {
 
   const [searches, setSearches] = useState<SavedSearchEntity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
 
   const loadSearches = async () => {
+    if (!tenantId) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await fetchSavedSearches(tenantId, token);
       setSearches(data || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load searches:', err);
+      setLoadError(err.message || 'Unable to load searches. Please try again.');
       setSearches([]);
     } finally {
       setLoading(false);
@@ -81,27 +93,22 @@ export const SearchesDirectoryPage: React.FC = () => {
     )}>
       {/* Standardized App Header matching Docs & Drive Suite Apps */}
       <PageHeader 
-        title={
-          <span className="flex items-center gap-2">
-            Aurora Searches
-            <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-              Workspace Suite
-            </span>
-          </span>
-        }
-        description="Cross-module self-service searches, parameterized filters, personal presets, and bulk actions"
+        title="Searches"
+        description="Find, filter, and work with records across your workspace Modules."
         icon={Search}
         iconClassName="bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
         actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsBuilderOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-500 shadow-lg shadow-indigo-500/20 transition-all cursor-pointer"
-            >
-              <Plus size={16} />
-              New Search
-            </button>
-          </div>
+          isAdmin ? (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsBuilderOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-medium hover:bg-indigo-700 shadow-xs transition-all cursor-pointer"
+              >
+                <Plus size={15} />
+                New Search
+              </button>
+            </div>
+          ) : undefined
         }
         className="mx-0 mt-0 mb-0"
       />
@@ -150,10 +157,26 @@ export const SearchesDirectoryPage: React.FC = () => {
             )}
           </div>
         </div>
+          {loadError && (
+            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+                <AlertTriangle size={15} />
+                <span>{loadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={loadSearches}
+                className="px-3 py-1 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100/60 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
-                <div key={n} className="h-44 bg-zinc-100 dark:bg-zinc-900/60 rounded-3xl animate-pulse" />
+                <div key={n} className="h-44 bg-zinc-100 dark:bg-zinc-900/60 rounded-xl animate-pulse" />
               ))}
             </div>
           ) : filteredSearches.length === 0 ? (
@@ -163,24 +186,24 @@ export const SearchesDirectoryPage: React.FC = () => {
                 title="No Searches Found"
                 description={
                   keyword || selectedCategory !== 'All'
-                    ? "No searches matched your active category or filter keywords."
+                    ? "No searches matched your active category or keyword."
                     : "No published searches are available in this workspace yet."
                 }
-                action={{
+                action={isAdmin ? {
                   label: "Create First Search",
                   onClick: () => setIsBuilderOpen(true)
-                }}
+                } : undefined}
               />
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredSearches.map((item) => (
                 <motion.div
                   key={item.id}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   onClick={() => navigate(`/workspace/searches/${item.id}`)}
-                  className="group p-5 bg-white/60 dark:bg-white/[0.03] backdrop-blur-xl border border-zinc-200/80 dark:border-white/5 rounded-3xl transition-all shadow-md hover:shadow-xl hover:border-indigo-500/50 cursor-pointer flex flex-col justify-between space-y-4"
+                  className="group p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-all hover:shadow-md hover:border-indigo-400/60 dark:hover:border-indigo-500/50 cursor-pointer flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between">

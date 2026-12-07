@@ -141,7 +141,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
     <div className="text-xs font-mono select-text" style={{ paddingLeft: `${depth * 14}px` }}>
       <div 
         className={cn(
-          "flex items-center gap-1.5 py-1 px-1.5 rounded-lg group hover:bg-zinc-800/60 cursor-pointer transition-colors",
+          "flex items-center gap-1.5 py-1 px-1.5 rounded-lg group hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors",
           !isObject && "cursor-default"
         )}
         onClick={() => isObject && setIsExpanded(!isExpanded)}
@@ -149,7 +149,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
         {isObject ? (
           <button 
             type="button" 
-            className="text-zinc-400 hover:text-white p-0.5 cursor-pointer"
+            className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-0.5 cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
               setIsExpanded(!isExpanded);
@@ -158,27 +158,27 @@ const TreeNode: React.FC<TreeNodeProps> = ({
             {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
         ) : (
-          <span className="w-3.5 inline-block text-zinc-600">•</span>
+          <span className="w-3.5 inline-block text-zinc-400 dark:text-zinc-600">•</span>
         )}
 
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className={cn(
             "font-semibold",
-            fieldMeta ? "text-indigo-200" : "text-indigo-300"
+            fieldMeta ? "text-indigo-700 dark:text-indigo-200" : "text-indigo-600 dark:text-indigo-300"
           )}>
             {displayLabel}:
           </span>
 
           {secondaryPill && (
-            <span className="px-1.5 py-0.2 rounded bg-indigo-950/80 border border-indigo-800/50 text-[10px] text-indigo-300 font-sans">
+            <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800/50 text-[10px] text-indigo-700 dark:text-indigo-300 font-sans">
               {secondaryPill}
             </span>
           )}
 
           {rawKeySubtitle && (
             <span 
-              className="text-[9px] text-zinc-500 hover:text-zinc-400 font-mono"
-              title={`Internal Database Key: ${rawKeySubtitle}${fieldMeta?.moduleName ? ` • Module: ${fieldMeta.moduleName}` : ''}`}
+              className="text-[9px] text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400 font-mono"
+              title={`Internal Key: ${rawKeySubtitle}${fieldMeta?.moduleName ? ` • Module: ${fieldMeta.moduleName}` : ''}`}
             >
               ({rawKeySubtitle})
             </span>
@@ -190,15 +190,15 @@ const TreeNode: React.FC<TreeNodeProps> = ({
             {isArray ? `Array(${value.length})` : `Object {${Object.keys(value).length}}`}
           </span>
         ) : value === null ? (
-          <span className="text-zinc-500 italic ml-1">null</span>
+          <span className="text-zinc-400 dark:text-zinc-500 italic ml-1">null</span>
         ) : typeof value === 'string' ? (
-          <span className="text-emerald-400 break-all ml-1">"{value}"</span>
+          <span className="text-emerald-700 dark:text-emerald-400 break-all ml-1">"{value}"</span>
         ) : typeof value === 'number' ? (
-          <span className="text-amber-400 font-bold ml-1">{value}</span>
+          <span className="text-amber-600 dark:text-amber-400 font-bold ml-1">{value}</span>
         ) : typeof value === 'boolean' ? (
-          <span className="text-purple-400 font-bold ml-1">{value ? 'true' : 'false'}</span>
+          <span className="text-purple-600 dark:text-purple-400 font-bold ml-1">{value ? 'true' : 'false'}</span>
         ) : (
-          <span className="text-zinc-300 break-all ml-1">{String(value)}</span>
+          <span className="text-zinc-700 dark:text-zinc-300 break-all ml-1">{String(value)}</span>
         )}
 
         {/* Action icons on hover */}
@@ -207,16 +207,16 @@ const TreeNode: React.FC<TreeNodeProps> = ({
             type="button"
             onClick={handleCopy}
             title="Copy value"
-            className="p-1 hover:text-white text-zinc-400 hover:bg-zinc-700/60 rounded cursor-pointer"
+            className="p-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 rounded cursor-pointer"
           >
-            {copied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+            {copied ? <Check size={11} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={11} />}
           </button>
 
           <button
             type="button"
             onClick={handleCopySqlPath}
-            title="Copy PostgreSQL Path"
-            className="px-1.5 py-0.5 text-[10px] bg-zinc-800 hover:bg-indigo-600/40 text-zinc-400 hover:text-indigo-200 border border-zinc-700 rounded flex items-center gap-1 cursor-pointer"
+            title="Copy SQL Path"
+            className="px-1.5 py-0.5 text-[10px] bg-white hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-600/40 text-zinc-600 hover:text-indigo-700 dark:text-zinc-400 dark:hover:text-indigo-200 border border-zinc-200 dark:border-zinc-700 rounded flex items-center gap-1 cursor-pointer"
           >
             <span>SQL Path</span>
           </button>
@@ -229,7 +229,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
                 onPromote(path, sqlAlias);
               }}
               title={`Add to query: SELECT ... ${path[0]} AS ${sqlAlias}`}
-              className="px-1.5 py-0.5 text-[10px] bg-indigo-600/20 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 rounded flex items-center gap-1 cursor-pointer font-sans"
+              className="px-1.5 py-0.5 text-[10px] bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 rounded flex items-center gap-1 cursor-pointer font-sans"
             >
               <span>+ SQL</span>
             </button>
@@ -238,7 +238,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
       </div>
 
       {isObject && isExpanded && (
-        <div className="border-l border-zinc-800/80 ml-2">
+        <div className="border-l border-zinc-200 dark:border-zinc-800/80 ml-2">
           {Object.entries(value).map(([k, v]) => (
             <TreeNode
               key={k}
@@ -341,22 +341,21 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       containerClassName="select-none"
-      className="max-w-4xl max-h-[90vh] bg-zinc-900 dark:bg-zinc-900 border-zinc-800 text-zinc-200"
+      className="max-w-6xl w-[94vw] max-h-[90vh] bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-200"
     >
       <AuroraModalHeader
-        title="JSON Inspector"
+        title="JSON Details"
         badge={rowIndex !== undefined ? `${columnName} · Row #${rowIndex + 1}` : columnName}
-        subtitle="Inspect structure, copy values, and generate PostgreSQL paths"
+        subtitle="Inspect nested fields, copy values, or add fields directly to your query"
         icon={<span className="font-mono text-xs font-bold">{'{ }'}</span>}
         tone="indigo"
-        className="bg-zinc-950/70 dark:bg-zinc-950/70 border-zinc-800/80"
         actions={
           <button
             type="button"
             onClick={handleCopyAll}
-            className="flex items-center gap-1.5 px-3 h-8 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-xl transition-all cursor-pointer font-medium"
+            className="flex items-center gap-1.5 px-3 h-8 text-xs bg-white hover:bg-zinc-50 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-xl transition-all cursor-pointer font-medium"
           >
-            {isCopiedAll ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+            {isCopiedAll ? <Check size={13} className="text-emerald-500 dark:text-emerald-400" /> : <Copy size={13} />}
             <span>Copy JSON</span>
           </button>
         }
@@ -364,20 +363,20 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
       />
 
             {/* Toolbar: Views & Display Mode Toggles */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 border-b border-zinc-800/60 bg-zinc-900/40">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 border-b border-zinc-200 dark:border-zinc-800/60 bg-zinc-50/70 dark:bg-zinc-900/40">
               <div className="flex items-center gap-2">
                 {/* View Tabs */}
-                <div className="flex items-center gap-1 bg-zinc-950/80 p-1 rounded-xl border border-zinc-800 text-xs">
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950/80 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs">
                   <button
                     type="button"
                     onClick={() => setActiveTab('tree')}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer font-medium",
-                      activeTab === 'tree' ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200"
+                      activeTab === 'tree' ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     <ListTree size={13} />
-                    <span>Tree View</span>
+                    <span>Tree</span>
                   </button>
 
                   <button
@@ -385,11 +384,11 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                     onClick={() => setActiveTab('table')}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer font-medium",
-                      activeTab === 'table' ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200"
+                      activeTab === 'table' ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     <TableIcon size={13} />
-                    <span>Table View</span>
+                    <span>Table</span>
                   </button>
 
                   <button
@@ -397,7 +396,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                     onClick={() => setActiveTab('raw')}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer font-medium",
-                      activeTab === 'raw' ? "bg-zinc-800 text-white shadow-sm" : "text-zinc-400 hover:text-zinc-200"
+                      activeTab === 'raw' ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
                     <Code size={13} />
@@ -407,7 +406,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
 
                 {/* Key Display Mode Switcher (Labels vs Slugs vs IDs) */}
                 {activeTab !== 'raw' && (
-                  <div className="flex items-center gap-1 bg-zinc-950/80 p-1 rounded-xl border border-zinc-800 text-[11px] font-sans">
+                  <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950/80 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 text-[11px] font-sans">
                     <span className="text-zinc-500 px-1.5 flex items-center gap-1">
                       <Tag size={11} />
                       <span>Keys:</span>
@@ -417,7 +416,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                       onClick={() => setKeyDisplayMode('both')}
                       className={cn(
                         "px-2 py-0.5 rounded-md transition-all cursor-pointer font-medium",
-                        keyDisplayMode === 'both' ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+                        keyDisplayMode === 'both' ? "bg-indigo-600 text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
                       title="Show Field Label and Slug"
                     >
@@ -428,7 +427,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                       onClick={() => setKeyDisplayMode('label')}
                       className={cn(
                         "px-2 py-0.5 rounded-md transition-all cursor-pointer font-medium",
-                        keyDisplayMode === 'label' ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+                        keyDisplayMode === 'label' ? "bg-indigo-600 text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
                       title="Show Field Label only"
                     >
@@ -439,20 +438,20 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                       onClick={() => setKeyDisplayMode('slug')}
                       className={cn(
                         "px-2 py-0.5 rounded-md transition-all cursor-pointer font-medium",
-                        keyDisplayMode === 'slug' ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+                        keyDisplayMode === 'slug' ? "bg-indigo-600 text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
-                      title="Show Developer Slug only"
+                      title="Show Field Name only"
                     >
-                      Slug
+                      Name
                     </button>
                     <button
                       type="button"
                       onClick={() => setKeyDisplayMode('id')}
                       className={cn(
                         "px-2 py-0.5 rounded-md transition-all cursor-pointer font-medium",
-                        keyDisplayMode === 'id' ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+                        keyDisplayMode === 'id' ? "bg-indigo-600 text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                       )}
-                      title="Show Raw Database Key / ID"
+                      title="Show Raw Key / ID"
                     >
                       Raw ID
                     </button>
@@ -463,18 +462,18 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
               {/* Search Filter */}
               {activeTab !== 'raw' && (
                 <div className="relative min-w-[240px]">
-                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                   <input
                     type="text"
                     value={searchFilter}
                     onChange={e => setSearchFilter(e.target.value)}
-                    placeholder="Search labels, slugs, or values..."
-                    className="w-full pl-8 pr-7 py-1 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
+                    placeholder="Search fields or values..."
+                    className="w-full pl-8 pr-7 py-1 text-xs bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
                   />
                   {searchFilter && (
                     <button
                       onClick={() => setSearchFilter('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 cursor-pointer"
                     >
                       <X size={12} />
                     </button>
@@ -484,7 +483,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
             </div>
 
             {/* Body View Area */}
-            <div className="flex-1 overflow-auto p-6 min-h-[340px] max-h-[560px] bg-zinc-950/40">
+            <div className="flex-1 overflow-auto p-6 min-h-[420px] max-h-[68vh] bg-white dark:bg-zinc-950/40">
               {parsedData === null || parsedData === undefined ? (
                 <div className="h-48 flex items-center justify-center text-zinc-500 text-xs italic">
                   Value is null or undefined
@@ -506,23 +505,23 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                       />
                     ))
                   ) : (
-                    <div className="text-xs font-mono text-zinc-300">{String(parsedData)}</div>
+                    <div className="text-xs font-mono text-zinc-700 dark:text-zinc-300">{String(parsedData)}</div>
                   )}
                 </div>
               ) : activeTab === 'table' ? (
-                <div className="rounded-2xl border border-zinc-800/80 overflow-hidden bg-zinc-950">
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800/80 overflow-hidden bg-white dark:bg-zinc-950">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-800 bg-zinc-900/70 text-zinc-400 font-semibold font-mono text-[11px]">
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-400 font-semibold font-mono text-[11px]">
                         <th className="px-3.5 py-2.5">Field / Label</th>
-                        <th className="px-3.5 py-2.5">Slug</th>
+                        <th className="px-3.5 py-2.5">Name</th>
                         <th className="px-3.5 py-2.5">Key / ID</th>
                         <th className="px-3.5 py-2.5">Type</th>
                         <th className="px-3.5 py-2.5">Value Preview</th>
                         <th className="px-3.5 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/50 font-mono text-[11px]">
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50 font-mono text-[11px]">
                       {topLevelEntries.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="p-6 text-center text-zinc-500 italic">
@@ -531,21 +530,21 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                         </tr>
                       ) : (
                         topLevelEntries.map((item) => (
-                          <tr key={item.key} className="hover:bg-zinc-900/40 transition-colors">
+                          <tr key={item.key} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition-colors">
                             <td className="px-3.5 py-2.5">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-indigo-200 font-sans">{item.label}</span>
+                                <span className="font-semibold text-zinc-900 dark:text-indigo-200 font-sans">{item.label}</span>
                                 {item.moduleName && (
-                                  <span className="text-[9px] px-1 py-0.2 rounded bg-zinc-800 text-zinc-400 font-sans">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-sans">
                                     {item.moduleName}
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-3.5 py-2.5 text-indigo-300 font-mono text-[11px]">{item.slug}</td>
+                            <td className="px-3.5 py-2.5 text-indigo-600 dark:text-indigo-300 font-mono text-[11px]">{item.slug}</td>
                             <td className="px-3.5 py-2.5 text-zinc-500 font-mono text-[10px]">{item.key}</td>
-                            <td className="px-3.5 py-2.5 text-zinc-400 text-[10px] uppercase">{item.type}</td>
-                            <td className="px-3.5 py-2.5 text-zinc-300 truncate max-w-[200px]">
+                            <td className="px-3.5 py-2.5 text-zinc-500 dark:text-zinc-400 text-[10px] uppercase">{item.type}</td>
+                            <td className="px-3.5 py-2.5 text-zinc-700 dark:text-zinc-300 truncate max-w-[360px]">
                               {typeof item.val === 'object' ? JSON.stringify(item.val) : String(item.val)}
                             </td>
                             <td className="px-3.5 py-2.5 text-right">
@@ -554,7 +553,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                                   type="button"
                                   onClick={() => handleCopyPath([item.key])}
                                   title={`Copy ${columnName}->>'${item.key}'`}
-                                  className="px-2 py-0.5 text-[10px] bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-md border border-zinc-700 cursor-pointer"
+                                  className="px-2 py-0.5 text-[10px] bg-white hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md border border-zinc-200 dark:border-zinc-700 cursor-pointer"
                                 >
                                   SQL
                                 </button>
@@ -563,7 +562,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                                     type="button"
                                     onClick={() => onPromoteToSql(columnName, [item.key], item.slug)}
                                     title={`Add to query: SELECT ... ${columnName}->>'${item.key}' AS ${item.slug}`}
-                                    className="px-2 py-0.5 text-[10px] bg-indigo-600 hover:bg-indigo-500 text-white rounded-md font-sans font-medium cursor-pointer"
+                                    className="px-2 py-0.5 text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-sans font-medium cursor-pointer"
                                   >
                                     + Select
                                   </button>
@@ -577,7 +576,7 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
                   </table>
                 </div>
               ) : (
-                <pre className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800/80 font-mono text-xs text-zinc-300 leading-relaxed overflow-auto whitespace-pre">
+                <pre className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 font-mono text-xs text-zinc-800 dark:text-zinc-300 leading-relaxed overflow-auto whitespace-pre">
                   {JSON.stringify(parsedData, null, 2)}
                 </pre>
               )}
@@ -585,11 +584,10 @@ export const JsonViewerModal: React.FC<JsonViewerModalProps> = ({
 
             {/* Footer info banner */}
             <AuroraModalFooter
-              className="bg-zinc-950/80 dark:bg-zinc-950/80 border-zinc-800/80"
               left={
-                <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500">
-                  <Terminal size={12} className="text-indigo-400" />
-                  <span>Postgres syntax: <code className="text-zinc-300">{columnName}-&gt;&gt;'{'{id}'}' AS slug</code></span>
+                <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <Terminal size={12} className="text-indigo-600 dark:text-indigo-400" />
+                  <span>SQL syntax: <code className="text-zinc-800 dark:text-zinc-300">{columnName}-&gt;&gt;'{'{id}'}' AS alias</code></span>
                 </div>
               }
             >

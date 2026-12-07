@@ -24,7 +24,7 @@ import { DeleteConfirmationModal } from './Common/DeleteConfirmationModal';
 import { NewContentModal } from './Modals/NewContentModal';
 import { builderCache } from '../utils/builderCache';
 import { cn } from '../lib/utils';
-import { BuilderLibraryGrid, BuilderLibraryCard } from './Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from './Builders/Common/BuilderLibraryCard';
 
 const TYPE_CONFIG: Record<ContentType, { label: string; icon: any; color: string; bg: string; border: string; desc: string }> = {
   email: {
@@ -298,14 +298,7 @@ export const DocumentAutomation = () => {
 
         {/* Loading State */}
         {loading ? (
-          <BuilderLibraryGrid>
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div
-                key={i}
-                className="h-[136px] rounded-xl bg-zinc-100 dark:bg-zinc-900/50 animate-pulse border border-zinc-200/60 dark:border-zinc-800/60"
-              />
-            ))}
-          </BuilderLibraryGrid>
+          <BuilderLibraryLoader icon={FileText} label="Loading content..." />
         ) : filteredTemplates.length === 0 ? (
           <EmptyState
             icon={Layers}

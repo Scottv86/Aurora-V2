@@ -153,6 +153,7 @@ const NotesApp = lazy(() => import('./pages/Apps/NotesApp').then(m => ({ default
 const RemindersApp = lazy(() => import('./pages/Apps/RemindersApp').then(m => ({ default: m.RemindersApp })));
 const CalculatorApp = lazy(() => import('./pages/Apps/CalculatorApp').then(m => ({ default: m.CalculatorApp })));
 const ServiceDeskApp = lazy(() => import('./pages/Apps/ServiceDeskApp').then(m => ({ default: m.ServiceDeskApp })));
+const QAHubApp = lazy(() => import('./pages/Apps/QAHubApp').then(m => ({ default: m.QAHubApp })));
 const SearchesDirectoryPage = lazy(() => import('./pages/Search/SearchesDirectoryPage').then(m => ({ default: m.SearchesDirectoryPage })));
 const SearchRunnerPage = lazy(() => import('./pages/Search/SearchRunnerPage').then(m => ({ default: m.SearchRunnerPage })));
 const ApprovalsHubPage = lazy(() => import('./pages/Approvals/ApprovalsHubPage'));
@@ -421,6 +422,7 @@ const App = () => {
                 <Route path="apps/calculator" element={<CalculatorApp />} />
                 <Route path="calculator" element={<Navigate to="/workspace/apps/calculator" replace />} />
                 <Route path="apps/service-desk" element={<ServiceDeskApp />} />
+                <Route path="apps/qa-hub" element={<QAHubApp />} />
                 <Route path="service-desk" element={<NavigateWithSearch to="/workspace/apps/service-desk" replace />} />
                 <Route path="apps/chat" element={<ChatApp />} />
                 <Route path="apps/chat/:conversationId" element={<ChatApp />} />

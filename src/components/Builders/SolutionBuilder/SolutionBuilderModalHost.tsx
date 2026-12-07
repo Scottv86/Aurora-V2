@@ -28,9 +28,9 @@ import { SearchBuilder } from '../SearchBuilder/SearchBuilder';
 import { KpiBuilder } from '../KpiBuilder/KpiBuilder';
 import { ConnectorBuilder } from '../ConnectorBuilder/ConnectorBuilder';
 import { BrandStudioPage } from '../../../pages/Settings/BrandStudioPage';
+import { GlobalListsSettings } from '../../../pages/Settings/PlatformModules/GlobalListsSettings';
 import {
   DraftMenuBuilder,
-  DraftListBuilder,
   DraftContentBuilder,
   DraftSiteBuilder,
   DraftReportBuilder,
@@ -413,6 +413,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
           <SearchBuilder
             key={activeArtifact.id}
             draftMode
+            draftModules={draftModulesList}
             initialSearch={{
               ...(activeArtifact.content || {}),
               id: activeArtifact.id,
@@ -424,6 +425,14 @@ export const SolutionBuilderModalHost: React.FC = () => {
             onSaveSuccess={(savedSearch) => {
               commitDraftUpdate(savedSearch.name || activeArtifact.name, savedSearch, savedSearch.description);
               closeBuilderModal();
+            }}
+            onOpenInQueryBuilder={(generatedSql, draftEntity) => {
+              commitDraftUpdate(
+                draftEntity?.name || activeArtifact.name,
+                { ...(draftEntity || activeArtifact.content || {}), sql: generatedSql },
+                draftEntity?.description || activeArtifact.description
+              );
+              toast.info('SQL synced to draft. Add or open a Query component to edit raw SQL.');
             }}
           />
         );
@@ -499,13 +508,18 @@ export const SolutionBuilderModalHost: React.FC = () => {
 
       case 'GLOBAL_LIST':
         return (
-          <DraftListBuilder
+          <GlobalListsSettings
             key={activeArtifact.id}
-            artifact={activeArtifact}
-            allArtifacts={artifacts}
+            draftMode
+            initialDraft={{
+              id: activeArtifact.id,
+              name: activeArtifact.name || 'Untitled List',
+              description: activeArtifact.description || '',
+              ...(activeArtifact.content || {}),
+            }}
             onDirtyChange={setIsModalDirty}
-            onSaveDraft={(n, c) => {
-              commitDraftUpdate(n, c);
+            onSaveDraft={(n, c, desc) => {
+              commitDraftUpdate(n, c, desc);
               toast.success(`List "${n}" saved to Solution draft.`);
               closeBuilderModal();
             }}

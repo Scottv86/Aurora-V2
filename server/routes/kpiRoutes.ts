@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
-import { globalPrisma } from '../lib/prisma';
+import { globalPrisma, getScopedPrisma } from '../lib/prisma';
 import { KPI_AGENT_TOOL_DECLARATIONS } from '../services/kpiAgentTools';
+import { executeSavedQuery } from '../services/queryExecutionService';
 
 const router = Router();
 export const publicKpiRouter = Router();
@@ -655,12 +656,42 @@ export async function executeKpiEvaluation(
       });
     }
   } else if (sourceType === 'saved_query' && sourceConfig?.savedQueryId) {
-    const savedQ = await globalPrisma.savedQuery.findFirst({
-      where: { id: sourceConfig.savedQueryId, tenantId }
-    });
-    if (savedQ) {
-      currentVal = 120;
-      previousVal = 105;
+    try {
+      const scopedDb = getScopedPrisma(tenantId, 'kpi-evaluator', true);
+      const exec = await executeSavedQuery({
+        db: scopedDb,
+        tenantId,
+        user: { uid: 'kpi-evaluator', roleId: 'admin', isSuperAdmin: true },
+        queryIdOrSlug: String(sourceConfig.savedQueryId),
+        runtimeParams: sourceConfig.parameters && typeof sourceConfig.parameters === 'object' ? sourceConfig.parameters : {},
+        maxRows: 500,
+      });
+      const rows = exec.rows || [];
+      if (rows.length > 0) {
+        const valueCol = sourceConfig.valueColumn || sourceConfig.aggregateField;
+        const firstRow = rows[0];
+        if (valueCol && firstRow[valueCol] !== undefined) {
+          currentVal = Number(firstRow[valueCol]) || 0;
+        } else {
+          const firstNumericKey = Object.keys(firstRow).find(
+            (k) => typeof firstRow[k] === 'number' || (typeof firstRow[k] === 'string' && firstRow[k].trim() !== '' && !Number.isNaN(Number(firstRow[k])))
+          );
+          currentVal = firstNumericKey ? Number(firstRow[firstNumericKey]) || 0 : rows.length;
+        }
+        const prevCol = sourceConfig.previousValueColumn;
+        if (prevCol && firstRow[prevCol] !== undefined) {
+          previousVal = Number(firstRow[prevCol]) || 0;
+        } else if (rows.length > 1 && valueCol && rows[1][valueCol] !== undefined) {
+          previousVal = Number(rows[1][valueCol]) || 0;
+        }
+      } else {
+        currentVal = 0;
+        previousVal = 0;
+      }
+    } catch (err) {
+      console.warn('[KPI Evaluator] Failed to execute saved_query:', err);
+      currentVal = 0;
+      previousVal = 0;
     }
   } else if (sourceType === 'formula' && (sourceConfig?.formulaExpression || kpi.formula)) {
     const expr = String(sourceConfig?.formulaExpression || kpi.formula || '').trim();

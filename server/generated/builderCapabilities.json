@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T22:08:06.333Z",
+  "generatedAt": "2026-12-07T10:35:21.842Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
@@ -141,6 +141,7 @@
         "collapsible": "boolean",
         "defaultCollapsed": "boolean",
         "hidden": "boolean",
+        "isSensitive": "boolean",
         "optionLayout": "'vertical' | 'horizontal'",
         "parentId": "string",
         "dateFormat": "string",

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { usePositions } from '../../hooks/usePositions';
+import { useGlobalLists } from '../../hooks/useGlobalList';
 import { API_BASE_URL } from '../../config';
 import { 
   Zap, Plus, Trash2, CheckCircle2, XCircle, 
@@ -724,6 +725,11 @@ const TRIGGER_CATALOG = [
   { id: 'SERVICE_DESK_ALLOCATED', label: 'Service Desk Allocated', category: 'Service Desk', desc: 'When a session is assigned to AI or Human' },
   { id: 'SERVICE_DESK_ESCALATED', label: 'Service Desk Escalated', category: 'Service Desk', desc: 'When a session is handed off to a human queue' },
   { id: 'SERVICE_DESK_RESOLVED', label: 'Service Desk Resolved', category: 'Service Desk', desc: 'When a chat or call session is closed' },
+  { id: 'LIST_ROW_CREATED', label: 'List Row Added', category: 'Lists & Reference Data', desc: 'When a new row is added to a Global List' },
+  { id: 'LIST_ROW_UPDATED', label: 'List Row Updated', category: 'Lists & Reference Data', desc: 'When an existing row in a Global List is modified' },
+  { id: 'LIST_ROW_RETIRED', label: 'List Row Retired / Hidden', category: 'Lists & Reference Data', desc: 'When a row is retired or hidden from active selections' },
+  { id: 'LIST_REPLACEMENT_SCHEDULED', label: 'List Replacement Scheduled', category: 'Lists & Reference Data', desc: 'When a future effective-dated replacement is scheduled for a list row' },
+  { id: 'LIST_CONNECTOR_SYNCED', label: 'List Synced from Connector', category: 'Lists & Reference Data', desc: 'When a connector-bound list completes syncing external data' },
 ];
 
 const ACTION_CATALOG = getActionsForScope('automation');
@@ -775,6 +781,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
     return [...(customModules || []), ...platformEntries];
   }, [customModules]);
   const { positions } = usePositions();
+  const { lists: globalLists = [] } = useGlobalLists();
   const { session } = useAuth();
   const triageModule = modules.find((m: any) => m.isIntakeTriage === true || m.config?.isIntakeTriage === true);
   if (deletedAutomationIds.length < 0) {
@@ -1007,6 +1014,17 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
         type: 'SLA_AGE',
         ageLimitHours: 24,
         moduleId: moduleId
+      });
+    } else if (
+      newType === 'LIST_ROW_CREATED' ||
+      newType === 'LIST_ROW_UPDATED' ||
+      newType === 'LIST_ROW_RETIRED' ||
+      newType === 'LIST_REPLACEMENT_SCHEDULED' ||
+      newType === 'LIST_CONNECTOR_SYNCED'
+    ) {
+      triggersPayload.push({
+        type: newType,
+        listId: 'ANY'
       });
     }
     handleUpdateRuleProperty({ triggers: triggersPayload });
@@ -2955,6 +2973,34 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                           {triggerType.replace(/_/g, ' ')}
                         </div>
                       </div>
+
+                      {triggerType.startsWith('LIST_') && (
+                        <div className="space-y-1.5 pt-1.5 border-t border-dashed border-zinc-200 dark:border-zinc-800">
+                          <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-500">Target Global List</label>
+                          <select
+                            value={triggerConfig?.listId || 'ANY'}
+                            onChange={(e) => {
+                              const updatedTrigger = {
+                                ...triggerConfig,
+                                type: triggerType,
+                                listId: e.target.value,
+                              };
+                              handleUpdateRuleProperty({ triggers: [updatedTrigger] });
+                            }}
+                            className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="ANY">Any Global List</option>
+                            {globalLists.map((lst) => (
+                              <option key={lst.id} value={lst.id}>
+                                {lst.name}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                            Payload includes list name, row ID, row data, and sync summary for notifications or downstream actions.
+                          </p>
+                        </div>
+                      )}
 
                       {/* If triggerType is FORM_SUBMITTED or CRON (Scheduled Interval) */}
                       {((moduleId && triageModule && moduleId === triageModule.id) || triggerType === 'FORM_SUBMITTED' || triggerType === 'CRON') && (

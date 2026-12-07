@@ -15118,13 +15118,27 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {selectedField.lookupSource === 'global_list' && (
                             <div className="space-y-2">
-                              <label className="text-xs font-medium text-zinc-500 px-1">Target Global List</label>
+                              <div className="flex items-center justify-between px-1">
+                                <label className="text-xs font-medium text-zinc-500">Target List</label>
+                                <a
+                                  href={
+                                    selectedField.globalListId
+                                      ? `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(selectedField.globalListId)}`
+                                      : '/workspace/settings/platform-modules/global-lists'
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                >
+                                  {selectedField.globalListId ? 'Edit in Lists Studio' : 'Open Lists Studio'}
+                                </a>
+                              </div>
                               <select 
                                 value={selectedField.globalListId || ''}
                                 onChange={(e) => updateField(selectedField.id, { globalListId: e.target.value })}
                                 className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none"
                               >
-                                <option value="">Select Global List...</option>
+                                <option value="">Select List...</option>
                                 {globalLists.map((list: any) => (
                                   <option key={list.id} value={list.id}>{list.name}</option>
                                 ))}
@@ -15819,13 +15833,27 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                           {selectedField.lookupSource === 'global_list' && (
                             <div className="space-y-2">
-                              <label className="text-xs font-medium text-zinc-500 px-1">Target Global List</label>
+                              <div className="flex items-center justify-between px-1">
+                                <label className="text-xs font-medium text-zinc-500">Target List</label>
+                                <a
+                                  href={
+                                    selectedField.globalListId
+                                      ? `/workspace/settings/platform-modules/global-lists?list=${encodeURIComponent(selectedField.globalListId)}`
+                                      : '/workspace/settings/platform-modules/global-lists'
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                >
+                                  {selectedField.globalListId ? 'Edit in Lists Studio' : 'Open Lists Studio'}
+                                </a>
+                              </div>
                               <select 
                                 value={selectedField.globalListId || ''}
                                 onChange={(e) => updateField(selectedField.id, { globalListId: e.target.value })}
                                 className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none"
                               >
-                                <option value="">Select Global List...</option>
+                                <option value="">Select List...</option>
                                 {globalLists.map((list: any) => (
                                   <option key={list.id} value={list.id}>{list.name}</option>
                                 ))}

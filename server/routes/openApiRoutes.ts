@@ -63,8 +63,96 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         post: { summary: 'Create Person or Organisation', tags: ['Core Data & Modules'], responses: createdResp },
       },
       '/api/taxonomies': {
-        get: { summary: 'List Taxonomies & Global Lists', tags: ['Core Data & Modules'], responses: okResp },
+        get: { summary: 'List Taxonomies', tags: ['Core Data & Modules'], responses: okResp },
         post: { summary: 'Create Taxonomy Item', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/global-lists': {
+        get: { summary: 'List Global Lists', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Global List', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/global-lists/{id}': {
+        get: {
+          summary: 'Get Global List and Items (Effective Dating & History)',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'includeHistory', in: 'query', schema: { type: 'boolean' } },
+            { name: 'includeScheduled', in: 'query', schema: { type: 'boolean' } },
+            { name: 'asOf', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          ],
+          responses: okResp,
+        },
+        delete: {
+          summary: 'Delete Global List (Move to Recycling Bin)',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/global-lists/{id}/save': {
+        put: {
+          summary: 'Atomically Save Global List Schema, Governance Config & Rows (SCD Type 2)',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/global-lists/{id}/items/{lineageId}/timeline': {
+        get: {
+          summary: 'Get SCD Type 2 Row Version Timeline',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'lineageId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+      },
+      '/api/global-lists/{id}/dependencies': {
+        get: {
+          summary: 'Get Where Used Dependencies for Global List',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/global-lists/{id}/items/{itemId}/schedule-replacement': {
+        post: {
+          summary: 'Schedule Future Effective-Dated Row Replacement',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'itemId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: createdResp,
+        },
+      },
+      '/api/global-lists/{id}/duplicate': {
+        post: {
+          summary: 'Duplicate Global List',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: createdResp,
+        },
+      },
+      '/api/global-lists/{id}/items/{itemId}/restore': {
+        post: {
+          summary: 'Restore Retired Global List Row Version',
+          tags: ['Core Data & Modules'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'itemId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+      },
+      '/api/global-lists/{id}/sync-connector': {
+        post: {
+          summary: 'Sync Global List from Bound Connector / JSON / CSV Feed',
+          tags: ['Core Data & Modules'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
       },
       '/api/documents': {
         get: { summary: 'List Enterprise Documents', tags: ['Core Data & Modules'], responses: okResp },
@@ -246,16 +334,84 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         post: { summary: 'Create Report', tags: ['Analytics & Search'], responses: createdResp },
       },
       '/api/searches': {
-        get: { summary: 'List Saved Enterprise Searches', tags: ['Analytics & Search'], responses: okResp },
+        get: { summary: 'List Saved Searches (supports ?includeDrafts=true for admins)', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create or Update Saved Search (Admin)', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/searches/{id}': {
+        get: { summary: 'Get Saved Search by ID or Slug', tags: ['Analytics & Search'], responses: okResp },
+        delete: { summary: 'Delete Saved Search (Admin)', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/{id}/dependencies': {
+        get: { summary: 'Inspect Where-Used Dependencies for Saved Search', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/{id}/presets': {
+        get: { summary: 'List Personal & Team-Shared Presets for Saved Search', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create Personal or Team-Shared Preset for Saved Search', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/searches/{id}/presets/{presetId}': {
+        delete: { summary: 'Delete Saved Search Preset', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/{id}/alerts': {
+        get: { summary: 'List Alert Subscriptions for Saved Search', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create or Update Saved Search Alert Subscription', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/searches/{id}/alerts/{alertId}/test': {
+        post: { summary: 'Evaluate & Test Saved Search Alert Subscription Now', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/{id}/alerts/{alertId}': {
+        delete: { summary: 'Delete Saved Search Alert Subscription', tags: ['Analytics & Search'], responses: okResp },
       },
       '/api/searches/execute': {
-        post: { summary: 'Execute Parameterized Search', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Execute Parameterized Search with RBAC, RLS, Synonyms, Ranking, Full-Set KPIs & Field Aliases', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/compile': {
+        post: { summary: 'Compile Visual Search Config to Preview SQL', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/searches/bulk-update': {
+        post: { summary: 'Bulk Update Record Status from Search Results (Admin)', tags: ['Analytics & Search'], responses: okResp },
       },
       '/api/query-explorer/schema': {
-        get: { summary: 'Introspect Queryable Schema', tags: ['Analytics & Search'], responses: okResp },
+        get: { summary: 'Introspect Queryable Schema (Tables, Flattened Modules & Foreign Keys)', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/query-explorer/query': {
+        post: { summary: 'Execute Ad-Hoc Read-Only SQL Query', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/query-explorer/referenced-record': {
+        get: { summary: 'Resolve Foreign-Key Referenced Record', tags: ['Analytics & Search'], responses: okResp },
       },
       '/api/saved-queries': {
         get: { summary: 'List Saved Queries', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create or Update Saved Query', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/saved-queries/{id}': {
+        get: { summary: 'Get Saved Query by ID or Slug', tags: ['Analytics & Search'], responses: okResp },
+        put: { summary: 'Update Saved Query', tags: ['Analytics & Search'], responses: okResp },
+        delete: { summary: 'Delete Saved Query', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/{id}/execute': {
+        post: { summary: 'Execute Saved Query with Parameters, RBAC & Caching', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/{id}/dependencies': {
+        get: { summary: 'Inspect Downstream Where-Used Dependencies for Saved Query', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/{id}/versions': {
+        get: { summary: 'List Saved Query Version Snapshots', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/{id}/versions/{versionId}/restore': {
+        post: { summary: 'Restore Saved Query Version Snapshot', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/{id}/history': {
+        get: { summary: 'Get Saved Query Execution History', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/snippets': {
+        get: { summary: 'List Reusable SQL Snippets', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Create Reusable SQL Snippet', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/saved-queries/snippets/{snippetId}': {
+        delete: { summary: 'Delete Reusable SQL Snippet', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/saved-queries/compile-visual': {
+        post: { summary: 'Compile Visual Query Config to Preview SQL', tags: ['Analytics & Search'], responses: okResp },
       },
 
       // Builders, Portals & Branding
@@ -281,6 +437,71 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       },
       '/api/brand-kits': {
         get: { summary: 'List Brand Kits', tags: ['Builders & Portals'], responses: okResp },
+        post: { summary: 'Create Brand Kit', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/brand-kits/{id}': {
+        get: {
+          summary: 'Get Brand Kit by ID',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+        put: {
+          summary: 'Update Brand Kit',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+        delete: {
+          summary: 'Soft-Delete Brand Kit (Recycling Bin)',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/brand-kits/{id}/set-default': {
+        post: {
+          summary: 'Set Brand Kit as Tenant Default',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/brand-kits/{id}/usage': {
+        get: {
+          summary: 'Get Brand Kit Usage (Sites & Workspaces)',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/brand-kits/{id}/reassign-sites': {
+        post: {
+          summary: 'Bulk-Reassign Sites to Another Brand Kit',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/brand-kits/{id}/sync-signature': {
+        post: {
+          summary: 'Sync Brand Kit Email Signature to Inbox Settings',
+          tags: ['Builders & Portals'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: okResp,
+        },
+      },
+      '/api/brand-kits/import-from-url': {
+        post: { summary: 'Import Brand Tokens & Assets from Website URL', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/brand-kits/generate-palette': {
+        post: { summary: 'Generate AI Brand Palette, Typography & Voice', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/brand-kits/generate-logo': {
+        post: { summary: 'Generate AI Brand Logo Concepts', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/brand-kits/test-voice': {
+        post: { summary: 'Test Brand Voice & Tone on Sample Copy', tags: ['Builders & Portals'], responses: okResp },
       },
       '/api/templates': {
         get: { summary: 'Search Template Registry', tags: ['Builders & Portals'], responses: okResp },

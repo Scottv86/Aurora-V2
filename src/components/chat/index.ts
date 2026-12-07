@@ -1,5 +1,6 @@
 export * from './visualizations/InlineChartRenderer';
 export * from './visualizations/InlineMapRenderer';
+export * from './visualizations/InlineBrandDesignCard';
 export * from './presentation/ThoughtTraceAccordion';
 export * from './presentation/MediaCarousel';
 export * from './presentation/InteractiveCodeBlock';

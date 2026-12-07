@@ -14,7 +14,7 @@ import {
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { LicenseGate, LicenseRestrictedPlaceholder } from '../../components/Auth/LicenseGate';
 import { useBrandKits } from '../../hooks/useBrandKits';
 import { BrandKit } from '../../services/brandKitService';
@@ -238,14 +238,7 @@ export const BrandBuilderPage: React.FC = () => {
               </Button>
             </div>
           ) : loading ? (
-            <BuilderLibraryGrid>
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="h-[136px] rounded-xl bg-zinc-100 dark:bg-zinc-900 animate-pulse border border-zinc-200/80 dark:border-zinc-800"
-                />
-              ))}
-            </BuilderLibraryGrid>
+            <BuilderLibraryLoader icon={Palette} label="Loading brands..." />
           ) : filteredBrands.length === 0 ? (
             <EmptyState
               icon={Palette}

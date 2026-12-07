@@ -11,6 +11,10 @@ export type EntityDomain =
   | 'document'            // Docs App Document / Drive File
   | 'financial_invoice'   // Invoice / Bill / Credit Note
   | 'builder_module'      // Studio Module Definition
+  | 'module_builder'      // Module Studio Editor
+  | 'brand_studio'        // Brand Studio Editor
+  | 'list_studio'         // Lists Studio Editor
+  | 'query'               // Queries Studio Editor
   | 'builder_page';       // Workspace Page Definition
 
 export interface ActiveEntityContext {

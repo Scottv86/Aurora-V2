@@ -79,6 +79,8 @@ import {
 import { LogoStudioModal } from '../../components/Modals/LogoStudioModal';
 import { BrandExportModal } from '../../components/Modals/BrandExportModal';
 import { CanvasZoomControl, ZOOM_PRESETS } from '../../components/Builder/CanvasZoomControl';
+import { StudioAICopilotDrawer } from '../../components/Builders/Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../lib/socketClient';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
 
@@ -387,7 +389,6 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
     createBrandKit,
     updateBrandKit,
     setDefaultBrandKit,
-    generateAIPalette,
   } = useBrandKits();
 
   const canManageBrands = useMemo(() => {
@@ -469,9 +470,7 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
   }, []);
 
   const [isSaving, setIsSaving] = useState(false);
-  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [showAiModal, setShowAiModal] = useState(false);
+  const [isAICopilotOpen, setIsAICopilotOpen] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -665,9 +664,142 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
     }
   }, [activeSection, brand?.id, isNewBrand, draftMode]);
 
+  // Listen for 1-click "Apply to Brand" events from InlineBrandDesignCard in AI chat
+  useEffect(() => {
+    const handleApplyPatch = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail;
+      const patch = detail?.patch;
+      if (!patch || !canManageBrands) return;
+      detail.handled = true;
+
+      setBrand((prev) => {
+        if (!prev) return prev;
+        const swatchColors: Record<string, string> = {};
+        if (Array.isArray(patch.swatches)) {
+          patch.swatches.forEach((sw: any) => {
+            const key = String(sw.label || '').toLowerCase();
+            if (key.includes('primary')) swatchColors.primary = sw.hex;
+            else if (key.includes('secondary')) swatchColors.secondary = sw.hex;
+            else if (key.includes('accent')) swatchColors.accent = sw.hex;
+            else if (key.includes('background')) swatchColors.background = sw.hex;
+            else if (key.includes('surface')) swatchColors.surface = sw.hex;
+            else if (key.includes('text')) swatchColors.text = sw.hex;
+            else if (key.includes('success')) swatchColors.success = sw.hex;
+            else if (key.includes('warning')) swatchColors.warning = sw.hex;
+            else if (key.includes('danger') || key.includes('error')) swatchColors.danger = sw.hex;
+            else if (key.includes('info')) swatchColors.info = sw.hex;
+          });
+        }
+        return {
+          ...prev,
+          colors: {
+            ...prev.colors,
+            ...swatchColors,
+            ...(patch.colors || {}),
+            dark: {
+              ...(prev.colors.dark || {}),
+              ...(patch.colors?.dark || {}),
+            },
+          },
+          typography: patch.typography
+            ? {
+                ...prev.typography,
+                ...patch.typography,
+                scale: patch.typography.scale
+                  ? { ...(prev.typography.scale || {}), ...patch.typography.scale }
+                  : prev.typography.scale,
+              }
+            : prev.typography,
+          styling: patch.styling ? { ...prev.styling, ...patch.styling } : prev.styling,
+          voiceAndTone: patch.voiceAndTone
+            ? { ...prev.voiceAndTone, ...patch.voiceAndTone }
+            : prev.voiceAndTone,
+        };
+      });
+      toast.success('Applied AI brand design to canvas. Click Save to persist or Ctrl+Z to undo.');
+    };
+
+    window.addEventListener('aurora:apply-brand-patch', handleApplyPatch);
+    return () => window.removeEventListener('aurora:apply-brand-patch', handleApplyPatch);
+  }, [canManageBrands]);
+
+  // Live sync when Aurora AI updates this brand via create_or_update_brand
+  useEffect(() => {
+    const token = session?.access_token;
+    if (draftMode || !token || !tenant?.id) return;
+    const socket = getSharedSocket(token, tenant.id);
+    if (!socket) return;
+    const handleBrandUpdated = (payload: any) => {
+      if (!payload?.brand) return;
+      BrandKitService.invalidateCache(tenant.id);
+      refetch(true);
+      if (brand?.id && (payload.brandId === brand.id || payload.brand?.id === brand.id)) {
+        const normalized = normalizeBrandDraft(payload.brand, tenant.id);
+        setBrand(normalized);
+        savedSnapshotRef.current = JSON.stringify(normalized);
+        toast.success(`"${normalized.name}" updated by Aurora AI.`);
+      }
+    };
+    socket.on('brand_updated', handleBrandUpdated);
+    return () => {
+      socket.off('brand_updated', handleBrandUpdated);
+    };
+  }, [session?.access_token, draftMode, brand?.id, tenant?.id, refetch]);
+
+  const handleToggleAICopilot = useCallback(() => {
+    setIsAICopilotOpen((prev) => {
+      const next = !prev;
+      if (next) setRightCollapsed(true);
+      return next;
+    });
+  }, []);
+
+  const brandAIContext = useMemo(
+    () => ({
+      domain: 'brand_studio',
+      id: brand?.id || 'new',
+      title: brand?.name || 'Untitled Brand',
+      status: draftMode ? 'SOLUTION_DRAFT' : brand?.isDefault ? 'DEFAULT_BRAND' : 'EDITING',
+      activeTab: activeSection,
+      keyAttributes: brand
+        ? {
+            brandId: brand.id,
+            brandName: brand.name,
+            description: brand.description || '',
+            isDefault: brand.isDefault,
+            activeCanvas,
+            primaryColor: brand.colors?.primary,
+            secondaryColor: brand.colors?.secondary,
+            accentColor: brand.colors?.accent,
+            themeMode: brand.styling?.themeMode || 'light',
+            headingFont: brand.typography?.headingFont,
+            bodyFont: brand.typography?.bodyFont,
+            borderRadius: brand.styling?.borderRadius,
+            buttonStyle: brand.styling?.buttonStyle,
+            buttonFill: brand.styling?.buttonFill,
+            inputStyle: brand.styling?.inputStyle,
+            headerLayout: brand.styling?.headerLayout,
+            headerSurface: brand.styling?.headerSurface,
+            tone: brand.voiceAndTone?.tone,
+            tagline: brand.voiceAndTone?.tagline,
+            prohibitedWords: (brand.voiceAndTone?.prohibitedWords || []).join(', '),
+            brandLock: brand.metadata?.brandLock,
+            instruction:
+              'Use create_or_update_brand with id="' +
+              brand.id +
+              '" and name="' +
+              brand.name +
+              '" to apply edits directly to this Brand.',
+          }
+        : {},
+    }),
+    [brand, draftMode, activeSection, activeCanvas]
+  );
+
   const selectSection = (section: InspectorSection) => {
     setActiveSection(section);
     setRightCollapsed(false);
+    setIsAICopilotOpen(false);
     if (section === 'email' && activeCanvas !== 'email' && activeCanvas !== 'sheet') {
       setActiveCanvas('email');
     }
@@ -706,38 +838,6 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
       return false;
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleGenerateAI = async () => {
-    if (!brand || !canManageBrands) return;
-    setIsGeneratingAI(true);
-    try {
-      const suggestion = await generateAIPalette({
-        brandName: brand.name,
-        prompt: aiPrompt || brand.description || 'Clean, modern enterprise brand',
-      });
-
-      setBrand({
-        ...brand,
-        colors: suggestion.colors ? { ...brand.colors, ...suggestion.colors } : brand.colors,
-        typography: suggestion.typography ? { ...brand.typography, ...suggestion.typography } : brand.typography,
-        styling: suggestion.styling ? { ...brand.styling, ...suggestion.styling } : brand.styling,
-        voiceAndTone: suggestion.voiceAndTone
-          ? { ...brand.voiceAndTone, ...suggestion.voiceAndTone }
-          : brand.voiceAndTone,
-      });
-      setShowAiModal(false);
-      setAiPrompt('');
-      if (suggestion.usedFallback) {
-        toast.info('AI is currently unavailable — applied a curated brand theme instead.');
-      } else {
-        toast.success('Brand theme generated and applied.');
-      }
-    } catch {
-      // toast handled in hook
-    } finally {
-      setIsGeneratingAI(false);
     }
   };
 
@@ -1330,16 +1430,20 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
               </button>
             )}
 
-            {canManageBrands && (
-              <button
-                type="button"
-                onClick={() => setShowAiModal(true)}
-                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">AI Generate</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleToggleAICopilot}
+              title="AI Assistant"
+              className={cn(
+                'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+                isAICopilotOpen
+                  ? 'bg-indigo-100 dark:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-300/60 dark:ring-indigo-500/40'
+                  : 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25'
+              )}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">AI Assistant</span>
+            </button>
           </>
         }
         onSave={canManageBrands ? handleSave : undefined}
@@ -1440,7 +1544,7 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
         {/* ── COLUMN 2: CENTER LIVE CANVAS ── */}
         <main className="flex-1 flex flex-col min-w-0 bg-zinc-100/70 dark:bg-zinc-950 overflow-hidden">
           {/* Canvas Sub-Toolbar (h-11) */}
-          <div className="h-11 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xs flex items-center justify-between gap-2 shrink-0">
+          <div className="h-11 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xs flex items-center justify-between gap-2 shrink-0 relative z-30">
             <div className="flex items-center gap-2 min-w-0">
               {leftCollapsed && (
                 <button
@@ -1610,7 +1714,10 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
               {rightCollapsed && (
                 <button
                   type="button"
-                  onClick={() => setRightCollapsed(false)}
+                  onClick={() => {
+                    setRightCollapsed(false);
+                    setIsAICopilotOpen(false);
+                  }}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 transition-colors cursor-pointer"
                   title="Show Properties"
                 >
@@ -4643,45 +4750,14 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
             )}
           </div>
         </motion.aside>
-      </div>
 
-      {/* Modal: AI Brand Generator */}
-      <AuroraModal
-        isOpen={showAiModal}
-        onClose={() => setShowAiModal(false)}
-        className="max-w-md max-h-[88vh]"
-      >
-        <AuroraModalHeader
-          title="Generate Brand with AI"
-          subtitle="Describe your organisation to generate colours, fonts, and writing style."
-          icon={<Wand2 size={18} />}
-          tone="indigo"
-          onClose={() => setShowAiModal(false)}
+        {/* Unified Docked AI Assistant Sidebar (Exact Module Studio Pattern) */}
+        <StudioAICopilotDrawer
+          isOpen={isAICopilotOpen}
+          onClose={() => setIsAICopilotOpen(false)}
+          entityContext={brandAIContext}
         />
-
-        <div className="p-6 flex-1 overflow-y-auto">
-          <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
-            Describe your organisation and style
-          </label>
-          <textarea
-            placeholder="e.g. A modern healthcare clinic with calm teal tones, clean typography, and a reassuring voice."
-            value={aiPrompt}
-            onChange={(e) => setAiPrompt(e.target.value)}
-            rows={4}
-            className="w-full px-3 py-2.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500"
-            autoFocus
-          />
-        </div>
-
-        <AuroraModalFooter>
-          <button type="button" onClick={() => setShowAiModal(false)} className={AURORA_MODAL_CANCEL_BTN}>
-            Cancel
-          </button>
-          <Button onClick={handleGenerateAI} loading={isGeneratingAI} className={AURORA_MODAL_PRIMARY_BTN}>
-            <Sparkles className="w-4 h-4" /> Generate Brand
-          </Button>
-        </AuroraModalFooter>
-      </AuroraModal>
+      </div>
 
       {/* Modal: Export Brand Tokens & Guidelines */}
       {brand && (

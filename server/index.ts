@@ -58,6 +58,7 @@ import inboxRoutes from './routes/inboxRoutes';
 import chatRoutes from './routes/chatRoutes';
 import searchRoutes from './routes/searchRoutes';
 import brandKitRoutes from './routes/brandKitRoutes';
+import globalListRoutes from './routes/globalListRoutes';
 import templateRoutes from './routes/templateRoutes';
 import documentRoutes from './routes/documentRoutes';
 import financeRoutes from './routes/financeRoutes';
@@ -78,6 +79,7 @@ import remindersRoutes from './routes/remindersRoutes';
 import schedulingRoutes from './routes/schedulingRoutes';
 import calculationRoutes from './routes/calculationRoutes';
 import serviceDeskRoutes from './routes/serviceDeskRoutes';
+import testingRoutes from './routes/testingRoutes';
 
 
 
@@ -277,6 +279,7 @@ app.use('/api/kpis', authenticate, requireTenantAccess, kpiRoutes);
 app.use('/api/inbox', authenticate, requireTenantAccess, inboxRoutes);
 app.use('/api/chat', authenticate, requireTenantAccess, chatRoutes);
 app.use('/api/brand-kits', authenticate, requireTenantAccess, brandKitRoutes);
+app.use('/api/global-lists', authenticate, requireTenantAccess, globalListRoutes);
 app.use('/api/templates', authenticate, requireTenantAccess, templateRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/notes', authenticate, requireTenantAccess, notesRoutes);
@@ -284,6 +287,7 @@ app.use('/api/reminders', authenticate, requireTenantAccess, remindersRoutes);
 app.use('/api/scheduling', authenticate, requireTenantAccess, schedulingRoutes);
 app.use('/api/calculations', authenticate, requireTenantAccess, calculationRoutes);
 app.use('/api/service-desk', authenticate, requireTenantAccess, serviceDeskRoutes);
+app.use('/api/testing', authenticate, requireTenantAccess, testingRoutes);
 
 // Commerce & Financial Suite Routes
 app.use('/api/finance', authenticate, requireTenantAccess, financeRoutes);

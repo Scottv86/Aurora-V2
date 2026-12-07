@@ -413,7 +413,19 @@ export function createDefaultArtifactScaffold(
       content = { id, name, items: [] };
       break;
     case 'GLOBAL_LIST':
-      content = { id, name, options: ['Option 1', 'Option 2'] };
+      content = {
+        id,
+        name,
+        description: '',
+        columns: [
+          { id: 'col_label', name: 'Name', type: 'text', required: true, unique: true },
+        ],
+        items: [
+          { id: 'draft_row_1', data: { col_label: 'Option 1' }, sort_order: 0, is_active: true },
+          { id: 'draft_row_2', data: { col_label: 'Option 2' }, sort_order: 1, is_active: true },
+        ],
+        options: ['Option 1', 'Option 2'],
+      };
       break;
     case 'VIEW':
       content = {

@@ -294,6 +294,37 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
             }
           });
         }
+      } else if (item.itemType === 'GLOBAL_LIST') {
+        const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const listData: any = {
+          tenantId,
+          name: payload.name || item.title || 'Restored List',
+          description: payload.description || null,
+          columns: Array.isArray(payload.columns) && payload.columns.length > 0
+            ? payload.columns
+            : [{ id: 'col_title', name: 'Title', type: 'text', required: true }],
+          isSystem: false,
+        };
+        if (uuidRe.test(item.itemId)) {
+          listData.id = item.itemId;
+        }
+        const restoredList = await globalPrisma.globalList.create({ data: listData });
+        if (Array.isArray(payload.items) && payload.items.length > 0) {
+          await globalPrisma.globalListItem.createMany({
+            data: payload.items.map((row: any, idx: number) => ({
+              ...(row.id && uuidRe.test(row.id) ? { id: row.id } : {}),
+              listId: restoredList.id,
+              tenantId,
+              data: row.data && typeof row.data === 'object' ? row.data : (row || {}),
+              sortOrder: typeof row.sort_order === 'number' ? row.sort_order : (typeof row.sortOrder === 'number' ? row.sortOrder : idx),
+              isActive: row.is_active !== false && row.isActive !== false,
+              validFrom: row.valid_from || row.validFrom ? new Date(row.valid_from || row.validFrom) : new Date(),
+              validTo: row.valid_to || row.validTo ? new Date(row.valid_to || row.validTo) : null,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        emitTenantUpdate(tenantId, 'global_list_restored', { id: restoredList.id, name: restoredList.name });
       }
     } catch (restoreErr: any) {
       console.warn('[TrashRoutes] Direct table restore notice:', restoreErr.message);

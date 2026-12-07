@@ -498,6 +498,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
         { label: 'Sites', icon: LucideIcons.Globe, to: '/workspace/settings/platform-modules/sites' },
         { label: 'Content', icon: LucideIcons.FileText, to: '/workspace/settings/platform-modules/document-generation' },
         { label: 'Reports', icon: LucideIcons.BarChart2, to: '/workspace/settings/platform-modules/report-management' },
+        { label: 'Tests', icon: LucideIcons.FlaskConical, to: '/workspace/settings/testing' },
       ]
     },
     {
@@ -527,7 +528,6 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       children: [
         { label: 'Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
         { label: 'API', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
-        { label: 'Testing', icon: LucideIcons.FlaskConical, to: '/workspace/settings/testing' },
       ]
     }
   ];

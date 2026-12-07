@@ -16,7 +16,7 @@ import { FormEntity } from '../../types/platform';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import {
   DependencyDrawer,
   DependencyItem,
@@ -389,7 +389,9 @@ export const FormsLibraryPage: React.FC = () => {
         </div>
 
         {/* Form Cards Grid */}
-        {loading ? null : filteredForms.length === 0 ? (
+        {loading ? (
+          <BuilderLibraryLoader icon={FileText} label="Loading forms..." />
+        ) : filteredForms.length === 0 ? (
           <EmptyState
             icon={FileText}
             title={search ? 'No forms match your search' : 'No forms created yet'}

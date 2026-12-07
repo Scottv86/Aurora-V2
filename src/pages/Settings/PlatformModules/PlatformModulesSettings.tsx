@@ -21,7 +21,7 @@ import { cn } from '../../../lib/utils';
 import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
 import { TrashService } from '../../../services/trashService';
 import { EmptyState } from '../../../components/UI/EmptyState';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../../components/Builders/Common/BuilderLibraryCard';
 
 export const PlatformModulesSettings = () => {
   const navigate = useNavigate();
@@ -171,7 +171,9 @@ export const PlatformModulesSettings = () => {
                 ))}
               </div>
             </div>
-            {isLoading ? null : displayCustomModules.length === 0 ? (
+            {isLoading ? (
+              <BuilderLibraryLoader icon={Icons.Layers} label="Loading modules..." />
+            ) : displayCustomModules.length === 0 ? (
               <EmptyState
                 icon={Icons.Layers}
                 title="No custom modules found"

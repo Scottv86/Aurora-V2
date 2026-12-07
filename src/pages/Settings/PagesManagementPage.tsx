@@ -19,7 +19,7 @@ import { cn, slugify } from '../../lib/utils';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { TrashService } from '../../services/trashService';
 import { DATA_API_URL } from '../../config';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 
 const COMMON_ICONS = [
   'LayoutDashboard', 'ClipboardList', 'Layers', 'Database', 'Globe', 'Cpu', 'ShieldCheck', 'Inbox', 'BookOpen', 'BarChart'
@@ -268,7 +268,9 @@ export const PagesManagementPage = () => {
           </div>
         </div>
 
-        {isLoading ? null : pages.length === 0 ? (
+        {isLoading ? (
+          <BuilderLibraryLoader icon={Layout} label="Loading pages..." />
+        ) : pages.length === 0 ? (
           <EmptyState
             icon={Layout}
             title="No workspace pages found"

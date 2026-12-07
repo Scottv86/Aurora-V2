@@ -1,25 +1,32 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { usePlatform } from './usePlatform';
+import { useAuth } from './useAuth';
+import { API_BASE_URL } from '../config';
 import { toast } from 'sonner';
+import { builderCache } from '../utils/builderCache';
 
-export type ListColumnType = 
-  | 'text' 
-  | 'number' 
-  | 'date' 
-  | 'boolean' 
-  | 'choice' 
+export type ListColumnType =
+  | 'text'
+  | 'number'
+  | 'date'
+  | 'boolean'
+  | 'choice'
   | 'multi_choice'
   | 'status_pill'
-  | 'calculation' 
-  | 'uuid' 
-  | 'autonumber' 
-  | 'currency' 
-  | 'percentage' 
-  | 'email' 
-  | 'phone' 
-  | 'url' 
-  | 'user';
+  | 'calculation'
+  | 'uuid'
+  | 'autonumber'
+  | 'currency'
+  | 'percentage'
+  | 'email'
+  | 'phone'
+  | 'url'
+  | 'user'
+  | 'linked_list';
+
+export type ListGovernanceMode = 'standard' | 'append_only' | 'locked';
+export type ListLifecycleStatus = 'active' | 'scheduled' | 'retired';
 
 export interface StatusPillOption {
   id: string;
@@ -33,6 +40,16 @@ export interface ListColumn {
   type: ListColumnType;
   options?: string[];
   required?: boolean;
+  unique?: boolean;
+  is_locked?: boolean;
+  is_custom?: boolean;
+  is_synced?: boolean;
+  // Cross-list linked column metadata
+  linked_list_id?: string;
+  linked_display_column_id?: string;
+  // Cascading / parent link metadata
+  parent_list_id?: string;
+  parent_column_id?: string;
   // Calculation metadata
   calculation_formula?: string;
   calculation_triggers?: string[];
@@ -49,15 +66,44 @@ export interface ListColumn {
   status_options?: StatusPillOption[];
 }
 
+export interface ListConnectorSyncConfig {
+  enabled: boolean;
+  tenantConnectorId?: string;
+  connectorName?: string;
+  endpointUrl?: string;
+  externalIdField?: string;
+  schedule?: 'manual' | 'hourly' | 'daily' | 'weekly';
+  lastSyncedAt?: string;
+  lastSyncStatus?: 'success' | 'error';
+  lastSyncMessage?: string;
+  syncedColumnIds?: string[];
+}
+
+export interface ListConfig {
+  governanceMode?: ListGovernanceMode;
+  allowRetireSystemRows?: boolean;
+  displayColumnId?: string;
+  subtitleColumnId?: string;
+  defaultItemId?: string;
+  parentListId?: string;
+  parentLinkColumnId?: string;
+  connectorSync?: ListConnectorSyncConfig;
+}
+
 export interface GlobalListItem {
   id: string;
   list_id: string;
   tenant_id: string;
+  lineage_id?: string;
   data: Record<string, any>;
   sort_order: number;
   is_active: boolean;
+  is_system_row?: boolean;
   valid_from: string;
   valid_to: string | null;
+  changed_by?: string | null;
+  change_note?: string | null;
+  lifecycle_status?: ListLifecycleStatus;
 }
 
 export interface GlobalList {
@@ -66,290 +112,282 @@ export interface GlobalList {
   name: string;
   description: string | null;
   columns: ListColumn[];
+  config?: ListConfig;
   created_at: string;
   is_system?: boolean;
   item_count?: number;
   items?: GlobalListItem[];
 }
 
+export interface ListDependencyItem {
+  id: string;
+  name: string;
+  type: 'site' | 'workspace' | 'module';
+  url?: string;
+}
+
 interface UseGlobalListOptions {
   referenceDate?: Date;
   includeItemId?: string;
   showAllHistory?: boolean;
+  includeScheduled?: boolean;
 }
 
-// Global cache for global lists to share data across hook instances
+export function computeRowLifecycle(
+  item: Pick<GlobalListItem, 'is_active' | 'valid_from' | 'valid_to'>,
+  refTime: Date = new Date()
+): ListLifecycleStatus {
+  if (item.is_active === false) return 'retired';
+  const nowMs = refTime.getTime();
+  const vfMs = item.valid_from ? new Date(item.valid_from).getTime() : 0;
+  const vtMs = item.valid_to ? new Date(item.valid_to).getTime() : null;
+  if (vtMs !== null && !isNaN(vtMs) && vtMs <= nowMs) return 'retired';
+  if (!isNaN(vfMs) && vfMs > nowMs) return 'scheduled';
+  return 'active';
+}
+
+// Tenant-scoped global caches so switching tenants never leaks data across boundaries
 const globalListDetailCache = new Map<string, GlobalList>();
-const globalListItemsCache = new Map<string, { items: GlobalListItem[], timestamp: number }>();
-const pendingDetailsRequests = new Map<string, Promise<GlobalList | null>>();
-const pendingItemsRequests = new Map<string, Promise<GlobalListItem[]>>();
+const globalListItemsCache = new Map<string, { items: GlobalListItem[]; timestamp: number }>();
 const LIST_CACHE_TTL = 1000 * 60 * 10; // 10 minutes
+
+const getScopedKey = (tenantId: string | undefined, listId: string) => `${tenantId || 'default'}:${listId}`;
+
+const getAuthHeaders = (token?: string, tenantId?: string): Record<string, string> => {
+  const effectiveToken = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_token') || '' : '');
+  const effectiveTenant = tenantId || (typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_tenant_id') || '' : '');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (effectiveToken) headers['Authorization'] = `Bearer ${effectiveToken}`;
+  if (effectiveTenant) headers['x-tenant-id'] = effectiveTenant;
+  return headers;
+};
 
 export const useGlobalList = (listId: string | null, options: UseGlobalListOptions = {}) => {
   const { tenant } = usePlatform();
-  const [list, setList] = useState<GlobalList | null>(listId ? globalListDetailCache.get(listId) || null : null);
-  const [items, setItems] = useState<GlobalListItem[]>(listId ? globalListItemsCache.get(listId)?.items || [] : []);
+  const { session } = useAuth();
+  const scopedKey = listId ? getScopedKey(tenant?.id, listId) : null;
+
+  const [list, setList] = useState<GlobalList | null>(scopedKey ? globalListDetailCache.get(scopedKey) || null : null);
+  const [items, setItems] = useState<GlobalListItem[]>(scopedKey ? globalListItemsCache.get(scopedKey)?.items || [] : []);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync with global cache when it changes elsewhere
   useEffect(() => {
-    if (!listId) return;
-    const cachedList = globalListDetailCache.get(listId);
+    if (!scopedKey) return;
+    const cachedList = globalListDetailCache.get(scopedKey);
     if (cachedList && cachedList !== list) setList(cachedList);
-    
-    const cachedItems = globalListItemsCache.get(listId);
+    const cachedItems = globalListItemsCache.get(scopedKey);
     if (cachedItems && cachedItems.items !== items) setItems(cachedItems.items);
-  }, [listId]);
+  }, [scopedKey]);
 
-  // Extract and memoize options
   const referenceDateValue = options.referenceDate?.getTime();
   const includeItemId = options.includeItemId;
   const showAllHistory = options.showAllHistory || false;
+  const includeScheduled = options.includeScheduled || false;
 
-  const fetchListDetails = useCallback(async (force = false) => {
-    if (!listId || !tenant?.id) return;
-    
-    if (force) {
-      globalListDetailCache.delete(listId);
-      pendingDetailsRequests.delete(listId);
-    }
-    
-    // Check cache
-    if (globalListDetailCache.has(listId)) {
-      setList(globalListDetailCache.get(listId)!);
-      return;
-    }
+  const fetchListAndItems = useCallback(
+    async (force = false) => {
+      if (!listId || !tenant?.id) {
+        setItems([]);
+        setList(null);
+        return;
+      }
 
-    // Check pending
-    if (pendingDetailsRequests.has(listId)) {
+      const key = getScopedKey(tenant.id, listId);
+      const isDefaultQuery = !showAllHistory && !includeScheduled && !referenceDateValue && !includeItemId;
+
+      if (force) {
+        globalListDetailCache.delete(key);
+        globalListItemsCache.delete(key);
+      }
+
+      if (isDefaultQuery) {
+        const cachedList = globalListDetailCache.get(key);
+        const cachedItems = globalListItemsCache.get(key);
+        if (cachedList && cachedItems && Date.now() - cachedItems.timestamp < LIST_CACHE_TTL) {
+          setList(cachedList);
+          setItems(cachedItems.items);
+          return;
+        }
+      }
+
       setDetailLoading(true);
-      const data = await pendingDetailsRequests.get(listId);
-      if (data) setList(data);
-      setDetailLoading(false);
-      return;
-    }
+      setItemsLoading(true);
+      setError(null);
 
-    setDetailLoading(true);
-
-    const promise = (async () => {
       try {
-        const { data, error: fetchError } = await supabase
+        const params = new URLSearchParams();
+        if (showAllHistory) params.set('showAllHistory', 'true');
+        if (includeScheduled) params.set('includeScheduled', 'true');
+        if (referenceDateValue) params.set('referenceDate', new Date(referenceDateValue).toISOString());
+        if (includeItemId) params.set('includeItemId', includeItemId);
+
+        const qs = params.toString();
+        const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}${qs ? `?${qs}` : ''}`, {
+          headers: getAuthHeaders(session?.access_token, tenant.id),
+        });
+
+        if (res.ok) {
+          const payload = await res.json();
+          const fetchedList = payload.list as GlobalList;
+          const fetchedItems = (payload.items || []) as GlobalListItem[];
+          globalListDetailCache.set(key, fetchedList);
+          if (isDefaultQuery) {
+            globalListItemsCache.set(key, { items: fetchedItems, timestamp: Date.now() });
+          }
+          setList(fetchedList);
+          setItems(fetchedItems);
+          return;
+        }
+
+        // Strictly tenant-scoped Supabase fallback (e.g. anonymous public portal)
+        const { data: listData, error: listErr } = await supabase
           .from('global_lists')
           .select('*')
           .eq('id', listId)
+          .eq('tenant_id', tenant.id)
           .single();
-        if (fetchError) throw fetchError;
-        globalListDetailCache.set(listId, data as GlobalList);
-        return data as GlobalList;
-      } catch (err: any) {
-        console.error('[useGlobalList] Fetch list error:', err);
-        return null;
-      } finally {
-        pendingDetailsRequests.delete(listId);
-      }
-    })();
+        if (listErr) throw listErr;
 
-    pendingDetailsRequests.set(listId, promise);
-    const data = await promise;
-    if (data) setList(data);
-    setDetailLoading(false);
-  }, [listId, tenant?.id]);
-
-  const fetchItems = useCallback(async (force = false) => {
-    if (!listId || !tenant?.id) {
-      setItems([]);
-      return;
-    }
-
-    if (force) {
-      globalListItemsCache.delete(listId);
-      pendingItemsRequests.delete(listId);
-    }
-
-    // Check cache (only for default active items, history/travel bypasses cache)
-    const isDefaultQuery = !showAllHistory && !referenceDateValue && !includeItemId;
-    if (isDefaultQuery) {
-      const cached = globalListItemsCache.get(listId);
-      if (cached && (Date.now() - cached.timestamp < LIST_CACHE_TTL)) {
-        setItems(cached.items);
-        return;
-      }
-      
-      // Check pending
-      if (pendingItemsRequests.has(listId)) {
-        setItemsLoading(true);
-        try {
-          const data = await pendingItemsRequests.get(listId)!;
-          setItems(data);
-        } finally {
-          setItemsLoading(false);
-        }
-        return;
-      }
-    }
-
-    setItemsLoading(true);
-    
-    const promise = (async () => {
-      try {
-        let query = supabase
+        let itemQuery = supabase
           .from('global_list_items')
           .select('*')
           .eq('list_id', listId)
+          .eq('tenant_id', tenant.id)
           .order('sort_order', { ascending: true });
 
         if (showAllHistory) {
-          query = query.order('valid_from', { ascending: false });
+          itemQuery = itemQuery.order('valid_from', { ascending: false });
         } else if (referenceDateValue) {
           const refIso = new Date(referenceDateValue).toISOString();
-          query = query.lte('valid_from', refIso).or(`valid_to.is.null,valid_to.gt.${refIso}`);
+          itemQuery = itemQuery.lte('valid_from', refIso).or(`valid_to.is.null,valid_to.gt.${refIso}`);
         } else {
-          query = query.eq('is_active', true);
+          itemQuery = itemQuery.eq('is_active', true);
         }
 
-        const { data, error: fetchError } = await query;
-        if (fetchError) throw fetchError;
+        const { data: itemData, error: itemErr } = await itemQuery;
+        if (itemErr) throw itemErr;
 
-        let result = data as GlobalListItem[];
-
-        if (includeItemId && !result.find(item => item.id === includeItemId)) {
-          const { data: missingItem, error: missingError } = await supabase
-            .from('global_list_items')
-            .select('*')
-            .eq('id', includeItemId)
-            .single();
-          if (!missingError && missingItem) {
-            result = [...result, missingItem as GlobalListItem];
-          }
-        }
-
+        const finalItems = (itemData || []) as GlobalListItem[];
+        globalListDetailCache.set(key, listData as GlobalList);
         if (isDefaultQuery) {
-          globalListItemsCache.set(listId, { items: result, timestamp: Date.now() });
+          globalListItemsCache.set(key, { items: finalItems, timestamp: Date.now() });
         }
-        return result;
+        setList(listData as GlobalList);
+        setItems(finalItems);
       } catch (err: any) {
-        console.error('[useGlobalList] Fetch items error:', err);
-        setError(err.message);
-        return [];
+        console.error('[useGlobalList] Fetch error:', err);
+        setError(err.message || 'Unable to load list');
       } finally {
-        pendingItemsRequests.delete(listId);
+        setDetailLoading(false);
+        setItemsLoading(false);
       }
-    })();
-
-    if (isDefaultQuery) pendingItemsRequests.set(listId, promise);
-    
-    const finalItems = await promise;
-    setItems(finalItems);
-    setItemsLoading(false);
-  }, [listId, tenant?.id, referenceDateValue, includeItemId, showAllHistory]);
+    },
+    [listId, tenant?.id, session?.access_token, referenceDateValue, includeItemId, showAllHistory, includeScheduled]
+  );
 
   useEffect(() => {
-    fetchListDetails();
-    fetchItems();
-  }, [fetchListDetails, fetchItems]);
+    fetchListAndItems();
+  }, [fetchListAndItems]);
 
-
-  const addItem = async (data: Record<string, any>) => {
-    if (!listId || !tenant?.id) return;
+  const restoreHistoricalItem = async (itemId: string) => {
+    if (!listId || !tenant?.id) return null;
     try {
-      const { data: resultId, error: rpcError } = await supabase.rpc('add_global_list_item', {
-        p_list_id: listId,
-        p_tenant_id: tenant.id,
-        p_data: data
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/items/${itemId}/restore`, {
+        method: 'POST',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
       });
-      if (rpcError) throw rpcError;
-      toast.success('Record added successfully');
-      await fetchItems(true);
-      return resultId;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Could not restore historical version');
+      }
+      const restored = (await res.json()) as GlobalListItem;
+      toast.success('Historical version restored');
+      await fetchListAndItems(true);
+      return restored;
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || 'Could not restore historical version');
       throw err;
     }
   };
 
-  const editItem = async (itemId: string, data: Record<string, any>) => {
-    if (!listId || !tenant?.id) return;
+  const scheduleReplacement = async (
+    itemId: string,
+    effectiveDate: string,
+    data: Record<string, any>,
+    changeNote?: string
+  ) => {
+    if (!listId || !tenant?.id) return null;
     try {
-      const { data: resultId, error: rpcError } = await supabase.rpc('edit_global_list_item', {
-        p_item_id: itemId,
-        p_list_id: listId,
-        p_tenant_id: tenant.id,
-        p_data: data
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/items/${itemId}/schedule-replacement`, {
+        method: 'POST',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+        body: JSON.stringify({ effectiveDate, data, changeNote }),
       });
-      if (rpcError) throw rpcError;
-      
-      // Don't show toast for every cell change to keep it clean, 
-      // but return the result so the caller knows it succeeded
-      await fetchItems(true);
-      return resultId;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Could not schedule replacement');
+      }
+      const payload = await res.json();
+      toast.success('Replacement scheduled');
+      await fetchListAndItems(true);
+      return payload;
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || 'Could not schedule replacement');
       throw err;
     }
   };
 
-  const retireItem = async (itemId: string) => {
-    if (!tenant?.id) return;
+  const fetchRowTimeline = useCallback(
+    async (lineageId: string): Promise<GlobalListItem[]> => {
+      if (!listId || !tenant?.id || !lineageId) return [];
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/items/${lineageId}/timeline`, {
+          headers: getAuthHeaders(session?.access_token, tenant.id),
+        });
+        if (!res.ok) return [];
+        const payload = await res.json();
+        return Array.isArray(payload.versions) ? payload.versions : [];
+      } catch {
+        return [];
+      }
+    },
+    [listId, tenant?.id, session?.access_token]
+  );
+
+  const fetchDependencies = useCallback(async (): Promise<ListDependencyItem[]> => {
+    if (!listId || !tenant?.id) return [];
     try {
-      const { error: rpcError } = await supabase.rpc('retire_global_list_item', {
-        p_item_id: itemId,
-        p_tenant_id: tenant.id
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/dependencies`, {
+        headers: getAuthHeaders(session?.access_token, tenant.id),
       });
-      if (rpcError) throw rpcError;
-      toast.success('Record retired');
-      await fetchItems(true);
-    } catch (err: any) {
-      toast.error(err.message);
-      throw err;
+      if (!res.ok) return [];
+      const payload = await res.json();
+      return Array.isArray(payload.dependencies) ? payload.dependencies : [];
+    } catch {
+      return [];
     }
-  };
+  }, [listId, tenant?.id, session?.access_token]);
 
-  const reorderItems = async (itemOrder: { id: string, sort_order: number }[]) => {
-    if (!listId || !tenant?.id) return;
+  const syncConnector = async (overrideConfig?: Partial<ListConnectorSyncConfig>) => {
+    if (!listId || !tenant?.id) return null;
     try {
-      const { error: rpcError } = await supabase.rpc('reorder_global_list_items', {
-        p_list_id: listId,
-        p_tenant_id: tenant.id,
-        p_order_map: itemOrder
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/sync-connector`, {
+        method: 'POST',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+        body: JSON.stringify(overrideConfig || {}),
       });
-      if (rpcError) throw rpcError;
-      await fetchItems(true);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Connector sync failed');
+      }
+      const payload = await res.json();
+      toast.success(payload.message || 'List synced from connector');
+      await fetchListAndItems(true);
+      return payload;
     } catch (err: any) {
-      toast.error(err.message);
-      throw err;
-    }
-  };
-
-  const updateSchema = async (columns: ListColumn[]) => {
-    if (!listId) return;
-    try {
-      const { error } = await supabase
-        .from('global_lists')
-        .update({ columns })
-        .eq('id', listId);
-      if (error) throw error;
-      toast.success('Schema updated successfully');
-      await fetchListDetails(true);
-    } catch (err: any) {
-      toast.error(err.message);
-      throw err;
-    }
-  };
-
-  const updateMetadata = async (name: string, description: string | null) => {
-    if (!listId) return;
-    try {
-      const { error } = await supabase
-        .from('global_lists')
-        .update({ name, description })
-        .eq('id', listId);
-      if (error) throw error;
-      toast.success('List updated successfully');
-      await fetchListDetails(true);
-    } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || 'Connector sync failed');
       throw err;
     }
   };
@@ -359,142 +397,89 @@ export const useGlobalList = (listId: string | null, options: UseGlobalListOptio
     items,
     loading: itemsLoading || detailLoading,
     error,
-    refetch: fetchItems,
-    addItem,
-    bulkAddItems: async (itemsData: Record<string, any>[]) => {
-      if (!listId || !tenant?.id || itemsData.length === 0) return;
-      try {
-        const startingSortOrder = items.length;
-        const rowsToInsert = itemsData.map((row, index) => ({
-          list_id: listId,
-          tenant_id: tenant.id,
-          data: row,
-          sort_order: startingSortOrder + index,
-          is_active: true,
-          valid_from: new Date().toISOString()
-        }));
-
-        for (let i = 0; i < rowsToInsert.length; i += 200) {
-          const batch = rowsToInsert.slice(i, i + 200);
-          const { error: insertError } = await supabase.from('global_list_items').insert(batch);
-          if (insertError) throw insertError;
-        }
-
-        toast.success(`Imported ${itemsData.length} records successfully`);
-        await fetchItems(true);
-        return true;
-      } catch (err: any) {
-        toast.error(err.message || 'Failed to import records');
-        throw err;
-      }
-    },
-    editItem,
-    retireItem,
-    reorderItems,
-    updateSchema,
-    updateMetadata
+    refetch: fetchListAndItems,
+    restoreHistoricalItem,
+    scheduleReplacement,
+    fetchRowTimeline,
+    fetchDependencies,
+    syncConnector,
   };
 };
 
-import { builderCache } from '../utils/builderCache';
-
 export const useGlobalLists = () => {
   const { tenant } = usePlatform();
+  const { session } = useAuth();
   const cacheKey = `global_lists_${tenant?.id || 'default'}`;
   const [lists, setLists] = useState<GlobalList[]>(() => builderCache.get<GlobalList[]>(cacheKey) || []);
   const [loading, setLoading] = useState(() => !builderCache.has(cacheKey));
 
-  const fetchLists = useCallback(async (force = false) => {
-    if (!tenant?.id) return;
-    if (force) {
-      builderCache.delete(cacheKey);
-      setLoading(true);
-    }
-    try {
-      let next: any[] = [];
-      const { data, error } = await supabase
-        .from('global_lists')
-        .select('*, global_list_items(count)')
-        .order('name', { ascending: true });
+  const fetchLists = useCallback(
+    async (force = false) => {
+      if (!tenant?.id) return;
+      if (force) {
+        builderCache.delete(cacheKey);
+        setLoading(true);
+      }
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/global-lists`, {
+          headers: getAuthHeaders(session?.access_token, tenant.id),
+        });
 
-      if (!error && data) {
-        next = data.map((l: any) => ({
+        if (res.ok) {
+          const data = (await res.json()) as GlobalList[];
+          setLists(data);
+          builderCache.set(cacheKey, data);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from('global_lists')
+          .select('*, global_list_items(count)')
+          .eq('tenant_id', tenant.id)
+          .order('name', { ascending: true });
+
+        if (error) throw error;
+        const next = (data || []).map((l: any) => ({
           ...l,
           item_count: l.global_list_items?.[0]?.count ?? l.item_count ?? 0,
         }));
-      } else {
-        const { data: fallbackData, error: fallbackError } = await supabase
-          .from('global_lists')
-          .select('*')
-          .order('name', { ascending: true });
-        if (fallbackError) throw fallbackError;
-        next = fallbackData || [];
+        setLists(next);
+        builderCache.set(cacheKey, next);
+      } catch (err) {
+        console.error('[useGlobalLists] Fetch error:', err);
+      } finally {
+        setLoading(false);
       }
-
-      setLists(next);
-      builderCache.set(cacheKey, next);
-    } catch (err) {
-      console.error('[useGlobalLists] Fetch error:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant?.id, cacheKey]);
+    },
+    [tenant?.id, session?.access_token, cacheKey]
+  );
 
   useEffect(() => {
     fetchLists();
   }, [fetchLists]);
 
-  const createList = async (name: string, description?: string, customColumns?: ListColumn[]) => {
+  const createListWithItems = async (
+    name: string,
+    description: string | undefined,
+    columns: ListColumn[],
+    itemsData: Record<string, any>[],
+    config?: ListConfig,
+    changeNote?: string
+  ) => {
     if (!tenant?.id) return;
     try {
-      const defaultColumns: ListColumn[] = customColumns || [
-        { id: 'col_' + Math.random().toString(36).substr(2, 9), name: 'Title', type: 'text', required: true }
-      ];
-
-      const { data, error } = await supabase
-        .from('global_lists')
-        .insert([{ tenant_id: tenant.id, name, description, columns: defaultColumns }])
-        .select()
-        .single();
-      if (error) throw error;
-      toast.success('List created successfully');
-      await fetchLists();
-      return data;
-    } catch (err: any) {
-      toast.error(err.message);
-      throw err;
-    }
-  };
-
-  const createListWithItems = async (name: string, description: string | undefined, columns: ListColumn[], itemsData: Record<string, any>[]) => {
-    if (!tenant?.id) return;
-    try {
-      const { data: newList, error: listError } = await supabase
-        .from('global_lists')
-        .insert([{ tenant_id: tenant.id, name, description, columns }])
-        .select()
-        .single();
-      if (listError) throw listError;
-
-      if (itemsData.length > 0) {
-        const rowsToInsert = itemsData.map((row, index) => ({
-          list_id: newList.id,
-          tenant_id: tenant.id,
-          data: row,
-          sort_order: index,
-          is_active: true,
-          valid_from: new Date().toISOString()
-        }));
-
-        for (let i = 0; i < rowsToInsert.length; i += 200) {
-          const batch = rowsToInsert.slice(i, i + 200);
-          const { error: insertError } = await supabase.from('global_list_items').insert(batch);
-          if (insertError) throw insertError;
-        }
+      const res = await fetch(`${API_BASE_URL}/api/global-lists`, {
+        method: 'POST',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+        body: JSON.stringify({ name, description, columns, config, items: itemsData, changeNote }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to create list');
       }
-
-      toast.success(`List "${name}" created with ${itemsData.length} records`);
-      await fetchLists();
+      const newList = (await res.json()) as GlobalList;
+      toast.success(`List "${name}" created with ${itemsData.length} ${itemsData.length === 1 ? 'row' : 'rows'}`);
+      await fetchLists(true);
       return newList;
     } catch (err: any) {
       toast.error(err.message || 'Failed to create list');
@@ -502,67 +487,116 @@ export const useGlobalLists = () => {
     }
   };
 
-  const saveFullList = async (listId: string, metadata: { name: string, description?: string, columns: ListColumn[] }, itemsData: any[]) => {
-    if (!tenant?.id) return;
+  const saveFullList = async (
+    listId: string,
+    metadata: { name: string; description?: string; columns: ListColumn[]; config?: ListConfig },
+    itemsData: any[],
+    changeNote?: string
+  ): Promise<{ list: GlobalList; items: GlobalListItem[] } | null> => {
+    if (!tenant?.id) return null;
     try {
-      const { error: listError } = await supabase
-        .from('global_lists')
-        .update({
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${listId}/save`, {
+        method: 'PUT',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+        body: JSON.stringify({
           name: metadata.name,
           description: metadata.description,
-          columns: metadata.columns
-        })
-        .eq('id', listId);
-      if (listError) throw listError;
-
-      // Sync items: replace existing items for consistency
-      await supabase.from('global_list_items').delete().eq('list_id', listId);
-      if (itemsData.length > 0) {
-        const rowsToInsert = itemsData.map((item, index) => ({
-          list_id: listId,
-          tenant_id: tenant.id,
-          data: item.data !== undefined ? item.data : item,
-          sort_order: index,
-          is_active: item.is_active !== false,
-          valid_from: new Date().toISOString()
-        }));
-
-        for (let i = 0; i < rowsToInsert.length; i += 200) {
-          const batch = rowsToInsert.slice(i, i + 200);
-          const { error: insertError } = await supabase.from('global_list_items').insert(batch);
-          if (insertError) throw insertError;
-        }
+          columns: metadata.columns,
+          config: metadata.config,
+          items: itemsData,
+          changeNote,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save list');
       }
-
-      globalListDetailCache.delete(listId);
-      globalListItemsCache.delete(listId);
-      await fetchLists();
-      return true;
+      const saved = (await res.json()) as { list: GlobalList; items: GlobalListItem[] };
+      const key = getScopedKey(tenant.id, listId);
+      globalListDetailCache.set(key, saved.list);
+      globalListItemsCache.set(key, { items: saved.items, timestamp: Date.now() });
+      await fetchLists(true);
+      return saved;
     } catch (err: any) {
       toast.error(err.message || 'Failed to save list');
       throw err;
     }
   };
 
-  const deleteList = async (id: string) => {
+  const duplicateList = async (id: string, name?: string) => {
+    if (!tenant?.id) return null;
     try {
-      const target = lists.find(l => l.id === id);
-      if (target?.is_system) {
-        toast.error('System lookup lists are protected and cannot be deleted.');
-        return false;
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${id}/duplicate`, {
+        method: 'POST',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to duplicate list');
       }
-      const { error } = await supabase.from('global_lists').delete().eq('id', id);
-      if (error) throw error;
-      toast.success('List deleted');
-      globalListDetailCache.delete(id);
-      globalListItemsCache.delete(id);
-      await fetchLists();
-      return true;
+      const copy = (await res.json()) as GlobalList;
+      toast.success(`Duplicated as "${copy.name}"`);
+      await fetchLists(true);
+      return copy;
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || 'Failed to duplicate list');
       throw err;
     }
   };
 
-  return { lists, loading, refetch: fetchLists, createList, createListWithItems, saveFullList, deleteList };
+  const deleteList = async (id: string) => {
+    if (!tenant?.id) return false;
+    try {
+      const target = lists.find((l) => l.id === id);
+      if (target?.is_system) {
+        toast.error('System lists are required by Aurora and cannot be deleted.');
+        return false;
+      }
+      const res = await fetch(`${API_BASE_URL}/api/global-lists/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(session?.access_token, tenant.id),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete list');
+      }
+      const key = getScopedKey(tenant.id, id);
+      globalListDetailCache.delete(key);
+      globalListItemsCache.delete(key);
+      await fetchLists(true);
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete list');
+      throw err;
+    }
+  };
+
+  const fetchListDependencies = useCallback(
+    async (id: string): Promise<ListDependencyItem[]> => {
+      if (!tenant?.id || !id || id === 'draft') return [];
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/global-lists/${id}/dependencies`, {
+          headers: getAuthHeaders(session?.access_token, tenant.id),
+        });
+        if (!res.ok) return [];
+        const payload = await res.json();
+        return Array.isArray(payload.dependencies) ? payload.dependencies : [];
+      } catch {
+        return [];
+      }
+    },
+    [tenant?.id, session?.access_token]
+  );
+
+  return {
+    lists,
+    loading,
+    refetch: fetchLists,
+    createListWithItems,
+    saveFullList,
+    duplicateList,
+    deleteList,
+    fetchListDependencies,
+  };
 };

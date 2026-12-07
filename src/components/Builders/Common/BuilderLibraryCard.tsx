@@ -1,5 +1,34 @@
 import React from 'react';
+import { LucideIcon } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { PageLoader } from '../../UI/PageLoader';
+
+export interface BuilderLibraryLoaderProps {
+  /** Label shown beneath the spinner, e.g. "Loading brands..." */
+  label?: string;
+  /** Optional studio icon rendered inside the centered badge */
+  icon?: LucideIcon;
+  /** Extra container classes */
+  className?: string;
+}
+
+/**
+ * Canonical universal Aurora loader for all studio landing pages.
+ * Delegates to PageLoader so every studio library shares the exact same loading experience.
+ */
+export const BuilderLibraryLoader: React.FC<BuilderLibraryLoaderProps> = ({
+  label = 'Loading...',
+  icon,
+  className,
+}) => (
+  <PageLoader
+    variant="panel"
+    icon={icon}
+    label={label}
+    showProgressBar={false}
+    className={cn('h-auto min-h-[260px] py-16 bg-transparent dark:bg-transparent', className)}
+  />
+);
 
 export interface BuilderLibraryGridProps {
   children: React.ReactNode;

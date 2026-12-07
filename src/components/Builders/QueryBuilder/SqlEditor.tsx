@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { 
   Database, 
   Layers, 
@@ -9,6 +9,11 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { QueryParameter } from '../../../types/queryBuilder';
+
+export interface SqlEditorHandle {
+  insertAtCursor: (text: string) => void;
+  focus: () => void;
+}
 
 export interface SqlEditorProps {
   value: string;
@@ -56,7 +61,7 @@ const SQL_FUNCTIONS = [
   { name: 'ROW_NUMBER', detail: 'ROW_NUMBER() OVER (...)' }
 ];
 
-export const SqlEditor: React.FC<SqlEditorProps> = ({
+export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(({
   value,
   onChange,
   parameters = [],
@@ -64,11 +69,34 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
   customModules = [],
   onRun,
   className
-}) => {
+}, ref) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const suggestionsBoxRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    insertAtCursor: (text: string) => {
+      const el = textareaRef.current;
+      if (!el) {
+        onChange(value ? `${value} ${text}` : text);
+        return;
+      }
+      const start = el.selectionStart ?? value.length;
+      const end = el.selectionEnd ?? value.length;
+      const next = value.substring(0, start) + text + value.substring(end);
+      onChange(next);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(start + text.length, start + text.length);
+        }
+      }, 0);
+    },
+    focus: () => {
+      textareaRef.current?.focus();
+    },
+  }), [value, onChange]);
 
   const [_cursorPos, setCursorPos] = useState<number>(0);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
@@ -492,6 +520,8 @@ export const SqlEditor: React.FC<SqlEditorProps> = ({
       </div>
     </div>
   );
-};
+});
+
+SqlEditor.displayName = 'SqlEditor';
 
 export default SqlEditor;

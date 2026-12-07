@@ -51,6 +51,55 @@ export interface AutomationContext {
 
 export class AutomationEngine {
   /**
+   * Entrypoint for Global List lifecycle events (row created/updated/retired, scheduled replacement, connector sync).
+   */
+  static async handleListEvent(
+    event: {
+      type: 'LIST_ROW_CREATED' | 'LIST_ROW_UPDATED' | 'LIST_ROW_RETIRED' | 'LIST_REPLACEMENT_SCHEDULED' | 'LIST_CONNECTOR_SYNCED';
+      tenantId: string;
+      listId: string;
+      listName: string;
+      row?: any;
+      metadata?: any;
+    },
+    db: any
+  ) {
+    try {
+      const automations = await db.automation.findMany({
+        where: {
+          tenantId: event.tenantId,
+          isActive: true,
+        },
+      });
+
+      for (const automation of automations) {
+        const triggersConfig = Array.isArray(automation.triggers) ? automation.triggers : [];
+        const matchingTrigger = triggersConfig.find((t: any) => {
+          if (t.type !== event.type && !(t.type === 'LIST_EVENT' && t.on === event.type)) return false;
+          if (t.listId && t.listId !== event.listId && t.listId !== 'ANY') return false;
+          return true;
+        });
+
+        if (matchingTrigger) {
+          console.log(`[AutomationEngine] Firing list automation "${automation.name}" on ${event.type} (${event.listName})`);
+          const syntheticRecord = {
+            id: event.row?.id || event.listId,
+            listId: event.listId,
+            listName: event.listName,
+            data: event.row?.data || {},
+            validFrom: event.row?.validFrom || event.row?.valid_from || null,
+            validTo: event.row?.validTo || event.row?.valid_to || null,
+            ...(event.metadata || {}),
+          };
+          await this.executeAutomation(automation, syntheticRecord, event.type, db);
+        }
+      }
+    } catch (err) {
+      console.error('[AutomationEngine] handleListEvent error:', err);
+    }
+  }
+
+  /**
    * Main entrypoint for database event triggers.
    */
   static async handleEvent(
@@ -220,6 +269,34 @@ export class AutomationEngine {
 
       try {
       switch (action.type) {
+        case 'RUN_SAVED_QUERY': {
+          const queryIdOrSlug = action.config?.savedQueryId || action.config?.querySlug || action.config?.queryId;
+          if (!queryIdOrSlug) {
+            throw new Error('RUN_SAVED_QUERY requires a savedQueryId or querySlug.');
+          }
+          const { executeSavedQuery } = await import('./queryExecutionService');
+          const runtimeParams = action.config?.parameters || {};
+          const queryRes = await executeSavedQuery({
+            db,
+            tenantId,
+            user: { uid: 'automation-engine', roleId: 'admin', isSuperAdmin: true },
+            queryIdOrSlug: String(queryIdOrSlug),
+            runtimeParams,
+            maxRows: Number(action.config?.maxRows || 250),
+          });
+          output = {
+            queryId: queryRes.query.id,
+            queryName: queryRes.query.name,
+            rowCount: queryRes.rowCount,
+            rows: queryRes.rows,
+            durationMs: queryRes.durationMs,
+          };
+          if (action.config?.outputVariable) {
+            (context as any)[action.config.outputVariable] = queryRes.rows;
+          }
+          break;
+        }
+
         // Pipeline control-flow primitives (unique to sequential Automation pipelines;
         // Workflows model branching and waits as graph nodes).
         case 'IF_CONDITION': {

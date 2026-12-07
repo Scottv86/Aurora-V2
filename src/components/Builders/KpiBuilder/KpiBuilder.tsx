@@ -110,7 +110,26 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     initialKpi?.defaultVariant || initialKpi?.formatOptions?.defaultVariant || 'standard'
   );
   const [usages, setUsages] = useState<KpiUsageReference[]>([]);
+  const [savedQueries, setSavedQueries] = useState<Array<{ id: string; name: string; columnsConfig?: any[] }>>([]);
+  const [savedQueryId, setSavedQueryId] = useState<string>(initialKpi?.sourceConfig?.savedQueryId || '');
+  const [valueColumn, setValueColumn] = useState<string>(initialKpi?.sourceConfig?.valueColumn || '');
   const [isEvaluating, setIsEvaluating] = useState(false);
+
+  // Load published saved queries when sourceType is saved_query
+  useEffect(() => {
+    if (!tenantId || sourceType !== 'saved_query') return;
+    let active = true;
+    const token = localStorage.getItem('aurora_token') || '';
+    fetch(`${(import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:3001'}/api/saved-queries?status=PUBLISHED`, {
+      headers: { 'x-tenant-id': tenantId, Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (active && Array.isArray(data)) setSavedQueries(data);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [tenantId, sourceType]);
   const [previewResult, setPreviewResult] = useState<KpiEvaluationResult | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
@@ -162,6 +181,8 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     sourceConfig: {
       moduleId,
       moduleSlug: selectedModule?.name,
+      savedQueryId: sourceType === 'saved_query' ? savedQueryId : undefined,
+      valueColumn: sourceType === 'saved_query' ? valueColumn || undefined : undefined,
       aggregateType,
       aggregateField,
       filters
@@ -192,7 +213,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     status
   }), [
     initialKpi, tenantId, name, slug, description, category, iconName,
-    sourceType, moduleId, selectedModule, aggregateType, aggregateField, filters,
+    sourceType, moduleId, savedQueryId, valueColumn, selectedModule, aggregateType, aggregateField, filters,
     format, currencyCode, decimalPrecision, prefix, suffix, compactNotation,
     defaultVariant, allowExternalEmbed, certified, ownerName, allowedRolesText,
     trendDirection, targetValue, thresholds, timeHorizon, status
@@ -217,7 +238,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       runDraftEvaluation();
     }, 300);
     return () => clearTimeout(timer);
-  }, [name, sourceType, moduleId, format, currencyCode, decimalPrecision, targetValue, aggregateType, aggregateField, timeHorizon, thresholds, filters]);
+  }, [name, sourceType, moduleId, savedQueryId, valueColumn, format, currencyCode, decimalPrecision, targetValue, aggregateType, aggregateField, timeHorizon, thresholds, filters]);
 
   const activeFilterFields = useMemo(() => {
     if (sourceType === 'service_desk') return SERVICE_DESK_KPI_FIELDS;
@@ -446,6 +467,46 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
                       })}
                     </div>
                   </div>
+
+                  {/* Saved Query Selection Panel */}
+                  {sourceType === 'saved_query' && (
+                    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                            Published Saved Query
+                          </label>
+                          <select
+                            value={savedQueryId}
+                            onChange={(e) => setSavedQueryId(e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="">Select a published query...</option>
+                            {savedQueries.map((q) => (
+                              <option key={q.id} value={q.id}>
+                                {q.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                            Value Column (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={valueColumn}
+                            onChange={(e) => setValueColumn(e.target.value)}
+                            placeholder="Auto-detect first numeric column"
+                            className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Executes the selected query live through Aurora&apos;s read-only query engine (honoring its cache TTL and tenant isolation).
+                      </p>
+                    </div>
+                  )}
 
                   {/* Module / Service Desk & Field Selection */}
                   {(sourceType === 'module_record' || sourceType === 'service_desk') && (

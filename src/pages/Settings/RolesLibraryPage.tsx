@@ -10,7 +10,7 @@ import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { usePermissionGroups } from '../../hooks/usePermissionGroups';
 import { RolePolicy, RoleType } from '../../types/roles';
 
@@ -183,14 +183,7 @@ export const RolesLibraryPage: React.FC = () => {
 
         {/* Compact Google-style Grid */}
         {loading && groups.length === 0 ? (
-          <BuilderLibraryGrid>
-            {Array.from({ length: 8 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
-              />
-            ))}
-          </BuilderLibraryGrid>
+          <BuilderLibraryLoader icon={Shield} label="Loading roles..." />
         ) : filteredRoles.length === 0 ? (
           <EmptyState
             icon={Shield}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { API_BASE_URL } from '../../config';
+import { usePlatform } from '../../hooks/usePlatform';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
 import { AuroraSpinner } from './Primitives';
@@ -42,6 +43,7 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
   anchorRect,
   onOpenTable
 }) => {
+  const { tenant } = usePlatform();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [record, setRecord] = useState<any | null>(null);
@@ -72,7 +74,7 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
         const res = await fetch(`${API_BASE_URL}/api/query-explorer/referenced-record?${params.toString()}`, {
           headers: {
             'Authorization': `Bearer ${activeToken}`,
-            'x-tenant-id': sessData?.session?.user?.user_metadata?.tenant_id || 't1'
+            'x-tenant-id': tenant?.id || sessData?.session?.user?.user_metadata?.tenant_id || ''
           }
         });
 
@@ -171,21 +173,21 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
         top: `${top}px`,
         left: `${left}px`,
         width: `${popoverWidth}px`,
-        zIndex: 9999
+        zIndex: 10100
       }}
-      className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-800 rounded-xl shadow-2xl overflow-hidden font-mono text-xs text-zinc-300 animate-in fade-in zoom-in-95 duration-150 select-text"
+      className="bg-white dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden font-mono text-xs text-zinc-800 dark:text-zinc-300 animate-in fade-in zoom-in-95 duration-150 select-text"
     >
       {/* 1. Popover Header */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-900/80 border-b border-zinc-800/80">
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-900/80 border-b border-zinc-200 dark:border-zinc-800/80">
         <div className="flex items-center gap-2 overflow-hidden pr-2">
-          <Link2 size={13} className="text-emerald-400 shrink-0" />
-          <span className="text-xs font-semibold text-zinc-200 truncate">
-            Referencing record from <span className="text-emerald-400 font-bold">public.{targetTable}</span>:
+          <Link2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-200 truncate font-sans">
+            Referenced record in <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{targetTable}</span>
           </span>
         </div>
         <button
           onClick={onClose}
-          className="p-1 rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors shrink-0"
+          className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
           title="Close (Esc)"
         >
           <X size={14} />
@@ -209,34 +211,34 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
           </div>
         ) : !record ? (
           <div className="py-6 text-center text-zinc-500 text-xs">
-            No referencing record found in <span className="font-semibold text-zinc-400">{targetTable}</span> where <span className="font-semibold text-zinc-400">{targetColumn}</span> = <span className="text-zinc-300">"{value}"</span>.
+            No referenced record found in <span className="font-semibold text-zinc-700 dark:text-zinc-300">{targetTable}</span> where <span className="font-semibold text-zinc-700 dark:text-zinc-300">{targetColumn}</span> = <span className="text-zinc-900 dark:text-zinc-200">"{value}"</span>.
           </div>
         ) : (
-          <div className="border border-zinc-800/90 rounded-lg overflow-hidden bg-zinc-900/40">
+          <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden bg-white dark:bg-zinc-900/40">
             <div className="overflow-x-auto max-h-56">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-zinc-950/70 border-b border-zinc-800 text-zinc-400 font-semibold select-none">
+                  <tr className="bg-zinc-50 dark:bg-zinc-950/70 border-b border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 font-semibold select-none">
                     {displayColumns.map(col => (
                       <th 
                         key={`col-head-${col.name}`}
-                        className="px-3 py-2 border-r border-zinc-800/80 whitespace-nowrap text-[11px]"
+                        className="px-3 py-2 border-r border-zinc-200/80 dark:border-zinc-800/80 whitespace-nowrap text-[11px]"
                       >
                         <div className="flex items-center gap-1.5">
                           {col.isPrimary ? (
-                            <span title="Primary Key" className="inline-flex items-center shrink-0"><Key size={10} className="text-yellow-500 shrink-0" /></span>
+                            <span title="Primary Key" className="inline-flex items-center shrink-0"><Key size={10} className="text-amber-500 shrink-0" /></span>
                           ) : 'foreignKey' in col && col.foreignKey ? (
-                            <span title={`Foreign Key -> ${col.foreignKey.targetTable}`} className="inline-flex items-center shrink-0"><Link2 size={10} className="text-emerald-400 shrink-0" /></span>
+                            <span title={`Foreign Key -> ${col.foreignKey.targetTable}`} className="inline-flex items-center shrink-0"><Link2 size={10} className="text-emerald-600 dark:text-emerald-400 shrink-0" /></span>
                           ) : null}
-                          <span className="text-zinc-200">{col.name}</span>
-                          <span className="text-zinc-500 text-[10px] font-normal">{col.type}</span>
+                          <span className="text-zinc-800 dark:text-zinc-200">{col.name}</span>
+                          <span className="text-zinc-400 dark:text-zinc-500 text-[10px] font-normal">{col.type}</span>
                         </div>
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className="hover:bg-zinc-800/30">
+                  <tr className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30">
                     {displayColumns.map(col => {
                       const val = record[col.name];
                       const isNull = val === null || val === undefined;
@@ -253,8 +255,8 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
                         <td 
                           key={`col-val-${col.name}`}
                           className={cn(
-                            "px-3 py-2 border-r border-zinc-850/80 whitespace-nowrap text-zinc-300 max-w-xs truncate group/td relative",
-                            isNull && "text-zinc-600 italic font-sans"
+                            "px-3 py-2 border-r border-zinc-100 dark:border-zinc-800/80 whitespace-nowrap text-zinc-700 dark:text-zinc-300 max-w-xs truncate group/td relative",
+                            isNull && "text-zinc-400 dark:text-zinc-600 italic font-sans"
                           )}
                           title={displayStr}
                         >
@@ -263,10 +265,10 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
                             {!isNull && (
                               <button
                                 onClick={() => handleCopyValue(displayStr, col.name)}
-                                className="opacity-0 group-hover/td:opacity-100 p-0.5 rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-opacity"
+                                className="opacity-0 group-hover/td:opacity-100 p-0.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-opacity cursor-pointer"
                                 title="Copy Value"
                               >
-                                {copiedKey === col.name ? <Check size={10} className="text-emerald-400" /> : <Copy size={10} />}
+                                {copiedKey === col.name ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
                               </button>
                             )}
                           </div>
@@ -282,9 +284,9 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
       </div>
 
       {/* 3. Popover Footer */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-950 border-t border-zinc-850/80">
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800">
         <span className="text-[10px] text-zinc-500">
-          {targetColumn}: <span className="text-zinc-400 font-semibold">{String(value)}</span>
+          {targetColumn}: <span className="text-zinc-700 dark:text-zinc-300 font-semibold">{String(value)}</span>
         </span>
 
         <button
@@ -292,7 +294,7 @@ export const ReferencingRecordPopover: React.FC<ReferencingRecordPopoverProps> =
             onOpenTable(targetTable, targetColumn, value);
             onClose();
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white font-sans text-xs font-medium border border-zinc-700 transition-colors shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 font-sans text-xs font-medium border border-zinc-200 dark:border-zinc-700 transition-colors shadow-2xs cursor-pointer"
         >
           <span>Open table</span>
           <ExternalLink size={12} className="text-zinc-400" />

@@ -9,7 +9,7 @@ import { PLATFORM_MODULES } from '../constants/platformModules';
 import { usePlatform } from './usePlatform';
 import { useAuth } from './useAuth';
 import { LookupFilter } from '../types/platform';
-import { useGlobalList } from './useGlobalList';
+import { useGlobalList, computeRowLifecycle } from './useGlobalList';
 import { API_BASE_URL } from '../config';
 
 export interface LookupItem {
@@ -128,19 +128,25 @@ export const usePlatformLookup = (field: any) => {
 
     if (effectiveSource === 'global_list') {
       if (!gLoading && gItems && gList) {
-        // If lookupDisplayField is set, try to find the corresponding column ID
-        let displayColId = gList.columns[0]?.id;
+        // Resolve Primary Display Column: field override -> list config displayColumnId -> first column
+        let displayColId = gList.config?.displayColumnId || gList.columns[0]?.id;
         if (lookupDisplayField) {
           const col = gList.columns.find(c => c.id === lookupDisplayField || c.name === lookupDisplayField);
           if (col) displayColId = col.id;
         }
+        const subtitleColId = gList.config?.subtitleColumnId;
+        const defaultItemId = gList.config?.defaultItemId;
 
-        return gItems.map(item => ({ 
-          id: item.id, 
-          name: String(item.data[displayColId] || ''),
-          value: item.data[displayColId],
-          ...item.data
-        }));
+        return gItems
+          .filter((item) => computeRowLifecycle(item) === 'active')
+          .map(item => ({ 
+            id: item.id, 
+            name: String(item.data?.[displayColId] || ''),
+            subtitle: subtitleColId ? String(item.data?.[subtitleColId] || '') : undefined,
+            isDefault: Boolean(defaultItemId && item.id === defaultItemId),
+            value: item.data?.[displayColId],
+            ...item.data
+          }));
       }
     }
 

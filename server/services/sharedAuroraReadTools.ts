@@ -1105,7 +1105,25 @@ export async function executeAuroraReadTool(
         case 'KPI':
           return { kpis: await globalPrisma.kpiDefinition.findMany({ where: { tenantId }, take: 25, select: { id: true, name: true, slug: true, sourceType: true, format: true, targetValue: true } }).catch(() => []) };
         case 'QUERY':
-          return { queries: await globalPrisma.savedQuery.findMany({ where: { tenantId, isSearchEnabled: false }, take: 25, select: { id: true, name: true, slug: true, category: true } }).catch(() => []) };
+          return {
+            queries: await globalPrisma.savedQuery
+              .findMany({
+                where: { tenantId, isSearchEnabled: false, category: { not: '__SQL_SNIPPET__' } },
+                take: 25,
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  category: true,
+                  status: true,
+                  parameters: true,
+                  columnsConfig: true,
+                  cacheTtlSeconds: true,
+                  allowedRoleIds: true,
+                },
+              })
+              .catch(() => []),
+          };
         case 'SEARCH':
           return { searches: await globalPrisma.savedQuery.findMany({ where: { tenantId, isSearchEnabled: true }, take: 25, select: { id: true, name: true, slug: true, scopeType: true, targetModuleIds: true } }).catch(() => []) };
         case 'SAVED_VIEW':

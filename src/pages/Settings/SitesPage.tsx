@@ -23,7 +23,7 @@ import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { builderCache } from '../../utils/builderCache';
 import { cn } from '../../lib/utils';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 
 export const SitesPage = () => {
   const navigate = useNavigate();
@@ -210,7 +210,9 @@ export const SitesPage = () => {
             </div>
           </div>
 
-          {loading ? null : filteredSites.length === 0 ? (
+          {loading ? (
+            <BuilderLibraryLoader icon={Globe} label="Loading sites..." />
+          ) : filteredSites.length === 0 ? (
             <EmptyState
               icon={Globe}
               title="No sites deployed"

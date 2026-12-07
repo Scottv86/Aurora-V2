@@ -22,7 +22,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 
 interface MenuItem {
   id: string;
@@ -313,7 +313,9 @@ export const NavigationManagementPage = () => {
           </div>
         </div>
 
-        {isLoading || loadingPositions ? null : filteredNavigationCards.length === 0 ? (
+        {isLoading || loadingPositions ? (
+          <BuilderLibraryLoader icon={Compass} label="Loading menus..." />
+        ) : filteredNavigationCards.length === 0 ? (
           <EmptyState
             icon={Compass}
             title="No navigation configurations found"

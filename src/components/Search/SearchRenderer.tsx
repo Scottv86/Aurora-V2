@@ -26,6 +26,10 @@ import {
   Check,
   RefreshCw,
   BarChart2,
+  Bell,
+  Users,
+  Play,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../UI/Primitives';
@@ -37,9 +41,24 @@ import {
   AURORA_MODAL_PRIMARY_BTN,
 } from '../UI/AuroraModal';
 import { SearchFilterBar } from './SearchFilterBar';
-import { SavedSearchEntity } from '../../types/searchBuilder';
+import {
+  SavedSearchEntity,
+  SearchPresetEntity,
+  SearchAlertSubscription,
+  SearchExecutionAggregates,
+} from '../../types/searchBuilder';
 import { QueryColumnConfig } from '../../types/queryBuilder';
-import { executeSearch, fetchSavedSearch } from '../../services/searchService';
+import {
+  executeSearch,
+  fetchSavedSearch,
+  fetchSearchPresets,
+  createSearchPreset,
+  deleteSearchPreset,
+  fetchSearchAlerts,
+  saveSearchAlert,
+  testSearchAlert,
+  deleteSearchAlert,
+} from '../../services/searchService';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../lib/utils';
@@ -72,13 +91,6 @@ export interface SearchRendererProps {
   allowExport?: boolean;
 }
 
-interface SearchPreset {
-  id: string;
-  name: string;
-  parameters: Record<string, any>;
-  keyword?: string;
-}
-
 export const SearchRenderer: React.FC<SearchRendererProps> = ({
   searchId,
   initialSearch,
@@ -92,15 +104,40 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
   showKpis = true,
   allowExport = true
 }) => {
-  const { tenant, modules } = usePlatform();
+  const { tenant, modules, user } = usePlatform();
   const { session } = useAuth();
-  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || 'dev-token';
-  const tenantId = tenant?.id || 't1';
+  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
+  const tenantId = tenant?.id || '';
   const navigate = useNavigate();
+
+  const isAdmin = useMemo(() => {
+    const u: any = user;
+    if (!u) return false;
+    if (u.isSuperAdmin || u.isTenantAdmin) return true;
+    const role = String(u.roleId || u.role || '').toLowerCase();
+    return role === 'admin' || role === 'tenant admin' || role === 'owner';
+  }, [user]);
 
   // Search definition state
   const [searchDef, setSearchDef] = useState<SavedSearchEntity | null>(initialSearch || null);
   const [loadingDef, setLoadingDef] = useState(!initialSearch && !!searchId);
+
+  // Sync live updates when initialSearch prop changes (e.g. Search Studio live Preview)
+  useEffect(() => {
+    if (initialSearch) {
+      setSearchDef(initialSearch);
+      if (initialSearch.searchConfig?.pageSize) {
+        setPageSize(initialSearch.searchConfig.pageSize);
+      }
+      if (initialSearch.searchConfig?.defaultLayout && !propLayout) {
+        setViewMode(initialSearch.searchConfig.defaultLayout);
+      }
+      if (initialSearch.searchConfig?.defaultSort?.key) {
+        setSortKey(initialSearch.searchConfig.defaultSort.key);
+        setSortDirection(initialSearch.searchConfig.defaultSort.direction || 'desc');
+      }
+    }
+  }, [initialSearch, propLayout]);
 
   // Search execution state
   const [keyword, setKeyword] = useState('');
@@ -109,11 +146,12 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
   }));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(searchDef?.searchConfig?.pageSize || 25);
-  const [sortKey, setSortKey] = useState<string>('created_at');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [sortKey, setSortKey] = useState<string>(searchDef?.searchConfig?.defaultSort?.key || 'created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(searchDef?.searchConfig?.defaultSort?.direction || 'desc');
 
   const [results, setResults] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [serverAggregates, setServerAggregates] = useState<SearchExecutionAggregates | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -130,31 +168,38 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [bulkTargetStatus, setBulkTargetStatus] = useState('');
 
-  // Personal Presets state
-  const presetsStorageKey = useMemo(() => {
-    return `aurora_search_presets_${searchDef?.id || searchId || 'default'}`;
+  // Server-Persisted Personal & Shared Presets state
+  const persistedSearchId = useMemo(() => {
+    const id = searchDef?.id || searchId || '';
+    return id && id !== 'draft-search' && id !== 'generic-search' ? id : '';
   }, [searchDef?.id, searchId]);
 
-  const [presets, setPresets] = useState<SearchPreset[]>(() => {
-    try {
-      const stored = localStorage.getItem(presetsStorageKey);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [presets, setPresets] = useState<SearchPresetEntity[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [newPresetShared, setNewPresetShared] = useState(false);
 
-  // Save presets to localStorage
+  // Subscriptions & Alerts Modal State
+  const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
+  const [alerts, setAlerts] = useState<SearchAlertSubscription[]>([]);
+  const [alertName, setAlertName] = useState('');
+  const [alertFrequency, setAlertFrequency] = useState<'instant' | 'daily' | 'weekly'>('daily');
+  const [alertChannel, setAlertChannel] = useState<'email' | 'in_app' | 'automation'>('email');
+  const [alertEmail, setAlertEmail] = useState('');
+  const [isSavingAlert, setIsSavingAlert] = useState(false);
+  const [testingAlertId, setTestingAlertId] = useState<string | null>(null);
+
+  // Load server-persisted presets & alerts when searchId is available
   useEffect(() => {
-    try {
-      localStorage.setItem(presetsStorageKey, JSON.stringify(presets));
-    } catch (e) {
-      console.error('Failed to store search presets:', e);
-    }
-  }, [presets, presetsStorageKey]);
+    if (!persistedSearchId || !tenantId) return;
+    fetchSearchPresets(persistedSearchId, tenantId, token)
+      .then((list) => setPresets(list || []))
+      .catch(() => {});
+    fetchSearchAlerts(persistedSearchId, tenantId, token)
+      .then((list) => setAlerts(list || []))
+      .catch(() => {});
+  }, [persistedSearchId, tenantId, token]);
 
   // Active columns configuration
   const activeColumns: QueryColumnConfig[] = useMemo(() => {
@@ -191,13 +236,29 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
   // Execute Search
   const runSearch = useCallback(async (customPage = page) => {
+    if (!tenantId) return;
     setIsSearching(true);
     setSearchError(null);
 
     try {
+      const aggregateColumns = activeColumns
+        .filter((c) => (c.type === 'currency' || c.type === 'number') && c.name !== 'files')
+        .slice(0, 3)
+        .map((c) => ({
+          name: c.name,
+          label: c.label || c.name,
+          type: (c.type === 'currency' ? 'currency' : 'number') as 'currency' | 'number',
+        }));
+
       const payload = {
         searchId: searchDef?.id || searchId,
+        scopeType: searchDef?.scopeType,
         targetModuleIds: searchDef?.targetModuleIds || [],
+        entityTarget: searchDef?.searchConfig?.entityTarget,
+        fieldAliases: searchDef?.searchConfig?.fieldAliases,
+        synonyms: searchDef?.searchConfig?.synonyms,
+        rankingRules: searchDef?.searchConfig?.rankingRules,
+        aggregateColumns,
         parameters,
         keyword,
         page: customPage,
@@ -209,23 +270,44 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
       const res = await executeSearch(payload, tenantId, token);
       setResults(res.rows || []);
       setTotalCount(res.totalCount || 0);
+      setServerAggregates(res.aggregates || null);
       setPage(res.page || customPage);
     } catch (err: any) {
       console.error('Search error:', err);
-      setSearchError(err.message || 'Execution failed');
-      toast.error('Search failed to return results');
+      setSearchError(err.message || 'Search failed to return results');
+      toast.error(err.message || 'Search failed to return results');
     } finally {
       setIsSearching(false);
     }
   }, [searchDef, searchId, parameters, keyword, page, pageSize, sortKey, sortDirection, tenantId, token]);
 
-  // Auto-run search when parameters, keyword, or sorting change
+  const instantSearchEnabled = searchDef?.searchConfig?.enableInstantSearch !== false;
+
+  // Auto-run search when parameters, keyword, sorting, or searchDef change
   useEffect(() => {
+    if (!instantSearchEnabled) return;
     const timer = setTimeout(() => {
       runSearch(1);
     }, 250);
     return () => clearTimeout(timer);
-  }, [parameters, keyword, sortKey, sortDirection]);
+  }, [parameters, keyword, sortKey, sortDirection, searchDef?.scopeType, searchDef?.searchConfig?.entityTarget, instantSearchEnabled]);
+
+  // Run once on initial mount when instantSearch is disabled
+  useEffect(() => {
+    if (!instantSearchEnabled) {
+      runSearch(1);
+    }
+  }, [instantSearchEnabled]);
+
+  // Esc key closes slide-over record drawer
+  useEffect(() => {
+    if (!drawerRecord) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerRecord(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerRecord]);
 
   // Locked parameters combining prop and searchDef exposedControls with isLocked: true
   const effectiveLockedParams = useMemo(() => {
@@ -246,11 +328,16 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
     }));
   };
 
-  // Reset Filters Handler
+  // Reset Filters Handler (preserves both prop-locked and admin-locked control defaults)
   const handleResetFilters = () => {
     const reset: Record<string, any> = {};
     lockedParameters.forEach(lp => {
       if (presetParameters[lp] !== undefined) reset[lp] = presetParameters[lp];
+    });
+    (searchDef?.searchConfig?.exposedControls || []).forEach(ctrl => {
+      if (ctrl.isLocked && ctrl.defaultValue !== undefined) {
+        reset[ctrl.parameterName] = ctrl.defaultValue;
+      }
     });
     setKeyword('');
     setActivePresetId(null);
@@ -386,37 +473,128 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
     }
   };
 
-  // Personal Presets handlers
-  const handleApplyPreset = (preset: SearchPreset) => {
+  // Server-Persisted Presets handlers
+  const handleApplyPreset = (preset: SearchPresetEntity) => {
     setActivePresetId(preset.id);
     setParameters(preset.parameters || {});
     if (preset.keyword !== undefined) setKeyword(preset.keyword);
     toast.success(`Loaded preset "${preset.name}"`);
   };
 
-  const handleSaveCurrentPreset = () => {
+  const handleSaveCurrentPreset = async () => {
     if (!newPresetName.trim()) {
       toast.error('Please enter a preset name');
       return;
     }
-    const newPreset: SearchPreset = {
-      id: `preset_${Date.now()}`,
-      name: newPresetName.trim(),
-      parameters: { ...parameters },
-      keyword
-    };
-    setPresets(prev => [...prev, newPreset]);
-    setActivePresetId(newPreset.id);
-    setNewPresetName('');
-    setIsSavingPreset(false);
-    toast.success(`Preset "${newPreset.name}" saved`);
+    if (!persistedSearchId) {
+      toast.info('Save this search first to persist presets');
+      return;
+    }
+    try {
+      const created = await createSearchPreset(
+        persistedSearchId,
+        {
+          name: newPresetName.trim(),
+          parameters: { ...parameters },
+          keyword,
+          isShared: isAdmin && newPresetShared,
+        },
+        tenantId,
+        token
+      );
+      setPresets(prev => [...prev, created]);
+      setActivePresetId(created.id);
+      setNewPresetName('');
+      setNewPresetShared(false);
+      setIsSavingPreset(false);
+      toast.success(
+        created.isShared
+          ? `Team preset "${created.name}" saved`
+          : `Personal preset "${created.name}" saved`
+      );
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save preset');
+    }
   };
 
-  const handleDeletePreset = (id: string, e: React.MouseEvent) => {
+  const handleDeletePreset = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setPresets(prev => prev.filter(p => p.id !== id));
-    if (activePresetId === id) setActivePresetId(null);
-    toast.info('Preset removed');
+    if (!persistedSearchId) return;
+    try {
+      await deleteSearchPreset(persistedSearchId, id, tenantId, token);
+      setPresets(prev => prev.filter(p => p.id !== id));
+      if (activePresetId === id) setActivePresetId(null);
+      toast.info('Preset removed');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to remove preset');
+    }
+  };
+
+  // Alert Subscriptions handlers
+  const handleCreateAlert = async () => {
+    if (!persistedSearchId) {
+      toast.info('Save this search first to create alert subscriptions');
+      return;
+    }
+    if (!alertName.trim()) {
+      toast.error('Please enter a name for this alert');
+      return;
+    }
+    setIsSavingAlert(true);
+    try {
+      const created = await saveSearchAlert(
+        persistedSearchId,
+        {
+          name: alertName.trim(),
+          frequency: alertFrequency,
+          channel: alertChannel,
+          notifyEmail: alertEmail.trim() || (user as any)?.email || '',
+          parameters: { ...parameters },
+          keyword,
+          isActive: true,
+        },
+        tenantId,
+        token
+      );
+      setAlerts(prev => [created, ...prev]);
+      setAlertName('');
+      toast.success(`Subscribed to "${created.name}"`);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to create alert subscription');
+    } finally {
+      setIsSavingAlert(false);
+    }
+  };
+
+  const handleTestAlert = async (alertId: string) => {
+    if (!persistedSearchId) return;
+    setTestingAlertId(alertId);
+    try {
+      const res = await testSearchAlert(persistedSearchId, alertId, tenantId, token);
+      setAlerts(prev =>
+        prev.map(a =>
+          a.id === alertId
+            ? { ...a, lastTriggeredAt: res.triggeredAt, lastMatchCount: res.matchCount }
+            : a
+        )
+      );
+      toast.success(res.message);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to test alert');
+    } finally {
+      setTestingAlertId(null);
+    }
+  };
+
+  const handleDeleteAlert = async (alertId: string) => {
+    if (!persistedSearchId) return;
+    try {
+      await deleteSearchAlert(persistedSearchId, alertId, tenantId, token);
+      setAlerts(prev => prev.filter(a => a.id !== alertId));
+      toast.info('Alert subscription removed');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete alert');
+    }
   };
 
   // Available workflow statuses across scoped modules
@@ -617,7 +795,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                   <Columns size={14} />
                 </button>
 
-                {allowExport && (
+                {allowExport && effectiveSearchDef.searchConfig?.allowExport !== false && (
                   <>
                     <div className="w-[1px] h-4 bg-zinc-200 dark:bg-zinc-700 mx-1" />
                     <button
@@ -632,7 +810,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                       onClick={handleExportToReport}
                       disabled={!results.length}
                       className="px-2 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                      title="Create Report from this Search Query"
+                      title="Create Report from this Search"
                     >
                       <BarChart2 size={13} />
                       <span className="hidden sm:inline">Export to Report</span>
@@ -644,6 +822,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
           )}
 
           {/* Personal Presets Tab Bar */}
+          {effectiveSearchDef.searchConfig?.allowPersonalPresets !== false && (
           <div className="flex items-center justify-between gap-2 overflow-x-auto custom-scrollbar pb-1">
             <div className="flex items-center gap-1.5">
               <button
@@ -671,8 +850,13 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                       ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 shadow-xs"
                       : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300"
                   )}
+                  title={preset.isShared ? 'Team Shared Preset' : 'Personal Preset'}
                 >
-                  <Bookmark size={11} className={activePresetId === preset.id ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"} />
+                  {preset.isShared ? (
+                    <Users size={11} className={activePresetId === preset.id ? "text-indigo-600 dark:text-indigo-400" : "text-emerald-500"} />
+                  ) : (
+                    <Bookmark size={11} className={activePresetId === preset.id ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"} />
+                  )}
                   <span>{preset.name}</span>
                   <button
                     type="button"
@@ -686,7 +870,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
               ))}
 
               {isSavingPreset ? (
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <input
                     type="text"
                     value={newPresetName}
@@ -699,16 +883,27 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                       if (e.key === 'Escape') setIsSavingPreset(false);
                     }}
                   />
+                  {isAdmin && (
+                    <label className="flex items-center gap-1 text-[11px] text-zinc-500 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={newPresetShared}
+                        onChange={(e) => setNewPresetShared(e.target.checked)}
+                        className="rounded border-zinc-300 text-indigo-600"
+                      />
+                      <span>Team</span>
+                    </label>
+                  )}
                   <button
                     onClick={handleSaveCurrentPreset}
-                    className="p-1 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg"
+                    className="p-1 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg cursor-pointer"
                     title="Save"
                   >
                     <Check size={13} />
                   </button>
                   <button
                     onClick={() => setIsSavingPreset(false)}
-                    className="p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg"
+                    className="p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
                     title="Cancel"
                   >
                     <X size={13} />
@@ -718,8 +913,8 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSavingPreset(true)}
-                  className="px-2.5 py-1 text-[11px] font-medium text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-xl transition-colors shrink-0 flex items-center gap-1 border border-dashed border-zinc-200 dark:border-zinc-800"
-                  title="Save current filters as a personal preset"
+                  className="px-2.5 py-1 text-[11px] font-medium text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-xl transition-colors shrink-0 flex items-center gap-1 border border-dashed border-zinc-200 dark:border-zinc-800 cursor-pointer"
+                  title="Save current filters as a preset"
                 >
                   <Plus size={11} />
                   <span>Save Preset</span>
@@ -727,15 +922,32 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
               )}
             </div>
 
-            <button
-              onClick={() => runSearch(page)}
-              disabled={isSearching}
-              className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg transition-colors shrink-0"
-              title="Refresh results"
-            >
-              <RefreshCw size={13} className={isSearching ? "animate-spin text-indigo-600" : ""} />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {persistedSearchId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAlertName(effectiveSearchDef.name ? `${effectiveSearchDef.name} Alert` : 'Search Alert');
+                    setIsAlertsModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors cursor-pointer"
+                  title="Subscribe to alerts for this search"
+                >
+                  <Bell size={12} className={alerts.length > 0 ? 'text-indigo-500' : ''} />
+                  <span>Alerts{alerts.length > 0 ? ` (${alerts.length})` : ''}</span>
+                </button>
+              )}
+              <button
+                onClick={() => runSearch(page)}
+                disabled={isSearching}
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg transition-colors shrink-0 cursor-pointer"
+                title="Refresh results"
+              >
+                <RefreshCw size={13} className={isSearching ? "animate-spin text-indigo-600" : ""} />
+              </button>
+            </div>
           </div>
+          )}
 
           {/* Interactive Filter Bar */}
           <SearchFilterBar
@@ -750,33 +962,43 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
             lockedParameters={effectiveLockedParams}
           />
 
-          {/* KPI & Summary Bar */}
-          {showKpis && results.length > 0 && (
+          {/* KPI & Summary Bar (Full-Set Server Aggregations) */}
+          {showKpis && (results.length > 0 || totalCount > 0) && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-1">
               <div className="p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs">
                 <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Total Matches</div>
                 <div className="text-base font-bold text-zinc-900 dark:text-white mt-0.5">{totalCount.toLocaleString()}</div>
               </div>
 
-              {/* Dynamic Currency / Numeric Total */}
-              {Object.entries(kpiMetrics.numericSums).slice(0, 2).map(([key, metric]) => (
+              {/* Full-Set Server Numeric / Currency Aggregates */}
+              {Object.entries(serverAggregates?.numericAggregates || kpiMetrics.numericSums).slice(0, 2).map(([key, metric]: [string, any]) => (
                 <div key={key} className="p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider truncate">Sum: {metric.label}</div>
-                  <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
-                    {metric.isCurrency 
-                      ? `$${metric.sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : metric.sum.toLocaleString()}
+                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider truncate">
+                    {metric.label} Total
                   </div>
+                  <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
+                    {metric.isCurrency
+                      ? `$${Number(metric.sum || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : Number(metric.sum || 0).toLocaleString()}
+                  </div>
+                  {typeof metric.avg === 'number' && metric.count > 0 && (
+                    <div className="text-[10px] text-zinc-400 mt-0.5">
+                      Avg:{' '}
+                      {metric.isCurrency
+                        ? `$${metric.avg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        : metric.avg.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    </div>
+                  )}
                 </div>
               ))}
 
-              {/* Module distribution pills */}
-              <div className="col-span-2 p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs flex items-center justify-between">
-                <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Federated Sources</div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {Object.entries(kpiMetrics.moduleCounts).map(([mod, count]) => (
+              {/* Full-Set Module Breakdown */}
+              <div className="col-span-2 p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider shrink-0">By Module</div>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                  {Object.entries(serverAggregates?.moduleCounts || kpiMetrics.moduleCounts).map(([mod, count]) => (
                     <span key={mod} className="text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md text-zinc-700 dark:text-zinc-300">
-                      {mod}: <strong className="text-indigo-600 dark:text-indigo-400 font-semibold">{count}</strong>
+                      {mod}: <strong className="text-indigo-600 dark:text-indigo-400 font-semibold">{Number(count).toLocaleString()}</strong>
                     </span>
                   ))}
                 </div>
@@ -806,10 +1028,61 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                   <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400">
                     <Search size={24} />
                   </div>
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white">No Matching Records</h4>
-                  <p className="text-xs text-zinc-400 max-w-sm">
-                    No files or records matched your active search criteria. Try adjusting your status, date range, or assignee filters.
+                  <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">No matching records</h4>
+                  <p className="text-xs text-zinc-500 max-w-sm">
+                    No records matched your current search criteria. Try removing a filter or widening your date range.
                   </p>
+                  {(keyword || Object.entries(parameters).some(([k, v]) => v !== '' && v !== null && v !== undefined && !effectiveLockedParams.includes(k))) && (
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                      {keyword && (
+                        <button
+                          type="button"
+                          onClick={() => setKeyword('')}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        >
+                          <span>Remove "{keyword}"</span>
+                          <X size={12} />
+                        </button>
+                      )}
+                      {Object.entries(parameters)
+                        .filter(([k, v]) => v !== '' && v !== null && v !== undefined && !effectiveLockedParams.includes(k))
+                        .map(([k]) => {
+                          const ctrlLabel =
+                            effectiveSearchDef.searchConfig?.exposedControls?.find((c) => c.parameterName === k)?.label || k;
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              onClick={() => handleParameterChange(k, '')}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            >
+                              <span>Clear {ctrlLabel}</span>
+                              <X size={12} />
+                            </button>
+                          );
+                        })}
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 transition-colors cursor-pointer"
+                      >
+                        Reset All Filters
+                      </button>
+                      {persistedSearchId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlertName(`${effectiveSearchDef.name} Alert`);
+                            setIsAlertsModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-indigo-400 transition-colors cursor-pointer"
+                        >
+                          <Bell size={12} className="text-indigo-500" />
+                          <span>Notify Me When Records Match</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : viewMode === 'cards' ? (
                 /* Card Layout: Dynamically bound to active result columns */
@@ -1043,13 +1316,15 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                   <span>Export Selected</span>
                 </button>
 
-                <button
-                  onClick={() => setIsBulkStatusModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors"
-                >
-                  <Sparkles size={12} />
-                  <span>Update Status</span>
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => setIsBulkStatusModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Sparkles size={12} />
+                    <span>Update Status</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => setSelectedRowIds(new Set())}
@@ -1213,6 +1488,139 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
             className={AURORA_MODAL_PRIMARY_BTN}
           >
             {isBulkUpdating ? 'Updating...' : `Update ${selectedRowIds.size} Records`}
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
+
+      {/* Search Alert Subscriptions Modal */}
+      <AuroraModal
+        isOpen={isAlertsModalOpen}
+        onClose={() => setIsAlertsModalOpen(false)}
+        className="max-w-lg"
+      >
+        <AuroraModalHeader
+          title="Search Alerts & Subscriptions"
+          subtitle="Get notified or trigger an Automation when records match this search."
+          icon={<Bell size={18} />}
+          tone="indigo"
+          onClose={() => setIsAlertsModalOpen(false)}
+        />
+
+        <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto custom-scrollbar">
+          {/* New Subscription Form */}
+          <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-white">
+              New Alert from Current Filters
+            </div>
+            <input
+              type="text"
+              value={alertName}
+              onChange={(e) => setAlertName(e.target.value)}
+              placeholder="Alert name (e.g. Daily High-Priority Cases)"
+              className="w-full px-3 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:border-indigo-500"
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] text-zinc-500 block mb-1">Schedule</label>
+                <select
+                  value={alertFrequency}
+                  onChange={(e) => setAlertFrequency(e.target.value as any)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none"
+                >
+                  <option value="instant">Real-time (New matches)</option>
+                  <option value="daily">Daily Digest</option>
+                  <option value="weekly">Weekly Digest</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] text-zinc-500 block mb-1">Delivery</label>
+                <select
+                  value={alertChannel}
+                  onChange={(e) => setAlertChannel(e.target.value as any)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none"
+                >
+                  <option value="email">Email Digest</option>
+                  <option value="in_app">In-App Notification</option>
+                  <option value="automation">Trigger Automation</option>
+                </select>
+              </div>
+            </div>
+            {alertChannel === 'email' && (
+              <input
+                type="email"
+                value={alertEmail}
+                onChange={(e) => setAlertEmail(e.target.value)}
+                placeholder={(user as any)?.email || 'Recipient email address'}
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:border-indigo-500"
+              />
+            )}
+            <button
+              type="button"
+              onClick={handleCreateAlert}
+              disabled={isSavingAlert || !alertName.trim()}
+              className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
+            >
+              {isSavingAlert ? 'Saving...' : 'Create Alert Subscription'}
+            </button>
+          </div>
+
+          {/* Existing Subscriptions */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Active Subscriptions ({alerts.length})
+            </div>
+            {alerts.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-4 text-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+                No alert subscriptions yet for this search.
+              </p>
+            ) : (
+              alerts.map((al) => (
+                <div
+                  key={al.id}
+                  className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                      {al.name}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 capitalize">
+                      {al.frequency} • {al.channel.replace('_', ' ')}
+                      {typeof al.lastMatchCount === 'number' && ` • Last check: ${al.lastMatchCount} matches`}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={testingAlertId === al.id}
+                      onClick={() => handleTestAlert(al.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 cursor-pointer disabled:opacity-50"
+                      title="Evaluate alert now"
+                    >
+                      <Play size={11} />
+                      <span>{testingAlertId === al.id ? 'Checking...' : 'Test'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAlert(al.id)}
+                      className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                      title="Remove subscription"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setIsAlertsModalOpen(false)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Done
           </button>
         </AuroraModalFooter>
       </AuroraModal>

@@ -265,16 +265,16 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
         setHasExecuted(true);
         setConsoleMessage(`( ${data.rowCount} row(s) affected )\n\nCompletion time: ${new Date().toLocaleTimeString()}\nExecution time: ${data.durationMs} ms`);
       } else {
-        const errMsg = data.error || 'Unknown query execution error.';
+        const errMsg = data.error || 'Could not run this query.';
         setQueryError(errMsg);
         setActiveTab('messages');
-        setConsoleMessage(`Msg 50000, Level 16, State 1\n[Error]: ${errMsg}\n\nCompletion time: ${new Date().toLocaleTimeString()}`);
+        setConsoleMessage(`Query Error: ${errMsg}\n\nCompleted at: ${new Date().toLocaleTimeString()}`);
       }
     } catch (err: any) {
-      const errMsg = err.message || 'Network error executing query.';
+      const errMsg = err.message || 'Network error while running query.';
       setQueryError(errMsg);
       setActiveTab('messages');
-      setConsoleMessage(`[Network Error]: ${errMsg}\n\nCompletion time: ${new Date().toLocaleTimeString()}`);
+      setConsoleMessage(`Connection Error: ${errMsg}\n\nCompleted at: ${new Date().toLocaleTimeString()}`);
     } finally {
       setExecuting(false);
       setCurrentPage(1);
@@ -404,57 +404,59 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
 
   return (
     <div className={cn(
-      "flex w-full overflow-hidden bg-zinc-900 text-zinc-300 font-sans transition-all duration-300",
+      "flex w-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 font-sans transition-all duration-300",
       embedded ? "h-full" : isBuilderFullscreen ? "h-screen" : "h-[calc(100vh-64px)]"
     )}>
-      {/* 1. Object Explorer (Sidebar) */}
-      <div className="w-80 flex flex-col border-r border-zinc-800 bg-zinc-950 select-none">
-        <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-zinc-200 font-bold text-xs tracking-wider uppercase">
-            <button 
-              onClick={() => {
-                setIsBuilderFullscreen(false);
-                if (window.history.length > 1) {
-                  navigate(-1);
-                } else {
-                  navigate('/workspace/settings');
-                }
-              }}
-              className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800 transition-colors cursor-pointer mr-0.5"
-              title="Back to Previous Page"
-            >
-              <ArrowLeft size={14} />
-            </button>
-            <Database size={14} className="text-blue-400" />
-            <span>Object Explorer</span>
+      {/* 1. Data Explorer (Sidebar) */}
+      <div className="w-80 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 select-none">
+        <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200 font-semibold text-xs tracking-tight">
+            {!embedded && (
+              <button 
+                onClick={() => {
+                  setIsBuilderFullscreen(false);
+                  if (window.history.length > 1) {
+                    navigate(-1);
+                  } else {
+                    navigate('/workspace/settings');
+                  }
+                }}
+                className="p-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer mr-0.5"
+                title="Back to Previous Page"
+              >
+                <ArrowLeft size={14} />
+              </button>
+            )}
+            <Database size={14} className="text-indigo-600 dark:text-indigo-400" />
+            <span>Data Explorer</span>
           </div>
           <button 
             onClick={fetchSchema} 
             disabled={schemaLoading}
-            className="text-zinc-500 hover:text-zinc-300 disabled:opacity-50 transition-colors"
+            className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
             title="Refresh Schema"
           >
             <AuroraSpinner size={12} className={cn("animate-spin", !schemaLoading && "hidden")} />
-            {!schemaLoading && <span className="text-[10px] font-bold uppercase tracking-wider">Reload</span>}
+            {!schemaLoading && <span className="text-[11px] font-medium">Refresh</span>}
           </button>
         </div>
 
-        {/* Database Node Briefing */}
-        <div className="px-3 py-2 bg-zinc-900/50 flex items-center gap-2 text-[11px] border-b border-zinc-800/80">
-          <Database size={11} className="text-emerald-400" />
-          <span className="font-semibold text-zinc-400 truncate">
-            {tenant?.name || 'Local'} ({tenant?.slug || 'dev'})
+        {/* Workspace Briefing */}
+        <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-950/60 flex items-center gap-2 text-[11px] border-b border-zinc-200 dark:border-zinc-800/80">
+          <Database size={11} className="text-emerald-600 dark:text-emerald-400" />
+          <span className="font-medium text-zinc-600 dark:text-zinc-400 truncate">
+            {tenant?.name || 'Workspace'}
           </span>
         </div>
 
         {/* Schema Tree Filter */}
-        <div className="p-2 border-b border-zinc-850 relative">
+        <div className="p-2 border-b border-zinc-200 dark:border-zinc-800 relative">
           <input
             type="text"
-            placeholder="Filter tables/columns..."
+            placeholder="Filter tables or modules..."
             value={schemaSearch}
             onChange={(e) => setSchemaSearch(e.target.value)}
-            className="w-full pl-7 pr-7 py-1 bg-zinc-900 border border-zinc-800 rounded text-xs text-zinc-300 focus:outline-none focus:border-zinc-700 placeholder-zinc-600"
+            className="w-full pl-7 pr-7 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-indigo-500 placeholder-zinc-400 dark:placeholder-zinc-500"
           />
           {schemaSearch && (
             <button
@@ -601,48 +603,51 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
       </div>
 
       {/* 2. Main Query Workspace Area */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-zinc-900">
+      <div className="flex-1 flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-950">
         
         {/* Top Control Bar */}
-        <div className="h-11 border-b border-zinc-800 bg-zinc-950 flex items-center px-4 justify-between select-none">
+        <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center px-4 justify-between select-none">
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                setIsBuilderFullscreen(false);
-                if (window.history.length > 1) {
-                  navigate(-1);
-                } else {
-                  navigate('/workspace/settings');
-                }
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 rounded text-xs transition-all cursor-pointer font-medium mr-1.5 shadow-xs"
-              title="Exit Query Explorer and return to previous page"
-            >
-              <ArrowLeft size={13} />
-              <span>Back</span>
-            </button>
-
-            <div className="w-[1px] h-5 bg-zinc-800 mr-1.5" />
+            {!embedded && (
+              <>
+                <button
+                  onClick={() => {
+                    setIsBuilderFullscreen(false);
+                    if (window.history.length > 1) {
+                      navigate(-1);
+                    } else {
+                      navigate('/workspace/settings');
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs transition-all cursor-pointer font-medium"
+                  title="Exit SQL Explorer"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Back</span>
+                </button>
+                <div className="w-[1px] h-5 bg-zinc-200 dark:bg-zinc-800 mx-1" />
+              </>
+            )}
 
             <button
               onClick={() => handleExecuteQuery()}
               disabled={executing || !sqlQuery.trim()}
-              className="flex items-center gap-1.5 px-3 py-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-zinc-800 disabled:text-zinc-500 rounded text-xs text-white font-semibold shadow-sm transition-colors cursor-pointer"
-              title="Execute SQL Query (Ctrl+Enter)"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 rounded-lg text-xs text-white font-medium shadow-xs transition-colors cursor-pointer"
+              title="Run SQL Query (Ctrl+Enter)"
             >
               {executing ? (
                 <AuroraSpinner size={12} />
               ) : (
                 <Play size={12} fill="currentColor" />
               )}
-              <span>Execute</span>
+              <span>Run Query</span>
             </button>
             
-            <div className="w-[1px] h-5 bg-zinc-800 mx-2" />
+            <div className="w-[1px] h-5 bg-zinc-200 dark:bg-zinc-800 mx-1" />
 
             <button
               onClick={() => setSqlQuery('')}
-              className="flex items-center gap-1 px-2.5 py-1 text-zinc-450 hover:text-zinc-200 text-xs rounded transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 text-xs rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Clear Editor"
             >
               <Trash2 size={12} />
@@ -652,14 +657,14 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
             <button
               onClick={handleExportCSV}
               disabled={results.length === 0}
-              className="flex items-center gap-1 px-2.5 py-1 text-zinc-450 hover:text-zinc-200 disabled:text-zinc-700 disabled:cursor-not-allowed text-xs rounded transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed text-xs rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Download results as CSV"
             >
               <Download size={12} />
               <span>Export CSV</span>
             </button>
 
-            <div className="w-[1px] h-5 bg-zinc-800 mx-2" />
+            <div className="w-[1px] h-5 bg-zinc-200 dark:bg-zinc-800 mx-1" />
 
             <button
               onClick={() => {
@@ -668,11 +673,11 @@ export const QueryExplorer = ({ embedded = false }: { embedded?: boolean }) => {
                   state: { prefillSql: sqlQuery }
                 });
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-indigo-400 hover:text-indigo-200 bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-500/30 text-xs rounded-lg transition-all font-medium cursor-pointer shadow-xs"
-              title="Open in Query Studio to save as a reusable dataset"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-indigo-600 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 border border-indigo-200 dark:border-indigo-500/30 text-xs rounded-lg transition-all font-medium cursor-pointer"
+              title="Open in Queries Studio to save and reuse"
             >
               <Sparkles size={12} />
-              <span>Save to Query Studio</span>
+              <span>Save in Queries Studio</span>
             </button>
           </div>
 

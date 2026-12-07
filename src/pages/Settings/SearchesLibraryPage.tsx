@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, Plus, Trash2, Eye, Layers, 
-  Sliders, Database, X
+  Sliders, Database, X, Copy, AlertTriangle
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -10,7 +10,7 @@ import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { SearchBuilder } from '../../components/Builders/SearchBuilder/SearchBuilder';
 import { QueryBuilder } from '../../components/Builders/QueryBuilder/QueryBuilder';
 import { SearchRenderer } from '../../components/Search/SearchRenderer';
@@ -18,18 +18,24 @@ import { Modal } from '../../components/UI/TabsAndModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { SavedSearchEntity } from '../../types/searchBuilder';
-import { fetchSavedSearches, deleteSavedSearch } from '../../services/searchService';
+import {
+  fetchSavedSearches,
+  deleteSavedSearch,
+  saveSavedSearch,
+  fetchSearchDependencies,
+} from '../../services/searchService';
 import { TrashService } from '../../services/trashService';
 
 export const SearchesLibraryPage: React.FC = () => {
   const navigate = useNavigate();
   const { tenant } = usePlatform();
   const { session } = useAuth();
-  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || 'dev-token';
-  const tenantId = tenant?.id || 't1';
+  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
+  const tenantId = tenant?.id || '';
 
   const [searches, setSearches] = useState<SavedSearchEntity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const [filter, setFilter] = useState<'all' | 'published' | 'draft'>('all');
 
@@ -38,6 +44,7 @@ export const SearchesLibraryPage: React.FC = () => {
   const [selectedSearch, setSelectedSearch] = useState<SavedSearchEntity | null>(null);
   const [previewSearch, setPreviewSearch] = useState<SavedSearchEntity | null>(null);
   const [searchToDelete, setSearchToDelete] = useState<SavedSearchEntity | null>(null);
+  const [deleteDepsCount, setDeleteDepsCount] = useState<number>(0);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Query Builder Bridge State
@@ -45,12 +52,15 @@ export const SearchesLibraryPage: React.FC = () => {
   const [queryBuilderPrefill, setQueryBuilderPrefill] = useState<{ sql: string; search: SavedSearchEntity } | null>(null);
 
   const loadSearches = async () => {
+    if (!tenantId) return;
     setLoading(true);
+    setLoadError(null);
     try {
-      const data = await fetchSavedSearches(tenantId, token);
+      const data = await fetchSavedSearches(tenantId, token, { includeDrafts: true });
       setSearches(data || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load searches:', err);
+      setLoadError(err.message || 'Unable to load searches. Please try again.');
       setSearches([]);
     } finally {
       setLoading(false);
@@ -71,9 +81,38 @@ export const SearchesLibraryPage: React.FC = () => {
     setPreviewSearch(search);
   };
 
+  const handleDuplicateClick = async (e: React.MouseEvent, search: SavedSearchEntity) => {
+    e.stopPropagation();
+    try {
+      const copyPayload: Partial<SavedSearchEntity> = {
+        name: `${search.name} (Copy)`,
+        description: search.description,
+        category: search.category,
+        tags: search.tags,
+        iconName: search.iconName,
+        isSearchEnabled: true,
+        scopeType: search.scopeType,
+        targetModuleIds: search.targetModuleIds,
+        searchConfig: search.searchConfig,
+        columnsConfig: search.columnsConfig,
+        allowedRoleIds: search.allowedRoleIds,
+        status: 'DRAFT',
+      };
+      await saveSavedSearch(copyPayload, tenantId, token);
+      toast.success(`Duplicated "${search.name}" as a draft`);
+      loadSearches();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to duplicate search');
+    }
+  };
+
   const handleDeleteClick = (e: React.MouseEvent, search: SavedSearchEntity) => {
     e.stopPropagation();
     setSearchToDelete(search);
+    setDeleteDepsCount(0);
+    fetchSearchDependencies(search.id, tenantId, token)
+      .then((res) => setDeleteDepsCount(res.count || 0))
+      .catch(() => setDeleteDepsCount(0));
   };
 
   const confirmDelete = async () => {
@@ -119,7 +158,7 @@ export const SearchesLibraryPage: React.FC = () => {
       {/* Standardized Full-Width PageHeader matching Queries, Forms, Queues, Sites */}
       <PageHeader
         title="Searches"
-        description="Centralized hub for designing, parameterizing, and managing self-service cross-module searches for business users."
+        description="Create and manage reusable searches across your Modules with custom filters, columns, and role-based access."
         actions={
           <div className="flex items-center gap-3">
             <Button
@@ -189,24 +228,34 @@ export const SearchesLibraryPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Error Banner */}
+        {loadError && (
+          <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <AlertTriangle size={15} />
+              <span>{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadSearches}
+              className="px-3 py-1 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100/60 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Searches Cards Grid or Empty State */}
         {loading ? (
-          <BuilderLibraryGrid>
-            {Array.from({ length: 8 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
-              />
-            ))}
-          </BuilderLibraryGrid>
+          <BuilderLibraryLoader icon={Search} label="Loading searches..." />
         ) : filteredSearches.length === 0 ? (
           <EmptyState
             icon={Search}
-            title={keyword ? "No searches match your keyword" : "No searches configured yet"}
+            title={keyword ? "No searches match your keyword" : "No searches yet"}
             description={
               keyword 
-                ? "Try searching for a different keyword or reset your filters." 
-                : "Design your first cross-module search with dynamic filters so business users can query records and files allocated to them without writing SQL."
+                ? "Try a different keyword or reset your filters." 
+                : "Create your first search so team members can find and filter records across Modules without writing queries."
             }
             action={{
               label: "Create Search",
@@ -248,9 +297,17 @@ export const SearchesLibraryPage: React.FC = () => {
                         type="button"
                         onClick={(e) => handlePreviewClick(e, search)}
                         className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                        title="Test Consumer Search"
+                        title="Preview Search"
                       >
                         <Eye size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDuplicateClick(e, search)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        title="Duplicate Search"
+                      >
+                        <Copy size={13} />
                       </button>
                       <button
                         type="button"
@@ -353,14 +410,18 @@ export const SearchesLibraryPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Confirmation Modal with Where-Used Impact Awareness */}
       {searchToDelete && (
         <DeleteConfirmationModal
           isOpen={Boolean(searchToDelete)}
           onClose={() => setSearchToDelete(null)}
           onConfirm={confirmDelete}
           title={`Delete "${searchToDelete.name}"`}
-          description="Are you sure you want to delete this business search? Any embedded workspace widgets or reports referencing this search will be affected."
+          description={
+            deleteDepsCount > 0
+              ? `Warning: This search is currently referenced in ${deleteDepsCount} live ${deleteDepsCount === 1 ? 'location' : 'locations'} (Workspace Pages, Reports, KPIs, or Automations). Deleting it will break those views.`
+              : 'Are you sure you want to delete this search? You can restore it from the Recycling Bin if needed.'
+          }
           isDeleting={isDeleting}
         />
       )}

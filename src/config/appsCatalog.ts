@@ -177,6 +177,17 @@ export const AURORA_APPS: AppItem[] = [
     isCore: true,
     status: 'active'
   },
+  {
+    id: 'qa-hub',
+    label: 'QA Hub',
+    iconName: 'FlaskConical',
+    description: 'Docked process recorder, guided UAT test runs, screen recordings and sign-offs',
+    color: 'text-violet-500',
+    to: '/workspace/apps/qa-hub',
+    category: 'Creation & Tools',
+    isCore: true,
+    status: 'active'
+  },
 
   // Productivity & Content
   {

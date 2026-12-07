@@ -91,6 +91,12 @@ model Tenant {
   serviceDeskWrapUps     ServiceDeskWrapUp[]
   serviceDeskCannedResponses ServiceDeskCannedResponse[]
   serviceDeskFeedbackCases   ServiceDeskFeedbackCase[]
+  testSuites                 TestSuite[]
+  testCases                  TestCase[]
+  testAuthProfiles           TestAuthProfile[]
+  testRuns                   TestRun[]
+  testStepResults            TestStepResult[]
+  testRecordings             TestRecording[]
 
   @@map("tenants")
 }
@@ -917,6 +923,7 @@ model GlobalList {
   name        String
   description String?
   columns     Json?
+  config      Json?            @default("{}")
   isSystem    Boolean          @default(false) @map("is_system")
   createdAt   DateTime         @default(now()) @map("created_at")
   items       GlobalListItem[]
@@ -927,16 +934,21 @@ model GlobalList {
 }
 
 model GlobalListItem {
-  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listId    String     @map("list_id") @db.Uuid
-  tenantId  String     @map("tenant_id")
-  data      Json
-  sortOrder Int        @default(0) @map("sort_order")
-  isActive  Boolean    @default(true) @map("is_active")
-  validFrom DateTime   @default(now()) @map("valid_from")
-  validTo   DateTime?  @map("valid_to")
-  list      GlobalList @relation(fields: [listId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listId      String     @map("list_id") @db.Uuid
+  tenantId    String     @map("tenant_id")
+  lineageId   String?    @map("lineage_id") @db.Uuid
+  data        Json
+  sortOrder   Int        @default(0) @map("sort_order")
+  isActive    Boolean    @default(true) @map("is_active")
+  isSystemRow Boolean    @default(false) @map("is_system_row")
+  validFrom   DateTime   @default(now()) @map("valid_from")
+  validTo     DateTime?  @map("valid_to")
+  changedBy   String?    @map("changed_by")
+  changeNote  String?    @map("change_note")
+  list        GlobalList @relation(fields: [listId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
+  @@index([listId, tenantId, lineageId, validFrom(sort: Desc)])
   @@map("global_list_items")
 }
 
@@ -3099,6 +3111,189 @@ model ServiceDeskCannedResponse {
   @@unique([tenantId, shortcut])
   @@index([tenantId, category])
   @@map("service_desk_canned_responses")
+}
+
+// =========================================================================
+// TEST STUDIO & QA HUB
+// =========================================================================
+
+model TestAuthProfile {
+  id               String      @id @default(cuid())
+  tenantId         String      @map("tenant_id")
+  name             String
+  description      String?     @db.Text
+  targetType       String      @default("AURORA_APP") @map("target_type") // "AURORA_APP" | "EXTERNAL_URL"
+  authType         String      @default("AURORA_SESSION") @map("auth_type") // "AURORA_SESSION" | "BASIC" | "BEARER" | "FORM_LOGIN" | "COOKIES" | "CUSTOM_HEADERS"
+  encryptedPayload String      @map("encrypted_payload") @db.Text
+  keyHint          String      @default("****") @map("key_hint")
+  createdBy        String?     @map("created_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  suites           TestSuite[]
+
+  @@index([tenantId, targetType])
+  @@map("test_auth_profiles")
+}
+
+model TestSuite {
+  id             String           @id @default(cuid())
+  tenantId       String           @map("tenant_id")
+  environment    String           @default("DEV") // "DEV" | "QA" | "UAT" | "PROD"
+  name           String
+  description    String?          @db.Text
+  category       String           @default("General")
+  targetType     String           @default("AURORA_APP") @map("target_type") // "AURORA_APP" | "EXTERNAL_URL"
+  baseUrl        String?          @map("base_url")
+  solutionId     String?          @map("solution_id")
+  linkedModuleId String?          @map("linked_module_id")
+  authProfileId  String?          @map("auth_profile_id")
+  tags           Json             @default("[]")
+  isDeployGate   Boolean          @default(false) @map("is_deploy_gate")
+  prodSafe       Boolean          @default(false) @map("prod_safe")
+  scheduleCron   String?          @map("schedule_cron")
+  status         String           @default("ACTIVE") // "ACTIVE" | "DRAFT" | "ARCHIVED"
+  createdBy      String?          @map("created_by")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  authProfile    TestAuthProfile? @relation(fields: [authProfileId], references: [id], onDelete: SetNull)
+  testCases      TestCase[]
+  runs           TestRun[]
+
+  @@index([tenantId, environment, status])
+  @@index([tenantId, solutionId])
+  @@index([tenantId, targetType])
+  @@map("test_suites")
+}
+
+model TestCase {
+  id            String           @id @default(cuid())
+  tenantId      String           @map("tenant_id")
+  suiteId       String           @map("suite_id")
+  key           String           // e.g. "TC-001"
+  title         String
+  description   String?          @db.Text
+  mode          String           @default("AUTOMATED_UI") // "MANUAL" | "AUTOMATED_UI" | "API_WORKFLOW" | "HYBRID"
+  priority      String           @default("MEDIUM") // "CRITICAL" | "HIGH" | "MEDIUM" | "LOW"
+  status        String           @default("ACTIVE") // "ACTIVE" | "DRAFT" | "DEPRECATED"
+  preconditions String?          @db.Text
+  steps         Json             @default("[]")
+  dataset       Json             @default("[]")
+  tags          Json             @default("[]")
+  version       Int              @default(1)
+  orderIndex    Int              @default(0) @map("order_index")
+  createdBy     String?          @map("created_by")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  suite         TestSuite        @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  stepResults   TestStepResult[]
+  recordings    TestRecording[]
+
+  @@unique([tenantId, key])
+  @@index([tenantId, suiteId, orderIndex])
+  @@index([tenantId, mode])
+  @@map("test_cases")
+}
+
+model TestRun {
+  id              String           @id @default(cuid())
+  tenantId        String           @map("tenant_id")
+  suiteId         String           @map("suite_id")
+  environment     String           @default("DEV")
+  triggerSource   String           @default("MANUAL") @map("trigger_source") // "MANUAL" | "SCHEDULE" | "DEPLOY_GATE" | "API"
+  runnerMode      String           @default("MANUAL") @map("runner_mode") // "LOCAL" | "REMOTE" | "IN_APP" | "MANUAL"
+  status          String           @default("QUEUED") // "QUEUED" | "RUNNING" | "PASSED" | "FAILED" | "BLOCKED" | "CANCELLED"
+  totalCases      Int              @default(0) @map("total_cases")
+  passedCases     Int              @default(0) @map("passed_cases")
+  failedCases     Int              @default(0) @map("failed_cases")
+  blockedCases    Int              @default(0) @map("blocked_cases")
+  skippedCases    Int              @default(0) @map("skipped_cases")
+  durationMs      Int?             @map("duration_ms")
+  startedAt       DateTime?        @map("started_at")
+  completedAt     DateTime?        @map("completed_at")
+  triggeredBy     String?          @map("triggered_by")
+  triggeredByName String?          @map("triggered_by_name")
+  signOffStatus   String           @default("NONE") @map("sign_off_status") // "NONE" | "PENDING" | "APPROVED" | "REJECTED"
+  signedOffBy     String?          @map("signed_off_by")
+  signedOffByName String?          @map("signed_off_by_name")
+  signedOffAt     DateTime?        @map("signed_off_at")
+  signOffNotes    String?          @map("sign_off_notes") @db.Text
+  metadata        Json?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  suite           TestSuite        @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  stepResults     TestStepResult[]
+  recordings      TestRecording[]
+
+  @@index([tenantId, environment, createdAt])
+  @@index([tenantId, suiteId, createdAt])
+  @@index([tenantId, status])
+  @@map("test_runs")
+}
+
+model TestStepResult {
+  id                   String   @id @default(cuid())
+  tenantId             String   @map("tenant_id")
+  runId                String   @map("run_id")
+  testCaseId           String   @map("test_case_id")
+  stepIndex            Int      @map("step_index")
+  stepTitle            String?  @map("step_title")
+  action               String?
+  status               String   @default("PENDING") // "PASSED" | "FAILED" | "BLOCKED" | "SKIPPED" | "PENDING"
+  expectedResult       String?  @map("expected_result") @db.Text
+  actualResult         String?  @map("actual_result") @db.Text
+  errorMessage         String?  @map("error_message") @db.Text
+  durationMs           Int?     @map("duration_ms")
+  screenshotUrl        String?  @map("screenshot_url")
+  videoOffsetMs        Int?     @map("video_offset_ms")
+  linkedDefectRecordId String?  @map("linked_defect_record_id")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run                  TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  testCase             TestCase @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, runId, testCaseId, stepIndex])
+  @@map("test_step_results")
+}
+
+model TestRecording {
+  id                  String    @id @default(cuid())
+  tenantId            String    @map("tenant_id")
+  testCaseId          String?   @map("test_case_id")
+  runId               String?   @map("run_id")
+  title               String
+  targetType          String    @default("AURORA_APP") @map("target_type")
+  targetUrl           String?   @map("target_url")
+  mediaUrl            String?   @map("media_url")
+  thumbnailUrl        String?   @map("thumbnail_url")
+  mimeType            String    @default("video/webm") @map("mime_type")
+  durationMs          Int?      @map("duration_ms")
+  fileSizeBytes       Int?      @map("file_size_bytes")
+  stepTimestamps      Json      @default("[]") @map("step_timestamps")
+  viewport            Json?
+  pinnedForCompliance Boolean   @default(false) @map("pinned_for_compliance")
+  expiresAt           DateTime? @map("expires_at")
+  createdBy           String?   @map("created_by")
+  createdByName       String?   @map("created_by_name")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  testCase            TestCase? @relation(fields: [testCaseId], references: [id], onDelete: SetNull)
+  run                 TestRun?  @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, expiresAt])
+  @@index([tenantId, testCaseId])
+  @@map("test_recordings")
 }
 
 

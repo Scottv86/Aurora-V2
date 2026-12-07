@@ -1,8 +1,6 @@
 import React, { useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { Field } from '../../types/versionControl';
-import { CompactAIAssistantView } from '../WorkspaceApps/CompactAIAssistantView';
-import { useRegisterActiveEntity } from '../../context/ActiveEntityContext';
+import { StudioAICopilotDrawer } from '../Builders/Common/StudioAICopilotDrawer';
 
 interface BuilderAICopilotDrawerProps {
   isOpen: boolean;
@@ -31,6 +29,10 @@ const TAB_CONTEXT_LABELS: Record<string, string> = {
   preview: 'Preview',
 };
 
+/**
+ * Module Studio adapter over the shared StudioAICopilotDrawer so
+ * Module Studio, Brand Studio, and all future Studios share one AI sidebar.
+ */
 export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
   isOpen,
   onClose,
@@ -48,7 +50,7 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
 
   const moduleEntityContext = useMemo(
     () => ({
-      domain: 'module_builder' as any,
+      domain: 'module_builder',
       id: moduleId || 'new',
       title: moduleName || 'Custom Module',
       status: 'EDITING',
@@ -60,46 +62,25 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
       keyAttributes: {
         fieldsCount: layout.length,
         tabsCount: tabs.length,
-        tabs: tabs.map(t => `${t.label || t.id} (id=${t.id})`).join(', '),
+        tabs: tabs.map((t) => `${t.label || t.id} (id=${t.id})`).join(', '),
         fields: layout
           .slice(0, 60)
-          .map(f => `${f.label || f.name} (${f.type}, id=${f.id})`)
+          .map((f) => `${f.label || f.name} (${f.type}, id=${f.id})`)
           .join('; '),
       },
     }),
     [moduleId, moduleName, activeContextLabel, layout, tabs]
   );
 
-  useRegisterActiveEntity(moduleEntityContext, {
-    enabled: isOpen,
-    priority: 20,
-  });
-
   return (
-    <AnimatePresence initial={false}>
-      {isOpen && (
-        <motion.aside
-          key="copilot-panel"
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width, opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={isResizing ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-          className={
-            overlayMode
-              ? "absolute right-0 top-0 bottom-0 z-30 shrink-0 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col h-full overflow-hidden shadow-2xl shadow-black/15 dark:shadow-black/50"
-              : "relative shrink-0 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col h-full overflow-hidden"
-          }
-        >
-          {onStartResize && (
-            <div
-              onMouseDown={onStartResize}
-              className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-indigo-500/40 active:bg-indigo-500/60 transition-colors z-30"
-              title="Drag to resize AI Assistant"
-            />
-          )}
-          <CompactAIAssistantView compactLevel="side" onClose={onClose} />
-        </motion.aside>
-      )}
-    </AnimatePresence>
+    <StudioAICopilotDrawer
+      isOpen={isOpen}
+      onClose={onClose}
+      entityContext={moduleEntityContext}
+      width={width}
+      isResizing={isResizing}
+      overlayMode={overlayMode}
+      onStartResize={onStartResize}
+    />
   );
 };

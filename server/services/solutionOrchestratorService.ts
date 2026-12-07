@@ -421,7 +421,20 @@ export async function buildEcosystemManifest(
   let globalLists: Array<{ id: string; name: string; sampleValues: string[] }> = [];
   let teams: Array<{ id: string; name: string }> = [];
   let positions: Array<{ id: string; title: string; parentId?: string | null }> = [];
-  let brandKits: Array<{ id: string; name: string; primaryColor?: string }> = [];
+  let brandKits: Array<{
+    id: string;
+    name: string;
+    isDefault?: boolean;
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+    headingFont?: string;
+    bodyFont?: string;
+    themeMode?: string;
+    tone?: string;
+    tagline?: string;
+    brandLock?: { lockColors?: boolean; lockFonts?: boolean };
+  }> = [];
   let knowledgeBase: Array<{ title: string; category?: string; summary?: string }> = [];
   let driveSops: Array<{ id: string; name: string; category?: string; folderPath?: string }> = [];
   let tenantProfile: Record<string, any> = {};
@@ -527,12 +540,30 @@ export async function buildEcosystemManifest(
         const rows = await brandModel.findMany({
           where: { tenantId },
           take: 5,
-          select: { id: true, name: true, colors: true },
+          select: {
+            id: true,
+            name: true,
+            isDefault: true,
+            colors: true,
+            typography: true,
+            styling: true,
+            voiceAndTone: true,
+            metadata: true,
+          },
         });
         brandKits = (rows || []).map((b: any) => ({
           id: b.id,
           name: b.name,
+          isDefault: Boolean(b.isDefault),
           primaryColor: b.colors?.primary,
+          secondaryColor: b.colors?.secondary,
+          accentColor: b.colors?.accent,
+          headingFont: b.typography?.headingFont,
+          bodyFont: b.typography?.bodyFont,
+          themeMode: b.styling?.themeMode,
+          tone: b.voiceAndTone?.tone,
+          tagline: b.voiceAndTone?.tagline,
+          brandLock: b.metadata?.brandLock,
         }));
       }
     })(),

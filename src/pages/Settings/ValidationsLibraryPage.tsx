@@ -12,7 +12,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 
 import { EmptyState } from '../../components/UI/EmptyState';
 import { builderCache } from '../../utils/builderCache';
@@ -193,14 +193,7 @@ export const ValidationsLibraryPage: React.FC = () => {
 
         {/* Compact Google-style Grid */}
         {loading ? (
-          <BuilderLibraryGrid>
-            {Array.from({ length: 8 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
-              />
-            ))}
-          </BuilderLibraryGrid>
+          <BuilderLibraryLoader icon={ShieldCheck} label="Loading rules..." />
         ) : filteredRulesets.length === 0 ? (
           <EmptyState
             icon={ShieldCheck}

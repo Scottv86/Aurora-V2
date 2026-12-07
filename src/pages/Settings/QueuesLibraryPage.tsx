@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
 import { Modal } from '../../components/UI/TabsAndModal';
@@ -582,7 +582,9 @@ export const QueuesLibraryPage: React.FC = () => {
         </div>
 
         {/* Compact Google-Style Cards Grid */}
-        {loading ? null : filteredQueues.length === 0 ? (
+        {loading ? (
+          <BuilderLibraryLoader icon={ListOrdered} label="Loading queues..." />
+        ) : filteredQueues.length === 0 ? (
           <EmptyState
             icon={ListOrdered}
             title="No queues found"

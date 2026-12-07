@@ -688,6 +688,7 @@ router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
       posRegistersCount,
       catalogItemsCount,
       webhooksCount,
+      testSuitesCount,
     ] = await Promise.all([
       safe(globalPrisma.solutionBlueprint.count({ where: { tenantId } }), 0),
       safe(globalPrisma.brandKit.count({ where: { tenantId } }), 0),
@@ -699,8 +700,8 @@ router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
         [] as Array<{ id: string; type: string; enabled: boolean; config: any }>
       ),
       safe(globalPrisma.globalList.count({ where: { tenantId } }), 0),
-      safe(globalPrisma.savedQuery.count({ where: { tenantId } }), 0),
-      safe(globalPrisma.savedView.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.savedQuery.count({ where: { tenantId, isSearchEnabled: false, category: { not: '__SQL_SNIPPET__' } } }), 0),
+      safe(globalPrisma.savedQuery.count({ where: { tenantId, isSearchEnabled: true } }), 0),
       safe(globalPrisma.kpiDefinition.count({ where: { tenantId } }), 0),
       safe(globalPrisma.validationRuleset.count({ where: { tenantId } }), 0),
       safe(globalPrisma.permissionGroup.count({ where: { tenantId } }), 0),
@@ -756,6 +757,7 @@ router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
       safe(globalPrisma.posRegister.count({ where: { tenantId } }), 0),
       safe(globalPrisma.catalogItem.count({ where: { tenantId } }), 0),
       safe(globalPrisma.webhookSubscription.count({ where: { tenantId } }), 0),
+      safe(globalPrisma.testSuite.count({ where: { tenantId, status: { not: 'ARCHIVED' } } }), 0),
     ]);
 
     const recordModules = modulesList.filter((m) => m.type !== 'PAGE');
@@ -810,6 +812,7 @@ router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
         posRegisters: posRegistersCount,
         pricingItems: catalogItemsCount,
         webhooks: webhooksCount,
+        testSuites: testSuitesCount,
       },
       ai: {
         byokKeyCount: activeAIKeys.length,

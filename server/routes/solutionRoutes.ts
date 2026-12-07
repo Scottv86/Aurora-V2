@@ -1,6 +1,7 @@
 import express from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
+import { compileSearchToSql } from './searchRoutes';
 import { orchestrateSolutionReuseFirst, buildEcosystemManifest } from '../services/solutionOrchestratorService';
 import { auditAndRepairSolutionDraft } from '../services/solutionCriticService';
 import { DocumentAiService } from '../services/documentAiService';
@@ -1317,21 +1318,81 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
       }
     }
 
-    // 1. Provision Global Picklists (GlobalList Table)
+    // 1. Provision Global Lists (GlobalList + GlobalListItem tables — supports full multi-column & legacy options[])
     const picklistArtifacts = artifacts.filter((a: any) => a.type === 'GLOBAL_LIST');
     for (const pArt of picklistArtifacts) {
       try {
-        const options = pArt.content?.options || ['Standard Support', 'Enterprise SLA'];
-        if (db.globalList) {
-          await db.globalList.upsert({
-            where: { id: `glist_${pArt.id}` },
-            update: { name: pArt.name, values: options },
-            create: { id: `glist_${pArt.id}`, tenantId, name: pArt.name, category: 'General', values: options }
-          });
-          provisionedResources.push(`Global Picklist: ${pArt.name}`);
+        const content = pArt.content || {};
+        const listName = (pArt.name || content.name || 'Untitled List').trim();
+        const listDesc = pArt.description || content.description || null;
+
+        let columns: any[] = Array.isArray(content.columns) && content.columns.length > 0
+          ? content.columns
+          : [{ id: 'col_label', name: 'Name', type: 'text', required: true }];
+
+        let itemRows: Record<string, any>[] = [];
+        if (Array.isArray(content.items) && content.items.length > 0) {
+          itemRows = content.items.map((row: any) =>
+            row && typeof row === 'object' && row.data && typeof row.data === 'object' ? row.data : (row || {})
+          );
+        } else if (Array.isArray(content.options) && content.options.length > 0) {
+          const primaryColId = columns[0].id;
+          itemRows = content.options.map((opt: any) =>
+            typeof opt === 'string' ? { [primaryColId]: opt } : opt
+          );
         }
+
+        const existingList = await globalPrisma.globalList.findFirst({
+          where: { tenantId, name: listName },
+        });
+
+        const listConfig = content.config && typeof content.config === 'object' ? content.config : { governanceMode: 'standard' };
+
+        const liveList = await globalPrisma.$transaction(async (tx) => {
+          const target = existingList
+            ? await tx.globalList.update({
+                where: { id_tenantId: { id: existingList.id, tenantId } },
+                data: { description: listDesc, columns, config: listConfig },
+              })
+            : await tx.globalList.create({
+                data: {
+                  tenantId,
+                  name: listName,
+                  description: listDesc,
+                  columns,
+                  config: listConfig,
+                  isSystem: false,
+                },
+              });
+
+          if (!existingList && itemRows.length > 0) {
+            const now = new Date();
+            await tx.globalListItem.createMany({
+              data: itemRows.map((rowData: any, idx: number) => {
+                const vf = rowData?.valid_from ? new Date(rowData.valid_from) : now;
+                const vt = rowData?.valid_to ? new Date(rowData.valid_to) : null;
+                return {
+                  listId: target.id,
+                  tenantId,
+                  data: rowData?.data && typeof rowData.data === 'object' ? rowData.data : rowData,
+                  sortOrder: idx,
+                  isActive: true,
+                  isSystemRow: Boolean(rowData?.is_system_row),
+                  validFrom: isNaN(vf.getTime()) ? now : vf,
+                  validTo: vt && !isNaN(vt.getTime()) ? vt : null,
+                  changedBy: 'Solution Studio',
+                  changeNote: 'Deployed from Solution Studio',
+                };
+              }),
+            });
+          }
+          return target;
+        });
+
+        draftToLiveId.set(pArt.id, liveList.id);
+        provisionedResources.push(`Global List: ${listName}`);
       } catch (e) {
-        console.warn(`[SolutionDeployer] Picklist error for ${pArt.name}:`, e);
+        console.warn(`[SolutionDeployer] List error for ${pArt.name}:`, e);
       }
     }
 
@@ -1563,47 +1624,95 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
         const brandKitModel: any = (db as any).brandKit || globalPrisma.brandKit;
         if (brandKitModel) {
           const brandSlug = bContent.slug || bArt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `brand-${bArt.id}`;
+          const defaultColors = {
+            primary: '#4f46e5',
+            secondary: '#0ea5e9',
+            accent: '#6366f1',
+            background: '#ffffff',
+            surface: '#f8fafc',
+            text: '#0f172a',
+            muted: '#64748b',
+            border: '#e2e8f0',
+            success: '#10b981',
+            warning: '#f59e0b',
+            danger: '#ef4444',
+            info: '#0ea5e9',
+            dark: {
+              primary: '#6366f1',
+              background: '#18181b',
+              surface: '#09090b',
+              text: '#fafafa',
+              muted: '#a1a1aa',
+              border: '#27272a',
+            },
+            chartPalette: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
+          };
+          const defaultTypeScale = {
+            h1: { size: '28px', weight: 800, lineHeight: '1.2', letterSpacing: '-0.02em', transform: 'none' },
+            h2: { size: '20px', weight: 700, lineHeight: '1.3', letterSpacing: '-0.01em', transform: 'none' },
+            h3: { size: '15px', weight: 600, lineHeight: '1.4', letterSpacing: '0em', transform: 'none' },
+            body: { size: '13px', weight: 400, lineHeight: '1.6', letterSpacing: '0em', transform: 'none' },
+            label: { size: '11px', weight: 600, lineHeight: '1.3', letterSpacing: '0.04em', transform: 'uppercase' },
+          };
           const brandData = {
             name: bArt.name || bContent.name || 'Brand Identity',
             slug: brandSlug,
             description: bArt.description || bContent.description || 'Enterprise Brand Kit provisioned by Solution Builder',
             isDefault: Boolean(bContent.isDefault),
             assets: bContent.assets || {},
-            colors: bContent.colors || {
-              primary: '#6366f1',
-              secondary: '#4f46e5',
-              accent: '#ec4899',
-              background: '#ffffff',
-              surface: '#f8fafc',
-              text: '#0f172a',
-              muted: '#64748b',
-              border: '#e2e8f0',
-              chartPalette: ['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
+            colors: {
+              ...defaultColors,
+              ...(bContent.colors || {}),
+              dark: { ...defaultColors.dark, ...(bContent.colors?.dark || {}) },
             },
-            typography: bContent.typography || {
+            typography: {
               headingFont: 'Plus Jakarta Sans',
               bodyFont: 'Inter',
               monoFont: 'JetBrains Mono',
-              fontSizeScale: 'medium'
+              fontSizeScale: 'medium',
+              ...(bContent.typography || {}),
+              scale: {
+                h1: { ...defaultTypeScale.h1, ...(bContent.typography?.scale?.h1 || {}) },
+                h2: { ...defaultTypeScale.h2, ...(bContent.typography?.scale?.h2 || {}) },
+                h3: { ...defaultTypeScale.h3, ...(bContent.typography?.scale?.h3 || {}) },
+                body: { ...defaultTypeScale.body, ...(bContent.typography?.scale?.body || {}) },
+                label: { ...defaultTypeScale.label, ...(bContent.typography?.scale?.label || {}) },
+              },
             },
-            styling: bContent.styling || {
+            styling: {
               borderRadius: '12px',
               buttonStyle: 'rounded',
+              buttonFill: 'solid',
+              buttonUppercase: false,
+              inputStyle: 'outlined',
+              badgeStyle: 'soft',
+              badgeShape: 'pill',
+              tableStriping: 'none',
+              tableHeaderStyle: 'tinted',
               elevation: 'subtle',
+              borderWeight: 'subtle',
+              themeMode: 'light',
+              neutralPreset: 'slate',
               headerLayout: 'top_right',
-              navLinkStyle: 'underline'
+              headerSurface: 'light',
+              navLinkStyle: 'underline',
+              loginLayout: 'split',
+              documentHeaderAlign: 'split',
+              ...(bContent.styling || {}),
             },
-            voiceAndTone: bContent.voiceAndTone || {
+            voiceAndTone: {
               tone: 'Professional & Modern',
               boilerplate: `${bArt.name} delivers modern workflows and platform excellence.`,
               tagline: 'Modern Platform Excellence',
               prohibitedWords: ['synergy', 'disruptive'],
-              audiencePersona: 'Enterprise operators and stakeholders'
+              audiencePersona: 'Enterprise operators and stakeholders',
+              ...(bContent.voiceAndTone || {}),
             },
-            emailDefaults: bContent.emailDefaults || {
+            emailDefaults: {
               signatureTemplate: 'standard',
               disclaimer: 'This email is confidential and intended solely for the recipient.',
-              socialLinks: {}
+              socialLinks: {},
+              ...(bContent.emailDefaults || {}),
             },
             metadata: {
               ...(bContent.metadata || {}),
@@ -1611,6 +1720,10 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               artifactId: bArt.id
             }
           };
+
+          if (brandData.isDefault) {
+            await brandKitModel.updateMany({ where: { tenantId, isDefault: true }, data: { isDefault: false } });
+          }
 
           const existing = await brandKitModel.findFirst({
             where: { tenantId, OR: [{ id: `brand_${bArt.id}` }, { slug: brandSlug }] }
@@ -1645,21 +1758,48 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
         const queryModel: any = (db as any).savedQuery || globalPrisma.savedQuery;
         if (queryModel) {
           const searchSlug = sContent.slug || sArt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `search-${sArt.id}`;
+          const resolvedModuleIds = Array.isArray(sContent.targetModuleIds)
+            ? sContent.targetModuleIds.map((mid: string) => draftToLiveId.get(mid) || mid)
+            : [];
+          const rawSearchConfig = sContent.searchConfig && typeof sContent.searchConfig === 'object' ? sContent.searchConfig : {};
+          const resolvedAliases = Array.isArray(rawSearchConfig.fieldAliases)
+            ? rawSearchConfig.fieldAliases.map((alias: any) => ({
+                ...alias,
+                mappings: Array.isArray(alias.mappings)
+                  ? alias.mappings.map((m: any) => ({
+                      ...m,
+                      moduleId: draftToLiveId.get(m.moduleId) || m.moduleId,
+                    }))
+                  : [],
+              }))
+            : [];
+          const resolvedSearchConfig = {
+            ...rawSearchConfig,
+            ...(resolvedAliases.length > 0 ? { fieldAliases: resolvedAliases } : {}),
+          };
+          const resolvedSql =
+            sContent.sql ||
+            compileSearchToSql({
+              scopeType: sContent.scopeType || 'MULTI_MODULE',
+              targetModuleIds: resolvedModuleIds,
+              exposedControls: resolvedSearchConfig.exposedControls || [],
+              fieldAliases: resolvedAliases,
+              entityTarget: resolvedSearchConfig.entityTarget || 'records',
+              defaultSort: resolvedSearchConfig.defaultSort,
+            });
           const searchData = {
             name: sArt.name || sContent.name || 'Federated Search',
             slug: searchSlug,
-            description: sArt.description || sContent.description || 'Federated cross-module search provisioned by Solution Builder',
+            description: sArt.description || sContent.description || 'Cross-module search provisioned by Solution Studio',
             category: sContent.category || 'Operations',
             tags: Array.isArray(sContent.tags) ? sContent.tags : ['solution', 'search'],
             iconName: sContent.iconName || 'Search',
             isSearchEnabled: true,
             scopeType: sContent.scopeType || 'MULTI_MODULE',
-            targetModuleIds: Array.isArray(sContent.targetModuleIds)
-              ? sContent.targetModuleIds.map((mid: string) => draftToLiveId.get(mid) || mid)
-              : [],
-            searchConfig: sContent.searchConfig || {},
+            targetModuleIds: resolvedModuleIds,
+            searchConfig: resolvedSearchConfig,
             allowedRoleIds: Array.isArray(sContent.allowedRoleIds) ? sContent.allowedRoleIds : [],
-            sql: sContent.sql || '',
+            sql: resolvedSql,
             parameters: Array.isArray(sContent.parameters) ? sContent.parameters : [],
             columnsConfig: Array.isArray(sContent.columnsConfig) ? sContent.columnsConfig : [],
             status: sContent.status || 'PUBLISHED',
@@ -1701,36 +1841,61 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
         const qContent = qArt.content || {};
         const queryModel: any = (db as any).savedQuery || globalPrisma.savedQuery;
         if (queryModel) {
-          const querySlug = (qArt.name || `query-${qArt.id}`).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const querySlug =
+            (qContent.slug || qArt.name || `query-${qArt.id}`)
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/(^-|-$)/g, '') || `query-${qArt.id}`;
+
+          // Normalize accidental {{param}} mustache tokens -> :param and remap draft module IDs
+          let normalizedSql = String(
+            qContent.sql || `SELECT id, status, created_at FROM records ORDER BY created_at DESC LIMIT 50;`
+          )
+            .replace(/FROM\s+"Record"\b/gi, 'FROM records')
+            .replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g, ':$1');
+
+          for (const [draftId, liveId] of draftToLiveId.entries()) {
+            if (draftId && liveId && normalizedSql.includes(draftId)) {
+              normalizedSql = normalizedSql.split(draftId).join(liveId);
+            }
+          }
+
           const queryData = {
             name: qArt.name,
             slug: querySlug,
-            description: qArt.description || qContent.description || 'Saved SQL query provisioned by Solution Builder',
+            description: qArt.description || qContent.description || 'Saved query provisioned by Solution Studio',
             category: qContent.category || 'Analytics',
             tags: Array.isArray(qContent.tags) ? qContent.tags : ['solution', 'query'],
             iconName: qContent.iconName || 'Database',
             isSearchEnabled: false,
             scopeType: qContent.scopeType || 'MULTI_MODULE',
-            sql: qContent.sql || `SELECT id, status, data, created_at FROM "Record" WHERE tenant_id = '${tenantId}' LIMIT 50;`,
+            sql: normalizedSql,
             status: 'PUBLISHED',
-            parameters: qContent.parameters || [],
-            columnsConfig: qContent.columnsConfig || []
+            cacheTtlSeconds: typeof qContent.cacheTtlSeconds === 'number' ? qContent.cacheTtlSeconds : 0,
+            allowedRoleIds: Array.isArray(qContent.allowedRoleIds) ? qContent.allowedRoleIds : [],
+            searchConfig: qContent.searchConfig && typeof qContent.searchConfig === 'object' ? qContent.searchConfig : {},
+            parameters: Array.isArray(qContent.parameters) ? qContent.parameters : [],
+            columnsConfig: Array.isArray(qContent.columnsConfig) ? qContent.columnsConfig : [],
           };
 
           const existing = await queryModel.findFirst({
             where: { tenantId, OR: [{ id: `query_${qArt.id}` }, { slug: querySlug }] }
           });
 
+          let liveQueryId = `query_${qArt.id}`;
           if (existing) {
             await queryModel.update({
               where: { id: existing.id },
               data: { ...queryData, updatedAt: new Date() }
             });
+            liveQueryId = existing.id;
           } else {
-            await queryModel.create({
-              data: { id: `query_${qArt.id}`, tenantId, ...queryData }
+            const created = await queryModel.create({
+              data: { id: liveQueryId, tenantId, ...queryData }
             });
+            liveQueryId = created.id;
           }
+          draftToLiveId.set(qArt.id, liveQueryId);
           provisionedResources.push(`Saved Query: ${qArt.name}`);
         }
       } catch (e) {

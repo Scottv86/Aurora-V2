@@ -39,7 +39,7 @@ import { VisualSkeleton } from '../../WorkspacePage/WorkspacePageView';
 import { NewReportModal } from '../../../components/Modals/NewReportModal';
 import { EmbedReportInPageModal } from '../../../components/Modals/EmbedReportInPageModal';
 import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../../components/Builders/Common/BuilderLibraryCard';
 import { GlobalMetricEmbed } from '../../../components/UI/GlobalMetricEmbed';
 import { GlobalMetricConfigPanel } from '../../../components/UI/GlobalMetricConfigPanel';
 import { GlobalMetricEmbedConfig } from '../../../types/kpi';
@@ -1868,7 +1868,9 @@ export const ReportManagementSettings: React.FC = () => {
               </div>
             </div>
 
-          {loading ? null : filteredReports.length === 0 ? (
+          {loading ? (
+            <BuilderLibraryLoader icon={BarChart2} label="Loading reports..." />
+          ) : filteredReports.length === 0 ? (
             <EmptyState
               icon={BarChart2}
               title="No reports found"

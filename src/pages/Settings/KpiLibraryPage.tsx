@@ -9,7 +9,7 @@ import { Button } from '../../components/UI/Primitives';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
 import { ShareEmbedModal } from '../../components/Builders/Common/ShareEmbedModal';
 import { KpiBuilder } from '../../components/Builders/KpiBuilder/KpiBuilder';
@@ -289,16 +289,8 @@ export const KpiLibraryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Loading Skeletons */}
         {loading ? (
-          <BuilderLibraryGrid>
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
-              />
-            ))}
-          </BuilderLibraryGrid>
+          <BuilderLibraryLoader icon={Target} label="Loading metrics..." />
         ) : filteredKpis.length === 0 ? (
           <EmptyState
             icon={Target}

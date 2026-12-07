@@ -246,6 +246,16 @@ class SolutionArtifactRegistryManager {
       targetBuilderRoute: '/workspace/settings/platform-modules/roles-library',
       renderPreview: (_artifact) => null
     });
+
+    // 20. TEST_SUITE (Test Studio & QA Hub)
+    this.registerPlugin({
+      type: 'TEST_SUITE',
+      label: 'Automated Test Suite & Deploy Gate',
+      description: 'End-to-end UI, workflow, validation, and UAT test cases bundled with the solution across DEV → QA → UAT → PROD',
+      iconName: 'FlaskConical',
+      targetBuilderRoute: '/workspace/settings/testing',
+      renderPreview: (_artifact) => null
+    });
   }
 }
 

@@ -11,6 +11,7 @@ import {
   Zap,
   Layout,
   Bot,
+  FlaskConical,
   SlidersHorizontal,
 } from 'lucide-react';
 
@@ -58,7 +59,13 @@ const STANDALONE_TOOLBELT = [
     to: '/workspace/settings/platform-modules/agents',
   },
   {
-    label: 'All 19 Builders',
+    label: 'Test Studio',
+    description: 'Author test suites, record process steps, and set deploy gates.',
+    icon: FlaskConical,
+    to: '/workspace/settings/testing',
+  },
+  {
+    label: 'All 20 Builders',
     description: 'Browse the full Build & Customize toolbelt in Settings.',
     icon: SlidersHorizontal,
     to: '/workspace/settings',

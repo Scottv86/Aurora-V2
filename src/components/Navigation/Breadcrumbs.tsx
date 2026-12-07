@@ -61,7 +61,7 @@ const PATH_MAP: Record<string, string> = {
   sites: 'Sites',
   reports: 'Reports',
   knowledge: 'Knowledge Base',
-  testing: 'Testing',
+  testing: 'Tests',
   deploy: 'Deployments',
   api: 'API',
   data: 'Data',

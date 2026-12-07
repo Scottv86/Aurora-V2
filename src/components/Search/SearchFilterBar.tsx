@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
-  Search, X, Plus, User, 
+  Search, X, Plus, User, Building2,
   ChevronDown, Check, Clock,
   RotateCcw, Sparkles, Filter, Lock, Calendar
 } from 'lucide-react';
@@ -9,6 +9,8 @@ import { SavedSearchEntity, SearchParameterExposed } from '../../types/searchBui
 import { flattenFields } from '../../lib/utils';
 import { extractWorkflowStatusesFromModules } from '../../utils/workflowStatusExtractor';
 import { usePlatform } from '../../hooks/usePlatform';
+import { useAuth } from '../../hooks/useAuth';
+import { API_BASE_URL } from '../../config';
 import { cn } from '../../lib/utils';
 
 export interface SearchFilterBarProps {
@@ -37,17 +39,43 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
   className,
   lockedParameters = []
 }) => {
-  const { modules, members, user } = usePlatform();
+  const { tenant, modules, members, user } = usePlatform();
+  const { session } = useAuth();
+  const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
+  const tenantId = tenant?.id || '';
   const [showAddFilterMenu, setShowAddFilterMenu] = useState(false);
   const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
   const [userSearchText, setUserSearchText] = useState('');
+  const [partySearchText, setPartySearchText] = useState('');
+  const [partyResults, setPartyResults] = useState<Array<{ id: string; name: string; partyType?: string }>>([]);
+  const [loadingParties, setLoadingParties] = useState(false);
   const [selectSearchText, setSelectSearchText] = useState('');
   const [dynamicControls, setDynamicControls] = useState<SearchParameterExposed[]>([]);
   const [customRangeFrom, setCustomRangeFrom] = useState('');
   const [customRangeTo, setCustomRangeTo] = useState('');
   const [isCustomMode, setIsCustomMode] = useState(false);
+  const [numRangeMin, setNumRangeMin] = useState('');
+  const [numRangeMax, setNumRangeMax] = useState('');
   const addFilterRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Keyboard shortcut: '/' focuses the search input when not already typing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'SELECT'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Close menus on outside click
   useEffect(() => {
@@ -104,12 +132,73 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     ];
   }, [searchDef]);
 
-  // Merge configured controls with dynamically added filters
+  // Merge configured controls, shared cross-module field aliases, and dynamically added filters
   const allControls: SearchParameterExposed[] = useMemo(() => {
-    const existingKeys = new Set(configuredControls.map(c => c.parameterName || c.fieldKey));
-    const uniqueDynamics = dynamicControls.filter(c => !existingKeys.has(c.parameterName || c.fieldKey));
-    return [...configuredControls, ...uniqueDynamics];
-  }, [configuredControls, dynamicControls]);
+    const aliasControls: SearchParameterExposed[] = (searchDef.searchConfig?.fieldAliases || [])
+      .filter((a) => a?.aliasName && a?.mappings?.length > 0)
+      .map((a) => ({
+        id: `alias_${a.id}`,
+        parameterName: a.aliasName,
+        fieldKey: a.aliasName,
+        label: a.label || a.aliasName,
+        controlType: 'text' as const,
+        placeholder: `Filter by ${a.label || a.aliasName}...`,
+      }));
+    const existingKeys = new Set([
+      ...configuredControls.map((c) => c.parameterName || c.fieldKey),
+      ...aliasControls.map((c) => c.parameterName),
+    ]);
+    const uniqueDynamics = dynamicControls.filter(
+      (c) => !existingKeys.has(c.parameterName || c.fieldKey)
+    );
+    return [...configuredControls, ...aliasControls, ...uniqueDynamics];
+  }, [configuredControls, searchDef.searchConfig?.fieldAliases, dynamicControls]);
+
+  // Fetch People & Organisations when a party dropdown is open
+  useEffect(() => {
+    const isPartyOpen = allControls.some(
+      (c) => c.controlType === 'party' && openDropdownKey === c.parameterName
+    );
+    if (!isPartyOpen || !tenantId) return;
+    let cancelled = false;
+    setLoadingParties(true);
+    const timer = setTimeout(() => {
+      const qs = new URLSearchParams({ limit: '20' });
+      if (partySearchText.trim()) qs.set('search', partySearchText.trim());
+      fetch(`${API_BASE_URL}/api/people-organisations?${qs.toString()}`, {
+        headers: {
+          'x-tenant-id': tenantId,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !data) return;
+          const items = Array.isArray(data) ? data : data.parties || data.items || data.data || [];
+          setPartyResults(
+            items.map((p: any) => ({
+              id: p.id,
+              name:
+                p.displayName ||
+                p.legalName ||
+                p.tradingName ||
+                [p.firstName, p.lastName].filter(Boolean).join(' ') ||
+                p.name ||
+                p.id,
+              partyType: p.partyType || p.type,
+            }))
+          );
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoadingParties(false);
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [openDropdownKey, partySearchText, tenantId, token, allControls]);
 
   // All custom fields across scoped modules for "+ Add Filter"
   const availableCustomFields = useMemo(() => {
@@ -171,10 +260,14 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input
+            ref={searchInputRef}
             type="text"
             value={keyword}
             onChange={(e) => onKeywordChange(e.target.value)}
-            placeholder={`Search across ${scopedModules.length ? scopedModules.map(m => m.name).join(', ') : 'all modules'}...`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && onExecuteSearch) onExecuteSearch();
+            }}
+            placeholder={`Search across ${scopedModules.length ? scopedModules.map(m => m.name).join(', ') : 'all modules'}... (press /)`}
             className="w-full pl-10 pr-9 py-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
           />
           {keyword && (
@@ -219,6 +312,121 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
             : (ctrl.defaultValue ?? '');
           const isOpen = openDropdownKey === ctrl.parameterName;
           const isDynamic = ctrl.id.startsWith('dyn_');
+
+          // People & Organisations Lookup Filter
+          if (ctrl.controlType === 'party') {
+            const isLocked = ctrl.isLocked || lockedParameters.includes(ctrl.parameterName);
+            const matchedParty = partyResults.find((p) => p.id === currentVal);
+            return (
+              <div key={ctrl.id} className="relative flex items-center" ref={isOpen ? dropdownRef : undefined}>
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => !isLocked && setOpenDropdownKey(isOpen ? null : ctrl.parameterName)}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all",
+                    isLocked && "cursor-not-allowed opacity-85",
+                    currentVal
+                      ? "bg-sky-50/80 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/60 text-sky-700 dark:text-sky-300"
+                      : "bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300"
+                  )}
+                >
+                  {isLocked ? <Lock size={12} className="text-amber-500" /> : <Building2 size={13} className={currentVal ? "text-sky-500" : "text-zinc-400"} />}
+                  <span>{ctrl.label}:</span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 max-w-[120px] truncate">
+                    {matchedParty ? matchedParty.name : currentVal ? String(currentVal) : 'Any'}
+                  </span>
+                  {!isLocked && <ChevronDown size={12} className="opacity-60" />}
+                </button>
+
+                {isDynamic && !isLocked && (
+                  <button
+                    onClick={() => {
+                      onParameterChange(ctrl.parameterName, '');
+                      setDynamicControls(prev => prev.filter(c => c.id !== ctrl.id));
+                    }}
+                    className="ml-1 p-1 text-zinc-400 hover:text-rose-500 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    title="Remove filter"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+
+                {isOpen && !isLocked && (
+                  <div className="absolute left-0 top-full mt-1.5 w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-2 z-50">
+                    <div className="relative mb-2">
+                      <input
+                        type="text"
+                        placeholder="Find person or organisation..."
+                        value={partySearchText}
+                        onChange={(e) => setPartySearchText(e.target.value)}
+                        className="w-full pl-2.5 pr-7 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                      />
+                      {partySearchText && (
+                        <button
+                          type="button"
+                          onClick={() => setPartySearchText('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-0.5 custom-scrollbar">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onParameterChange(ctrl.parameterName, '');
+                          setOpenDropdownKey(null);
+                        }}
+                        className={cn(
+                          "w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer",
+                          !currentVal
+                            ? "bg-sky-50 dark:bg-sky-950/40 text-sky-600 font-semibold"
+                            : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+                        )}
+                      >
+                        <span>Any Person / Organisation</span>
+                        {!currentVal && <Check size={13} />}
+                      </button>
+
+                      {loadingParties ? (
+                        <p className="text-xs text-zinc-400 p-2 text-center">Searching directory...</p>
+                      ) : partyResults.length === 0 ? (
+                        <p className="text-xs text-zinc-400 p-2 text-center italic">No matching contacts found</p>
+                      ) : (
+                        partyResults.map((p) => {
+                          const isSelected = currentVal === p.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                onParameterChange(ctrl.parameterName, p.id);
+                                setOpenDropdownKey(null);
+                              }}
+                              className={cn(
+                                "w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer",
+                                isSelected
+                                  ? "bg-sky-50 dark:bg-sky-950/40 text-sky-600 font-semibold"
+                                  : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+                              )}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Building2 size={12} className="text-zinc-400 shrink-0" />
+                                <span className="truncate">{p.name}</span>
+                              </div>
+                              {isSelected && <Check size={13} />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          }
 
           // User Picker Filter
           if (ctrl.controlType === 'user') {
@@ -846,17 +1054,149 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
             );
           }
 
+          // Number Range Filter (Min - Max)
+          if (ctrl.controlType === 'number_range') {
+            const isLocked = ctrl.isLocked || lockedParameters.includes(ctrl.parameterName);
+            let displayRange = 'Any';
+            let isFiltered = false;
+            if (typeof currentVal === 'string' && currentVal.startsWith('range:')) {
+              const [mn, mx] = currentVal.replace('range:', '').split(',');
+              if (mn && mx) {
+                displayRange = `${mn} – ${mx}`;
+                isFiltered = true;
+              } else if (mn) {
+                displayRange = `≥ ${mn}`;
+                isFiltered = true;
+              } else if (mx) {
+                displayRange = `≤ ${mx}`;
+                isFiltered = true;
+              }
+            }
+
+            return (
+              <div key={ctrl.id} className="relative flex items-center" ref={isOpen ? dropdownRef : undefined}>
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => {
+                    if (isLocked) return;
+                    if (isOpen) {
+                      setOpenDropdownKey(null);
+                      return;
+                    }
+                    if (typeof currentVal === 'string' && currentVal.startsWith('range:')) {
+                      const [mn, mx] = currentVal.replace('range:', '').split(',');
+                      setNumRangeMin(mn || '');
+                      setNumRangeMax(mx || '');
+                    } else {
+                      setNumRangeMin('');
+                      setNumRangeMax('');
+                    }
+                    setOpenDropdownKey(ctrl.parameterName);
+                  }}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all",
+                    isLocked && "cursor-not-allowed opacity-85",
+                    isFiltered
+                      ? "bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300"
+                      : "bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300"
+                  )}
+                >
+                  {isLocked ? <Lock size={12} className="text-amber-500" /> : <Filter size={12} className="opacity-70" />}
+                  <span>{ctrl.label}:</span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{displayRange}</span>
+                  {!isLocked && <ChevronDown size={12} className="opacity-60" />}
+                </button>
+
+                {isDynamic && !isLocked && (
+                  <button
+                    onClick={() => {
+                      onParameterChange(ctrl.parameterName, '');
+                      setDynamicControls(prev => prev.filter(c => c.id !== ctrl.id));
+                    }}
+                    className="ml-1 p-1 text-zinc-400 hover:text-rose-500 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    title="Remove filter"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+
+                {isOpen && !isLocked && (
+                  <div className="absolute left-0 top-full mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-3 z-50 space-y-2.5">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                      {ctrl.label} Range
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-zinc-400 block mb-1">Min</label>
+                        <input
+                          type="number"
+                          value={numRangeMin}
+                          onChange={(e) => setNumRangeMin(e.target.value)}
+                          placeholder="Any"
+                          className="w-full px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-zinc-400 block mb-1">Max</label>
+                        <input
+                          type="number"
+                          value={numRangeMax}
+                          onChange={(e) => setNumRangeMax(e.target.value)}
+                          placeholder="Any"
+                          className="w-full px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!numRangeMin && !numRangeMax) {
+                            onParameterChange(ctrl.parameterName, '');
+                          } else {
+                            onParameterChange(ctrl.parameterName, `range:${numRangeMin},${numRangeMax}`);
+                          }
+                          setOpenDropdownKey(null);
+                        }}
+                        className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onParameterChange(ctrl.parameterName, '');
+                          setOpenDropdownKey(null);
+                        }}
+                        className="px-3 py-1.5 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-xs text-zinc-500 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           // Generic custom text / input filter
+          const isTextLocked = ctrl.isLocked || lockedParameters.includes(ctrl.parameterName);
           return (
             <div key={ctrl.id} className="relative flex items-center">
               <input
                 type="text"
-                placeholder={ctrl.label}
+                disabled={isTextLocked}
+                placeholder={ctrl.placeholder || ctrl.label}
                 value={currentVal || ''}
-                onChange={(e) => onParameterChange(ctrl.parameterName, e.target.value)}
-                className="px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 max-w-[150px]"
+                onChange={(e) => !isTextLocked && onParameterChange(ctrl.parameterName, e.target.value)}
+                className={cn(
+                  "px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 max-w-[160px]",
+                  isTextLocked && "opacity-75 cursor-not-allowed"
+                )}
+                title={isTextLocked ? `${ctrl.label} is locked by administrator` : ctrl.label}
               />
-              {isDynamic && (
+              {isDynamic && !isTextLocked && (
                 <button
                   onClick={() => {
                     onParameterChange(ctrl.parameterName, '');

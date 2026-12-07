@@ -85,14 +85,14 @@ import { AgentExecutionTrace } from './AI/AgentExecutionTrace';
 import { AuroraSpinner } from './UI/Primitives';
 
 import { 
-  InlineChartRenderer, InlineMapRenderer, ThoughtTraceAccordion, MediaCarousel, 
+  InlineChartRenderer, InlineMapRenderer, InlineBrandDesignCard, BrandDesignStreamingCard, ThoughtTraceAccordion, MediaCarousel, 
   InteractiveCodeBlock, ModuleRecordCard, ModuleDataGrid, DocumentPreviewCard, 
   TriageActionCard, SchemaDiffViewer, CalculationPlayground, WorkflowDAGRenderer, 
   DevApiSnippetCard, SidecarWorkbench 
 } from './chat';
 
 export const CHAT_RENDERERS = {
-  InlineChartRenderer, InlineMapRenderer, ThoughtTraceAccordion, MediaCarousel, 
+  InlineChartRenderer, InlineMapRenderer, InlineBrandDesignCard, ThoughtTraceAccordion, MediaCarousel, 
   InteractiveCodeBlock, ModuleRecordCard, ModuleDataGrid, DocumentPreviewCard, 
   TriageActionCard, SchemaDiffViewer, CalculationPlayground, WorkflowDAGRenderer, 
   DevApiSnippetCard, SidecarWorkbench 
@@ -2139,6 +2139,23 @@ export const AntigravityChat = () => {
           const rawCode = codeBlockLines.join('\n');
           const lang = codeBlockLang.toLowerCase().trim();
 
+          if (lang === 'brand' || lang === 'palette' || lang === 'design') {
+            try {
+              const parsed = JSON.parse(rawCode);
+              if (parsed && (parsed.colors || parsed.swatches || parsed.typography || parsed.styling)) {
+                elements.push(<InlineBrandDesignCard key={`brand-${idx}`} payload={parsed} />);
+              } else {
+                elements.push(<BrandDesignStreamingCard key={`brand-loading-${idx}`} />);
+              }
+            } catch {
+              elements.push(<BrandDesignStreamingCard key={`brand-loading-${idx}`} />);
+            }
+            codeBlockLines = [];
+            codeBlockLang = '';
+            inCodeBlock = false;
+            return;
+          }
+
           if (lang === 'chart' || lang.startsWith('chart:') || lang === 'recharts') {
             try {
               const parsed = JSON.parse(rawCode);
@@ -2270,12 +2287,17 @@ export const AntigravityChat = () => {
       );
     });
 
-    if (inCodeBlock && codeBlockLines.length > 0) {
-      elements.push(
-        <div key="code-eof" className="my-2.5 p-3.5 bg-zinc-900 text-zinc-100 rounded-xl font-mono text-xs overflow-x-auto border border-zinc-800 shadow-sm">
-          <pre className="whitespace-pre-wrap leading-relaxed">{codeBlockLines.join('\n')}</pre>
-        </div>
-      );
+    if (inCodeBlock) {
+      const eofLang = codeBlockLang.toLowerCase().trim();
+      if (eofLang === 'brand' || eofLang === 'palette' || eofLang === 'design') {
+        elements.push(<BrandDesignStreamingCard key="brand-streaming-eof" />);
+      } else if (codeBlockLines.length > 0) {
+        elements.push(
+          <div key="code-eof" className="my-2.5 p-3.5 bg-zinc-900 text-zinc-100 rounded-xl font-mono text-xs overflow-x-auto border border-zinc-800 shadow-sm">
+            <pre className="whitespace-pre-wrap leading-relaxed">{codeBlockLines.join('\n')}</pre>
+          </div>
+        );
+      }
     }
 
     const lowerText = text.toLowerCase();

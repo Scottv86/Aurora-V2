@@ -8,7 +8,7 @@ import { WorkflowEntity } from '../../types/platform';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { WorkflowBuilder } from '../../components/Builders/WorkflowBuilder/WorkflowBuilder';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '../../config';
@@ -207,7 +207,9 @@ export const WorkflowsLibraryPage: React.FC = () => {
         </div>
 
         {/* Compact Google-Style Grid */}
-        {loading ? null : filteredWorkflows.length === 0 ? (
+        {loading ? (
+          <BuilderLibraryLoader icon={GitBranch} label="Loading workflows..." />
+        ) : filteredWorkflows.length === 0 ? (
           <EmptyState
             icon={GitBranch}
             title="No workflows found"

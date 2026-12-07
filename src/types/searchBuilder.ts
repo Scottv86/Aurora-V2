@@ -3,21 +3,22 @@ import { QueryParameter, QueryColumnConfig, QueryStatus } from './queryBuilder';
 export type SearchScopeType = 'SINGLE_MODULE' | 'MULTI_MODULE' | 'PLATFORM';
 export type SearchTargetEntity = 'records' | 'files';
 
-export type SearchFilterControlType = 
-  | 'text' 
-  | 'user' 
-  | 'status' 
-  | 'date_preset' 
-  | 'date_range' 
-  | 'select' 
-  | 'number_range' 
+export type SearchFilterControlType =
+  | 'text'
+  | 'user'
+  | 'party'
+  | 'status'
+  | 'date_preset'
+  | 'date_range'
+  | 'select'
+  | 'number_range'
   | 'boolean';
 
 export interface SearchParameterExposed {
   id: string;
   parameterName: string; // matches SQL param e.g. "assigneeId"
   fieldKey: string;      // underlying field e.g. "assigneeId", "status", "claim_amount"
-  label: string;         // e.g. "Allocated Member"
+  label: string;         // e.g. "Assigned To"
   controlType: SearchFilterControlType;
   placeholder?: string;
   defaultValue?: any;
@@ -31,9 +32,21 @@ export interface SearchParameterExposed {
 
 export interface SearchFieldAlias {
   id: string;
-  aliasName: string;      // e.g. "Reference / File #"
+  aliasName: string;      // e.g. "reference_number"
   label: string;
   mappings: Array<{ moduleId: string; fieldKey: string }>;
+}
+
+export interface SearchSynonymGroup {
+  id: string;
+  terms: string[];        // e.g. ["PO", "Purchase Order", "Order #"]
+}
+
+export interface SearchRankingRule {
+  id: string;
+  fieldKey: string;       // e.g. "title", "name", "reference_no"
+  label?: string;
+  weight: number;         // 1 to 5 relevance multiplier
 }
 
 export interface SearchUXConfig {
@@ -45,6 +58,8 @@ export interface SearchUXConfig {
   entityTarget?: SearchTargetEntity;
   exposedControls: SearchParameterExposed[];
   fieldAliases?: SearchFieldAlias[];
+  synonyms?: SearchSynonymGroup[];
+  rankingRules?: SearchRankingRule[];
   defaultSort?: { key: string; direction: 'asc' | 'desc' };
 }
 
@@ -72,18 +87,60 @@ export interface SavedSearchEntity {
   updatedAt: string;
 }
 
+export interface SearchPresetEntity {
+  id: string;
+  searchId: string;
+  userId?: string | null;
+  name: string;
+  parameters: Record<string, any>;
+  keyword?: string;
+  isShared: boolean;
+  isDefault?: boolean;
+  createdAt?: string;
+}
+
+export interface SearchAlertSubscription {
+  id: string;
+  searchId: string;
+  userId?: string | null;
+  name: string;
+  frequency: 'instant' | 'daily' | 'weekly';
+  channel: 'email' | 'in_app' | 'automation';
+  notifyEmail?: string;
+  automationId?: string;
+  parameters: Record<string, any>;
+  keyword?: string;
+  isActive: boolean;
+  lastTriggeredAt?: string | null;
+  lastMatchCount?: number | null;
+  createdAt?: string;
+}
+
 export interface SearchExecutionPayload {
   searchId?: string;
   queryId?: string;
   sql?: string;
   targetModuleIds?: string[];
   scopeType?: SearchScopeType;
+  entityTarget?: SearchTargetEntity;
+  fieldAliases?: SearchFieldAlias[];
+  synonyms?: SearchSynonymGroup[];
+  rankingRules?: SearchRankingRule[];
+  aggregateColumns?: Array<{ name: string; label: string; type: 'currency' | 'number' }>;
   parameters: Record<string, any>;
   page?: number;
   pageSize?: number;
   sortKey?: string;
   sortDirection?: 'asc' | 'desc';
   keyword?: string;
+}
+
+export interface SearchExecutionAggregates {
+  moduleCounts: Record<string, number>;
+  numericAggregates: Record<
+    string,
+    { label: string; sum: number; avg: number; count: number; isCurrency: boolean }
+  >;
 }
 
 export interface SearchExecutionResult {
@@ -94,5 +151,19 @@ export interface SearchExecutionResult {
   pageSize: number;
   durationMs: number;
   columns: Array<{ name: string; type: string }>;
+  aggregates?: SearchExecutionAggregates;
   error?: string | null;
+}
+
+export interface SearchDependencyResponse {
+  searchId: string;
+  searchName: string;
+  count: number;
+  dependencies: Array<{
+    id: string;
+    name: string;
+    type: string;
+    url?: string;
+    lastUpdated?: string;
+  }>;
 }

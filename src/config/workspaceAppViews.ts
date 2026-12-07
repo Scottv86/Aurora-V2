@@ -19,6 +19,42 @@ export interface WorkspaceAppViewConfig {
 }
 
 export const WORKSPACE_APP_VIEWS: Record<string, WorkspaceAppViewConfig> = {
+  'qa-hub': {
+    id: 'qa-hub',
+    label: 'QA Hub',
+    subtitle: 'Record UI processes, run guided UAT checklists, and review video evidence',
+    iconName: 'FlaskConical',
+    accentColor: 'bg-violet-600 text-white',
+    route: '/workspace/apps/qa-hub',
+    defaultMode: 'side_dock',
+    supportedModes: ['side_dock', 'bottom_dock', 'in_app', 'fullscreen'],
+    modeCopy: {
+      side_dock: {
+        title: 'Dock Recorder to Side Pane',
+        badge: 'Recommended',
+        description:
+          'Pins QA Hub beside live Aurora screens so you can record DOM clicks, capture WebM video, or check off UAT steps in real time.'
+      },
+      bottom_dock: {
+        title: 'Bottom Recorder Bar',
+        badge: 'Bottom Mount',
+        description:
+          'Docks a compact recorder & UAT bar along the bottom edge while you navigate Aurora modules.'
+      },
+      in_app: {
+        title: 'In Workspace App',
+        badge: 'In App',
+        description:
+          'Opens the full QA Hub workspace for reviewing test runs, step-synced video playback, and UAT sign-offs.'
+      },
+      fullscreen: {
+        title: 'Full Screen View',
+        badge: 'Full Screen',
+        description:
+          'Launches QA Hub in full screen for distraction-free test review and recording playback.'
+      }
+    }
+  },
   'service-desk': {
     id: 'service-desk',
     label: 'Service Desk',

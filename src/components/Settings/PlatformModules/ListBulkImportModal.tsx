@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useState, useId, useEffect } from 'react';
 import { 
   Upload, 
   FileSpreadsheet, 
@@ -64,6 +64,18 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
   const [parsedRows, setParsedRows] = useState<Record<string, any>[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputId = useId();
+
+  useEffect(() => {
+    if (!isOpen) {
+      setStep('upload');
+      setActiveTab('file');
+      setPastedText('');
+      setParsedColumns([]);
+      setParsedRows([]);
+      setListName('');
+      setListDescription('');
+    }
+  }, [isOpen]);
 
   // --- PARSING UTILITIES ---
   const detectDelimiter = (text: string): string => {
@@ -185,8 +197,9 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
       
       // If appending to existing list, try auto-match
       let matchedExistingId: string | undefined;
-      if (existingList) {
-        const found = existingList.columns.find(c => 
+      const existingCols = Array.isArray(existingList?.columns) ? existingList.columns : [];
+      if (existingList && existingCols.length > 0) {
+        const found = existingCols.find(c => 
           c.name.toLowerCase() === header.toLowerCase() || 
           c.id.toLowerCase() === header.toLowerCase()
         );
@@ -513,41 +526,59 @@ export const ListBulkImportModal: React.FC<ListBulkImportModalProps> = ({
 
                         {col.included && (
                           <div className="space-y-1.5">
-                            <div>
-                              <input
-                                type="text"
-                                value={col.name}
-                                onChange={(e) => handleColumnUpdate(col.originalHeader, { name: e.target.value })}
-                                placeholder="Column Name"
-                                className="w-full bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1 text-xs font-bold text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
-                              />
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              <div className="relative flex-1">
+                            {existingList && Array.isArray(existingList.columns) && existingList.columns.length > 0 ? (
+                              <div>
+                                <label className="text-[10px] font-medium text-zinc-500 block mb-0.5">Map to column</label>
                                 <select
-                                  value={col.type}
-                                  onChange={(e) => handleColumnUpdate(col.originalHeader, { type: e.target.value as any })}
-                                  className="w-full bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 outline-none"
+                                  value={col.targetExistingColId || ''}
+                                  onChange={(e) => handleColumnUpdate(col.originalHeader, { targetExistingColId: e.target.value || undefined })}
+                                  className="w-full bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-500"
                                 >
-                                  <option value="text">Text</option>
-                                  <option value="number">Number</option>
-                                  <option value="date">Date</option>
-                                  <option value="boolean">Boolean (Yes/No)</option>
-                                  <option value="choice">Choice List</option>
+                                  <option value="">Skip / Unmapped</option>
+                                  {existingList.columns.map((ec) => (
+                                    <option key={ec.id} value={ec.id}>{ec.name}</option>
+                                  ))}
                                 </select>
                               </div>
+                            ) : (
+                              <>
+                                <div>
+                                  <input
+                                    type="text"
+                                    value={col.name}
+                                    onChange={(e) => handleColumnUpdate(col.originalHeader, { name: e.target.value })}
+                                    placeholder="Column Name"
+                                    className="w-full bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1 text-xs font-bold text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
+                                  />
+                                </div>
 
-                              <label className="flex items-center gap-1 text-[10px] font-medium text-zinc-500 cursor-pointer shrink-0">
-                                <input
-                                  type="checkbox"
-                                  checked={col.required}
-                                  onChange={(e) => handleColumnUpdate(col.originalHeader, { required: e.target.checked })}
-                                  className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-                                />
-                                <span>Req</span>
-                              </label>
-                            </div>
+                                <div className="flex items-center gap-1.5">
+                                  <div className="relative flex-1">
+                                    <select
+                                      value={col.type}
+                                      onChange={(e) => handleColumnUpdate(col.originalHeader, { type: e.target.value as any })}
+                                      className="w-full bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 outline-none"
+                                    >
+                                      <option value="text">Text</option>
+                                      <option value="number">Number</option>
+                                      <option value="date">Date</option>
+                                      <option value="boolean">Yes / No</option>
+                                      <option value="choice">Single Choice</option>
+                                    </select>
+                                  </div>
+
+                                  <label className="flex items-center gap-1 text-[10px] font-medium text-zinc-500 cursor-pointer shrink-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={col.required}
+                                      onChange={(e) => handleColumnUpdate(col.originalHeader, { required: e.target.checked })}
+                                      className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span>Req</span>
+                                  </label>
+                                </div>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>

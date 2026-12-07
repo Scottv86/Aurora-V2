@@ -921,18 +921,50 @@ Return ONLY valid JSON with no markdown backticks, matching this exact JSON sche
     "text": "#0f172a",
     "muted": "#64748b",
     "border": "#e2e8f0",
+    "success": "#10b981",
+    "warning": "#f59e0b",
+    "danger": "#ef4444",
+    "info": "#0ea5e9",
+    "dark": {
+      "primary": "#hexcode_for_dark_mode",
+      "background": "#18181b",
+      "surface": "#09090b",
+      "text": "#fafafa",
+      "muted": "#a1a1aa",
+      "border": "#27272a"
+    },
     "chartPalette": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5", "#hex6"]
   },
   "typography": {
-    "headingFont": "Plus Jakarta Sans | Outfit | Inter | Syne | Poppins | Space Grotesk",
-    "bodyFont": "Inter | Plus Jakarta Sans | Roboto | Open Sans",
-    "monoFont": "JetBrains Mono | Fira Code",
-    "fontSizeScale": "medium"
+    "headingFont": "Plus Jakarta Sans | Outfit | Inter | DM Sans | Poppins | Space Grotesk",
+    "bodyFont": "Inter | Plus Jakarta Sans | DM Sans | Roboto | Open Sans",
+    "monoFont": "JetBrains Mono",
+    "fontSizeScale": "compact | medium | spacious",
+    "scale": {
+      "h1": { "size": "28px", "weight": 800, "lineHeight": "1.2", "letterSpacing": "-0.02em", "transform": "none" },
+      "h2": { "size": "20px", "weight": 700, "lineHeight": "1.3", "letterSpacing": "-0.01em", "transform": "none" },
+      "h3": { "size": "15px", "weight": 600, "lineHeight": "1.4", "letterSpacing": "0em", "transform": "none" },
+      "body": { "size": "13px", "weight": 400, "lineHeight": "1.6", "letterSpacing": "0em", "transform": "none" },
+      "label": { "size": "11px", "weight": 600, "lineHeight": "1.3", "letterSpacing": "0.04em", "transform": "uppercase" }
+    }
   },
   "styling": {
-    "borderRadius": "8px | 12px | 16px | 24px",
-    "buttonStyle": "rounded | pill | square",
-    "elevation": "subtle | flat | elevated"
+    "borderRadius": "4px | 12px | 20px",
+    "buttonStyle": "square | rounded | pill",
+    "buttonFill": "solid | soft | outline",
+    "buttonUppercase": false,
+    "inputStyle": "outlined | filled | underlined",
+    "badgeStyle": "soft | solid | outline",
+    "badgeShape": "pill | rounded",
+    "tableStriping": "none | subtle",
+    "elevation": "flat | subtle | elevated",
+    "borderWeight": "subtle | defined",
+    "themeMode": "light | dark | system",
+    "headerLayout": "top_right | centered | minimal | full_banner",
+    "headerSurface": "light | dark | primary",
+    "navLinkStyle": "underline | pill | minimal",
+    "loginLayout": "split | centered",
+    "documentHeaderAlign": "split | left | centered"
   },
   "voiceAndTone": {
     "tone": "e.g. Modern & Confident",

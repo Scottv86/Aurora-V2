@@ -31,6 +31,8 @@ import {
   InlineChartRenderer,
   InlineMapRenderer,
   WorkflowDAGRenderer,
+  InlineBrandDesignCard,
+  BrandDesignStreamingCard,
 } from '../chat';
 
 export interface CompactAIAssistantViewProps {
@@ -255,7 +257,17 @@ const CodeSnippetBlock: React.FC<{ language: string; code: string }> = ({ langua
 
 const CompactMarkdown: React.FC<{ text: string }> = ({ text }) => {
   if (!text) return null;
-  const blocks = text.split(/(```[\s\S]*?```)/g);
+
+  // Hide any still-streaming unclosed ```brand / ```palette / ```design JSON fence behind a clean skeleton card
+  let streamingBrandPending = false;
+  let processedText = text;
+  const openBrandMatch = processedText.match(/```(?:brand|palette|design)\b(?:(?!```)[\s\S])*$/i);
+  if (openBrandMatch) {
+    streamingBrandPending = true;
+    processedText = processedText.slice(0, openBrandMatch.index).trimEnd();
+  }
+
+  const blocks = processedText.split(/(```[\s\S]*?```)/g);
 
   return (
     <div className="space-y-1.5 text-xs leading-relaxed break-words">
@@ -319,6 +331,17 @@ const CompactMarkdown: React.FC<{ text: string }> = ({ text }) => {
               }
             } catch {
               // fallback to code snippet
+            }
+          }
+
+          if (lang === 'brand' || lang === 'palette' || lang === 'design') {
+            try {
+              const parsed = JSON.parse(inner);
+              if (parsed && (parsed.colors || parsed.swatches || parsed.typography || parsed.styling)) {
+                return <InlineBrandDesignCard key={i} payload={parsed} />;
+              }
+            } catch {
+              return <BrandDesignStreamingCard key={i} />;
             }
           }
 
@@ -460,6 +483,7 @@ const CompactMarkdown: React.FC<{ text: string }> = ({ text }) => {
           </div>
         );
       })}
+      {streamingBrandPending && <BrandDesignStreamingCard />}
     </div>
   );
 };
@@ -489,6 +513,16 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
   const [messagesLoading, setMessagesLoading] = useState(false);
 
   const [input, setInput] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-resize composer textarea upwards as the prompt grows (matches Solution Builder)
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (!input.trim() || el.clientWidth < 40) return;
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
   const [sending, setSending] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [agentThought, setAgentThought] = useState<string | null>(null);
@@ -777,8 +811,8 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
     setShowSessions(false);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const userMsg = input.trim();
     if (!userMsg || sending) return;
 
@@ -855,6 +889,9 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        if (errData?.error?.technical_details) {
+          console.error('[CompactAI] Backend error details:', errData.error.technical_details);
+        }
         const errMsg =
           errData?.error?.message ||
           errData?.error?.title ||
@@ -1067,6 +1104,24 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           "Draft an executive summary of this document",
           "Check legal hold & records retention status",
         ];
+      case 'brand_studio':
+        return [
+          `Refine ${activeContext.title}'s colours and dark mode tokens`,
+          `Suggest a clean H1–Body type scale and button style`,
+          `Write a punchy tagline and tone of voice guidelines`,
+        ];
+      case 'list_studio':
+        return [
+          `Generate 15 realistic rows for "${activeContext.title}"`,
+          `Suggest useful columns, status pills, or formulas for this list`,
+          `Audit "${activeContext.title}" for duplicates or missing required values`,
+        ];
+      case 'query':
+        return [
+          `Explain what "${activeContext.title}" returns in plain English`,
+          'Optimize this SQL query and add a safe LIMIT clause',
+          'Add a dynamic :status or date filter parameter to this query',
+        ];
       default:
         return [
           `Summarize ${activeContext.title}`,
@@ -1077,8 +1132,8 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
-      {/* Session & Action Strip */}
-      <div className="px-2.5 py-1.5 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/60 flex items-center justify-between gap-1.5 shrink-0">
+      {/* Session & Action Strip (h-11 aligned with Studio Left/Center/Right toolbars) */}
+      <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
@@ -1239,6 +1294,36 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                         </div>
                       )}
                       <CompactMarkdown text={getDisplayContent(m)} />
+                      {Array.isArray(m.steps) && (() => {
+                        const listProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_list_changes' && s?.result?.proposed
+                        );
+                        if (!listProposalStep) return null;
+                        const prop = listProposalStep.result;
+                        const colCount = Array.isArray(prop.addColumns) ? prop.addColumns.length : 0;
+                        const rowCount = Array.isArray(prop.addRows) ? prop.addRows.length : 0;
+                        const updCount = Array.isArray(prop.updateRows) ? prop.updateRows.length : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {[
+                                colCount > 0 ? `+${colCount} ${colCount === 1 ? 'col' : 'cols'}` : null,
+                                rowCount > 0 ? `+${rowCount} ${rowCount === 1 ? 'row' : 'rows'}` : null,
+                                updCount > 0 ? `${updCount} edits` : null,
+                              ].filter(Boolean).join(' · ') || 'Proposed changes'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:apply_list_changes', { detail: prop }));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Apply to Lists Studio
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1382,35 +1467,47 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         </div>
       ) : null}
 
-      {/* Composer */}
-      <form onSubmit={handleSend} className="p-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2 shrink-0 bg-white dark:bg-zinc-950">
-        <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask Aurora AI..."
-          disabled={sending}
-          className="flex-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
-        />
-        {sending ? (
-          <button
-            type="button"
-            onClick={handleStop}
-            className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white shrink-0 cursor-pointer"
-            title="Stop generating"
-          >
-            <Square className="w-3.5 h-3.5" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 shrink-0 cursor-pointer"
-            title="Send"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </button>
-        )}
+      {/* Composer (Auto-expanding multi-row textarea matching Solution Builder) */}
+      <form onSubmit={handleSend} className="p-2.5 border-t border-zinc-200 dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-950">
+        <div className="flex items-end gap-1.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all">
+          <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0 mb-1.5" />
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (!sending && input.trim()) {
+                  handleSend();
+                }
+              }
+            }}
+            placeholder="Ask Aurora AI..."
+            disabled={sending}
+            className="flex-1 bg-transparent text-xs leading-relaxed text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none max-h-[160px] overflow-y-auto custom-scrollbar py-1 disabled:opacity-60"
+          />
+          {sending ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white shrink-0 cursor-pointer mb-0.5"
+              title="Stop generating"
+            >
+              <Square className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 shrink-0 cursor-pointer mb-0.5"
+              title="Send message (Enter to send, Shift+Enter for new line)"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );

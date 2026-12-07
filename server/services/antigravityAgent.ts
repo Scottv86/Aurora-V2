@@ -304,6 +304,51 @@ const agentTools = [
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
+        name: "propose_list_changes",
+        description: "When the user is in Lists Studio and asks to add columns, generate rows, or update rows in the open list, call this tool to stage a structured proposal with a one-click Apply button directly in Lists Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            listId: { type: Type.STRING, description: "ID of the active list from Active Entity Context" },
+            summary: { type: Type.STRING, description: "Short plain-English summary of the proposed changes" },
+            addColumns: {
+              type: Type.ARRAY,
+              description: "Optional new columns to add",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  name: { type: Type.STRING },
+                  type: { type: Type.STRING },
+                  required: { type: Type.BOOLEAN },
+                  unique: { type: Type.BOOLEAN },
+                  options: { type: Type.ARRAY, items: { type: Type.STRING } }
+                },
+                required: ["name", "type"]
+              }
+            },
+            addRows: {
+              type: Type.ARRAY,
+              description: "Optional new rows to append (each object keyed by column id or column name)",
+              items: { type: Type.OBJECT }
+            },
+            updateRows: {
+              type: Type.ARRAY,
+              description: "Optional existing row patches ({ id, data })",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  data: { type: Type.OBJECT }
+                },
+                required: ["id", "data"]
+              }
+            }
+          },
+          required: ["summary"]
+        }
+      },
+      {
         name: "execute_read_only_query",
         description: "Execute a read-only SQL SELECT query against physical tables. Useful for querying data records, members, catalog items, and analytics.",
         parameters: {
@@ -335,25 +380,29 @@ const agentTools = [
       },
       {
         name: "create_or_update_brand",
-        description: "Create a new organisation Brand in Brand Studio or update an existing one (colours, typography, corner/button styling, voice & tone guidelines, email defaults, or default status).",
+        description: "Create a new organisation Brand in Brand Studio or update an existing one. Brand Studio controls Aurora Portals, Public & Internal Forms, Sign-In screens, Workspace Shell, Dashboards, PDFs/Documents, Automated Emails, Email Signatures, and AI Chat Widgets. Supports light & dark surface palettes, semantic status colours, 6-series chart palette, granular H1–Label typography scale, component styling (buttons, inputs, badges, tables, headers, login, documents), assets, voice & tone guidelines, email defaults, and brandLock governance.",
         parameters: {
           type: Type.OBJECT,
           properties: {
-            id: { type: Type.STRING, description: "Optional Brand ID to update. Omit to create a new Brand." },
+            id: { type: Type.STRING, description: "Optional Brand ID to update. Omit to create a new Brand (or update by matching name)." },
             name: { type: Type.STRING, description: "Display name of the Brand (e.g. 'Acme Corporate')." },
             description: { type: Type.STRING, description: "Short description of where this Brand is used." },
             isDefault: { type: Type.BOOLEAN, description: "Set true to make this the organisation's default Brand." },
             colors: {
               type: Type.OBJECT,
-              description: "Hex colour palette: { primary, secondary, accent, chartPalette: string[] }."
+              description: "Hex colour tokens: { primary, secondary, accent, background, surface, text, muted, border, success, warning, danger, info, dark: { primary, background, surface, text, muted, border }, chartPalette: string[6] }."
             },
             typography: {
               type: Type.OBJECT,
-              description: "Typography settings: { headingFont, bodyFont, fontSizeScale: 'compact'|'medium'|'spacious' }."
+              description: "Typography settings: { headingFont, bodyFont, monoFont, fontSizeScale: 'compact'|'medium'|'spacious', scale: { h1, h2, h3, body, label } where each role has { size, weight, lineHeight, letterSpacing, transform?: 'none'|'uppercase' } }."
             },
             styling: {
               type: Type.OBJECT,
-              description: "UI geometry: { borderRadius: '8px'|'12px'|'16px', buttonStyle: 'rounded'|'pill'|'square' }."
+              description: "Component & layout styling: { borderRadius: '4px'|'12px'|'20px', buttonStyle: 'square'|'rounded'|'pill', buttonFill: 'solid'|'soft'|'outline', buttonUppercase: boolean, inputStyle: 'outlined'|'filled'|'underlined', badgeStyle: 'soft'|'solid'|'outline', badgeShape: 'pill'|'rounded', tableStriping: 'none'|'subtle', tableHeaderStyle: 'tinted'|'border', elevation: 'flat'|'subtle'|'elevated', borderWeight: 'subtle'|'defined', themeMode: 'light'|'dark'|'system', neutralPreset: 'neutral'|'slate'|'stone', headerLayout: 'top_right'|'centered'|'minimal'|'full_banner', headerSurface: 'light'|'dark'|'primary', navLinkStyle: 'underline'|'pill'|'minimal', loginLayout: 'split'|'centered', documentHeaderAlign: 'split'|'left'|'centered', documentWatermarkText, documentFooterText }."
+            },
+            assets: {
+              type: Type.OBJECT,
+              description: "Brand media URLs: { logoLight, logoDark, favicon, letterheadBanner, socialOgImage, watermark }."
             },
             voiceAndTone: {
               type: Type.OBJECT,
@@ -362,6 +411,10 @@ const agentTools = [
             emailDefaults: {
               type: Type.OBJECT,
               description: "Email signature defaults: { signatureTemplate: 'standard'|'compact'|'executive', disclaimer, socialLinks: { website, linkedin } }."
+            },
+            brandLock: {
+              type: Type.OBJECT,
+              description: "Governance locks: { lockColors?: boolean, lockFonts?: boolean }."
             }
           },
           required: ["name"]
@@ -1097,8 +1150,8 @@ SYSTEM DATABASE SCHEMAS (PHYSICAL TABLES Whitelisted for "execute_read_only_quer
   - audit_logs (id, tenant_id, action, entity_type, entity_id, user_id, metadata, created_at)
   - permission_groups (id, tenant_id, name, description, parent_group_id)
   - member_permission_groups (id, tenant_id, member_id, permission_group_id)
-  - global_lists (id, tenant_id, name, description)
-  - global_list_items (id, list_id, tenant_id, value, label)
+  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_CONNECTOR_SYNCED).
+  - global_list_items (id, list_id, tenant_id, lineage_id, data, sort_order, is_active, is_system_row, valid_from, valid_to, changed_by, change_note) — JSONB row data keyed by column id; SCD Type 2 + Effective Dated. IMPORTANT: Active rows have is_active = true AND valid_from <= NOW() AND (valid_to IS NULL OR valid_to > NOW()); Scheduled rows have is_active = true AND valid_from > NOW(); Retired/history rows have is_active = false OR valid_to <= NOW(). Always report active, scheduled, and version-history counts separately. When in list_studio and asked to add/generate/edit rows or columns, call propose_list_changes so the user gets a one-click Apply button.
 
 ENTITY RELATIONSHIPS & JOIN PATHS:
   - Join Member to Position: tenant_members.position_id = positions.id
@@ -1151,6 +1204,10 @@ CORE GUIDELINES:
    - When generating geospatial maps, output a \`\`\`map JSON code block:
      \`\`\`map
      { "title": "Map Title", "center": [-33.8688, 151.2093], "zoom": 12, "markers": [{ "lat": -33.8688, "lng": 151.2093, "label": "Location Name" }] }
+     \`\`\`
+   - When proposing brand colour palettes, font pairings, button/UI styles, or rebrand concepts, ALWAYS output a \`\`\`brand JSON code block so the UI renders interactive colour swatches, WCAG badges, font specimens, and a 1-click "Apply to Brand" button inline in chat:
+     \`\`\`brand
+     { "title": "Palette Name", "description": "Brief rationale", "colors": { "primary": "#0f766e", "secondary": "#0284c7", "accent": "#14b8a6", "background": "#ffffff", "surface": "#f8fafc", "text": "#0f172a", "chartPalette": ["#0f766e","#0284c7","#14b8a6","#f59e0b","#6366f1","#ec4899"] }, "typography": { "headingFont": "Plus Jakarta Sans", "bodyFont": "Inter" }, "styling": { "borderRadius": "12px", "buttonStyle": "rounded", "buttonFill": "solid" }, "voiceAndTone": { "tone": "Clear & Approachable", "tagline": "Built for Clarity" } }
      \`\`\`
 7. Keep chat responses concise. Rely heavily on right-hand panel artifacts ONLY for large code implementation plans and document drafts.`;
 
@@ -1475,6 +1532,16 @@ export const executeAgentTool = async (
           if (WORKSPACE_SHARED_READ_TOOL_NAMES.has(name)) {
             result = await executeAuroraReadTool(name, args || {}, { tenantId });
           }
+          else if (name === 'propose_list_changes') {
+            result = {
+              proposed: true,
+              listId: args?.listId || null,
+              summary: args?.summary || 'Proposed list updates ready to apply',
+              addColumns: Array.isArray(args?.addColumns) ? args.addColumns : [],
+              addRows: Array.isArray(args?.addRows) ? args.addRows : [],
+              updateRows: Array.isArray(args?.updateRows) ? args.updateRows : [],
+            };
+          }
           else if (name === 'get_workspace_schema') {
             const mods = await db.module.findMany({ where: { tenantId } });
             const autos = await db.automation.findMany({ where: { tenantId } });
@@ -1532,18 +1599,43 @@ export const executeAgentTool = async (
                   }
 
                   if (existing) {
+                    const mergedColors = args.colors
+                      ? {
+                          ...(existing.colors || {}),
+                          ...args.colors,
+                          ...(args.colors.dark ? { dark: { ...(existing.colors?.dark || {}), ...args.colors.dark } } : {}),
+                        }
+                      : undefined;
+                    const mergedTypography = args.typography
+                      ? {
+                          ...(existing.typography || {}),
+                          ...args.typography,
+                          ...(args.typography.scale
+                            ? { scale: { ...(existing.typography?.scale || {}), ...args.typography.scale } }
+                            : {}),
+                        }
+                      : undefined;
                     const updated = await brandModel.update({
                       where: { id: existing.id },
                       data: {
                         name: brandName,
                         ...(args.description !== undefined ? { description: String(args.description) } : {}),
                         ...(args.isDefault !== undefined ? { isDefault: Boolean(args.isDefault) } : {}),
-                        ...(args.colors ? { colors: { ...(existing.colors || {}), ...args.colors } } : {}),
-                        ...(args.typography ? { typography: { ...(existing.typography || {}), ...args.typography } } : {}),
+                        ...(mergedColors ? { colors: mergedColors } : {}),
+                        ...(mergedTypography ? { typography: mergedTypography } : {}),
                         ...(args.styling ? { styling: { ...(existing.styling || {}), ...args.styling } } : {}),
+                        ...(args.assets ? { assets: { ...(existing.assets || {}), ...args.assets } } : {}),
                         ...(args.voiceAndTone ? { voiceAndTone: { ...(existing.voiceAndTone || {}), ...args.voiceAndTone } } : {}),
                         ...(args.emailDefaults ? { emailDefaults: { ...(existing.emailDefaults || {}), ...args.emailDefaults } } : {}),
+                        ...(args.brandLock
+                          ? { metadata: { ...(existing.metadata || {}), brandLock: { ...(existing.metadata?.brandLock || {}), ...args.brandLock } } }
+                          : {}),
                       }
+                    });
+                    emitTenantUpdate(tenantId, 'brand_updated', {
+                      action: 'updated',
+                      brandId: updated.id,
+                      brand: updated,
                     });
                     result = { success: true, action: 'updated', brand: { id: updated.id, name: updated.name, slug: updated.slug, isDefault: updated.isDefault } };
                   } else {
@@ -1569,27 +1661,60 @@ export const executeAgentTool = async (
                           text: '#0f172a',
                           muted: '#64748b',
                           border: '#e2e8f0',
+                          success: '#10b981',
+                          warning: '#f59e0b',
+                          danger: '#ef4444',
+                          info: '#0ea5e9',
+                          dark: {
+                            primary: '#6366f1',
+                            background: '#18181b',
+                            surface: '#09090b',
+                            text: '#fafafa',
+                            muted: '#a1a1aa',
+                            border: '#27272a',
+                            ...(args.colors?.dark || {}),
+                          },
                           chartPalette: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'],
-                          ...(args.colors || {})
+                          ...(args.colors || {}),
                         },
                         typography: {
                           headingFont: 'Plus Jakarta Sans',
                           bodyFont: 'Inter',
                           monoFont: 'JetBrains Mono',
                           fontSizeScale: 'medium',
-                          ...(args.typography || {})
+                          ...(args.typography || {}),
                         },
                         styling: {
                           borderRadius: '12px',
                           buttonStyle: 'rounded',
+                          buttonFill: 'solid',
+                          inputStyle: 'outlined',
+                          badgeStyle: 'soft',
+                          badgeShape: 'pill',
+                          tableStriping: 'none',
                           elevation: 'subtle',
-                          ...(args.styling || {})
+                          borderWeight: 'subtle',
+                          themeMode: 'light',
+                          headerLayout: 'top_right',
+                          headerSurface: 'light',
+                          navLinkStyle: 'underline',
+                          loginLayout: 'split',
+                          documentHeaderAlign: 'split',
+                          ...(args.styling || {}),
                         },
                         voiceAndTone: args.voiceAndTone || {},
                         emailDefaults: args.emailDefaults || {},
-                        assets: {},
-                        metadata: { createdByAI: true }
+                        assets: args.assets || {},
+                        metadata: {
+                          createdByAI: true,
+                          ...(args.brandLock ? { brandLock: args.brandLock } : {}),
+                        }
                       }
+                    });
+                    emitTenantUpdate(tenantId, 'brand_updated', {
+                      action: 'created',
+                      brandId: created.id,
+                      brand: created,
                     });
                     result = { success: true, action: 'created', brand: { id: created.id, name: created.name, slug: created.slug, isDefault: created.isDefault } };
                   }
@@ -3228,8 +3353,8 @@ SYSTEM DATABASE SCHEMAS (PHYSICAL TABLES Whitelisted for "execute_read_only_quer
   - audit_logs (id, tenant_id, action, entity_type, entity_id, user_id, metadata, created_at)
   - permission_groups (id, tenant_id, name, description, parent_group_id)
   - member_permission_groups (id, tenant_id, member_id, permission_group_id)
-  - global_lists (id, tenant_id, name, description)
-  - global_list_items (id, list_id, tenant_id, value, label)
+  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_CONNECTOR_SYNCED).
+  - global_list_items (id, list_id, tenant_id, lineage_id, data, sort_order, is_active, is_system_row, valid_from, valid_to, changed_by, change_note) — JSONB row data keyed by column id; SCD Type 2 + Effective Dated. IMPORTANT: Active rows have is_active = true AND valid_from <= NOW() AND (valid_to IS NULL OR valid_to > NOW()); Scheduled rows have is_active = true AND valid_from > NOW(); Retired/history rows have is_active = false OR valid_to <= NOW(). Always report active, scheduled, and version-history counts separately. When in list_studio and asked to add/generate/edit rows or columns, call propose_list_changes so the user gets a one-click Apply button.
 
 ENTITY RELATIONSHIPS & JOIN PATHS:
   - Join Member to Position: tenant_members.position_id = positions.id
@@ -3282,6 +3407,10 @@ CORE GUIDELINES:
    - When generating geospatial maps, output a \`\`\`map JSON code block:
      \`\`\`map
      { "title": "Map Title", "center": [-33.8688, 151.2093], "zoom": 12, "markers": [{ "lat": -33.8688, "lng": 151.2093, "label": "Location Name" }] }
+     \`\`\`
+   - When proposing brand colour palettes, font pairings, button/UI styles, or rebrand concepts, ALWAYS output a \`\`\`brand JSON code block so the UI renders interactive colour swatches, WCAG badges, font specimens, and a 1-click "Apply to Brand" button inline in chat:
+     \`\`\`brand
+     { "title": "Palette Name", "description": "Brief rationale", "colors": { "primary": "#0f766e", "secondary": "#0284c7", "accent": "#14b8a6", "background": "#ffffff", "surface": "#f8fafc", "text": "#0f172a", "chartPalette": ["#0f766e","#0284c7","#14b8a6","#f59e0b","#6366f1","#ec4899"] }, "typography": { "headingFont": "Plus Jakarta Sans", "bodyFont": "Inter" }, "styling": { "borderRadius": "12px", "buttonStyle": "rounded", "buttonFill": "solid" }, "voiceAndTone": { "tone": "Clear & Approachable", "tagline": "Built for Clarity" } }
      \`\`\`
 7. Keep chat responses concise. Rely heavily on right-hand panel artifacts ONLY for large code implementation plans and document drafts.`;
 

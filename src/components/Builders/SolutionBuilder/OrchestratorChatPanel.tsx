@@ -23,6 +23,7 @@ import { UserAvatarWithPresence } from '../../Common/UserPresenceBadge';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
+import { InlineBrandDesignCard, BrandDesignStreamingCard } from '../../chat';
 import { AuroraSpinner } from '../../UI/Primitives';
 
 const parseInlineMarkdown = (str: string): React.ReactNode[] => {
@@ -139,21 +140,37 @@ const FormattedChatMarkdown: React.FC<{ text: string }> = ({ text }) => {
         codeLang = trimmed.slice(3).trim();
         codeLines = [];
       } else {
-        elements.push(
-          <div
-            key={`code-${idx}`}
-            className="my-2 rounded-lg bg-zinc-900 dark:bg-zinc-950 border border-zinc-800 overflow-hidden"
-          >
-            {codeLang && (
-              <div className="px-2.5 py-1 text-[10px] font-mono text-zinc-400 border-b border-zinc-800 bg-zinc-950/60">
-                {codeLang}
-              </div>
-            )}
-            <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-zinc-100 leading-relaxed">
-              <code>{codeLines.join('\n')}</code>
-            </pre>
-          </div>
-        );
+        const lowerLang = codeLang.toLowerCase().trim();
+        let renderedCustom = false;
+        if (lowerLang === 'brand' || lowerLang === 'palette' || lowerLang === 'design') {
+          try {
+            const parsed = JSON.parse(codeLines.join('\n'));
+            if (parsed && (parsed.colors || parsed.swatches || parsed.typography || parsed.styling)) {
+              elements.push(<InlineBrandDesignCard key={`brand-${idx}`} payload={parsed} />);
+              renderedCustom = true;
+            }
+          } catch {
+            elements.push(<BrandDesignStreamingCard key={`brand-loading-${idx}`} />);
+            renderedCustom = true;
+          }
+        }
+        if (!renderedCustom) {
+          elements.push(
+            <div
+              key={`code-${idx}`}
+              className="my-2 rounded-lg bg-zinc-900 dark:bg-zinc-950 border border-zinc-800 overflow-hidden"
+            >
+              {codeLang && (
+                <div className="px-2.5 py-1 text-[10px] font-mono text-zinc-400 border-b border-zinc-800 bg-zinc-950/60">
+                  {codeLang}
+                </div>
+              )}
+              <pre className="p-2.5 overflow-x-auto text-[11px] font-mono text-zinc-100 leading-relaxed">
+                <code>{codeLines.join('\n')}</code>
+              </pre>
+            </div>
+          );
+        }
         inCodeBlock = false;
         codeLang = '';
         codeLines = [];
@@ -273,15 +290,20 @@ const FormattedChatMarkdown: React.FC<{ text: string }> = ({ text }) => {
   if (tableRows.length > 0) {
     flushTable('eof');
   }
-  if (inCodeBlock && codeLines.length > 0) {
-    elements.push(
-      <pre
-        key="code-eof"
-        className="my-2 p-2.5 rounded-lg bg-zinc-900 dark:bg-zinc-950 border border-zinc-800 overflow-x-auto text-[11px] font-mono text-zinc-100"
-      >
-        <code>{codeLines.join('\n')}</code>
-      </pre>
-    );
+  if (inCodeBlock) {
+    const lowerLang = codeLang.toLowerCase().trim();
+    if (lowerLang === 'brand' || lowerLang === 'palette' || lowerLang === 'design') {
+      elements.push(<BrandDesignStreamingCard key="brand-streaming-eof" />);
+    } else if (codeLines.length > 0) {
+      elements.push(
+        <pre
+          key="code-eof"
+          className="my-2 p-2.5 rounded-lg bg-zinc-900 dark:bg-zinc-950 border border-zinc-800 overflow-x-auto text-[11px] font-mono text-zinc-100"
+        >
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      );
+    }
   }
 
   return <div className="space-y-0.5 break-words">{elements}</div>;

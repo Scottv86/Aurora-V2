@@ -11,7 +11,7 @@ import { SolutionBlueprint } from '../../types/solutions';
 import { NewSolutionModal, TEMPLATE_SOLUTIONS } from '../../components/Modals/NewSolutionModal';
 import { SolutionBuilderStudio } from '../../components/Builders/SolutionBuilder/SolutionBuilderStudio';
 import { EmptyState } from '../../components/UI/EmptyState';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { API_BASE_URL } from '../../config';
 import { usePlatform } from '../../context/PlatformContext';
 import { TrashService } from '../../services/trashService';
@@ -282,7 +282,9 @@ export const SolutionsPage: React.FC = () => {
           </div>
         </div>
 
-        {loading ? null : filteredSolutions.length === 0 ? (
+        {loading ? (
+          <BuilderLibraryLoader icon={Boxes} label="Loading solutions..." />
+        ) : filteredSolutions.length === 0 ? (
           <EmptyState
             icon={Boxes}
             title="No solutions found"

@@ -24,7 +24,8 @@ export type SolutionArtifactType =
   | 'QUEUE'
   | 'QUERY'
   | 'VIEW'
-  | 'RECORDS';
+  | 'RECORDS'
+  | 'TEST_SUITE';
 
 export type SolutionArtifactOrigin = 'CORE' | 'TEMPLATE' | 'AI_GEN' | 'CUSTOM';
 

@@ -43,7 +43,7 @@ import { clsx } from 'clsx';
 import { DynamicIcon } from '../../components/UI/DynamicIcon';
 import { flattenFields } from '../../lib/utils';
 import { builderCache } from '../../utils/builderCache';
-import { BuilderLibraryGrid, BuilderLibraryCard } from '../../components/Builders/Common/BuilderLibraryCard';
+import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { PageLoader } from '../../components/UI/PageLoader';
 
 export interface Connector {
@@ -633,14 +633,7 @@ export const ConnectorsPage: React.FC<{ isSettingsMode?: boolean }> = ({ isSetti
 
             {/* Integration Catalog Grid */}
             {loading ? (
-              <BuilderLibraryGrid>
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="h-[136px] rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
-                  />
-                ))}
-              </BuilderLibraryGrid>
+              <BuilderLibraryLoader icon={Plug} label="Loading integrations..." />
             ) : filteredRegistry.length === 0 ? (
               <EmptyState
                 icon={Plug}
