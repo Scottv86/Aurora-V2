@@ -213,6 +213,17 @@ function extractInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function sanitizeColor(color: string | undefined, fallback: string): string {
+  if (!color) return fallback;
+  const trimmed = color.trim();
+  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeFontFamily(font: string | undefined): string {
+  if (!font) return 'Plus Jakarta Sans';
+  return font.replace(/[^a-zA-Z0-9\s-]/g, '').trim() || 'Plus Jakarta Sans';
+}
+
 /**
  * Builds the complete SVG string for a specific background surface mode
  */
@@ -225,11 +236,18 @@ export function buildLogoSvg(
     tagline,
     markType,
     layout,
-    colors,
-    fontFamily = 'Plus Jakarta Sans',
+    colors: rawColors,
+    fontFamily: rawFontFamily = 'Plus Jakarta Sans',
     letterSpacing = 0.5,
     monogramLetters = extractInitials(config.brandName || 'Aurora')
   } = config;
+
+  const colors = {
+    primary: sanitizeColor(rawColors?.primary, '#4f46e5'),
+    secondary: sanitizeColor(rawColors?.secondary, '#0ea5e9'),
+    accent: sanitizeColor(rawColors?.accent, '#6366f1'),
+  };
+  const fontFamily = sanitizeFontFamily(rawFontFamily);
 
   const gradientId = `brand-logo-grad-${Math.random().toString(36).substring(2, 8)}`;
   const textColor = mode === 'light_surface' ? '#0f172a' : '#ffffff';

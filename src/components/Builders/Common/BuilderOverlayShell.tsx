@@ -79,9 +79,9 @@ export function useBuilderExit(onAfterExit: () => void) {
 }
 
 /**
- * Unified full-screen floating overlay/modal shell for every Aurora builder.
- * Gives every builder — whether opened via route or modal — the exact same
- * Google-style floating sheet feel with smooth enter/exit animations and a
+ * Unified full-viewport overlay shell for every Aurora builder.
+ * Gives every builder — whether opened via route or modal — a consistent
+ * edge-to-edge studio workspace with smooth enter/exit animations and a
  * cohesive minimum-duration BuilderLoader cross-fade.
  */
 export const BuilderOverlayShell: React.FC<BuilderOverlayShellProps> = ({
@@ -140,17 +140,17 @@ export const BuilderOverlayShell: React.FC<BuilderOverlayShellProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: 'easeOut' }}
           style={{ zIndex }}
-          className="fixed inset-0 flex items-center justify-center bg-zinc-950/40 dark:bg-black/60 backdrop-blur-[3px] p-2 sm:p-3"
+          className="fixed inset-0 flex items-center justify-center bg-zinc-950/40 dark:bg-black/60 backdrop-blur-[3px]"
           onClick={onBackdropClick}
         >
           <motion.div
             key="builder-overlay-sheet"
-            initial={{ opacity: 0, scale: 0.985, y: 12 }}
+            initial={{ opacity: 0, scale: 0.99, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.985, y: 10 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, scale: 0.99, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'relative w-full h-full flex flex-col bg-white dark:bg-zinc-950 border border-zinc-200/90 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden',
+              'relative w-full h-full flex flex-col bg-white dark:bg-zinc-950 overflow-hidden',
               sheetClassName
             )}
             onClick={(e) => e.stopPropagation()}

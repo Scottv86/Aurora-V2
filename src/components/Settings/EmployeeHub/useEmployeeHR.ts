@@ -3,7 +3,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { API_BASE_URL } from '../../../config';
 import { toast } from 'sonner';
-import { MemberHRData, LeaveBalance, LeaveRequest, Timesheet, WorkArrangementsData, EmployeeRequestItem } from './types';
+import { MemberHRData, WorkArrangementsData, TimesheetEntry } from './types';
 
 export const useEmployeeHR = () => {
   const { session, user: authUser } = useAuth();
@@ -23,9 +23,9 @@ export const useEmployeeHR = () => {
     };
   }, [session, tenant]);
 
-  const targetMemberId = (platformUser as any)?.memberId 
-    || (platformUser as any)?.cuid 
-    || platformUser?.id 
+  const targetMemberId = (platformUser as any)?.memberId
+    || (platformUser as any)?.cuid
+    || platformUser?.id
     || 'me';
 
   const fetchHRData = useCallback(async () => {
@@ -46,85 +46,36 @@ export const useEmployeeHR = () => {
     } catch (err: any) {
       console.warn('[useEmployeeHR] Fetch failed, using structured fallback state:', err);
       setError(err.message || 'Error fetching HR details');
-      
-      // Fallback state so user never sees a broken empty screen
+
       setData((prev) => prev || {
         member: {
           id: targetMemberId,
           firstName: platformUser?.firstName || 'Aurora',
           familyName: platformUser?.lastName || 'Team Member',
           workEmail: platformUser?.email || authUser?.email || 'user@aurora.internal',
-          personalEmail: 'personal.contact@example.com',
-          homeAddress: 'Level 14, 200 George Street, Sydney NSW 2000',
-          emergencyContact: 'Sarah Powers (Spouse) - +61 400 123 456',
-          startDate: '2024-02-15T00:00:00.000Z',
-          position: { id: 'p1', title: platformUser?.position || 'Systems Analyst' },
-          team: { id: 't1', name: 'Core Platform Engineering' },
-          certifications: [
-            { id: 'c1', name: 'AWS Certified Solutions Architect', issuer: 'Amazon Web Services', issueDate: '2025-01-15', expiryDate: '2027-01-15' },
-            { id: 'c2', name: 'Certified Kubernetes Administrator (CKA)', issuer: 'Linux Foundation', issueDate: '2024-08-10', expiryDate: '2026-08-10' }
-          ],
-          skills: [
-            { id: 's1', name: 'Distributed Systems', level: 'Expert' },
-            { id: 's2', name: 'TypeScript & React', level: 'Advanced' },
-            { id: 's3', name: 'PostgreSQL & Prisma', level: 'Advanced' },
-            { id: 's4', name: 'Cloud Infrastructure', level: 'Proficient' }
-          ]
+          personalEmail: '',
+          homeAddress: '',
+          emergencyContact: '',
+          startDate: new Date().toISOString(),
+          position: { id: 'p1', title: platformUser?.position || 'Team Member' },
+          team: { id: 't1', name: 'Core Team' },
+          certifications: [],
+          skills: []
         },
-        contracts: [
-          {
-            id: 'c-main',
-            memberId: targetMemberId,
-            tenantId: tenant?.id || 'default',
-            type: 'Permanent Full-Time',
-            startDate: '2024-02-15T00:00:00.000Z',
-            status: 'Active',
-            remuneration: [
-              {
-                id: 'rem-1',
-                contractId: 'c-main',
-                amount: 115000,
-                currency: 'AUD',
-                effectiveDate: '2024-02-15T00:00:00.000Z'
-              }
-            ]
-          }
-        ],
+        manager: null,
+        teamMembers: [],
+        teamAway: [],
+        contracts: [],
         leaveBalances: [
-          { id: 'lb-1', memberId: targetMemberId, type: 'Annual Leave', accrued: 20, used: 3.5 },
-          { id: 'lb-2', memberId: targetMemberId, type: 'Sick & Carer\'s Leave', accrued: 10, used: 1 },
-          { id: 'lb-3', memberId: targetMemberId, type: 'Time In Lieu (TOIL)', accrued: 2.5, used: 0 },
+          { id: 'lb-1', memberId: targetMemberId, type: 'Annual Leave', accrued: 20, used: 0 },
+          { id: 'lb-2', memberId: targetMemberId, type: "Sick & Carer's Leave", accrued: 10, used: 0 },
+          { id: 'lb-3', memberId: targetMemberId, type: 'Time In Lieu (TOIL)', accrued: 0, used: 0 },
           { id: 'lb-4', memberId: targetMemberId, type: 'Compassionate Leave', accrued: 3, used: 0 }
         ],
-        leaveRequests: [
-          {
-            id: 'lr-1',
-            memberId: targetMemberId,
-            type: 'Annual Leave',
-            startDate: '2026-12-22T00:00:00.000Z',
-            endDate: '2027-01-04T00:00:00.000Z',
-            status: 'Approved',
-            reason: 'Year-end family holiday (Handover: Alex Rivera) [Digital Twin Auto-Handover Armed]'
-          }
-        ],
-        timesheets: [
-          {
-            id: 'ts-curr',
-            memberId: targetMemberId,
-            status: 'Draft',
-            periodStart: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
-            periodEnd: new Date(Date.now() + 4 * 24 * 3600 * 1000).toISOString(),
-            entries: [
-              { date: '2026-11-09T00:00:00.000Z', hours: 7.6, description: 'Core Platform Architecture & Digital Twin Sync' },
-              { date: '2026-11-10T00:00:00.000Z', hours: 7.6, description: 'Workspace Module Refactoring & Schema Migrations' },
-              { date: '2026-11-11T00:00:00.000Z', hours: 7.6, description: 'Tenant RLS Security Hardening & Benchmarking' },
-              { date: '2026-11-12T00:00:00.000Z', hours: 7.6, description: 'Sprint Planning & User Profile Expansion' },
-              { date: '2026-11-13T00:00:00.000Z', hours: 7.6, description: 'Code Review, Production Deployments & Testing' }
-            ]
-          }
-        ],
+        leaveRequests: [],
+        timesheets: [],
         workArrangements: {
-          pattern: 'Hybrid (3 Days Office / 2 Days Home)',
+          pattern: 'Hybrid (3 Office / 2 Home)',
           schedule: {
             monday: 'Home',
             tuesday: 'Office',
@@ -132,29 +83,16 @@ export const useEmployeeHR = () => {
             thursday: 'Office',
             friday: 'Home'
           },
-          location: 'Sydney HQ & Home Office',
+          location: 'HQ & Home Office',
           flexibleHours: true,
           notes: 'Standard flexible hybrid schedule'
         },
-        requests: [
-          {
-            id: 'req-1',
-            type: 'equipment',
-            title: '4K External Monitor & Ergonomic Arm',
-            description: 'Dell UltraSharp 32" 4K for multi-workspace workflow development.',
-            amount: 680,
-            currency: 'AUD',
-            urgency: 'Normal',
-            status: 'Approved',
-            submittedAt: '2026-10-15T09:30:00.000Z',
-            reviewerNotes: 'Approved by IT Asset Management. Shipped to Sydney office.'
-          }
-        ]
+        requests: []
       });
     } finally {
       setIsLoading(false);
     }
-  }, [getHeaders, targetMemberId, platformUser, authUser, tenant]);
+  }, [getHeaders, targetMemberId, platformUser, authUser]);
 
   useEffect(() => {
     fetchHRData();
@@ -165,9 +103,13 @@ export const useEmployeeHR = () => {
     leaveType: string;
     startDate: string;
     endDate: string;
+    isHalfDay?: boolean;
+    halfDayPeriod?: 'AM' | 'PM';
     reason?: string;
+    handoverMemberId?: string;
     handoverTo?: string;
     enableTwinHandover?: boolean;
+    attachmentName?: string;
   }) => {
     try {
       const headers = getHeaders();
@@ -182,7 +124,7 @@ export const useEmployeeHR = () => {
         throw new Error(err.error || 'Failed to submit leave request');
       }
 
-      toast.success('Leave request submitted successfully');
+      toast.success('Leave request submitted for approval');
       await fetchHRData();
       return true;
     } catch (err: any) {
@@ -191,13 +133,36 @@ export const useEmployeeHR = () => {
     }
   };
 
-  // Save / Update Timesheet
+  // Withdraw Pending Leave Request
+  const withdrawLeave = async (leaveId: string) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/leave-requests/${leaveId}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to withdraw leave request');
+      }
+      toast.success('Leave request withdrawn');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error withdrawing leave request');
+      return false;
+    }
+  };
+
+  // Save / Upsert Timesheet
   const saveTimesheet = async (payload: {
     timesheetId?: string;
     periodStart: string;
     periodEnd: string;
     status?: 'Draft' | 'Submitted';
-    entries: Array<{ date: string; hours: number; description?: string }>;
+    overtimeMode?: 'PAID' | 'TOIL';
+    overtimeReason?: string;
+    entries: TimesheetEntry[];
   }) => {
     try {
       const headers = getHeaders();
@@ -212,7 +177,7 @@ export const useEmployeeHR = () => {
         throw new Error(err.error || 'Failed to save timesheet');
       }
 
-      toast.success('Timesheet saved successfully');
+      toast.success(payload.status === 'Submitted' ? 'Timesheet submitted for manager approval' : 'Timesheet draft saved');
       await fetchHRData();
       return true;
     } catch (err: any) {
@@ -244,6 +209,29 @@ export const useEmployeeHR = () => {
     }
   };
 
+  // Recall Submitted Timesheet back to Draft
+  const recallTimesheet = async (timesheetId: string) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/timesheets/${timesheetId}/recall`, {
+        method: 'PUT',
+        headers
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to recall timesheet');
+      }
+
+      toast.success('Timesheet recalled to draft');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error recalling timesheet');
+      return false;
+    }
+  };
+
   // Update Work Arrangements
   const updateWorkArrangements = async (arrangements: WorkArrangementsData) => {
     try {
@@ -259,16 +247,16 @@ export const useEmployeeHR = () => {
         throw new Error(err.error || 'Failed to update work arrangements');
       }
 
-      toast.success('Work arrangements updated successfully');
+      toast.success('Schedule updated');
       await fetchHRData();
       return true;
     } catch (err: any) {
-      toast.error(err.message || 'Error updating work arrangements');
+      toast.error(err.message || 'Error updating schedule');
       return false;
     }
   };
 
-  // Lodge Universal Workplace Request (Expense, Equipment, Letter, Inquiry)
+  // Lodge Workplace Request
   const lodgeRequest = async (payload: {
     type: 'expense' | 'equipment' | 'letter' | 'general';
     title: string;
@@ -291,11 +279,123 @@ export const useEmployeeHR = () => {
         throw new Error(err.error || 'Failed to lodge request');
       }
 
-      toast.success('Request lodged and added to tracking desk');
+      toast.success('Request submitted for approval');
       await fetchHRData();
       return true;
     } catch (err: any) {
       toast.error(err.message || 'Error lodging request');
+      return false;
+    }
+  };
+
+  // Withdraw Pending Request
+  const withdrawRequest = async (requestId: string) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/requests/${requestId}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to withdraw request');
+      }
+      toast.success('Request withdrawn');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error withdrawing request');
+      return false;
+    }
+  };
+
+  // Add Certification
+  const addCertification = async (payload: {
+    name: string;
+    issuer?: string;
+    issueDate?: string;
+    expiryDate?: string;
+  }) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/certifications`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to add credential');
+      }
+      toast.success('Credential saved');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error saving credential');
+      return false;
+    }
+  };
+
+  // Delete Certification
+  const deleteCertification = async (certId: string) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/certifications/${certId}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to remove credential');
+      }
+      toast.success('Credential removed');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error removing credential');
+      return false;
+    }
+  };
+
+  // Add Skill
+  const addSkill = async (payload: { name: string; level?: string }) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/skills`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to add skill');
+      }
+      toast.success('Skill added');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error adding skill');
+      return false;
+    }
+  };
+
+  // Delete Skill
+  const deleteSkill = async (skillId: string) => {
+    try {
+      const headers = getHeaders();
+      const res = await fetch(`${API_BASE_URL}/api/members/${targetMemberId}/skills/${skillId}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to remove skill');
+      }
+      toast.success('Skill removed');
+      await fetchHRData();
+      return true;
+    } catch (err: any) {
+      toast.error(err.message || 'Error removing skill');
       return false;
     }
   };
@@ -335,10 +435,17 @@ export const useEmployeeHR = () => {
     error,
     refetch: fetchHRData,
     submitLeave,
+    withdrawLeave,
     saveTimesheet,
     submitTimesheet,
+    recallTimesheet,
     updateWorkArrangements,
     lodgeRequest,
+    withdrawRequest,
+    addCertification,
+    deleteCertification,
+    addSkill,
+    deleteSkill,
     updatePersonalDetails
   };
 };

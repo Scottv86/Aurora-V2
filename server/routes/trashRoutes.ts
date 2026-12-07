@@ -267,6 +267,33 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
           }
         });
         emitTenantUpdate(tenantId, 'document_updated', { id: item.itemId, status: 'ACTIVE' });
+      } else if (item.itemType === 'BRAND_KIT') {
+        if ((db as any).brandKit) {
+          const existingCount = await (db as any).brandKit.count({ where: { tenantId } });
+          const baseSlug = (payload.slug || 'restored-brand').toString().toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'brand';
+          let uniqueSlug = baseSlug;
+          let counter = 1;
+          while (await (db as any).brandKit.findFirst({ where: { tenantId, slug: uniqueSlug } })) {
+            uniqueSlug = `${baseSlug}-${counter++}`;
+          }
+          await (db as any).brandKit.create({
+            data: {
+              id: item.itemId,
+              tenantId,
+              name: payload.name || item.title || 'Restored Brand',
+              slug: uniqueSlug,
+              description: payload.description || null,
+              isDefault: existingCount === 0,
+              assets: payload.assets || {},
+              colors: payload.colors || {},
+              typography: payload.typography || {},
+              styling: payload.styling || {},
+              voiceAndTone: payload.voiceAndTone || {},
+              emailDefaults: payload.emailDefaults || {},
+              metadata: payload.metadata || {}
+            }
+          });
+        }
       }
     } catch (restoreErr: any) {
       console.warn('[TrashRoutes] Direct table restore notice:', restoreErr.message);

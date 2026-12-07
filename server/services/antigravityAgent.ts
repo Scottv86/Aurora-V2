@@ -334,6 +334,40 @@ const agentTools = [
         }
       },
       {
+        name: "create_or_update_brand",
+        description: "Create a new organisation Brand in Brand Studio or update an existing one (colours, typography, corner/button styling, voice & tone guidelines, email defaults, or default status).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            id: { type: Type.STRING, description: "Optional Brand ID to update. Omit to create a new Brand." },
+            name: { type: Type.STRING, description: "Display name of the Brand (e.g. 'Acme Corporate')." },
+            description: { type: Type.STRING, description: "Short description of where this Brand is used." },
+            isDefault: { type: Type.BOOLEAN, description: "Set true to make this the organisation's default Brand." },
+            colors: {
+              type: Type.OBJECT,
+              description: "Hex colour palette: { primary, secondary, accent, chartPalette: string[] }."
+            },
+            typography: {
+              type: Type.OBJECT,
+              description: "Typography settings: { headingFont, bodyFont, fontSizeScale: 'compact'|'medium'|'spacious' }."
+            },
+            styling: {
+              type: Type.OBJECT,
+              description: "UI geometry: { borderRadius: '8px'|'12px'|'16px', buttonStyle: 'rounded'|'pill'|'square' }."
+            },
+            voiceAndTone: {
+              type: Type.OBJECT,
+              description: "AI writing guidelines: { tone, tagline, boilerplate, audiencePersona, prohibitedWords: string[] }."
+            },
+            emailDefaults: {
+              type: Type.OBJECT,
+              description: "Email signature defaults: { signatureTemplate: 'standard'|'compact'|'executive', disclaimer, socialLinks: { website, linkedin } }."
+            }
+          },
+          required: ["name"]
+        }
+      },
+      {
         name: "create_or_update_automation",
         description: "Create or update workflow triggers and automation rules for a module.",
         parameters: {
@@ -1479,6 +1513,92 @@ export const executeAgentTool = async (
               }
             }
           } 
+          else if (name === 'create_or_update_brand') {
+            try {
+              const brandName = String(args.name || '').trim();
+              if (!brandName) {
+                result = { error: 'Brand name is required.' };
+              } else {
+                const brandModel = (db as any).brandKit;
+                if (!brandModel) {
+                  result = { error: 'Brand Studio model is unavailable.' };
+                } else {
+                  const existing = args.id
+                    ? await brandModel.findFirst({ where: { id: String(args.id), tenantId } })
+                    : await brandModel.findFirst({ where: { tenantId, name: { equals: brandName, mode: 'insensitive' } } });
+
+                  if (args.isDefault) {
+                    await brandModel.updateMany({ where: { tenantId, isDefault: true }, data: { isDefault: false } });
+                  }
+
+                  if (existing) {
+                    const updated = await brandModel.update({
+                      where: { id: existing.id },
+                      data: {
+                        name: brandName,
+                        ...(args.description !== undefined ? { description: String(args.description) } : {}),
+                        ...(args.isDefault !== undefined ? { isDefault: Boolean(args.isDefault) } : {}),
+                        ...(args.colors ? { colors: { ...(existing.colors || {}), ...args.colors } } : {}),
+                        ...(args.typography ? { typography: { ...(existing.typography || {}), ...args.typography } } : {}),
+                        ...(args.styling ? { styling: { ...(existing.styling || {}), ...args.styling } } : {}),
+                        ...(args.voiceAndTone ? { voiceAndTone: { ...(existing.voiceAndTone || {}), ...args.voiceAndTone } } : {}),
+                        ...(args.emailDefaults ? { emailDefaults: { ...(existing.emailDefaults || {}), ...args.emailDefaults } } : {}),
+                      }
+                    });
+                    result = { success: true, action: 'updated', brand: { id: updated.id, name: updated.name, slug: updated.slug, isDefault: updated.isDefault } };
+                  } else {
+                    const baseSlug = brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
+                    let uniqueSlug = baseSlug;
+                    let counter = 1;
+                    while (await brandModel.findFirst({ where: { tenantId, slug: uniqueSlug } })) {
+                      uniqueSlug = `${baseSlug}-${counter++}`;
+                    }
+                    const created = await brandModel.create({
+                      data: {
+                        tenantId,
+                        name: brandName,
+                        slug: uniqueSlug,
+                        description: args.description || null,
+                        isDefault: Boolean(args.isDefault),
+                        colors: {
+                          primary: '#4f46e5',
+                          secondary: '#0ea5e9',
+                          accent: '#6366f1',
+                          background: '#ffffff',
+                          surface: '#f8fafc',
+                          text: '#0f172a',
+                          muted: '#64748b',
+                          border: '#e2e8f0',
+                          chartPalette: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'],
+                          ...(args.colors || {})
+                        },
+                        typography: {
+                          headingFont: 'Plus Jakarta Sans',
+                          bodyFont: 'Inter',
+                          monoFont: 'JetBrains Mono',
+                          fontSizeScale: 'medium',
+                          ...(args.typography || {})
+                        },
+                        styling: {
+                          borderRadius: '12px',
+                          buttonStyle: 'rounded',
+                          elevation: 'subtle',
+                          ...(args.styling || {})
+                        },
+                        voiceAndTone: args.voiceAndTone || {},
+                        emailDefaults: args.emailDefaults || {},
+                        assets: {},
+                        metadata: { createdByAI: true }
+                      }
+                    });
+                    result = { success: true, action: 'created', brand: { id: created.id, name: created.name, slug: created.slug, isDefault: created.isDefault } };
+                  }
+                }
+              }
+            } catch (brandErr: any) {
+              result = { error: `Failed to save brand: ${brandErr.message}` };
+            }
+          }
           else if (name === 'create_or_update_module') {
             let ws = await db.workspace.findFirst({ where: { tenantId } });
             if (!ws) {

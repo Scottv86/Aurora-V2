@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './useAuth';
 import { usePlatform } from './usePlatform';
-import { BrandKit, BrandKitService, AIPaletteSuggestion } from '../services/brandKitService';
+import { BrandKitService, type BrandKit, type AIPaletteSuggestion } from '../services/brandKitService';
 import { toast } from 'sonner';
 
 export function useBrandKits() {
@@ -46,11 +46,11 @@ export function useBrandKits() {
   const createBrandKit = async (data: Partial<BrandKit>): Promise<BrandKit> => {
     try {
       const created = await BrandKitService.createBrandKit(data, session?.access_token, tenant?.id);
-      toast.success(`Brand Kit "${created.name}" created successfully`);
-      await fetchBrandKits();
+      toast.success(`Brand "${created.name}" created.`);
+      await fetchBrandKits(true);
       return created;
     } catch (err: any) {
-      toast.error(err.message || 'Failed to create brand kit');
+      toast.error(err.message || 'Unable to create brand.');
       throw err;
     }
   };
@@ -58,11 +58,11 @@ export function useBrandKits() {
   const updateBrandKit = async (id: string, data: Partial<BrandKit>): Promise<BrandKit> => {
     try {
       const updated = await BrandKitService.updateBrandKit(id, data, session?.access_token, tenant?.id);
-      toast.success('Brand Kit updated');
-      await fetchBrandKits();
+      toast.success('Brand changes saved.');
+      await fetchBrandKits(true);
       return updated;
     } catch (err: any) {
-      toast.error(err.message || 'Failed to update brand kit');
+      toast.error(err.message || 'Unable to save brand changes.');
       throw err;
     }
   };
@@ -70,21 +70,23 @@ export function useBrandKits() {
   const setDefaultBrandKit = async (id: string): Promise<void> => {
     try {
       await BrandKitService.setDefaultBrandKit(id, session?.access_token, tenant?.id);
-      toast.success('Default brand kit updated');
-      await fetchBrandKits();
+      toast.success('Default brand updated.');
+      await fetchBrandKits(true);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to set default brand kit');
+      toast.error(err.message || 'Unable to set default brand.');
       throw err;
     }
   };
 
-  const deleteBrandKit = async (id: string): Promise<void> => {
+  const deleteBrandKit = async (id: string, options?: { silent?: boolean }): Promise<void> => {
     try {
       await BrandKitService.deleteBrandKit(id, session?.access_token, tenant?.id);
-      toast.success('Brand kit removed');
-      await fetchBrandKits();
+      if (!options?.silent) {
+        toast.success('Brand deleted.');
+      }
+      await fetchBrandKits(true);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to delete brand kit');
+      toast.error(err.message || 'Unable to delete brand.');
       throw err;
     }
   };
@@ -93,7 +95,16 @@ export function useBrandKits() {
     try {
       return await BrandKitService.generateAIPalette(params, session?.access_token, tenant?.id);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to generate AI palette');
+      toast.error(err.message || 'Unable to generate brand theme.');
+      throw err;
+    }
+  };
+
+  const generateAILogo = async (params: { prompt?: string; industry?: string; brandName?: string }) => {
+    try {
+      return await BrandKitService.generateAILogo(params, session?.access_token, tenant?.id);
+    } catch (err: any) {
+      toast.error(err.message || 'Unable to generate logo suggestion.');
       throw err;
     }
   };
@@ -178,6 +189,7 @@ export function useBrandKits() {
     setDefaultBrandKit,
     deleteBrandKit,
     generateAIPalette,
+    generateAILogo,
     resolveBrandTokens
   };
 }

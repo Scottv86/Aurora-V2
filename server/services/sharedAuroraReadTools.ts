@@ -966,7 +966,23 @@ export async function executeAuroraReadTool(
           })
           .catch(() => []),
         (globalPrisma as any).brandKit
-          ?.findMany({ where: { tenantId }, take: 10, select: { id: true, name: true, colors: true, typography: true } })
+          ?.findMany({
+            where: { tenantId },
+            take: 10,
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              description: true,
+              isDefault: true,
+              assets: true,
+              colors: true,
+              typography: true,
+              styling: true,
+              voiceAndTone: true,
+              emailDefaults: true,
+            },
+          })
           .catch(() => []) || [],
         (globalPrisma as any).tenantAIMapping
           ?.findUnique({ where: { tenantId } })

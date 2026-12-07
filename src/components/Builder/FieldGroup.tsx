@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { GripVertical, Trash2, Move, BrainCircuit, Settings2, Copy, ChevronDown, Plus, ExternalLink } from 'lucide-react';
+import { GripVertical, Trash2, Move, BrainCircuit, Settings2, Copy, ChevronDown, Plus, ExternalLink, Lock } from 'lucide-react';
 import { cn, calculateHeight } from '../../lib/utils';
 import { GRID_CONFIG } from '../ModuleEditor';
 
@@ -21,6 +21,7 @@ export interface Field {
   collapsible?: boolean;
   defaultCollapsed?: boolean;
   isCollapsed?: boolean;
+  isSensitive?: boolean;
   showIcon?: boolean;
   iconName?: string;
   visibilityRule?: any;
@@ -161,6 +162,12 @@ export const FieldGroup = React.forwardRef<HTMLDivElement, FieldGroupProps & Omi
           <GripVertical size={12} />
         </div>
 
+        {block.isSensitive && (
+          <span className="p-0.5 text-amber-500" title="Sensitive Group (all fields redacted on PDF exports by default)">
+            <Lock size={11} />
+          </span>
+        )}
+
         {block.visibilityRule && (
           <span className="p-0.5 text-amber-500" title="Conditional Logic Applied">
             <BrainCircuit size={11} />
@@ -242,6 +249,17 @@ export const FieldGroup = React.forwardRef<HTMLDivElement, FieldGroupProps & Omi
         count={isRepeatable ? (block.fields?.length || 0) : undefined}
         isCollapsed={isCollapsed}
         onToggle={(collapsed) => onUpdate(block.id, { isCollapsed: collapsed })}
+        actions={
+          block.isSensitive ? (
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[9px] font-semibold"
+              title="All fields in this group are marked sensitive"
+            >
+              <Lock size={9} />
+              <span>Sensitive</span>
+            </span>
+          ) : undefined
+        }
         className={cn(
           "flex-1 flex flex-col h-full",
           isSelected

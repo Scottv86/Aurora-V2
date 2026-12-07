@@ -1,248 +1,391 @@
 import React, { useState } from 'react';
-import { 
-  Award, 
-  Sparkles, 
-  CheckCircle2, 
-  AlertCircle, 
-  Calendar, 
-  Plus, 
-  X, 
-  ExternalLink,
-  ShieldCheck,
-  BookOpen
-} from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+} from '../../UI/AuroraModal';
 import { MemberHRData } from './types';
-import { toast } from 'sonner';
 
 interface SkillsCertificationsTabProps {
   hrData: MemberHRData;
+  onAddCertification: (payload: {
+    name: string;
+    issuer?: string;
+    issueDate?: string;
+    expiryDate?: string;
+  }) => Promise<boolean>;
+  onDeleteCertification: (certId: string) => Promise<boolean>;
+  onAddSkill: (payload: { name: string; level?: string }) => Promise<boolean>;
+  onDeleteSkill: (skillId: string) => Promise<boolean>;
 }
 
-export const SkillsCertificationsTab: React.FC<SkillsCertificationsTabProps> = ({ hrData }) => {
-  const [certs, setCerts] = useState(hrData.member.certifications || [
-    { id: 'c1', name: 'AWS Certified Solutions Architect', issuer: 'Amazon Web Services', issueDate: '2025-01-15', expiryDate: '2027-01-15' },
-    { id: 'c2', name: 'Certified Kubernetes Administrator (CKA)', issuer: 'Linux Foundation', issueDate: '2024-08-10', expiryDate: '2026-08-10' }
-  ]);
+function getExpiryStatus(expiryDate?: string): { label: string; dot: string } {
+  if (!expiryDate) return { label: 'Active', dot: 'bg-emerald-500' };
+  const exp = new Date(expiryDate);
+  if (isNaN(exp.getTime())) return { label: 'Active', dot: 'bg-emerald-500' };
+  const daysLeft = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (daysLeft < 0) return { label: 'Expired', dot: 'bg-red-500' };
+  if (daysLeft <= 60) return { label: `Expires in ${daysLeft}d`, dot: 'bg-amber-500' };
+  return { label: 'Verified', dot: 'bg-emerald-500' };
+}
 
-  const skills = hrData.member.skills || [
-    { id: 's1', name: 'Distributed Systems', level: 'Expert' },
-    { id: 's2', name: 'TypeScript & React', level: 'Advanced' },
-    { id: 's3', name: 'PostgreSQL & Prisma', level: 'Advanced' },
-    { id: 's4', name: 'Cloud Infrastructure (AWS/GCP)', level: 'Proficient' },
-    { id: 's5', name: 'AI & LLM Orchestration', level: 'Advanced' }
-  ];
+export const SkillsCertificationsTab: React.FC<SkillsCertificationsTabProps> = ({
+  hrData,
+  onAddCertification,
+  onDeleteCertification,
+  onAddSkill,
+  onDeleteSkill
+}) => {
+  const certs = hrData.member.certifications || [];
+  const skills = hrData.member.skills || [];
 
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showCertModal, setShowCertModal] = useState(false);
   const [certName, setCertName] = useState('');
   const [issuer, setIssuer] = useState('');
   const [issueDate, setIssueDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [isSavingCert, setIsSavingCert] = useState(false);
 
-  const handleAddCert = (e: React.FormEvent) => {
+  const [showSkillModal, setShowSkillModal] = useState(false);
+  const [skillName, setSkillName] = useState('');
+  const [skillLevel, setSkillLevel] = useState('Proficient');
+  const [isSavingSkill, setIsSavingSkill] = useState(false);
+
+  const handleAddCert = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!certName) return;
-
-    const newCert = {
-      id: `c_${Date.now()}`,
-      name: certName,
-      issuer: issuer || 'Accredited Authority',
-      issueDate: issueDate || new Date().toISOString().split('T')[0],
-      expiryDate: expiryDate || '2028-12-31'
-    };
-
-    setCerts(prev => [newCert, ...prev]);
-    toast.success('Certification credential recorded to workforce profile');
-    setShowAddModal(false);
-    setCertName('');
-    setIssuer('');
-    setIssueDate('');
-    setExpiryDate('');
+    if (!certName.trim()) return;
+    setIsSavingCert(true);
+    const ok = await onAddCertification({
+      name: certName.trim(),
+      issuer: issuer.trim() || undefined,
+      issueDate: issueDate || undefined,
+      expiryDate: expiryDate || undefined
+    });
+    setIsSavingCert(false);
+    if (ok) {
+      setShowCertModal(false);
+      setCertName('');
+      setIssuer('');
+      setIssueDate('');
+      setExpiryDate('');
+    }
   };
+
+  const handleAddSkill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!skillName.trim()) return;
+    setIsSavingSkill(true);
+    const ok = await onAddSkill({
+      name: skillName.trim(),
+      level: skillLevel
+    });
+    setIsSavingSkill(false);
+    if (ok) {
+      setShowSkillModal(false);
+      setSkillName('');
+      setSkillLevel('Proficient');
+    }
+  };
+
+  const cardClass =
+    'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800';
+
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15 focus:outline-none transition-colors';
+
+  const primaryBtnClass =
+    'inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors disabled:opacity-50 shrink-0';
+
+  const secondaryBtnClass =
+    'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium transition-colors shrink-0';
 
   return (
     <div className="space-y-6 w-full">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Award size={18} className="text-purple-500" />
-            Skills, Certifications & Credentials
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Professional credentials, security clearances, technical capabilities, and compliance renewal dates.
+          <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Skills
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Professional certifications, technical competencies, and renewal dates.
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/30 transition-all flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
-        >
-          <Plus size={16} />
-          Add Credential
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowSkillModal(true)}
+            className={secondaryBtnClass}
+          >
+            <Plus size={13} />
+            Add skill
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCertModal(true)}
+            className={primaryBtnClass}
+          >
+            <Plus size={14} />
+            Add credential
+          </button>
+        </div>
       </div>
 
-      {/* Add Credential Modal Drawer */}
-      {showAddModal && (
-        <div className="p-6 rounded-2xl bg-purple-50/40 dark:bg-zinc-900/90 border border-purple-500/30 shadow-2xl space-y-4 w-full">
-          <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Add Professional Credential</h3>
-            <button
-              onClick={() => setShowAddModal(false)}
-              className="p-1 text-zinc-400 hover:text-zinc-200 rounded-lg hover:bg-zinc-800"
-            >
-              <X size={16} />
-            </button>
+      {/* Certifications List */}
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            Certifications ({certs.length})
+          </h4>
+          <span className="text-[11px] text-zinc-400">
+            Workforce registry
+          </span>
+        </div>
+
+        {certs.length > 0 ? (
+          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {certs.map((c) => {
+              const status = getExpiryStatus(c.expiryDate);
+              return (
+                <div
+                  key={c.id}
+                  className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                      {c.name}
+                    </div>
+                    <p className="text-[11px] text-zinc-500">
+                      {c.issuer || 'Accredited Body'}
+                    </p>
+                    <div className="flex items-center gap-3 text-[11px] text-zinc-400 pt-0.5 font-mono">
+                      <span>Issued {c.issueDate || '—'}</span>
+                      <span>·</span>
+                      <span>Expires {c.expiryDate || 'No expiry'}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                      <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
+                      {status.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCertification(c.id)}
+                      title="Remove credential"
+                      className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-full transition-colors"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
+        ) : (
+          <div className="px-6 py-10 text-center text-xs text-zinc-500">
+            No certifications recorded yet. Click &ldquo;Add credential&rdquo; to add one.
+          </div>
+        )}
+      </div>
 
-          <form onSubmit={handleAddCert} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Credential Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. AWS Certified DevOps Engineer"
-                  value={certName}
-                  onChange={(e) => setCertName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
+      {/* Skills & Competencies */}
+      <div className={`${cardClass} p-5 space-y-4`}>
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            Endorsed skills ({skills.length})
+          </h4>
+          <span className="text-[11px] text-zinc-400">
+            Mapped for project assignments
+          </span>
+        </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Issuing Organization
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Amazon Web Services, Scrum Alliance"
-                  value={issuer}
-                  onChange={(e) => setIssuer(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
+        {skills.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {skills.map((s) => (
+              <div
+                key={s.id}
+                className="pl-3.5 pr-2 py-1.5 rounded-full bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-2"
+              >
+                <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                  {s.name}
+                </span>
+                <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {s.level || 'Proficient'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteSkill(s.id)}
+                  title="Remove skill"
+                  className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full transition-colors"
+                >
+                  <X size={11} />
+                </button>
               </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-zinc-500">
+            No skills added yet. Click &ldquo;Add skill&rdquo; to record your capabilities.
+          </p>
+        )}
+      </div>
+
+      {/* Add Credential Modal */}
+      <AuroraModal
+        isOpen={showCertModal}
+        onClose={() => setShowCertModal(false)}
+        className="w-full max-w-lg rounded-2xl bg-white dark:bg-zinc-950"
+      >
+        <AuroraModalHeader
+          title="Add credential"
+          subtitle="Record a certification, licence, or clearance to your profile."
+          tone="zinc"
+          className="bg-white dark:bg-zinc-950 border-zinc-100 dark:border-zinc-800"
+          onClose={() => setShowCertModal(false)}
+        />
+        <form onSubmit={handleAddCert} className="flex flex-col min-h-0 flex-1">
+          <div className="p-6 overflow-y-auto space-y-4">
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                Credential name
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. AWS Certified DevOps Engineer"
+                value={certName}
+                onChange={(e) => setCertName(e.target.value)}
+                className={inputClass}
+              />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                Issuing organization
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Amazon Web Services, Scrum Alliance"
+                value={issuer}
+                onChange={(e) => setIssuer(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Date of Issue
+                <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  Issue date
                 </label>
                 <input
                   type="date"
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Expiry / Renewal Date
+                <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  Expiry date
                 </label>
                 <input
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className={inputClass}
                 />
               </div>
             </div>
+          </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/30 transition-all"
-              >
-                Save Credential
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Certifications List */}
-      <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-            <ShieldCheck size={14} className="text-purple-500" />
-            Active Certifications & Badges ({certs.length})
-          </h3>
-          <span className="text-[11px] text-zinc-400">
-            Validated by Aurora Workforce Registry
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 w-full">
-          {certs.map((c) => (
-            <div
-              key={c.id}
-              className="p-4 rounded-xl bg-white dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/60 flex items-start justify-between gap-3"
+          <AuroraModalFooter className="bg-white dark:bg-zinc-950 border-zinc-100 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setShowCertModal(false)}
+              className="px-4 py-2 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             >
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-zinc-900 dark:text-white">
-                  {c.name}
-                </span>
-                <p className="text-[11px] text-zinc-500">
-                  Issued by {c.issuer || 'Accredited Body'}
-                </p>
-                <div className="flex items-center gap-3 text-[10px] text-zinc-400 pt-1">
-                  <span>Issued: {c.issueDate || 'Recent'}</span>
-                  <span>Expires: <strong className="text-indigo-400">{c.expiryDate || 'Active'}</strong></span>
-                </div>
-              </div>
-
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                Verified
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Technical Capabilities & Competency Matrix */}
-      <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
-            <BookOpen size={14} className="text-indigo-500" />
-            Skills & Endorsed Competencies
-          </h3>
-          <span className="text-[11px] text-zinc-400">
-            Mapped for project assignments & dispatch
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2.5">
-          {skills.map((s) => (
-            <div
-              key={s.id}
-              className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 flex items-center gap-2"
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingCert || !certName.trim()}
+              className={primaryBtnClass}
             >
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-200">
-                {s.name}
-              </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                s.level === 'Expert'
-                  ? 'bg-purple-500/10 text-purple-400'
-                  : s.level === 'Advanced'
-                  ? 'bg-indigo-500/10 text-indigo-400'
-                  : 'bg-zinc-100 dark:bg-zinc-700 text-zinc-400'
-              }`}>
-                {s.level}
-              </span>
+              {isSavingCert ? 'Saving...' : 'Save credential'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
+
+      {/* Add Skill Modal */}
+      <AuroraModal
+        isOpen={showSkillModal}
+        onClose={() => setShowSkillModal(false)}
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-950"
+      >
+        <AuroraModalHeader
+          title="Add skill"
+          subtitle="Add a technical or domain capability."
+          tone="zinc"
+          className="bg-white dark:bg-zinc-950 border-zinc-100 dark:border-zinc-800"
+          onClose={() => setShowSkillModal(false)}
+        />
+        <form onSubmit={handleAddSkill} className="flex flex-col min-h-0 flex-1">
+          <div className="p-6 overflow-y-auto space-y-4">
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                Skill name
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. TypeScript, Project Management, SQL"
+                value={skillName}
+                onChange={(e) => setSkillName(e.target.value)}
+                className={inputClass}
+              />
             </div>
-          ))}
-        </div>
-      </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                Proficiency level
+              </label>
+              <select
+                value={skillLevel}
+                onChange={(e) => setSkillLevel(e.target.value)}
+                className={inputClass}
+              >
+                <option value="Foundational">Foundational</option>
+                <option value="Proficient">Proficient</option>
+                <option value="Advanced">Advanced</option>
+                <option value="Expert">Expert</option>
+              </select>
+            </div>
+          </div>
+
+          <AuroraModalFooter className="bg-white dark:bg-zinc-950 border-zinc-100 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setShowSkillModal(false)}
+              className="px-4 py-2 rounded-full text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingSkill || !skillName.trim()}
+              className={primaryBtnClass}
+            >
+              {isSavingSkill ? 'Saving...' : 'Save skill'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
   );
 };

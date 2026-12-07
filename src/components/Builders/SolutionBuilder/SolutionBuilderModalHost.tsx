@@ -27,10 +27,10 @@ import { QueryBuilder } from '../QueryBuilder/QueryBuilder';
 import { SearchBuilder } from '../SearchBuilder/SearchBuilder';
 import { KpiBuilder } from '../KpiBuilder/KpiBuilder';
 import { ConnectorBuilder } from '../ConnectorBuilder/ConnectorBuilder';
+import { BrandStudioPage } from '../../../pages/Settings/BrandStudioPage';
 import {
   DraftMenuBuilder,
   DraftListBuilder,
-  DraftBrandBuilder,
   DraftContentBuilder,
   DraftSiteBuilder,
   DraftReportBuilder,
@@ -479,10 +479,14 @@ export const SolutionBuilderModalHost: React.FC = () => {
 
       case 'BRAND':
         return (
-          <DraftBrandBuilder
+          <BrandStudioPage
             key={activeArtifact.id}
-            artifact={activeArtifact}
-            allArtifacts={artifacts}
+            draftMode
+            initialDraft={{
+              id: activeArtifact.id,
+              name: activeArtifact.name || 'Brand',
+              ...(activeArtifact.content || {}),
+            }}
             onDirtyChange={setIsModalDirty}
             onSaveDraft={(n, c) => {
               commitDraftUpdate(n, c);

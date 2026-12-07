@@ -515,6 +515,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
         { label: 'Pricing', icon: LucideIcons.Tag, to: '/workspace/settings/platform-modules/pricing-catalog' },
         { label: 'Inventory', icon: LucideIcons.Boxes, to: '/workspace/settings/platform-modules/inventory-manager' },
         { label: 'Directory', icon: LucideIcons.Users, to: '/workspace/settings/platform-modules/people-organisations' },
+        { label: 'People & HR', icon: LucideIcons.HeartHandshake, to: '/workspace/settings/platform-modules/hr-management' },
         { label: 'Knowledge', icon: LucideIcons.BookOpen, to: '/workspace/settings/platform-modules/knowledge-base' },
         { label: 'Records', icon: LucideIcons.Archive, to: '/workspace/settings/platform-modules/records-management' },
       ]

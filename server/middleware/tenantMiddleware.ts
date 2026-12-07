@@ -44,7 +44,7 @@ export const requireTenantAdmin = (req: TenantRequest, res: Response, next: Next
   }
 
   const role = (user.roleId || '').toLowerCase();
-  const isAdmin = user.isSuperAdmin || role === 'admin' || role === 'superadmin' || role === 'owner';
+  const isAdmin = user.isSuperAdmin || role === 'admin' || role === 'superadmin' || role === 'tenant_admin' || role === 'owner';
 
   if (!isAdmin) {
     return res.status(403).json({ error: 'Forbidden: Tenant Admin privileges required' });

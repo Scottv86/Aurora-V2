@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
-import { 
-  Calendar, 
-  Clock, 
-  MapPin, 
-  DollarSign, 
-  CheckCircle2, 
-  Sparkles, 
-  ArrowRight, 
-  Eye, 
-  EyeOff, 
-  Plane, 
-  Laptop, 
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  DollarSign,
+  CheckCircle2,
+  Sparkles,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Plane,
+  Laptop,
 } from 'lucide-react';
 import { MemberHRData } from './types';
 
@@ -34,7 +34,6 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
   const loggedHours = currentTimesheet?.entries?.reduce((sum, e) => sum + (e.hours || 0), 0) || 0;
   const targetHours = 38.0;
 
-  // Today's day of week
   const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const todayName = days[new Date().getDay()] as keyof typeof hrData.workArrangements.schedule;
   const todayLocation = hrData.workArrangements?.schedule?.[todayName] || 'Office';
@@ -44,57 +43,49 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
   const cardClass =
     'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800';
 
+  const primaryBtnClass =
+    'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors shrink-0';
+
+  const secondaryBtnClass =
+    'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium transition-colors shrink-0';
+
   return (
     <div className="space-y-6 w-full">
-      {/* Top Hero Card */}
-      <div className={`${cardClass} p-6 w-full`}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Workforce profile active
-              </span>
-              <span className="text-zinc-300 dark:text-zinc-700">·</span>
-              <span className="inline-flex items-center gap-1">
-                <Sparkles size={11} className="text-indigo-600 dark:text-indigo-400" />
-                Digital Twin linked
-              </span>
-            </div>
-            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-              Welcome back, {hrData.member.firstName || 'Team Member'}
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-2xl">
-              {hrData.member.position?.title || 'Systems Analyst'} · {hrData.member.team?.name || 'Core Engineering'} · Self-service leave, time tracking, and compensation records.
-            </p>
-          </div>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Overview
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            {hrData.member.position?.title || 'Systems Analyst'} · {hrData.member.team?.name || 'Core Engineering'} · Leave, time tracking, and workplace summary.
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('hr-leave')}
-              className="px-4 py-2 rounded-full text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors inline-flex items-center gap-1.5"
-            >
-              <Plane size={13} />
-              Book leave
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('hr-timesheet')}
-              className="px-4 py-2 rounded-full text-xs font-medium bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 transition-colors inline-flex items-center gap-1.5"
-            >
-              <Clock size={13} />
-              Log hours
-            </button>
-          </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('hr-timesheet')}
+            className={secondaryBtnClass}
+          >
+            <Clock size={13} />
+            Log hours
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('hr-leave')}
+            className={primaryBtnClass}
+          >
+            <Plane size={13} />
+            Book leave
+          </button>
         </div>
       </div>
 
       {/* 4 Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full">
-        
         {/* Card 1: Leave Balance */}
-        <div 
+        <div
           onClick={() => onNavigateTab('hr-leave')}
           className={`${cardClass} cursor-pointer group p-5 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between space-y-4`}
         >
@@ -107,30 +98,30 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
               <span className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {daysRemaining.toFixed(1)}
               </span>
-              <span className="text-xs text-zinc-500">days available</span>
+              <span className="text-xs text-zinc-500">days left</span>
             </div>
             <div className="mt-2.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-              <div 
-                className="bg-indigo-600 h-full rounded-full transition-all"
+              <div
+                className="bg-zinc-900 dark:bg-zinc-200 h-full rounded-full transition-all"
                 style={{ width: `${Math.min(100, annualLeave.accrued > 0 ? (daysRemaining / annualLeave.accrued) * 100 : 0)}%` }}
               />
             </div>
           </div>
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
             <span>Accrued: {annualLeave.accrued}d</span>
-            <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5 font-medium">
+            <span className="text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all inline-flex items-center gap-0.5 font-medium">
               Manage <ArrowRight size={11} />
             </span>
           </div>
         </div>
 
         {/* Card 2: Timesheet Status */}
-        <div 
+        <div
           onClick={() => onNavigateTab('hr-timesheet')}
           className={`${cardClass} cursor-pointer group p-5 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between space-y-4`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Current timesheet</span>
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Timesheet</span>
             <Clock size={15} className="text-zinc-400" />
           </div>
           <div>
@@ -141,8 +132,8 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
               <span className="text-xs text-zinc-500">/ {targetHours}h</span>
             </div>
             <div className="mt-2.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-              <div 
-                className="bg-indigo-600 h-full rounded-full transition-all"
+              <div
+                className="bg-zinc-900 dark:bg-zinc-200 h-full rounded-full transition-all"
                 style={{ width: `${Math.min(100, (loggedHours / targetHours) * 100)}%` }}
               />
             </div>
@@ -151,14 +142,14 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
             <span className="px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-medium text-[10px]">
               {currentTimesheet?.status || 'Draft'}
             </span>
-            <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5 font-medium">
+            <span className="text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all inline-flex items-center gap-0.5 font-medium">
               Review <ArrowRight size={11} />
             </span>
           </div>
         </div>
 
         {/* Card 3: Today's Location */}
-        <div 
+        <div
           onClick={() => onNavigateTab('hr-arrangements')}
           className={`${cardClass} cursor-pointer group p-5 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between space-y-4`}
         >
@@ -171,19 +162,19 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
               {todayLocation}
             </div>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
-              {hrData.workArrangements?.pattern || 'Hybrid 3/2 Arrangement'}
+              {hrData.workArrangements?.pattern || 'Hybrid 3/2 arrangement'}
             </p>
           </div>
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span>5-day planner</span>
-            <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5 font-medium">
+            <span>Weekly planner</span>
+            <span className="text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all inline-flex items-center gap-0.5 font-medium">
               Update <ArrowRight size={11} />
             </span>
           </div>
         </div>
 
         {/* Card 4: Remuneration Snapshot */}
-        <div 
+        <div
           onClick={() => onNavigateTab('hr-pay')}
           className={`${cardClass} cursor-pointer group p-5 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors flex flex-col justify-between space-y-4`}
         >
@@ -212,30 +203,28 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
           </div>
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
             <span>Payslips & super</span>
-            <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5 font-medium">
+            <span className="text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all inline-flex items-center gap-0.5 font-medium">
               View <ArrowRight size={11} />
             </span>
           </div>
         </div>
-
       </div>
 
       {/* Two Column Layout: Quick Actions + Recent Requests */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
-        
-        {/* Left Column: Quick Launch Actions */}
+        {/* Left Column: Quick Actions */}
         <div className={`xl:col-span-5 ${cardClass} overflow-hidden`}>
           <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
-            <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
               Quick actions
-            </h2>
+            </h4>
           </div>
 
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
             <button
               type="button"
               onClick={() => onNavigateTab('hr-leave')}
-              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors text-left group"
+              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
@@ -246,13 +235,13 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
                   <p className="text-[11px] text-zinc-500">Annual, sick, or personal time off</p>
                 </div>
               </div>
-              <ArrowRight size={14} className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ArrowRight size={14} className="text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateTab('hr-requests')}
-              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors text-left group"
+              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
@@ -263,13 +252,13 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
                   <p className="text-[11px] text-zinc-500">Submit receipt for reimbursement</p>
                 </div>
               </div>
-              <ArrowRight size={14} className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ArrowRight size={14} className="text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateTab('hr-requests')}
-              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors text-left group"
+              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
@@ -280,13 +269,13 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
                   <p className="text-[11px] text-zinc-500">Hardware, monitors & accessories</p>
                 </div>
               </div>
-              <ArrowRight size={14} className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ArrowRight size={14} className="text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigateTab('hr-arrangements')}
-              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors text-left group"
+              className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
@@ -297,23 +286,23 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
                   <p className="text-[11px] text-zinc-500">Update days in office vs remote</p>
                 </div>
               </div>
-              <ArrowRight size={14} className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ArrowRight size={14} className="text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           </div>
         </div>
 
         {/* Right Column: Active Requests & Digital Twin Notice */}
-        <div className="xl:col-span-7 space-y-4">
+        <div className="xl:col-span-7 space-y-5">
           <div className={`${cardClass} overflow-hidden`}>
             <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-              <h2 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                Active workplace requests
+              <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                Active requests
                 <span className="ml-2 text-[11px] font-normal text-zinc-400">({pendingRequestsCount} pending)</span>
-              </h2>
+              </h4>
               <button
                 type="button"
                 onClick={() => onNavigateTab('hr-requests')}
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 font-medium transition-colors"
               >
                 View all
               </button>
@@ -321,68 +310,67 @@ export const HROverviewTab: React.FC<HROverviewTabProps> = ({ hrData, onNavigate
 
             {hrData.requests && hrData.requests.length > 0 ? (
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {hrData.requests.slice(0, 3).map((req) => (
-                  <div
-                    key={req.id}
-                    className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors"
-                  >
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                          {req.title}
-                        </span>
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0">
-                          {req.type}
+                {hrData.requests.slice(0, 3).map((req) => {
+                  const isApproved = req.status.toLowerCase().includes('approved');
+                  return (
+                    <div
+                      key={req.id}
+                      className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            {req.title}
+                          </span>
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0 capitalize">
+                            {req.type}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 line-clamp-1">
+                          {req.description}
+                        </p>
+                        <span className="text-[10px] text-zinc-400">
+                          Submitted {new Date(req.submittedAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-500 line-clamp-1">
-                        {req.description}
-                      </p>
-                      <span className="text-[10px] text-zinc-400">
-                        Submitted {new Date(req.submittedAt).toLocaleDateString()}
+
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 shrink-0">
+                        <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        {req.status}
                       </span>
                     </div>
-
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
-                      req.status.toLowerCase().includes('approved')
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                        : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                    }`}>
-                      {req.status}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="px-6 py-10 text-center">
-                <CheckCircle2 size={22} className="mx-auto text-zinc-300 dark:text-zinc-700 mb-2" />
+                <CheckCircle2 size={20} className="mx-auto text-zinc-300 dark:text-zinc-700 mb-2" />
                 <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">No active pending requests</p>
                 <p className="text-[11px] text-zinc-500 mt-0.5">Use the quick actions on the left to lodge leave, claims, or equipment requests.</p>
               </div>
             )}
           </div>
 
-          {/* Handover & Digital Twin Delegation Notice */}
-          <div className={`${cardClass} p-4 flex items-center justify-between gap-4`}>
+          {/* Handover & Digital Twin Notice */}
+          <div className={`${cardClass} p-5 flex items-center justify-between gap-4`}>
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
                 <Sparkles size={15} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Aurora Digital Twin delegation</p>
+                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Digital Twin delegation</p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Auto-arms whenever leave or away status is active to handle team triage.</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => onNavigateTab('hr-leave')}
-              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 inline-flex items-center gap-1"
+              className="text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white shrink-0 inline-flex items-center gap-1 transition-colors"
             >
               Configure <ArrowRight size={12} />
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );

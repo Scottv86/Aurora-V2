@@ -25,7 +25,10 @@ import {
   Maximize2,
   PanelLeft,
   PanelLeftClose,
-  LayoutGrid
+  LayoutGrid,
+  Eye,
+  EyeOff,
+  Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AuroraModal } from '../UI/AuroraModal';
@@ -70,6 +73,8 @@ interface FormattedFieldItem {
   textVal?: string;
   isEmpty: boolean;
   isMasked?: boolean;
+  isSensitive?: boolean;
+  isRedacted?: boolean;
   helperText?: string;
   colSpan?: number;
 }
@@ -78,6 +83,7 @@ interface FieldGroupSection {
   id: string;
   title: string;
   description?: string;
+  isSensitive?: boolean;
   fields: FormattedFieldItem[];
 }
 
@@ -152,7 +158,15 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
   const [includeEmptyFields, setIncludeEmptyFields] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(true);
   const [includeActivity, setIncludeActivity] = useState(false);
+  const [redactSensitive, setRedactSensitive] = useState(true);
   const [copiedSummary, setCopiedSummary] = useState(false);
+
+  // Always default to redacted whenever the export modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setRedactSensitive(true);
+    }
+  }, [isOpen]);
   const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
   const [showBrandDropdown, setShowBrandDropdown] = useState(false);
 
@@ -397,15 +411,54 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
     };
   }, [mergedData, record, members]);
 
+  // Collect all field IDs that are sensitive directly or via an ancestor group/container
+  const sensitiveFieldIds = useMemo(() => {
+    const ids = new Set<string>();
+    const walk = (items: any[], parentSensitive = false) => {
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (!item) continue;
+        const isSens = parentSensitive || Boolean(item.isSensitive);
+        if (isSens && item.id) {
+          ids.add(item.id);
+        }
+        if (Array.isArray(item.fields) && item.fields.length > 0) {
+          walk(item.fields, isSens);
+        }
+      }
+    };
+    walk(moduleData?.layout || []);
+    walk(allFields || []);
+    return ids;
+  }, [moduleData?.layout, allFields]);
+
   // Format any field value into readable display
-  const formatFieldValue = (field: ModuleField, rawVal: any): { display: React.ReactNode; isEmpty: boolean; textVal: string } => {
+  const formatFieldValue = (field: ModuleField, rawVal: any, parentSensitive = false): { display: React.ReactNode; isEmpty: boolean; textVal: string; isSensitive?: boolean; isRedacted?: boolean } => {
+    const isFieldSens = Boolean(parentSensitive || field.isSensitive || sensitiveFieldIds.has(field.id));
+
     if (isFieldMaskedBySecurity(field.id, moduleData, currentUser)) {
       const masked = formatMaskedFieldValue(rawVal);
-      return { display: <span className="font-mono text-zinc-500">{masked}</span>, isEmpty: !rawVal, textVal: masked };
+      return { display: <span className="font-mono text-zinc-500">{masked}</span>, isEmpty: !rawVal, textVal: masked, isSensitive: isFieldSens, isRedacted: true };
     }
 
     if (rawVal === undefined || rawVal === null || rawVal === '' || (Array.isArray(rawVal) && rawVal.length === 0)) {
-      return { display: <span className="text-zinc-400 italic">None</span>, isEmpty: true, textVal: '—' };
+      return { display: <span className="text-zinc-400 italic">None</span>, isEmpty: true, textVal: '—', isSensitive: isFieldSens, isRedacted: false };
+    }
+
+    // Redact sensitive non-repeatable fields when redaction is enabled
+    if (field.type !== 'repeatableGroup' && isFieldSens && redactSensitive) {
+      return {
+        display: (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 text-zinc-100 font-mono text-[11px] tracking-widest select-none">
+            <span>••••••••</span>
+            <span className="text-[9px] uppercase tracking-wider text-zinc-400 font-sans font-bold">Redacted</span>
+          </span>
+        ),
+        isEmpty: false,
+        textVal: '[REDACTED]',
+        isSensitive: true,
+        isRedacted: true
+      };
     }
 
     // Directory / Party Entity Lookup Field Check
@@ -636,9 +689,11 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
       }
       case 'repeatableGroup': {
         if (!Array.isArray(rawVal) || rawVal.length === 0) {
-          return { display: <span className="text-zinc-400 italic">No entries</span>, isEmpty: true, textVal: 'No entries' };
+          return { display: <span className="text-zinc-400 italic">No entries</span>, isEmpty: true, textVal: 'No entries', isSensitive: isFieldSens, isRedacted: false };
         }
         const subFields = field.fields || [];
+        const hasAnySensitiveSubfield = isFieldSens || subFields.some(sf => Boolean(sf.isSensitive || sensitiveFieldIds.has(sf.id)));
+        const anyRedacted = hasAnySensitiveSubfield && redactSensitive;
         return {
           display: (
             <div className="border border-zinc-200 rounded-lg overflow-hidden mt-1">
@@ -646,9 +701,17 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
                 <thead className="bg-zinc-100/80 border-b border-zinc-200 text-zinc-600 font-semibold">
                   <tr>
                     <th className="py-1.5 px-3 w-8 text-center text-zinc-400">#</th>
-                    {subFields.map(sf => (
-                      <th key={sf.id} className="py-1.5 px-3">{sf.label || sf.name}</th>
-                    ))}
+                    {subFields.map(sf => {
+                      const sfSens = isFieldSens || Boolean(sf.isSensitive || sensitiveFieldIds.has(sf.id));
+                      return (
+                        <th key={sf.id} className="py-1.5 px-3">
+                          <span className="inline-flex items-center gap-1">
+                            <span>{sf.label || sf.name}</span>
+                            {sfSens && <Lock size={9} className={redactSensitive ? "text-zinc-400" : "text-amber-500"} />}
+                          </span>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -657,9 +720,19 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
                       <td className="py-1.5 px-3 text-center text-zinc-400 text-[10px]">{rIdx + 1}</td>
                       {subFields.map(sf => {
                         const cellVal = row?.[sf.id] ?? row?.[sf.name || ''];
+                        const cellIsEmpty = cellVal === undefined || cellVal === null || cellVal === '';
+                        const cellSens = isFieldSens || Boolean(sf.isSensitive || sensitiveFieldIds.has(sf.id));
                         return (
                           <td key={sf.id} className="py-1.5 px-3 text-zinc-800">
-                            {cellVal !== undefined && cellVal !== null ? String(cellVal) : '—'}
+                            {cellIsEmpty ? (
+                              '—'
+                            ) : cellSens && redactSensitive ? (
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-100 font-mono text-[10px] tracking-widest select-none">
+                                ••••••
+                              </span>
+                            ) : (
+                              String(cellVal)
+                            )}
                           </td>
                         );
                       })}
@@ -670,7 +743,9 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
             </div>
           ),
           isEmpty: false,
-          textVal: `${rawVal.length} entries`
+          textVal: isFieldSens && redactSensitive ? '[REDACTED]' : `${rawVal.length} entries`,
+          isSensitive: hasAnySensitiveSubfield,
+          isRedacted: anyRedacted
         };
       }
       default: {
@@ -725,7 +800,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
             if (!fieldDef) return;
 
             const val = getFieldValue(mergedData, fieldDef.id, fieldDef.name);
-            const { display, isEmpty, textVal } = formatFieldValue(fieldDef, val);
+            const fieldIsSens = Boolean(fieldDef.isSensitive || sensitiveFieldIds.has(fieldDef.id));
+            const { display, isEmpty, textVal, isSensitive, isRedacted } = formatFieldValue(fieldDef, val, fieldIsSens);
 
             stepFields.push({
               id: fieldDef.id,
@@ -736,6 +812,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
               formattedDisplay: display,
               textVal,
               isEmpty,
+              isSensitive: isSensitive ?? fieldIsSens,
+              isRedacted: Boolean(isRedacted),
               helperText: fieldDef.helperText,
               colSpan: fieldDef.colSpan
             });
@@ -781,13 +859,15 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
 
         // Container items: fieldGroup, card, group, accordion, etc.
         if (['fieldGroup', 'group', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline'].includes(item.type)) {
+          const groupSensitive = Boolean(item.isSensitive || sensitiveFieldIds.has(item.id));
           const groupFields: FormattedFieldItem[] = [];
           (item.fields || []).forEach((nested: ModuleField) => {
             if (isFieldHiddenBySecurity(nested.id, moduleData, currentUser)) return;
             if (!isFieldVisible(nested, mergedData, visibilityContext)) return;
 
             const val = getFieldValue(mergedData, nested.id, nested.name);
-            const { display, isEmpty, textVal } = formatFieldValue(nested, val);
+            const nestedSensitive = Boolean(groupSensitive || nested.isSensitive || sensitiveFieldIds.has(nested.id));
+            const { display, isEmpty, textVal, isSensitive, isRedacted } = formatFieldValue(nested, val, groupSensitive);
 
             groupFields.push({
               id: nested.id,
@@ -798,6 +878,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
               formattedDisplay: display,
               textVal,
               isEmpty,
+              isSensitive: isSensitive ?? nestedSensitive,
+              isRedacted: Boolean(isRedacted),
               helperText: nested.helperText,
               colSpan: nested.colSpan
             });
@@ -808,17 +890,20 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
               id: item.id,
               title: item.label || item.name || 'Section Details',
               description: item.helperText,
+              isSensitive: groupSensitive,
               fields: groupFields
             });
           }
         } else if (item.type === 'repeatableGroup') {
           // Repeatable group as its own group section
+          const groupSensitive = Boolean(item.isSensitive || sensitiveFieldIds.has(item.id));
           const val = getFieldValue(mergedData, item.id, item.name);
-          const { display, isEmpty, textVal } = formatFieldValue(item, val);
+          const { display, isEmpty, textVal, isSensitive, isRedacted } = formatFieldValue(item, val, groupSensitive);
           groups.push({
             id: item.id,
             title: item.label || item.name || 'Repeatable Items',
             description: item.helperText,
+            isSensitive: groupSensitive,
             fields: [
               {
                 id: item.id,
@@ -829,6 +914,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
                 formattedDisplay: display,
                 textVal,
                 isEmpty,
+                isSensitive: isSensitive ?? groupSensitive,
+                isRedacted: Boolean(isRedacted),
                 colSpan: 12
               }
             ]
@@ -836,7 +923,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
         } else if (!['heading', 'divider', 'spacer', 'alert'].includes(item.type)) {
           // Regular ungrouped field
           const val = getFieldValue(mergedData, item.id, item.name);
-          const { display, isEmpty, textVal } = formatFieldValue(item, val);
+          const fieldSensitive = Boolean(item.isSensitive || sensitiveFieldIds.has(item.id));
+          const { display, isEmpty, textVal, isSensitive, isRedacted } = formatFieldValue(item, val, fieldSensitive);
 
           ungroupedFields.push({
             id: item.id,
@@ -847,6 +935,8 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
             formattedDisplay: display,
             textVal,
             isEmpty,
+            isSensitive: isSensitive ?? fieldSensitive,
+            isRedacted: Boolean(isRedacted),
             helperText: item.helperText,
             colSpan: item.colSpan
           });
@@ -868,7 +958,7 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
         groups
       };
     });
-  }, [moduleData, allFields, mergedData, currentUser, tenant, dateFormat, resolvedEntities, directoryMap, lookupData]);
+  }, [moduleData, allFields, mergedData, currentUser, tenant, dateFormat, resolvedEntities, directoryMap, lookupData, redactSensitive, sensitiveFieldIds]);
 
   // Filtered tab sections based on visibility
   const visibleTabSections = useMemo(() => {
@@ -880,6 +970,19 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
       })).filter(group => group.fields.length > 0)
     })).filter(tab => tab.groups.length > 0);
   }, [tabSections, includeEmptyFields]);
+
+  // Count visible sensitive fields in this record summary
+  const sensitiveFieldCount = useMemo(() => {
+    let count = 0;
+    visibleTabSections.forEach(tab => {
+      tab.groups.forEach(group => {
+        group.fields.forEach(f => {
+          if (f.isSensitive && !f.isEmpty) count += 1;
+        });
+      });
+    });
+    return count;
+  }, [visibleTabSections]);
 
   // Page item interface for deterministic pagination
   interface PageItem {
@@ -1406,12 +1509,27 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
 
                     <div className="p-4 rounded-xl border border-zinc-200 bg-white shadow-2xs space-y-3">
                       <div className="border-b border-zinc-100 pb-2">
-                        <h3 
-                          className="text-xs font-bold uppercase tracking-wider text-zinc-800"
-                          style={{ fontFamily: headingFont !== 'inherit' ? `"${headingFont}", sans-serif` : undefined }}
-                        >
-                          {group.title}
-                        </h3>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 
+                            className="text-xs font-bold uppercase tracking-wider text-zinc-800"
+                            style={{ fontFamily: headingFont !== 'inherit' ? `"${headingFont}", sans-serif` : undefined }}
+                          >
+                            {group.title}
+                          </h3>
+                          {group.isSensitive && (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border",
+                                redactSensitive
+                                  ? "bg-zinc-100 text-zinc-600 border-zinc-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              )}
+                            >
+                              <Lock size={9} />
+                              <span>{redactSensitive ? 'Redacted' : 'Sensitive'}</span>
+                            </span>
+                          )}
+                        </div>
                         {group.description && (
                           <p className="text-[10px] text-zinc-500 mt-0.5">{group.description}</p>
                         )}
@@ -1428,8 +1546,14 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
                                 isFullWidth ? "col-span-1 sm:col-span-2" : "col-span-1"
                               )}
                             >
-                              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
-                                {field.label}
+                              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                                <span>{field.label}</span>
+                                {field.isSensitive && (
+                                  <Lock
+                                    size={9}
+                                    className={field.isRedacted ? "text-zinc-400" : "text-amber-500"}
+                                  />
+                                )}
                               </span>
                               <div>
                                 {field.formattedDisplay}
@@ -1503,6 +1627,15 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
             <span className="font-semibold text-zinc-600">{website}</span>
             <span>•</span>
             <span>Confidential & Proprietary</span>
+            {sensitiveFieldCount > 0 && redactSensitive && (
+              <>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-zinc-600">
+                  <Lock size={9} />
+                  Sensitive fields redacted
+                </span>
+              </>
+            )}
           </div>
           <div>
             <span>Record Key: {recordKey} • {brandName} • Page {page.pageNumber} of {totalPages}</span>
@@ -1848,6 +1981,26 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
               </div>
             )}
 
+            {/* Quick Redaction Toggle Pill (visible when record has sensitive fields) */}
+            {sensitiveFieldCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setRedactSensitive(prev => !prev)}
+                className={cn(
+                  "h-8 px-2.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs select-none active:scale-[0.98]",
+                  redactSensitive
+                    ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/20"
+                    : "bg-white dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700/80 hover:bg-zinc-100 dark:hover:bg-zinc-700/80"
+                )}
+                title={redactSensitive ? "Click to remove redaction and reveal sensitive fields" : "Click to redact sensitive fields"}
+              >
+                {redactSensitive ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span className="hidden md:inline">
+                  {redactSensitive ? `Redacted (${sensitiveFieldCount})` : `Reveal On (${sensitiveFieldCount})`}
+                </span>
+              </button>
+            )}
+
             {/* Options Dropdown */}
             <div className="relative" ref={optionsDropdownRef}>
               <button
@@ -1938,6 +2091,24 @@ export const RecordPdfExportModal: React.FC<RecordPdfExportModalProps> = ({
                       checked={includeActivity}
                       onChange={(e) => setIncludeActivity(e.target.checked)}
                       className="rounded bg-white dark:bg-zinc-950 border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-0 cursor-pointer"
+                    />
+                  </label>
+                  <div className="my-1 border-t border-zinc-100 dark:border-zinc-800/80" />
+                  <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white cursor-pointer transition-colors">
+                    <span className="flex items-center gap-1.5">
+                      <Lock size={11} className={redactSensitive ? "text-amber-500" : "text-zinc-400"} />
+                      <span>Redact Sensitive</span>
+                      {sensitiveFieldCount > 0 && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                          {sensitiveFieldCount}
+                        </span>
+                      )}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={redactSensitive}
+                      onChange={(e) => setRedactSensitive(e.target.checked)}
+                      className="rounded bg-white dark:bg-zinc-950 border-zinc-300 dark:border-zinc-700 text-amber-500 focus:ring-0 cursor-pointer"
                     />
                   </label>
                 </div>

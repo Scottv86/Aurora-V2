@@ -731,19 +731,33 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
 
     const memberId = member.id;
 
-    // Load full member details (position, team, certifications, skills, phoneNumbers)
+    // Load full member details (position + parent manager, team, certifications, skills, phoneNumbers)
     const detailedMember = await db.tenantMember.findFirst({
       where: { id: memberId },
       include: {
-        position: true,
+        position: {
+          include: {
+            parent: {
+              include: {
+                members: {
+                  take: 1,
+                  include: { user: { select: { id: true, email: true } } }
+                }
+              }
+            }
+          }
+        },
         team: true,
-        certifications: true,
+        certifications: { orderBy: { dateObtained: 'desc' } },
         skills: true,
         phoneNumbers: true
       }
     });
 
-    let [contracts, leaveBalances, leaveRequests, timesheets, requestLogs] = await Promise.all([
+    const now = new Date();
+    const thirtyDaysAhead = new Date(now.getTime() + 30 * 24 * 3600 * 1000);
+
+    let [contracts, leaveBalances, leaveRequests, timesheets, employeeRequests, teamColleagues, upcomingTeamLeaves] = await Promise.all([
       db.employmentContract.findMany({
         where: { memberId, tenantId },
         include: { remuneration: true },
@@ -758,17 +772,42 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
       }),
       db.timesheet.findMany({
         where: { memberId },
-        include: { entries: true },
+        include: {
+          entries: {
+            orderBy: [{ date: 'asc' }, { startTime: 'asc' }]
+          }
+        },
         orderBy: { periodStart: 'desc' }
       }),
-      db.auditLog.findMany({
+      db.employeeRequest.findMany({
+        where: { memberId, tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: 100
+      }).catch(() => []),
+      db.tenantMember.findMany({
         where: {
           tenantId,
-          action: 'EMPLOYEE_REQUEST',
-          resourceId: memberId
+          isSynthetic: false,
+          status: 'Active',
+          id: { not: memberId }
         },
-        orderBy: { timestamp: 'desc' },
-        take: 50
+        include: { position: { select: { title: true } } },
+        take: 30
+      }).catch(() => []),
+      db.leaveRequest.findMany({
+        where: {
+          member: { tenantId, id: { not: memberId } },
+          status: { in: ['Approved', 'Pending'] },
+          endDate: { gte: now },
+          startDate: { lte: thirtyDaysAhead }
+        },
+        include: {
+          member: {
+            include: { position: { select: { title: true } } }
+          }
+        },
+        orderBy: { startDate: 'asc' },
+        take: 15
       }).catch(() => [])
     ]);
 
@@ -822,14 +861,13 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
     // Seed default current-period timesheet if empty
     if (timesheets.length === 0) {
       try {
-        const now = new Date();
         const startOfWeek = new Date(now);
         startOfWeek.setDate(now.getDate() - ((now.getDay() + 6) % 7)); // Monday
-        startOfWeek.setHours(9, 0, 0, 0);
+        startOfWeek.setHours(0, 0, 0, 0);
 
         const endOfWeek = new Date(startOfWeek);
         endOfWeek.setDate(startOfWeek.getDate() + 6); // Sunday
-        endOfWeek.setHours(17, 30, 0, 0);
+        endOfWeek.setHours(23, 59, 59, 0);
 
         const initialEntries: any[] = [];
         for (let i = 0; i < 5; i++) {
@@ -837,8 +875,14 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
           entryDate.setDate(startOfWeek.getDate() + i);
           initialEntries.push({
             date: entryDate,
+            startTime: '09:00',
+            endTime: '17:06',
+            breakMinutes: 30,
             hours: 7.6,
-            description: i % 2 === 0 ? 'Core Platform Engineering & System Architecture' : 'Workspace Sprint Tasks & Team Sync'
+            category: 'REGULAR',
+            projectCode: 'CORE-ENG',
+            isBillable: false,
+            description: i % 2 === 0 ? 'Core Platform Engineering & Architecture' : 'Sprint Delivery & Team Sync'
           });
         }
 
@@ -848,6 +892,9 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
             status: 'Draft',
             periodStart: startOfWeek,
             periodEnd: endOfWeek,
+            totalRegularHours: 38.0,
+            totalOvertimeHours: 0,
+            overtimeMode: 'PAID',
             entries: {
               create: initialEntries
             }
@@ -872,7 +919,7 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
       }
     } else {
       parsedWorkArrangements = {
-        pattern: 'Hybrid (3 Days Office / 2 Days Home)',
+        pattern: 'Hybrid (3 Office / 2 Home)',
         schedule: {
           monday: 'Home',
           tuesday: 'Office',
@@ -886,25 +933,81 @@ router.get('/:id/hr', async (req: TenantRequest, res) => {
       };
     }
 
-    // Extract employee requests from audit log
-    const requests = requestLogs.map((log: any) => {
-      const val = (log.newValue as any) || {};
-      return {
-        id: log.id,
-        type: val.type || 'general',
-        title: val.title || 'Workplace Request',
-        description: val.description || '',
-        amount: val.amount || null,
-        currency: val.currency || 'AUD',
-        urgency: val.urgency || 'Normal',
-        status: val.status || 'Pending Review',
-        submittedAt: log.timestamp,
-        reviewerNotes: val.reviewerNotes || null
-      };
-    });
+    // Resolve reporting manager from Position.parent
+    const parentManager = (detailedMember as any)?.position?.parent?.members?.[0] || null;
+    const manager = parentManager
+      ? {
+          id: parentManager.id,
+          name: parentManager.firstName && parentManager.familyName
+            ? `${parentManager.firstName} ${parentManager.familyName}`
+            : (parentManager.firstName || parentManager.user?.email?.split('@')[0] || 'Line Manager'),
+          title: (detailedMember as any)?.position?.parent?.title || 'Manager',
+          email: parentManager.workEmail || parentManager.user?.email || ''
+        }
+      : null;
+
+    // Format team colleagues for handover selector
+    const teamMembers = (teamColleagues || []).map((c: any) => ({
+      id: c.id,
+      name: c.firstName && c.familyName
+        ? `${c.firstName} ${c.familyName}`
+        : (c.firstName || c.workEmail?.split('@')[0] || 'Team Member'),
+      role: c.position?.title || c.roleId || 'Member'
+    }));
+
+    // Format upcoming team absences
+    const teamAway = (upcomingTeamLeaves || []).map((l: any) => ({
+      id: l.id,
+      memberId: l.memberId,
+      name: l.member?.firstName && l.member?.familyName
+        ? `${l.member.firstName} ${l.member.familyName}`
+        : (l.member?.firstName || 'Colleague'),
+      role: l.member?.position?.title || 'Team Member',
+      startDate: l.startDate,
+      endDate: l.endDate,
+      type: l.type,
+      status: l.status
+    }));
+
+    // Map certifications & skills to clean frontend shape
+    const memberObj: any = detailedMember || member;
+    const formattedMember = {
+      ...memberObj,
+      certifications: (memberObj.certifications || []).map((c: any) => ({
+        id: c.id,
+        name: c.name,
+        issuer: c.issuer || '',
+        issueDate: c.dateObtained ? new Date(c.dateObtained).toISOString().split('T')[0] : '',
+        expiryDate: c.expiryDate ? new Date(c.expiryDate).toISOString().split('T')[0] : ''
+      })),
+      skills: (memberObj.skills || []).map((s: any) => ({
+        id: s.id,
+        name: s.name,
+        level: s.proficiencyLevel || 'Proficient'
+      }))
+    };
+
+    const requests = (employeeRequests || []).map((r: any) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      description: r.description || '',
+      amount: r.amount,
+      currency: r.currency || 'AUD',
+      urgency: r.urgency || 'Normal',
+      status: r.status || 'Pending',
+      attachments: Array.isArray(r.attachments) ? r.attachments : [],
+      submittedAt: r.createdAt,
+      approvedByName: r.approvedByName || null,
+      approvedAt: r.approvedAt || null,
+      reviewerNotes: r.reviewerNotes || null
+    }));
 
     res.json({
-      member: detailedMember || member,
+      member: formattedMember,
+      manager,
+      teamMembers,
+      teamAway,
       contracts,
       leaveBalances,
       leaveRequests,
@@ -967,13 +1070,38 @@ router.post('/:id/contracts', authorize('manage:staff'), async (req: TenantReque
   }
 });
 
-// POST /api/members/:id/leave-requests - Submit leave request & update leave balance
+// Helper: compute working days (Mon–Fri) between two dates inclusive
+function computeWorkingDays(start: Date, end: Date, isHalfDay?: boolean): number {
+  if (isHalfDay) return 0.5;
+  let count = 0;
+  const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  while (cur <= last) {
+    const day = cur.getDay();
+    if (day !== 0 && day !== 6) count++;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return Math.max(0.5, count);
+}
+
+// POST /api/members/:id/leave-requests - Submit leave request (balance deducted upon approval)
 router.post('/:id/leave-requests', async (req: TenantRequest, res) => {
   try {
     const db = req.db || globalPrisma;
     const tenantId = req.tenantId!;
     const { id } = req.params;
-    const { leaveType, startDate, endDate, reason, handoverTo, enableTwinHandover } = req.body;
+    const {
+      leaveType,
+      startDate,
+      endDate,
+      isHalfDay,
+      halfDayPeriod,
+      reason,
+      handoverMemberId,
+      handoverTo,
+      enableTwinHandover,
+      attachmentName
+    } = req.body;
 
     const member = await resolveMember(db, id, tenantId, req.user?.uid);
     if (!member) {
@@ -981,8 +1109,8 @@ router.post('/:id/leave-requests', async (req: TenantRequest, res) => {
     }
 
     const start = new Date(startDate);
-    const end = new Date(endDate || startDate);
-    const diffDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    const end = isHalfDay ? start : new Date(endDate || startDate);
+    const workingDays = computeWorkingDays(start, end, Boolean(isHalfDay));
 
     const leaveRequest = await db.leaveRequest.create({
       data: {
@@ -990,32 +1118,17 @@ router.post('/:id/leave-requests', async (req: TenantRequest, res) => {
         type: leaveType || 'Annual Leave',
         startDate: start,
         endDate: end,
-        reason: reason ? `${reason}${handoverTo ? ` (Handover: ${handoverTo})` : ''}${enableTwinHandover ? ' [Digital Twin Auto-Handover Armed]' : ''}` : null,
+        isHalfDay: Boolean(isHalfDay),
+        halfDayPeriod: isHalfDay ? (halfDayPeriod || 'AM') : null,
+        workingDays,
+        reason: reason || null,
+        handoverMemberId: handoverMemberId || null,
+        handoverName: handoverTo || null,
+        enableTwinHandover: Boolean(enableTwinHandover),
+        attachmentName: attachmentName || null,
         status: 'Pending'
       }
     });
-
-    // Update or seed LeaveBalance
-    const balance = await db.leaveBalance.findFirst({
-      where: { memberId: member.id, type: leaveType || 'Annual Leave' }
-    });
-    if (!balance) {
-      await db.leaveBalance.create({
-        data: {
-          memberId: member.id,
-          type: leaveType || 'Annual Leave',
-          accrued: 20,
-          used: diffDays
-        }
-      });
-    } else {
-      await db.leaveBalance.update({
-        where: { id: balance.id },
-        data: {
-          used: balance.used + diffDays
-        }
-      });
-    }
 
     await recordAudit({
       tenantId,
@@ -1032,13 +1145,48 @@ router.post('/:id/leave-requests', async (req: TenantRequest, res) => {
   }
 });
 
-// POST /api/members/:id/timesheets - Save / Upsert Timesheet with Entries
+// DELETE /api/members/:id/leave-requests/:leaveId - Withdraw pending leave request
+router.delete('/:id/leave-requests/:leaveId', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id, leaveId } = req.params;
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    const existing = await db.leaveRequest.findFirst({
+      where: { id: leaveId, memberId: member.id }
+    });
+    if (!existing) return res.status(404).json({ error: 'Leave request not found' });
+    if (existing.status !== 'Pending') {
+      return res.status(400).json({ error: 'Only pending leave requests can be withdrawn' });
+    }
+
+    await db.leaveRequest.delete({ where: { id: leaveId } });
+
+    await recordAudit({
+      tenantId,
+      actorId: req.user?.uid || 'SYSTEM',
+      action: 'LEAVE_REQUEST_WITHDRAWN',
+      resourceId: leaveId,
+      oldValue: existing
+    });
+
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('[MemberAPI] Withdraw Leave Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to withdraw leave request' });
+  }
+});
+
+// POST /api/members/:id/timesheets - Save / Upsert Timesheet with Multi-Entry & Overtime/Break support
 router.post('/:id/timesheets', async (req: TenantRequest, res) => {
   try {
     const db = req.db || globalPrisma;
     const tenantId = req.tenantId!;
     const { id } = req.params;
-    const { timesheetId, periodStart, periodEnd, status, entries } = req.body;
+    const { timesheetId, periodStart, periodEnd, status, overtimeMode, overtimeReason, entries } = req.body;
 
     const member = await resolveMember(db, id, tenantId, req.user?.uid);
     if (!member) {
@@ -1050,58 +1198,100 @@ router.post('/:id/timesheets', async (req: TenantRequest, res) => {
       timesheet = await db.timesheet.findFirst({
         where: { id: timesheetId, memberId: member.id }
       });
+    } else if (periodStart) {
+      // Check if a timesheet already exists for this week's periodStart
+      const startDay = new Date(periodStart);
+      startDay.setHours(0, 0, 0, 0);
+      const nextDay = new Date(startDay);
+      nextDay.setDate(startDay.getDate() + 1);
+      timesheet = await db.timesheet.findFirst({
+        where: {
+          memberId: member.id,
+          periodStart: { gte: startDay, lt: nextDay }
+        }
+      });
     }
+
+    if (timesheet && timesheet.status === 'Approved') {
+      return res.status(400).json({ error: 'Approved timesheets are locked and cannot be edited' });
+    }
+
+    const validEntries = Array.isArray(entries)
+      ? entries.filter((e: any) => (parseFloat(e.hours) || 0) > 0 || (e.description && e.description.trim()))
+      : [];
+
+    const totalNetHours = validEntries.reduce((sum: number, e: any) => sum + (parseFloat(e.hours) || 0), 0);
+    const weeklyBaseline = 38.0;
+    const explicitOvertime = validEntries
+      .filter((e: any) => e.category === 'OVERTIME' || e.category === 'TOIL')
+      .reduce((sum: number, e: any) => sum + (parseFloat(e.hours) || 0), 0);
+    const totalOvertimeHours = Math.round(Math.max(explicitOvertime, Math.max(0, totalNetHours - weeklyBaseline)) * 100) / 100;
+    const totalRegularHours = Math.round(Math.max(0, totalNetHours - totalOvertimeHours) * 100) / 100;
+
+    const nextStatus = status || timesheet?.status || 'Draft';
 
     if (!timesheet) {
       timesheet = await db.timesheet.create({
         data: {
           memberId: member.id,
-          status: status || 'Draft',
+          status: nextStatus,
           periodStart: periodStart ? new Date(periodStart) : new Date(),
-          periodEnd: periodEnd ? new Date(periodEnd) : new Date()
+          periodEnd: periodEnd ? new Date(periodEnd) : new Date(),
+          submittedAt: nextStatus === 'Submitted' ? new Date() : null,
+          totalRegularHours,
+          totalOvertimeHours,
+          overtimeMode: overtimeMode || 'PAID',
+          overtimeReason: overtimeReason || null
         }
       });
-    } else if (status) {
-      await db.timesheet.update({
+    } else {
+      timesheet = await db.timesheet.update({
         where: { id: timesheet.id },
-        data: { status }
+        data: {
+          status: nextStatus,
+          submittedAt: nextStatus === 'Submitted' ? new Date() : timesheet.submittedAt,
+          totalRegularHours,
+          totalOvertimeHours,
+          overtimeMode: overtimeMode || timesheet.overtimeMode || 'PAID',
+          overtimeReason: overtimeReason !== undefined ? overtimeReason : timesheet.overtimeReason
+        }
       });
     }
 
-    // Replace or update entries if supplied
     if (Array.isArray(entries)) {
-      // Clear existing entries
       await db.timesheetEntry.deleteMany({
         where: { timesheetId: timesheet.id }
       });
 
-      // Insert new entries
-      for (const entry of entries) {
-        if (entry.hours > 0 || entry.description) {
-          await db.timesheetEntry.create({
-            data: {
-              timesheetId: timesheet.id,
-              date: new Date(entry.date),
-              hours: parseFloat(entry.hours) || 0,
-              description: entry.description || '',
-              partyId: entry.partyId || null,
-              catalogItemId: entry.catalogItemId || null,
-              hourlyRate: entry.hourlyRate !== undefined && entry.hourlyRate !== null ? parseFloat(entry.hourlyRate) : null,
-              currency: entry.currency || 'AUD',
-              isBillable: entry.isBillable !== undefined ? Boolean(entry.isBillable) : true,
-              billingStatus: entry.billingStatus || (entry.isBillable === false ? 'NON_BILLABLE' : 'UNBILLED'),
-              matterRecordId: entry.matterRecordId || null,
-              invoiceId: entry.invoiceId || null,
-              invoiceLineId: entry.invoiceLineId || null
-            }
-          });
-        }
+      for (const entry of validEntries) {
+        await db.timesheetEntry.create({
+          data: {
+            timesheetId: timesheet.id,
+            date: new Date(entry.date),
+            startTime: entry.startTime || null,
+            endTime: entry.endTime || null,
+            breakMinutes: parseInt(entry.breakMinutes, 10) || 0,
+            hours: Math.round((parseFloat(entry.hours) || 0) * 100) / 100,
+            category: entry.category || 'REGULAR',
+            projectCode: entry.projectCode || null,
+            description: entry.description || '',
+            partyId: entry.partyId || null,
+            catalogItemId: entry.catalogItemId || null,
+            hourlyRate: entry.hourlyRate !== undefined && entry.hourlyRate !== null ? parseFloat(entry.hourlyRate) : null,
+            currency: entry.currency || 'AUD',
+            isBillable: entry.isBillable !== undefined ? Boolean(entry.isBillable) : false,
+            billingStatus: entry.billingStatus || (entry.isBillable ? 'UNBILLED' : 'NON_BILLABLE'),
+            matterRecordId: entry.matterRecordId || null,
+            invoiceId: entry.invoiceId || null,
+            invoiceLineId: entry.invoiceLineId || null
+          }
+        });
       }
     }
 
     const updated = await db.timesheet.findFirst({
       where: { id: timesheet.id },
-      include: { entries: true }
+      include: { entries: { orderBy: [{ date: 'asc' }, { startTime: 'asc' }] } }
     });
 
     await recordAudit({
@@ -1133,8 +1323,12 @@ router.put('/:id/timesheets/:timesheetId/submit', async (req: TenantRequest, res
 
     const updated = await db.timesheet.update({
       where: { id: timesheetId },
-      data: { status: 'Submitted' },
-      include: { entries: true }
+      data: {
+        status: 'Submitted',
+        submittedAt: new Date(),
+        reviewerNotes: null
+      },
+      include: { entries: { orderBy: [{ date: 'asc' }, { startTime: 'asc' }] } }
     });
 
     await recordAudit({
@@ -1152,6 +1346,35 @@ router.put('/:id/timesheets/:timesheetId/submit', async (req: TenantRequest, res
   }
 });
 
+// PUT /api/members/:id/timesheets/:timesheetId/recall - Recall Submitted Timesheet back to Draft
+router.put('/:id/timesheets/:timesheetId/recall', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id, timesheetId } = req.params;
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    const existing = await db.timesheet.findFirst({ where: { id: timesheetId, memberId: member.id } });
+    if (!existing) return res.status(404).json({ error: 'Timesheet not found' });
+    if (existing.status !== 'Submitted') {
+      return res.status(400).json({ error: 'Only submitted timesheets can be recalled' });
+    }
+
+    const updated = await db.timesheet.update({
+      where: { id: timesheetId },
+      data: { status: 'Draft' },
+      include: { entries: { orderBy: [{ date: 'asc' }, { startTime: 'asc' }] } }
+    });
+
+    res.json(updated);
+  } catch (err: any) {
+    console.error('[MemberAPI] Recall Timesheet Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to recall timesheet' });
+  }
+});
+
 // PUT /api/members/:id/work-arrangements - Update work arrangements & weekly schedule
 router.put('/:id/work-arrangements', async (req: TenantRequest, res) => {
   try {
@@ -1166,7 +1389,7 @@ router.put('/:id/work-arrangements', async (req: TenantRequest, res) => {
 
     const arrangementsJson = JSON.stringify(req.body);
 
-    const updated = await db.tenantMember.update({
+    await db.tenantMember.update({
       where: { id: member.id },
       data: {
         workArrangements: arrangementsJson
@@ -1188,7 +1411,7 @@ router.put('/:id/work-arrangements', async (req: TenantRequest, res) => {
   }
 });
 
-// POST /api/members/:id/requests - Lodge Employee Workplace Request (Expense, Equipment, Letter, Query)
+// POST /api/members/:id/requests - Lodge Employee Workplace Request (Persisted in EmployeeRequest)
 router.post('/:id/requests', async (req: TenantRequest, res) => {
   try {
     const db = req.db || globalPrisma;
@@ -1201,38 +1424,176 @@ router.post('/:id/requests', async (req: TenantRequest, res) => {
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const requestPayload = {
-      requestId,
-      type: type || 'general',
-      title: title || 'Workplace Request',
-      description: description || '',
-      amount: amount ? parseFloat(amount) : null,
-      currency: currency || 'AUD',
-      urgency: urgency || 'Normal',
-      attachments: attachments || [],
-      status: 'Pending Review',
-      submittedAt: new Date().toISOString()
-    };
-
-    const auditEntry = await db.auditLog.create({
+    const created = await db.employeeRequest.create({
       data: {
         tenantId,
-        actorId: req.user?.uid || member.id,
-        action: 'EMPLOYEE_REQUEST',
-        resourceId: member.id,
-        newValue: requestPayload
+        memberId: member.id,
+        type: type || 'general',
+        title: title || 'Workplace Request',
+        description: description || '',
+        amount: amount !== undefined && amount !== null && amount !== '' ? parseFloat(amount) : null,
+        currency: currency || 'AUD',
+        urgency: urgency || 'Normal',
+        attachments: Array.isArray(attachments) ? attachments : [],
+        status: 'Pending'
       }
     });
 
+    await recordAudit({
+      tenantId,
+      actorId: req.user?.uid || member.id,
+      action: 'EMPLOYEE_REQUEST_CREATE',
+      resourceId: created.id,
+      newValue: created
+    });
+
     res.status(201).json({
-      id: auditEntry.id,
-      ...requestPayload,
-      submittedAt: auditEntry.timestamp
+      ...created,
+      submittedAt: created.createdAt
     });
   } catch (err: any) {
     console.error('[MemberAPI] Lodge Request Error:', err);
     res.status(500).json({ error: err.message || 'Failed to lodge workplace request' });
+  }
+});
+
+// DELETE /api/members/:id/requests/:requestId - Withdraw pending request
+router.delete('/:id/requests/:requestId', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id, requestId } = req.params;
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    const existing = await db.employeeRequest.findFirst({
+      where: { id: requestId, memberId: member.id, tenantId }
+    });
+    if (!existing) return res.status(404).json({ error: 'Request not found' });
+    if (existing.status !== 'Pending') {
+      return res.status(400).json({ error: 'Only pending requests can be withdrawn' });
+    }
+
+    await db.employeeRequest.delete({ where: { id: requestId } });
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('[MemberAPI] Withdraw Request Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to withdraw request' });
+  }
+});
+
+// POST /api/members/:id/certifications - Add certification to MemberCertification
+router.post('/:id/certifications', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const { name, issuer, issueDate, expiryDate } = req.body;
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Credential name is required' });
+    }
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    const cert = await db.memberCertification.create({
+      data: {
+        tenantId,
+        memberId: member.id,
+        name: String(name).trim(),
+        issuer: issuer ? String(issuer).trim() : null,
+        dateObtained: issueDate && !isNaN(Date.parse(issueDate)) ? new Date(issueDate) : null,
+        expiryDate: expiryDate && !isNaN(Date.parse(expiryDate)) ? new Date(expiryDate) : null
+      }
+    });
+
+    res.status(201).json({
+      id: cert.id,
+      name: cert.name,
+      issuer: cert.issuer || '',
+      issueDate: cert.dateObtained ? cert.dateObtained.toISOString().split('T')[0] : '',
+      expiryDate: cert.expiryDate ? cert.expiryDate.toISOString().split('T')[0] : ''
+    });
+  } catch (err: any) {
+    console.error('[MemberAPI] Add Certification Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to add credential' });
+  }
+});
+
+// DELETE /api/members/:id/certifications/:certId - Remove certification
+router.delete('/:id/certifications/:certId', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id, certId } = req.params;
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    await db.memberCertification.deleteMany({
+      where: { id: certId, memberId: member.id, tenantId }
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('[MemberAPI] Delete Certification Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to delete credential' });
+  }
+});
+
+// POST /api/members/:id/skills - Add skill to MemberSkill
+router.post('/:id/skills', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const { name, level } = req.body;
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Skill name is required' });
+    }
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    const skill = await db.memberSkill.create({
+      data: {
+        tenantId,
+        memberId: member.id,
+        name: String(name).trim(),
+        proficiencyLevel: level || 'Proficient'
+      }
+    });
+
+    res.status(201).json({
+      id: skill.id,
+      name: skill.name,
+      level: skill.proficiencyLevel || 'Proficient'
+    });
+  } catch (err: any) {
+    console.error('[MemberAPI] Add Skill Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to add skill' });
+  }
+});
+
+// DELETE /api/members/:id/skills/:skillId - Remove skill
+router.delete('/:id/skills/:skillId', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db || globalPrisma;
+    const tenantId = req.tenantId!;
+    const { id, skillId } = req.params;
+
+    const member = await resolveMember(db, id, tenantId, req.user?.uid);
+    if (!member) return res.status(404).json({ error: 'Member not found' });
+
+    await db.memberSkill.deleteMany({
+      where: { id: skillId, memberId: member.id, tenantId }
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('[MemberAPI] Delete Skill Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to delete skill' });
   }
 });
 

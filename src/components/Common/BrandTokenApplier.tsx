@@ -19,6 +19,39 @@ export const BrandTokenApplier: React.FC = () => {
     if (tokens.headingFont) root.style.setProperty('--brand-font-heading', tokens.headingFont);
     if (tokens.bodyFont) root.style.setProperty('--brand-font-body', tokens.bodyFont);
 
+    // Emit granular surface, semantic, dark-mode, and type-scale CSS custom properties
+    const c = defaultBrandKit?.colors;
+    if (c) {
+      if (c.background) root.style.setProperty('--brand-bg', c.background);
+      if (c.surface) root.style.setProperty('--brand-surface', c.surface);
+      if (c.text) root.style.setProperty('--brand-text', c.text);
+      if (c.muted) root.style.setProperty('--brand-muted', c.muted);
+      if (c.border) root.style.setProperty('--brand-border', c.border);
+      if (c.success) root.style.setProperty('--brand-success', c.success);
+      if (c.warning) root.style.setProperty('--brand-warning', c.warning);
+      if (c.danger) root.style.setProperty('--brand-danger', c.danger);
+      if (c.info) root.style.setProperty('--brand-info', c.info);
+      if (c.dark) {
+        if (c.dark.primary) root.style.setProperty('--brand-dark-primary', c.dark.primary);
+        if (c.dark.background) root.style.setProperty('--brand-dark-bg', c.dark.background);
+        if (c.dark.surface) root.style.setProperty('--brand-dark-surface', c.dark.surface);
+        if (c.dark.text) root.style.setProperty('--brand-dark-text', c.dark.text);
+        if (c.dark.muted) root.style.setProperty('--brand-dark-muted', c.dark.muted);
+        if (c.dark.border) root.style.setProperty('--brand-dark-border', c.dark.border);
+      }
+    }
+
+    const scale = defaultBrandKit?.typography?.scale;
+    if (scale) {
+      (['h1', 'h2', 'h3', 'body', 'label'] as const).forEach((role) => {
+        const r = scale[role];
+        if (!r) return;
+        if (r.size) root.style.setProperty(`--brand-${role}-size`, r.size);
+        if (r.weight) root.style.setProperty(`--brand-${role}-weight`, String(r.weight));
+        if (r.lineHeight) root.style.setProperty(`--brand-${role}-leading`, r.lineHeight);
+      });
+    }
+
     if (tokens.chartPalette && Array.isArray(tokens.chartPalette)) {
       tokens.chartPalette.forEach((color, i) => {
         root.style.setProperty(`--brand-chart-${i + 1}`, color);

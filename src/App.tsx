@@ -57,6 +57,7 @@ const GlobalListsSettings = lazy(() => import('./pages/Settings/PlatformModules/
 const PeopleOrgDirectory = lazy(() => import('./pages/Platform/PeopleOrgDirectory').then(m => ({ default: m.PeopleOrgDirectory })));
 const PeopleOrgDetail = lazy(() => import('./pages/Platform/PeopleOrgDetail').then(m => ({ default: m.PeopleOrgDetail })));
 const PeopleOrgSettings = lazy(() => import('./pages/Settings/PlatformModules/PeopleOrgSettings').then(m => ({ default: m.PeopleOrgSettings })));
+const HRPlatformSettings = lazy(() => import('./pages/Settings/PlatformModules/HRPlatformSettings').then(m => ({ default: m.HRPlatformSettings })));
 const PlatformModulesSettings = lazy(() => import('./pages/Settings/PlatformModules/PlatformModulesSettings').then(m => ({ default: m.PlatformModulesSettings })));
 const KnowledgeBaseSettings = lazy(() => import('./pages/Settings/PlatformModules/KnowledgeBaseSettings').then(m => ({ default: m.KnowledgeBaseSettings })));
 const PricingCatalogSettings = lazy(() => import('./pages/Settings/PlatformModules/PricingCatalogSettings').then(m => ({ default: m.PricingCatalogSettings })));
@@ -481,6 +482,7 @@ const App = () => {
                 <Route path="appearance" element={<Navigate to="/workspace/settings/brand-builder" replace />} />
                 <Route path="platform-modules" element={<PlatformModulesSettings />}>
                    <Route path="people-organisations" element={<PeopleOrgSettings />} />
+                   <Route path="hr-management" element={<HRPlatformSettings />} />
                    <Route path="entities" element={<Navigate to="people-organisations" replace />} />
                    <Route path="work-distribution" element={<IntakeSettingsPage />} />
                    <Route path="knowledge-base" element={<KnowledgeBaseSettings />} />

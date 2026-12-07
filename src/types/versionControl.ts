@@ -9,6 +9,7 @@ export interface Field {
   tooltip?: string;
   defaultValue?: any;
   required?: boolean;
+  isSensitive?: boolean;
   currencySymbol?: string;
   options?: string[];
   optionsSource?: 'manual' | 'global_list';

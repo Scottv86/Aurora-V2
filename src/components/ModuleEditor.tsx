@@ -1182,6 +1182,7 @@ export interface Field {
   defaultCollapsed?: boolean;
   isCollapsed?: boolean;
   hidden?: boolean;
+  isSensitive?: boolean;
   isDraggingPlaceholder?: boolean;
   optionLayout?: 'vertical' | 'horizontal';
   parentId?: string;
@@ -5790,6 +5791,19 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const isAccordionSection = selectedField?.type === 'group' && parentField?.type === 'accordion';
   const selectedTab = selectedId ? tabs.find(t => t.id === selectedId) : null;
 
+  const hasSensitiveAncestor = useCallback((fields: Field[], targetId: string, ancestorSensitive = false): boolean => {
+    for (const f of fields) {
+      if (f.id === targetId) return ancestorSensitive;
+      if (f.fields && f.fields.length > 0) {
+        if (hasSensitiveAncestor(f.fields, targetId, ancestorSensitive || Boolean(f.isSensitive))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, []);
+  const selectedFieldInheritedSensitive = selectedField ? hasSensitiveAncestor(layout, selectedField.id) : false;
+
   const updateTab = (tabId: string, updates: Partial<Tab>) => {
     if (updates.parentId) {
       const parentId = updates.parentId;
@@ -6872,13 +6886,25 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               onDuplicate={() => cloneField(block.id)}
               onDelete={() => deleteBlocks([block.id])}
               extraBadges={
-                mappedConnector ? (
-                  <span
-                    className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[9px] font-semibold"
-                    title={`Mapped to ${mappedConnector.label || 'Nexus Connector'}`}
-                  >
-                    <Zap size={9} />
-                  </span>
+                (mappedConnector || block.isSensitive || (parentId && hasSensitiveAncestor(layout, block.id))) ? (
+                  <>
+                    {(block.isSensitive || (parentId && hasSensitiveAncestor(layout, block.id))) && (
+                      <span
+                        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-semibold"
+                        title={block.isSensitive ? 'Sensitive field (redacted on PDF exports by default)' : 'Sensitive (inherited from parent group)'}
+                      >
+                        <Lock size={9} />
+                      </span>
+                    )}
+                    {mappedConnector && (
+                      <span
+                        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[9px] font-semibold"
+                        title={`Mapped to ${mappedConnector.label || 'Nexus Connector'}`}
+                      >
+                        <Zap size={9} />
+                      </span>
+                    )}
+                  </>
                 ) : null
               }
               extraActions={
@@ -14186,6 +14212,50 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                               </button>
                             </div>
                           )}
+
+                          {!['heading', 'divider', 'spacer', 'alert', 'button', 'sub_module'].includes(selectedField.type) && (() => {
+                            const isContainerType = ['group', 'fieldGroup', 'repeatableGroup', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline'].includes(selectedField.type);
+                            const isEffectivelySensitive = Boolean(selectedField.isSensitive || selectedFieldInheritedSensitive);
+                            return (
+                              <div className="flex items-center justify-between py-2 gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">Sensitive data</span>
+                                    {selectedFieldInheritedSensitive && !selectedField.isSensitive && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-semibold">
+                                        Inherited
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] text-zinc-400 block">
+                                    {isContainerType
+                                      ? 'Redact all fields in this group on PDF summaries'
+                                      : selectedFieldInheritedSensitive && !selectedField.isSensitive
+                                        ? 'Inherited from sensitive parent group'
+                                        : 'Redact by default on PDF summaries'}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => updateField(selectedField.id, { isSensitive: !selectedField.isSensitive })}
+                                  className={cn(
+                                    "w-8 h-4.5 rounded-full relative transition-colors duration-200 cursor-pointer shrink-0",
+                                    selectedField.isSensitive
+                                      ? "bg-amber-500"
+                                      : isEffectivelySensitive
+                                        ? "bg-amber-500/40"
+                                        : "bg-zinc-300 dark:bg-zinc-700"
+                                  )}
+                                  title={selectedField.isSensitive ? 'Unmark as sensitive' : 'Mark as sensitive'}
+                                >
+                                  <motion.div
+                                    animate={{ x: selectedField.isSensitive ? 16 : 2 }}
+                                    className="absolute top-0.5 left-0 w-3.5 h-3.5 bg-white rounded-full shadow-xs"
+                                  />
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
 

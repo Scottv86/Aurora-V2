@@ -10,10 +10,12 @@ import {
   Sparkles,
   Palette,
   Wand2,
+  Globe,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useBrandKits } from '../../hooks/useBrandKits';
-import { BrandKit } from '../../services/brandKitService';
+import { BrandKitService, type BrandKit } from '../../services/brandKitService';
+import { useAuth } from '../../hooks/useAuth';
 import { generateBrandLogoSuite, LogoMarkType } from '../../services/logoGeneratorEngine';
 import { usePlatform } from '../../hooks/usePlatform';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
@@ -243,8 +245,11 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
   const navigate = useNavigate();
   const { brandKits, generateAIPalette } = useBrandKits();
   const { tenant } = usePlatform();
+  const { session } = useAuth();
 
-  const [view, setView] = useState<'choices' | 'blank_form' | 'templates' | 'ai_prompt'>('choices');
+  const [view, setView] = useState<'choices' | 'blank_form' | 'templates' | 'ai_prompt' | 'import_url'>('choices');
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [importingUrl, setImportingUrl] = useState(false);
 
   // Blank Form State
   const [name, setName] = useState('');
@@ -283,6 +288,7 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
       setName('');
       setNewDescription('');
       setAiPrompt('');
+      setWebsiteUrl('');
       setSearchQuery('');
 
       queryTemplateCatalog({ builderType: 'BRAND', includePayload: true }, undefined, tenant?.id)
@@ -334,29 +340,32 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
         primary: '#4f46e5',
         secondary: '#0ea5e9',
         accent: '#6366f1',
-        background: '#09090b',
-        surface: '#18181b',
-        text: '#f4f4f5',
-        muted: '#a1a1aa',
-        border: '#27272a',
+        background: '#ffffff',
+        surface: '#f8fafc',
+        text: '#0f172a',
+        muted: '#64748b',
+        border: '#e2e8f0',
         chartPalette: ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
       },
       typography: {
         headingFont: 'Plus Jakarta Sans',
         bodyFont: 'Inter',
         monoFont: 'JetBrains Mono',
-        fontSizeScale: 'normal'
+        fontSizeScale: 'medium'
       },
       styling: {
-        borderRadius: 'xl',
-        shadowLevel: 'medium'
+        borderRadius: '12px',
+        buttonStyle: 'rounded',
+        elevation: 'subtle',
+        headerLayout: 'top_right',
+        navLinkStyle: 'underline'
       },
       assets: {}
     };
     if (onBrandCreated) onBrandCreated(draftBrand);
     onClose();
     navigate('/workspace/settings/builder/brand/new', { state: { draftBrand } });
-    toast.success(`Created blank brand draft for "${name.trim()}"`);
+    toast.success(`Opened "${name.trim()}" in Brand Studio.`);
   };
 
   const handleInstallTemplate = (template: BrandTemplate) => {
@@ -389,7 +398,7 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
       typography: {
         ...template.typography,
         monoFont: (template.typography as any).monoFont || 'JetBrains Mono',
-        fontSizeScale: 'normal'
+        fontSizeScale: template.typography?.fontSizeScale || 'medium'
       },
       styling: template.styling,
       voiceAndTone: template.voiceAndTone,
@@ -456,10 +465,14 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
         },
         typography: {
           ...suggestion.typography,
-          monoFont: 'JetBrains Mono',
-          fontSizeScale: 'normal'
+          monoFont: suggestion.typography?.monoFont || 'JetBrains Mono',
+          fontSizeScale: suggestion.typography?.fontSizeScale || 'medium'
         },
-        styling: suggestion.styling,
+        styling: suggestion.styling || {
+          borderRadius: '12px',
+          buttonStyle: 'rounded',
+          elevation: 'subtle',
+        },
         voiceAndTone: suggestion.voiceAndTone,
         assets: {
           logoLight: logoSuite.dataUrlLight,
@@ -470,13 +483,73 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
       };
 
       if (onBrandCreated) onBrandCreated(draftBrand);
-      toast.success('AI Brand Profile generated into editor draft!');
+      if (suggestion.usedFallback) {
+        toast.info('AI is currently unavailable — loaded a curated brand theme instead.');
+      } else {
+        toast.success('Brand generated and opened in Brand Studio.');
+      }
       onClose();
       navigate('/workspace/settings/builder/brand/new', { state: { draftBrand } });
     } catch (err: any) {
       toast.error(err.message || 'Failed to generate AI brand profile.');
     } finally {
       setAiGenerating(false);
+    }
+  };
+
+  const handleImportWebsite = async () => {
+    if (!websiteUrl.trim()) {
+      toast.error('Please enter a website URL.');
+      return;
+    }
+    setImportingUrl(true);
+    try {
+      const imported = await BrandKitService.importFromUrl(
+        websiteUrl.trim(),
+        session?.access_token,
+        tenant?.id
+      );
+
+      const draftBrand: any = {
+        id: 'new',
+        tenantId: tenant?.id || '',
+        name: imported.name || 'Imported Brand',
+        description: imported.description || '',
+        isDefault: brandKits.length === 0,
+        colors: {
+          primary: imported.colors?.primary || '#4f46e5',
+          secondary: imported.colors?.secondary || '#0ea5e9',
+          accent: imported.colors?.accent || '#6366f1',
+          background: '#ffffff',
+          surface: '#f8fafc',
+          text: '#0f172a',
+          muted: '#64748b',
+          border: '#e2e8f0',
+          chartPalette: imported.colors?.chartPalette || ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'],
+        },
+        typography: {
+          headingFont: 'Plus Jakarta Sans',
+          bodyFont: 'Inter',
+          monoFont: 'JetBrains Mono',
+          fontSizeScale: 'medium',
+        },
+        styling: {
+          borderRadius: '12px',
+          buttonStyle: 'rounded',
+          elevation: 'subtle',
+        },
+        assets: imported.assets || {},
+        emailDefaults: imported.emailDefaults || {},
+      };
+
+      if (onBrandCreated) onBrandCreated(draftBrand);
+      onClose();
+      navigate('/workspace/settings/builder/brand/new', { state: { draftBrand } });
+      toast.success(`Imported "${draftBrand.name}" into Brand Studio.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Unable to import from that website.');
+    } finally {
+      setImportingUrl(false);
     }
   };
 
@@ -495,21 +568,25 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
           <div>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
               {view === 'templates'
-                ? 'Brand Template Library'
+                ? 'Brand Templates'
                 : view === 'blank_form'
-                ? 'Configure Blank Brand'
+                ? 'Start a Blank Brand'
                 : view === 'ai_prompt'
-                ? 'Build Brand with AI'
-                : 'Create Brand Profile'}
+                ? 'Create Brand with AI'
+                : view === 'import_url'
+                ? 'Import Brand from Website'
+                : 'New Brand'}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {view === 'templates'
-                ? 'Choose a curated design system to customize in the brand studio.'
+                ? 'Pick a ready-made theme to customise in Brand Studio.'
                 : view === 'blank_form'
-                ? 'Name your brand profile to start configuring tokens from scratch.'
+                ? 'Give your brand a name and optional description to get started.'
                 : view === 'ai_prompt'
-                ? 'Describe your brand identity and let Aurora AI generate design tokens.'
-                : "Select how you would like to scaffold your organization's brand kit and design system."}
+                ? 'Describe your organisation and style, and Aurora AI will create a starting brand for you.'
+                : view === 'import_url'
+                ? 'Enter your website address to pull in your logo, favicon, and primary colours.'
+                : "Choose how you'd like to start your new brand."}
             </p>
           </div>
         </div>
@@ -527,7 +604,7 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
       <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">
         {/* VIEW 1: CHOICES GRID */}
         {view === 'choices' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* 1. Blank Canvas */}
             <div
               onClick={() => setView('blank_form')}
@@ -605,6 +682,33 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
               </div>
               <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
                 <span>Generate with AI</span>
+                <ArrowRight size={14} className="ml-1.5" />
+              </div>
+            </div>
+
+            {/* 4. Import from Website */}
+            <div
+              onClick={() => setView('import_url')}
+              className="group relative rounded-xl p-5 bg-zinc-50/70 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            >
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-500/25 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                    <Globe size={18} />
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-200/70 dark:border-sky-500/25 text-[11px] font-medium">
+                    Fast Import
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Import from Website</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
+                    Enter your company website URL to automatically pull in your logo, browser icon, and primary colours.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-sky-600 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform">
+                <span>Import Website</span>
                 <ArrowRight size={14} className="ml-1.5" />
               </div>
             </div>
@@ -809,7 +913,52 @@ export const NewBrandModal: React.FC<NewBrandModalProps> = ({
                   className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {aiGenerating ? <AuroraSpinner size={15} /> : <Sparkles size={15} />}
-                  <span>{aiGenerating ? 'Generating Design System...' : 'Generate Brand & Open Studio'}</span>
+                  <span>{aiGenerating ? 'Generating Brand...' : 'Generate Brand & Open Studio'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* VIEW 5: IMPORT FROM WEBSITE */}
+        {view === 'import_url' && (
+          <div className="space-y-4">
+            <button
+              onClick={() => setView('choices')}
+              className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={15} />
+              <span>Back to Options</span>
+            </button>
+
+            <div className="p-5 bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-4">
+              <div className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
+                <Globe size={16} />
+                <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">Enter Website Address</h4>
+              </div>
+
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                We'll inspect public metadata, icons, and theme colours from your website and open them as a draft in Brand Studio.
+              </p>
+
+              <input
+                type="url"
+                placeholder="https://yourcompany.com"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleImportWebsite()}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                autoFocus
+              />
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  onClick={handleImportWebsite}
+                  disabled={importingUrl || !websiteUrl.trim()}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {importingUrl ? <AuroraSpinner size={15} /> : <Globe size={15} />}
+                  <span>{importingUrl ? 'Importing...' : 'Import & Open Studio'}</span>
                 </button>
               </div>
             </div>

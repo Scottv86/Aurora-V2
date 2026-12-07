@@ -200,6 +200,7 @@ export interface ModuleField {
   visibilityRule?: VisibilityRule;
   formattingRules?: ConditionalFormattingRule[];
   hidden?: boolean;
+  isSensitive?: boolean;
   collapsible?: boolean;
   defaultCollapsed?: boolean;
   

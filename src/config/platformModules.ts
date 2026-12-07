@@ -206,5 +206,14 @@ export const PLATFORM_MODULES: PlatformModule[] = [
     isCore: true,
     description: 'Manage bookable resources, appointment rules, rental date policies, availability, and capacity.',
     path: '/workspace/platform/scheduling'
+  },
+  {
+    id: 'hr-management',
+    name: 'People & HR',
+    slug: 'hr-management',
+    iconName: 'HeartHandshake',
+    isCore: true,
+    description: 'Enterprise HR hub for training compliance, performance reviews, WHS safety incidents, and confidential ethics cases.',
+    path: '/workspace/settings/platform-modules/hr-management'
   }
 ];

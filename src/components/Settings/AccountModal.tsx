@@ -29,7 +29,11 @@ import {
   Plane,
   DollarSign,
   FileText,
-  Sparkles
+  Sparkles,
+  GraduationCap,
+  TrendingUp,
+  ShieldAlert,
+  MessageSquareWarning
 } from 'lucide-react';
 import {
   AuroraModal,
@@ -38,6 +42,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useTheme } from '../../hooks/useTheme';
+import { API_BASE_URL } from '../../config';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { useEmployeeHR } from './EmployeeHub/useEmployeeHR';
@@ -48,6 +53,11 @@ import { WorkArrangementsTab } from './EmployeeHub/WorkArrangementsTab';
 import { RemunerationTab } from './EmployeeHub/RemunerationTab';
 import { RequestsTab } from './EmployeeHub/RequestsTab';
 import { SkillsCertificationsTab } from './EmployeeHub/SkillsCertificationsTab';
+import { TrainingTab } from './EmployeeHub/TrainingTab';
+import { PerformanceTab } from './EmployeeHub/PerformanceTab';
+import { SafetyTab } from './EmployeeHub/SafetyTab';
+import { ComplaintsTab } from './EmployeeHub/ComplaintsTab';
+import { useHRModules } from './EmployeeHub/useHRModules';
 
 export type TabType = 
   | 'hr-overview'
@@ -57,6 +67,10 @@ export type TabType =
   | 'hr-pay'
   | 'hr-requests'
   | 'hr-credentials'
+  | 'hr-training'
+  | 'hr-performance'
+  | 'hr-safety'
+  | 'hr-complaints'
   | 'profile'
   | 'security'
   | 'preferences'
@@ -90,14 +104,37 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
   // Workforce & HR Hub state & operations
   const {
     data: hrData,
-    isLoading: isHRLoading,
     submitLeave,
+    withdrawLeave,
     saveTimesheet,
     submitTimesheet,
+    recallTimesheet,
     updateWorkArrangements,
     lodgeRequest,
+    withdrawRequest,
+    addCertification,
+    deleteCertification,
+    addSkill,
+    deleteSkill,
     updatePersonalDetails
   } = useEmployeeHR();
+
+  const {
+    overview: hrModules,
+    enrollTraining,
+    completeTraining,
+    createGoal,
+    updateGoal,
+    deleteGoal,
+    createReview,
+    submitSelfAssessment,
+    signOffReview,
+    reportSafetyIncident,
+    submitErgonomicAssessment,
+    lodgeComplaint,
+    lookupComplaintByCode,
+    sendComplaintMessage
+  } = useHRModules();
 
   // User Name & Avatar resolution
   const platformName = (platformUser?.firstName && platformUser?.lastName)
@@ -239,7 +276,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
       const sess = await supabase.auth.getSession();
       const token = (import.meta as any).env.VITE_DEV_TOKEN || sess.data.session?.access_token;
       if (token) {
-        await fetch('http://localhost:3001/api/platform/profile', {
+        await fetch(`${API_BASE_URL}/api/platform/profile`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -397,29 +434,29 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
             <div className="flex flex-1 overflow-hidden">
               
               {/* Navigation Sidebar */}
-              <div className="w-64 shrink-0 border-r border-zinc-200/80 dark:border-zinc-800/80 px-3 py-4 bg-white dark:bg-zinc-950 space-y-5 overflow-y-auto">
+              <div className="w-56 shrink-0 border-r border-zinc-200/80 dark:border-zinc-800/80 px-3 py-4 bg-white dark:bg-zinc-950 space-y-5 overflow-y-auto">
                 
-                {/* SECTION 1: MY PROFILE */}
+                {/* SECTION 1: ACCOUNT */}
                 <div className="space-y-0.5">
                   <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    My Profile
+                    Account
                   </div>
 
                   <button onClick={() => setActiveTab('profile')} className={navItemClass('profile')}>
                     <UserIcon size={15} className="shrink-0 opacity-75" />
-                    Profile & Contacts
+                    Profile
                   </button>
 
                   <button onClick={() => setActiveTab('licence')} className={navItemClass('licence')}>
                     <BadgeCheck size={15} className="shrink-0 opacity-75" />
-                    Licence Type
+                    Licence
                   </button>
                 </div>
 
-                {/* SECTION 2: MY WORKPLACE & HR */}
+                {/* SECTION 2: WORKPLACE */}
                 <div className="space-y-0.5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
                   <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    My Workplace & HR
+                    Workplace
                   </div>
 
                   <button onClick={() => setActiveTab('hr-overview')} className={navItemClass('hr-overview')}>
@@ -429,49 +466,69 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                   <button onClick={() => setActiveTab('hr-leave')} className={navItemClass('hr-leave')}>
                     <Plane size={15} className="shrink-0 opacity-75" />
-                    Leave & Time Off
+                    Leave
                   </button>
 
                   <button onClick={() => setActiveTab('hr-timesheet')} className={navItemClass('hr-timesheet')}>
                     <Clock size={15} className="shrink-0 opacity-75" />
-                    Weekly Timesheets
+                    Timesheets
                   </button>
 
                   <button onClick={() => setActiveTab('hr-arrangements')} className={navItemClass('hr-arrangements')}>
                     <MapPin size={15} className="shrink-0 opacity-75" />
-                    Work Arrangements
+                    Schedule
                   </button>
 
                   <button onClick={() => setActiveTab('hr-pay')} className={navItemClass('hr-pay')}>
                     <DollarSign size={15} className="shrink-0 opacity-75" />
-                    Pay & Remuneration
+                    Pay
                   </button>
 
                   <button onClick={() => setActiveTab('hr-requests')} className={navItemClass('hr-requests')}>
                     <FileText size={15} className="shrink-0 opacity-75" />
-                    Requests & Claims
+                    Requests
                   </button>
 
                   <button onClick={() => setActiveTab('hr-credentials')} className={navItemClass('hr-credentials')}>
                     <Award size={15} className="shrink-0 opacity-75" />
-                    Skills & Credentials
+                    Skills
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-training')} className={navItemClass('hr-training')}>
+                    <GraduationCap size={15} className="shrink-0 opacity-75" />
+                    Training
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-performance')} className={navItemClass('hr-performance')}>
+                    <TrendingUp size={15} className="shrink-0 opacity-75" />
+                    Performance
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-safety')} className={navItemClass('hr-safety')}>
+                    <ShieldAlert size={15} className="shrink-0 opacity-75" />
+                    Safety
+                  </button>
+
+                  <button onClick={() => setActiveTab('hr-complaints')} className={navItemClass('hr-complaints')}>
+                    <MessageSquareWarning size={15} className="shrink-0 opacity-75" />
+                    Complaints
                   </button>
                 </div>
 
-                {/* SECTION 3: SYSTEM & SECURITY */}
+                {/* SECTION 3: SYSTEM */}
                 <div className="space-y-0.5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
                   <div className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    System & Security
+                    System
                   </div>
 
                   <button onClick={() => setActiveTab('security')} className={navItemClass('security')}>
                     <ShieldCheck size={15} className="shrink-0 opacity-75" />
-                    Security & Auth
+                    Security
                   </button>
 
                   <button onClick={() => setActiveTab('preferences')} className={navItemClass('preferences')}>
                     <Sliders size={15} className="shrink-0 opacity-75" />
-                    UX Preferences
+                    Preferences
                   </button>
 
                   <button onClick={() => setActiveTab('notifications')} className={navItemClass('notifications')}>
@@ -481,19 +538,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                   <button onClick={() => setActiveTab('developer')} className={navItemClass('developer')}>
                     <KeyRound size={15} className="shrink-0 opacity-75" />
-                    Developer Keys
+                    Keys
                   </button>
 
                   <button onClick={() => setActiveTab('workspaces')} className={navItemClass('workspaces')}>
                     <Building2 size={15} className="shrink-0 opacity-75" />
-                    Workspaces & License
+                    Workspaces
                   </button>
                 </div>
               </div>
 
               {/* Main Content Area */}
               <div className="flex-1 bg-[#f8f9fa] dark:bg-zinc-950/60 px-6 sm:px-10 py-8 overflow-y-auto">
-                <div className={activeTab.startsWith('hr-') ? 'max-w-6xl mx-auto' : 'max-w-5xl mx-auto'}>
+                <div className="max-w-5xl mx-auto">
 
                 {/* HR HUB TABS */}
                 {activeTab === 'hr-overview' && (
@@ -508,7 +565,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                 {activeTab === 'hr-leave' && (
                   hrData ? (
-                    <LeaveTab hrData={hrData} onSubmitLeave={submitLeave} />
+                    <LeaveTab
+                      hrData={hrData}
+                      onSubmitLeave={submitLeave}
+                      onWithdrawLeave={withdrawLeave}
+                    />
                   ) : (
                     <div className="p-12 text-center text-xs text-zinc-500 animate-pulse">
                       Loading leave records...
@@ -521,7 +582,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
                     <TimesheetTab 
                       hrData={hrData} 
                       onSaveTimesheet={saveTimesheet} 
-                      onSubmitTimesheet={submitTimesheet} 
+                      onSubmitTimesheet={submitTimesheet}
+                      onRecallTimesheet={recallTimesheet}
                     />
                   ) : (
                     <div className="p-12 text-center text-xs text-zinc-500 animate-pulse">
@@ -555,7 +617,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                 {activeTab === 'hr-requests' && (
                   hrData ? (
-                    <RequestsTab hrData={hrData} onLodgeRequest={lodgeRequest} />
+                    <RequestsTab
+                      hrData={hrData}
+                      onLodgeRequest={lodgeRequest}
+                      onWithdrawRequest={withdrawRequest}
+                    />
                   ) : (
                     <div className="p-12 text-center text-xs text-zinc-500 animate-pulse">
                       Loading workplace requests...
@@ -565,12 +631,58 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                 {activeTab === 'hr-credentials' && (
                   hrData ? (
-                    <SkillsCertificationsTab hrData={hrData} />
+                    <SkillsCertificationsTab
+                      hrData={hrData}
+                      onAddCertification={addCertification}
+                      onDeleteCertification={deleteCertification}
+                      onAddSkill={addSkill}
+                      onDeleteSkill={deleteSkill}
+                    />
                   ) : (
                     <div className="p-12 text-center text-xs text-zinc-500 animate-pulse">
                       Loading skills and credentials...
                     </div>
                   )
+                )}
+
+                {activeTab === 'hr-training' && (
+                  <TrainingTab
+                    courses={hrModules.training.courses}
+                    assignments={hrModules.training.assignments}
+                    onEnrollTraining={enrollTraining}
+                    onCompleteTraining={completeTraining}
+                  />
+                )}
+
+                {activeTab === 'hr-performance' && (
+                  <PerformanceTab
+                    goals={hrModules.performance.goals}
+                    reviews={hrModules.performance.reviews}
+                    onCreateGoal={createGoal}
+                    onUpdateGoal={updateGoal}
+                    onDeleteGoal={deleteGoal}
+                    onCreateReview={createReview}
+                    onSubmitSelfAssessment={submitSelfAssessment}
+                    onSignOffReview={signOffReview}
+                  />
+                )}
+
+                {activeTab === 'hr-safety' && (
+                  <SafetyTab
+                    incidents={hrModules.safety.incidents}
+                    ergonomicAssessments={hrModules.safety.ergonomicAssessments}
+                    onReportIncident={reportSafetyIncident}
+                    onSubmitErgonomic={submitErgonomicAssessment}
+                  />
+                )}
+
+                {activeTab === 'hr-complaints' && (
+                  <ComplaintsTab
+                    cases={hrModules.complaints.cases}
+                    onLodgeComplaint={lodgeComplaint}
+                    onLookupByCode={lookupComplaintByCode}
+                    onSendMessage={sendComplaintMessage}
+                  />
                 )}
 
                 {/* TAB 1: PROFILE */}
@@ -783,16 +895,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, ini
 
                             <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80 text-xs">
                               <div className="flex items-center justify-between py-2.5">
-                                <span className="text-zinc-500 dark:text-zinc-400">Department</span>
-                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Core Engineering</span>
+                                <span className="text-zinc-500 dark:text-zinc-400">Team</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">{hrData?.member?.team?.name || 'Unassigned'}</span>
+                              </div>
+                              <div className="flex items-center justify-between py-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Manager</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">{hrData?.manager?.name || '—'}</span>
+                              </div>
+                              <div className="flex items-center justify-between py-2.5">
+                                <span className="text-zinc-500 dark:text-zinc-400">Arrangement</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">{hrData?.workArrangements?.pattern || 'Standard'}</span>
                               </div>
                               <div className="flex items-center justify-between py-2.5">
                                 <span className="text-zinc-500 dark:text-zinc-400">Contract</span>
-                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Hybrid (3/2)</span>
-                              </div>
-                              <div className="flex items-center justify-between py-2.5">
-                                <span className="text-zinc-500 dark:text-zinc-400">Workstation</span>
-                                <span className="font-medium text-zinc-900 dark:text-zinc-100">Sydney HQ · 4B</span>
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100">{hrData?.contracts?.[0]?.type || 'Active'}</span>
                               </div>
                               <div className="flex items-center justify-between pt-2.5">
                                 <span className="text-zinc-500 dark:text-zinc-400">Digital Twin</span>

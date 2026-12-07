@@ -14,6 +14,7 @@ import {
   Search,
   AlertTriangle,
   RefreshCw,
+  Palette,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
@@ -214,6 +215,7 @@ export const RecyclingBinDrawer = () => {
       case 'CONNECTOR': return <Plug size={16} className="text-emerald-500" />;
       case 'SOLUTION': return <Folder size={16} className="text-indigo-500" />;
       case 'SITE': return <FileText size={16} className="text-teal-500" />;
+      case 'BRAND_KIT': return <Palette size={16} className="text-indigo-500" />;
       case 'PAGE': return <FileText size={16} className="text-sky-500" />;
       case 'GLOBAL_LIST': return <Folder size={16} className="text-blue-500" />;
       case 'REPORT': return <FileText size={16} className="text-violet-500" />;

@@ -10,6 +10,15 @@ export interface BrandAssets {
   watermark?: string;
 }
 
+export interface BrandDarkColors {
+  primary?: string;
+  background?: string;
+  surface?: string;
+  text?: string;
+  muted?: string;
+  border?: string;
+}
+
 export interface BrandColors {
   primary: string;
   secondary: string;
@@ -19,7 +28,28 @@ export interface BrandColors {
   text: string;
   muted: string;
   border: string;
+  success?: string;
+  warning?: string;
+  danger?: string;
+  info?: string;
+  dark?: BrandDarkColors;
   chartPalette: string[];
+}
+
+export interface BrandTextRoleStyle {
+  size: string;
+  weight: number;
+  lineHeight: string;
+  letterSpacing: string;
+  transform?: 'none' | 'uppercase';
+}
+
+export interface BrandTypeScale {
+  h1: BrandTextRoleStyle;
+  h2: BrandTextRoleStyle;
+  h3: BrandTextRoleStyle;
+  body: BrandTextRoleStyle;
+  label: BrandTextRoleStyle;
 }
 
 export interface BrandTypography {
@@ -27,14 +57,30 @@ export interface BrandTypography {
   bodyFont: string;
   monoFont: string;
   fontSizeScale: 'compact' | 'medium' | 'spacious';
+  scale?: Partial<BrandTypeScale>;
 }
 
 export interface BrandStyling {
-  borderRadius: string; // e.g. '8px', '12px', '16px', '24px'
+  borderRadius: string; // e.g. '4px', '12px', '20px'
   buttonStyle: 'rounded' | 'pill' | 'square';
+  buttonFill?: 'solid' | 'soft' | 'outline';
+  buttonUppercase?: boolean;
+  inputStyle?: 'outlined' | 'filled' | 'underlined';
+  badgeStyle?: 'soft' | 'solid' | 'outline';
+  badgeShape?: 'pill' | 'rounded';
+  tableStriping?: 'none' | 'subtle';
+  tableHeaderStyle?: 'tinted' | 'border';
   elevation: 'flat' | 'subtle' | 'elevated';
+  borderWeight?: 'subtle' | 'defined';
+  themeMode?: 'light' | 'dark' | 'system';
+  neutralPreset?: 'neutral' | 'slate' | 'stone';
   headerLayout?: 'top_right' | 'centered' | 'minimal' | 'full_banner';
+  headerSurface?: 'light' | 'dark' | 'primary';
   navLinkStyle?: 'underline' | 'pill' | 'glow' | 'minimal';
+  loginLayout?: 'centered' | 'split';
+  documentHeaderAlign?: 'split' | 'left' | 'centered';
+  documentFooterText?: string;
+  documentWatermarkText?: string;
 }
 
 export interface BrandVoiceAndTone {
@@ -84,6 +130,35 @@ export interface AIPaletteSuggestion {
   typography: BrandTypography;
   styling: BrandStyling;
   voiceAndTone: BrandVoiceAndTone;
+  usedFallback?: boolean;
+}
+
+export interface AILogoSuggestion {
+  markType: string;
+  layout: string;
+  tagline?: string;
+  fontFamily?: string;
+  rationale?: string;
+  usedFallback?: boolean;
+}
+
+export interface BrandUsageReport {
+  brandId: string;
+  isDefault: boolean;
+  sites: Array<{ id: string; name: string; domain: string; status: string; type?: string }>;
+  inheritedSitesCount: number;
+  reportsCount: number;
+  inboxSignatures: Array<{ id: string; name: string; isDefault: boolean; updatedAt: string }>;
+  totalDirectReferences: number;
+}
+
+export interface ImportedWebsiteBrand {
+  name: string;
+  description?: string;
+  colors: Partial<BrandColors>;
+  assets: Partial<BrandAssets>;
+  emailDefaults?: Partial<BrandEmailDefaults>;
+  detectedColorsCount: number;
 }
 
 const brandKitsCache = new Map<string, { data: BrandKit[]; timestamp: number }>();
@@ -234,7 +309,115 @@ export class BrandKitService {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to generate AI palette');
+      throw new Error(err.error || 'Unable to generate brand theme');
+    }
+    return res.json();
+  }
+
+  static async generateAILogo(
+    params: { prompt?: string; industry?: string; brandName?: string },
+    token?: string,
+    tenantId?: string
+  ): Promise<AILogoSuggestion> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/generate-logo`, {
+      method: 'POST',
+      headers: this.getHeaders(token, tenantId),
+      body: JSON.stringify(params)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to generate logo style');
+    }
+    return res.json();
+  }
+
+  static async importFromUrl(
+    url: string,
+    token?: string,
+    tenantId?: string
+  ): Promise<ImportedWebsiteBrand> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/import-from-url`, {
+      method: 'POST',
+      headers: this.getHeaders(token, tenantId),
+      body: JSON.stringify({ url })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to import brand from website');
+    }
+    return res.json();
+  }
+
+  static async getUsage(
+    id: string,
+    token?: string,
+    tenantId?: string
+  ): Promise<BrandUsageReport> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/${id}/usage`, {
+      headers: this.getHeaders(token, tenantId)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to load brand usage');
+    }
+    return res.json();
+  }
+
+  static async reassignSites(
+    id: string,
+    targetBrandId: string,
+    token?: string,
+    tenantId?: string
+  ): Promise<{ success: boolean; reassignedCount: number; targetBrandName: string }> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/${id}/reassign-sites`, {
+      method: 'POST',
+      headers: this.getHeaders(token, tenantId),
+      body: JSON.stringify({ targetBrandId })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to reassign sites');
+    }
+    this.invalidateCache(tenantId);
+    return res.json();
+  }
+
+  static async syncInboxSignature(
+    id: string,
+    token?: string,
+    tenantId?: string
+  ): Promise<{ success: boolean; signature: { id: string; name: string } }> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/${id}/sync-signature`, {
+      method: 'POST',
+      headers: this.getHeaders(token, tenantId)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to sync email signature');
+    }
+    return res.json();
+  }
+
+  static async testBrandVoice(
+    params: {
+      sampleText: string;
+      brandName?: string;
+      tone?: string;
+      tagline?: string;
+      audiencePersona?: string;
+      prohibitedWords?: string[];
+    },
+    token?: string,
+    tenantId?: string
+  ): Promise<{ rewritten: string; notes: string; flaggedWords: string[]; usedFallback?: boolean }> {
+    const res = await fetch(`${API_BASE_URL}/api/brand-kits/test-voice`, {
+      method: 'POST',
+      headers: this.getHeaders(token, tenantId),
+      body: JSON.stringify(params)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Unable to test brand voice');
     }
     return res.json();
   }

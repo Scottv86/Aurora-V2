@@ -9,7 +9,7 @@ const router = Router();
 export interface UnifiedApprovalItem {
   id: string;
   sourceId: string;
-  category: 'WORKFLOW' | 'LEAVE' | 'INVOICE' | 'RMA' | 'PARTY' | 'AI_ACTION';
+  category: 'WORKFLOW' | 'LEAVE' | 'TIMESHEET' | 'REQUEST' | 'INVOICE' | 'RMA' | 'PARTY' | 'AI_ACTION';
   title: string;
   description: string;
   requester: {
@@ -100,6 +100,124 @@ router.get('/', async (req: TenantRequest, res) => {
         }
       } catch (e: any) {
         console.warn('[ApprovalsAPI] Error fetching leave requests:', e.message);
+      }
+    }
+
+    // 1B. TIMESHEETS AWAITING MANAGER APPROVAL
+    if (filterCategory === 'ALL' || filterCategory === 'TIMESHEET') {
+      try {
+        const tsWhere: any = { member: { tenantId } };
+        if (filterStatus !== 'ALL') {
+          tsWhere.status = filterStatus === 'PENDING' ? 'Submitted' : (filterStatus === 'APPROVED' ? 'Approved' : 'Rejected');
+        } else {
+          tsWhere.status = { in: ['Submitted', 'Approved', 'Rejected'] };
+        }
+
+        const timesheets: any[] = await db.timesheet.findMany({
+          where: tsWhere,
+          include: {
+            member: { include: { user: true, position: true } },
+            entries: true
+          },
+          orderBy: { periodStart: 'desc' },
+          take: 50
+        });
+
+        for (const ts of timesheets) {
+          const userName = ts.member?.firstName && ts.member?.familyName
+            ? `${ts.member.firstName} ${ts.member.familyName}`
+            : (ts.member?.user?.email || 'Team Member');
+          const totalHrs = (ts.entries || []).reduce((s: number, e: any) => s + (Number(e.hours) || 0), 0);
+          const otHrs = Number(ts.totalOvertimeHours) || Math.max(0, totalHrs - 38);
+          const periodLabel = `${new Date(ts.periodStart).toLocaleDateString()} – ${new Date(ts.periodEnd).toLocaleDateString()}`;
+
+          items.push({
+            id: `timesheet_${ts.id}`,
+            sourceId: ts.id,
+            category: 'TIMESHEET',
+            title: `Timesheet (${totalHrs.toFixed(1)}h) - ${userName}`,
+            description: `Period ${periodLabel}${otHrs > 0 ? ` · Overtime: +${otHrs.toFixed(1)}h (${ts.overtimeMode || 'PAID'})` : ''}${ts.overtimeReason ? ` · "${ts.overtimeReason}"` : ''}`,
+            requester: {
+              name: userName,
+              email: ts.member?.workEmail || ts.member?.user?.email,
+              avatarUrl: ts.member?.avatarUrl || undefined,
+              memberId: ts.memberId
+            },
+            submittedAt: (ts.submittedAt || ts.updatedAt || ts.periodEnd).toISOString(),
+            status: ts.status === 'Approved' ? 'APPROVED' : (ts.status === 'Rejected' ? 'REJECTED' : 'PENDING'),
+            urgency: otHrs > 4 ? 'HIGH' : 'MEDIUM',
+            metadata: {
+              periodStart: ts.periodStart,
+              periodEnd: ts.periodEnd,
+              totalHours: totalHrs,
+              overtimeHours: otHrs,
+              overtimeMode: ts.overtimeMode,
+              entriesCount: ts.entries?.length || 0
+            },
+            quorum: {
+              required: 1,
+              current: ts.status === 'Approved' ? 1 : 0,
+              approvers: ts.approvedByName ? [ts.approvedByName] : []
+            }
+          });
+        }
+      } catch (e: any) {
+        console.warn('[ApprovalsAPI] Error fetching timesheets:', e.message);
+      }
+    }
+
+    // 1C. EMPLOYEE WORKPLACE REQUESTS
+    if (filterCategory === 'ALL' || filterCategory === 'REQUEST') {
+      try {
+        const reqWhere: any = { tenantId };
+        if (filterStatus !== 'ALL') {
+          reqWhere.status = filterStatus === 'PENDING' ? 'Pending' : (filterStatus === 'APPROVED' ? 'Approved' : 'Rejected');
+        }
+
+        const empReqs: any[] = await db.employeeRequest.findMany({
+          where: reqWhere,
+          include: {
+            member: { include: { user: true, position: true } }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 50
+        });
+
+        for (const r of empReqs) {
+          const userName = r.member?.firstName && r.member?.familyName
+            ? `${r.member.firstName} ${r.member.familyName}`
+            : (r.member?.user?.email || 'Team Member');
+
+          items.push({
+            id: `request_${r.id}`,
+            sourceId: r.id,
+            category: 'REQUEST',
+            title: `${r.type.toUpperCase()}: ${r.title} - ${userName}`,
+            description: r.description || 'Employee workplace request',
+            requester: {
+              name: userName,
+              email: r.member?.workEmail || r.member?.user?.email,
+              avatarUrl: r.member?.avatarUrl || undefined,
+              memberId: r.memberId
+            },
+            submittedAt: r.createdAt.toISOString(),
+            amount: r.amount ?? undefined,
+            currency: r.currency || 'AUD',
+            status: r.status === 'Approved' ? 'APPROVED' : (r.status === 'Rejected' ? 'REJECTED' : 'PENDING'),
+            urgency: r.urgency === 'Critical' ? 'CRITICAL' : (r.urgency === 'Urgent' ? 'HIGH' : 'MEDIUM'),
+            metadata: {
+              requestType: r.type,
+              attachments: r.attachments
+            },
+            quorum: {
+              required: 1,
+              current: r.status === 'Approved' ? 1 : 0,
+              approvers: r.approvedByName ? [r.approvedByName] : []
+            }
+          });
+        }
+      } catch (e: any) {
+        console.warn('[ApprovalsAPI] Error fetching employee requests:', e.message);
       }
     }
 
@@ -443,13 +561,96 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
     let resultPayload: any = { success: true, decision, digitalSignature };
 
     if (cat === 'LEAVE') {
+      const existingLeave = await db.leaveRequest.findUnique({ where: { id: targetId } });
       const updated = await db.leaveRequest.update({
         where: { id: targetId },
         data: {
-          status: decision === 'APPROVE' ? 'Approved' : 'Rejected'
+          status: decision === 'APPROVE' ? 'Approved' : 'Declined',
+          approvedById: actorId,
+          approvedByName: actorEmail,
+          approvedAt: new Date(),
+          reviewerNotes: notes || null
         }
       });
+
+      // Deduct from LeaveBalance only on approval (and only if transitioning from non-Approved)
+      if (decision === 'APPROVE' && existingLeave && existingLeave.status !== 'Approved') {
+        const daysToDeduct = existingLeave.workingDays || 1;
+        const bal = await db.leaveBalance.findFirst({
+          where: { memberId: existingLeave.memberId, type: existingLeave.type }
+        });
+        if (bal) {
+          await db.leaveBalance.update({
+            where: { id: bal.id },
+            data: { used: Math.round((bal.used + daysToDeduct) * 100) / 100 }
+          });
+        } else {
+          await db.leaveBalance.create({
+            data: {
+              memberId: existingLeave.memberId,
+              type: existingLeave.type,
+              accrued: 20,
+              used: daysToDeduct
+            }
+          });
+        }
+      }
       resultPayload.leave = updated;
+    } else if (cat === 'TIMESHEET') {
+      const existingTs = await db.timesheet.findUnique({ where: { id: targetId } });
+      const updated = await db.timesheet.update({
+        where: { id: targetId },
+        data: {
+          status: decision === 'APPROVE' ? 'Approved' : 'Rejected',
+          approvedById: actorId,
+          approvedByName: actorEmail,
+          approvedAt: new Date(),
+          reviewerNotes: notes || null
+        },
+        include: { entries: true }
+      });
+
+      // Automatically accrue TOIL leave balance when approving a TOIL timesheet with overtime
+      if (
+        decision === 'APPROVE' &&
+        existingTs &&
+        existingTs.status !== 'Approved' &&
+        existingTs.overtimeMode === 'TOIL' &&
+        (existingTs.totalOvertimeHours || 0) > 0
+      ) {
+        const toilDays = Math.round(((existingTs.totalOvertimeHours || 0) / 7.6) * 100) / 100;
+        const toilBal = await db.leaveBalance.findFirst({
+          where: { memberId: existingTs.memberId, type: 'Time In Lieu (TOIL)' }
+        });
+        if (toilBal) {
+          await db.leaveBalance.update({
+            where: { id: toilBal.id },
+            data: { accrued: Math.round((toilBal.accrued + toilDays) * 100) / 100 }
+          });
+        } else {
+          await db.leaveBalance.create({
+            data: {
+              memberId: existingTs.memberId,
+              type: 'Time In Lieu (TOIL)',
+              accrued: toilDays,
+              used: 0
+            }
+          });
+        }
+      }
+      resultPayload.timesheet = updated;
+    } else if (cat === 'REQUEST') {
+      const updated = await db.employeeRequest.update({
+        where: { id: targetId },
+        data: {
+          status: decision === 'APPROVE' ? 'Approved' : 'Rejected',
+          approvedById: actorId,
+          approvedByName: actorEmail,
+          approvedAt: new Date(),
+          reviewerNotes: notes || null
+        }
+      });
+      resultPayload.request = updated;
     } else if (cat === 'INVOICE') {
       const updated = await db.invoice.update({
         where: { id: targetId },
