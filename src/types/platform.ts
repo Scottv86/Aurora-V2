@@ -727,7 +727,7 @@ export interface ValidationRulesetVersion {
     description?: string;
     scope: 'GLOBAL' | 'MODULE' | 'FORM';
     moduleId?: string | null;
-    status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+    status?: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
     priority?: number;
     stopOnFirstError?: boolean;
     effectiveFrom?: string | null;
@@ -747,7 +747,7 @@ export interface ValidationRulesetEntity {
   sweepSchedule?: 'off' | 'daily' | 'weekly' | 'monthly';
   description?: string;
   scope: 'GLOBAL' | 'MODULE' | 'FORM';
-  status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+  status?: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
   priority?: number;
   stopOnFirstError?: boolean;
   effectiveFrom?: string | null;

@@ -80,7 +80,7 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     (initialRuleset?.sweepSchedule as any) || 'off'
   );
   const [description, setDescription] = useState(initialRuleset?.description || '');
-  const [status, setStatus] = useState<'DRAFT' | 'ACTIVE' | 'ARCHIVED'>(
+  const [status, setStatus] = useState<'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'>(
     (initialRuleset?.status as any) || 'ACTIVE'
   );
   const [priority, setPriority] = useState<number>(initialRuleset?.priority ?? 100);
@@ -334,12 +334,17 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     })
       .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
       .then((rows) => {
-        const list = Array.isArray(rows) ? rows : Array.isArray(rows?.records) ? rows.records : [];
+        const rawList = Array.isArray(rows) ? rows : Array.isArray(rows?.records) ? rows.records : [];
+        const list = rawList.filter((rec: any) => !rec.moduleId || rec.moduleId === associatedModuleId);
         setSampleRecords(
-          list.slice(0, 10).map((rec: any, idx: number) => {
+          list.slice(0, 15).map((rec: any, idx: number) => {
             const d = rec.data && typeof rec.data === 'object' ? rec.data : rec;
+            const key = rec._record_key || d._record_key;
+            const summary = d.name || d.subject || d.type || (d.title && d.title.length > 4 ? d.title : '');
             const label =
-              d.name || d.title || d.subject || rec._record_key || rec.id?.slice(0, 8) || `Record ${idx + 1}`;
+              key && summary && String(summary) !== String(key)
+                ? `${key} — ${summary}`
+                : key || summary || rec.id?.slice(0, 8) || `Record ${idx + 1}`;
             return {
               id: rec.id || `rec_${idx}`,
               label: String(label),
@@ -680,20 +685,23 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
             <select
               value={status}
               onChange={(e) => {
-                setStatus(e.target.value as 'DRAFT' | 'ACTIVE' | 'ARCHIVED');
+                setStatus(e.target.value as 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED');
                 markDirty(true);
               }}
               className={cn(
                 'h-6 px-2 rounded-full text-[11px] font-semibold border focus:outline-none cursor-pointer',
                 status === 'ACTIVE'
                   ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
-                  : status === 'DRAFT'
-                    ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
-                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700'
+                  : status === 'PAUSED'
+                    ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-500/30'
+                    : status === 'DRAFT'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700'
               )}
               title="Rule lifecycle status"
             >
               <option value="ACTIVE">Active</option>
+              <option value="PAUSED">Paused</option>
               <option value="DRAFT">Draft</option>
               <option value="ARCHIVED">Archived</option>
             </select>

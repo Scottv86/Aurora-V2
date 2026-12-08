@@ -369,8 +369,25 @@ export async function executeAICompletion(
           throw err;
         }
         lastGoogleError = err;
-        if (err.message && (err.message.includes('429') || err.message.includes('RESOURCE_EXHAUSTED') || err.message.includes('quota') || err.message.includes('rate limit'))) {
-          console.warn(`[AIProviderService] Google API rate limit hit on ${apiModel}. Rotating to next model...`);
+        const errMsg = String(err?.message || err || '');
+        const errStatus = Number(err?.status || err?.code || 0);
+        const isTransientOrUnavailable =
+          errStatus === 429 ||
+          errStatus === 503 ||
+          errStatus === 500 ||
+          errStatus === 404 ||
+          errMsg.includes('429') ||
+          errMsg.includes('503') ||
+          errMsg.includes('UNAVAILABLE') ||
+          errMsg.includes('high demand') ||
+          errMsg.includes('overloaded') ||
+          errMsg.includes('RESOURCE_EXHAUSTED') ||
+          errMsg.includes('NOT_FOUND') ||
+          errMsg.includes('quota') ||
+          errMsg.includes('rate limit');
+
+        if (isTransientOrUnavailable) {
+          console.warn(`[AIProviderService] Google API transient/capacity error on ${apiModel} (${errStatus || 'err'}). Rotating to next model...`);
           continue;
         }
         throw err;

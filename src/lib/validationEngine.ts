@@ -172,7 +172,7 @@ export interface ValidationRule {
   expression: string;
   errorMessage: string;
   isActive: boolean;
-  status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+  status?: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
   priority?: number;
   stopOnFirstError?: boolean;
   effectiveFrom?: string | null;
@@ -1915,7 +1915,7 @@ export const validateRecordRules = (
     if (!rule) continue;
     if (bypassedRuleIds?.has(rule.id)) continue;
     if (!rule.isActive) continue;
-    if (rule.status === 'DRAFT' || rule.status === 'ARCHIVED') continue;
+    if (rule.status === 'DRAFT' || rule.status === 'PAUSED' || rule.status === 'ARCHIVED') continue;
     if (!isWithinEffectiveWindow(rule, now)) continue;
 
     // Respect role exemptions
@@ -2037,7 +2037,7 @@ export const mergeValidationRulesForModule = (
   const seenIds = new Set(merged.map((r) => r.id));
 
   externalRulesets.forEach((rs) => {
-    if (rs?.status === 'DRAFT' || rs?.status === 'ARCHIVED') return;
+    if (rs?.status === 'DRAFT' || rs?.status === 'PAUSED' || rs?.status === 'ARCHIVED') return;
     const appliesGlobally = rs?.scope === 'GLOBAL' || !rs?.moduleId;
     const appliesToModule = moduleId && rs?.moduleId === moduleId;
     if ((appliesGlobally || appliesToModule) && Array.isArray(rs?.rules)) {

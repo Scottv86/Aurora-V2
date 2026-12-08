@@ -101,7 +101,7 @@ export interface ValidationsTabProps {
   } | null;
   ruleMeta?: {
     description: string;
-    status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+    status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
     ruleType?: RuleArchetype;
     slug?: string;
     sweepSchedule?: 'off' | 'daily' | 'weekly' | 'monthly';
@@ -113,7 +113,7 @@ export interface ValidationsTabProps {
   onRuleMetaChange?: (
     patch: Partial<{
       description: string;
-      status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+      status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
       ruleType: RuleArchetype;
       slug: string;
       sweepSchedule: 'off' | 'daily' | 'weekly' | 'monthly';
@@ -640,6 +640,12 @@ export const ValidationsTab: React.FC<ValidationsTabProps> = ({
     });
     return evalData;
   };
+
+  useEffect(() => {
+    if (selectedSampleId && !sampleRecords.some((s) => s.id === selectedSampleId)) {
+      setSelectedSampleId('');
+    }
+  }, [sampleRecords, selectedSampleId]);
 
   const handleLoadSampleRecord = (sampleId: string) => {
     setSelectedSampleId(sampleId);

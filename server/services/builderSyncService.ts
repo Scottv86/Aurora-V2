@@ -389,7 +389,7 @@ export async function loadCallableRulesRegistry(
     const fnRulesets = await db.validationRuleset.findMany({
       where: {
         tenantId,
-        status: { notIn: ['DRAFT', 'ARCHIVED'] },
+        status: { notIn: ['DRAFT', 'PAUSED', 'ARCHIVED'] },
         slug: { not: null },
       },
       select: { id: true, name: true, slug: true, ruleType: true, rules: true },
@@ -514,7 +514,7 @@ export function recordRuleExecutionTelemetry(
       const rulesets = await db.validationRuleset.findMany({
         where: {
           tenantId,
-          status: { notIn: ['DRAFT', 'ARCHIVED'] },
+          status: { notIn: ['DRAFT', 'PAUSED', 'ARCHIVED'] },
           OR: [{ moduleId }, { scope: 'GLOBAL' }],
         },
         select: { id: true, rules: true, executionStats: true },
@@ -574,7 +574,7 @@ export async function getActiveRulesForModule(db: any, tenantId: string, moduleI
     const rulesets = await db.validationRuleset.findMany({
       where: {
         tenantId,
-        status: { notIn: ['DRAFT', 'ARCHIVED'] },
+        status: { notIn: ['DRAFT', 'PAUSED', 'ARCHIVED'] },
         ruleType: { not: 'FUNCTION' },
         OR: [
           { moduleId },

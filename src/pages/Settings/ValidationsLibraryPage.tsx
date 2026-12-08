@@ -121,6 +121,51 @@ export const ValidationsLibraryPage: React.FC = () => {
     setDeleteDeps(deps);
   };
 
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleTogglePause = async (e: React.MouseEvent, ruleset: ValidationRulesetEntity) => {
+    e.stopPropagation();
+    if (!tenant?.id || togglingId === ruleset.id) return;
+    const currentStatus = (ruleset.status || 'ACTIVE').toUpperCase();
+    const nextStatus: 'ACTIVE' | 'PAUSED' = currentStatus === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+
+    setTogglingId(ruleset.id);
+    // Optimistic update
+    setRulesets((prev) => {
+      const next = prev.map((r) => (r.id === ruleset.id ? { ...r, status: nextStatus } : r));
+      builderCache.set(cacheKey, next);
+      return next;
+    });
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/validations/${ruleset.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || 'Unable to update rule status');
+      }
+      invalidateValidationRulesetsCache(tenant.id);
+      toast.success(nextStatus === 'PAUSED' ? `"${ruleset.name}" paused` : `"${ruleset.name}" activated`);
+    } catch (err: any) {
+      // Revert on failure
+      setRulesets((prev) => {
+        const next = prev.map((r) => (r.id === ruleset.id ? { ...r, status: currentStatus as any } : r));
+        builderCache.set(cacheKey, next);
+        return next;
+      });
+      toast.error(err?.message || 'Unable to update rule status.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const confirmDeleteRuleset = async () => {
     if (!rulesetToDelete || !tenant?.id) return;
     const ruleset = rulesetToDelete;
@@ -282,6 +327,7 @@ export const ValidationsLibraryPage: React.FC = () => {
             >
               <option value="all">All statuses</option>
               <option value="ACTIVE">Active</option>
+              <option value="PAUSED">Paused</option>
               <option value="DRAFT">Draft</option>
               <option value="ARCHIVED">Archived</option>
             </select>
@@ -358,19 +404,42 @@ export const ValidationsLibraryPage: React.FC = () => {
                     setIsBuilderOpen(true);
                   }}
                   badge={
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <span
                         className={cn(
                           'text-[10px] font-medium px-2 py-0.5 rounded-full',
                           st === 'ACTIVE'
                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                            : st === 'DRAFT'
-                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                              : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-500'
+                            : st === 'PAUSED'
+                              ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
+                              : st === 'DRAFT'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-500'
                         )}
                       >
-                        {st === 'ACTIVE' ? 'Active' : st === 'DRAFT' ? 'Draft' : 'Archived'}
+                        {st === 'ACTIVE' ? 'Active' : st === 'PAUSED' ? 'Paused' : st === 'DRAFT' ? 'Draft' : 'Archived'}
                       </span>
+                      {st !== 'ARCHIVED' && (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={st === 'ACTIVE'}
+                          disabled={togglingId === ruleset.id}
+                          onClick={(e) => handleTogglePause(e, ruleset)}
+                          title={st === 'ACTIVE' ? 'Temporarily pause this rule' : 'Activate this rule'}
+                          className={cn(
+                            'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50',
+                            st === 'ACTIVE' ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform',
+                              st === 'ACTIVE' ? 'translate-x-3.5' : 'translate-x-0.5'
+                            )}
+                          />
+                        </button>
+                      )}
                     </div>
                   }
                   actions={

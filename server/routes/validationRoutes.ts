@@ -19,7 +19,7 @@ import {
 
 const router = Router();
 
-const VALID_STATUSES = new Set(['DRAFT', 'ACTIVE', 'ARCHIVED']);
+const VALID_STATUSES = new Set(['DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED']);
 const VALID_RULE_TYPES = new Set(['VALIDATION', 'FUNCTION', 'SCORING']);
 const VALID_SWEEP_SCHEDULES = new Set(['off', 'daily', 'weekly', 'monthly']);
 const MAX_VERSION_HISTORY = 30;
@@ -304,7 +304,7 @@ router.post('/call/:slug', async (req: TenantRequest, res: Response) => {
       where: {
         tenantId,
         slug,
-        status: { notIn: ['ARCHIVED'] },
+        status: { notIn: ['PAUSED', 'ARCHIVED'] },
       },
     });
 
@@ -1051,6 +1051,73 @@ router.put('/:id', authorize('manage:settings'), async (req: TenantRequest, res:
   } catch (err: any) {
     console.error('[ValidationsAPI] PUT /:id Error:', err);
     res.status(500).json({ error: 'Unable to save rule changes.' });
+  }
+});
+
+// PATCH /api/validations/:id/status - Quick pause / resume / status change (Admin only)
+router.patch('/:id/status', authorize('manage:settings'), async (req: TenantRequest, res: Response) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const rawStatus = String(req.body?.status || '').toUpperCase();
+
+    if (!VALID_STATUSES.has(rawStatus)) {
+      return res.status(400).json({ error: 'Invalid status. Use ACTIVE, PAUSED, DRAFT, or ARCHIVED.' });
+    }
+
+    const existing = await db.validationRuleset.findFirst({ where: { id, tenantId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Rule not found.' });
+    }
+
+    const prevVersions = Array.isArray(existing.versions) ? (existing.versions as any[]) : [];
+    const actionLabel =
+      rawStatus === 'PAUSED'
+        ? 'Temporarily paused rule'
+        : rawStatus === 'ACTIVE'
+          ? 'Resumed / activated rule'
+          : `Changed status to ${rawStatus}`;
+
+    const snapshotEntry = {
+      version: existing.version || 1,
+      savedAt: new Date().toISOString(),
+      savedBy: (req.user as any)?.email || (req.user as any)?.id || 'Admin',
+      summary: actionLabel,
+      snapshot: {
+        name: existing.name,
+        slug: existing.slug,
+        description: existing.description,
+        ruleType: existing.ruleType,
+        scope: existing.scope,
+        moduleId: existing.moduleId,
+        status: existing.status,
+        sweepSchedule: existing.sweepSchedule,
+        priority: existing.priority,
+        stopOnFirstError: existing.stopOnFirstError,
+        effectiveFrom: existing.effectiveFrom,
+        effectiveTo: existing.effectiveTo,
+        rules: existing.rules,
+      },
+    };
+
+    const updated = await db.validationRuleset.update({
+      where: { id },
+      data: {
+        status: rawStatus,
+        version: (existing.version || 1) + 1,
+        versions: [snapshotEntry, ...prevVersions].slice(0, MAX_VERSION_HISTORY),
+      },
+    });
+
+    if (updated.moduleId) {
+      await syncStandaloneToModuleConfig(db, tenantId, updated.moduleId);
+    }
+
+    res.json(updated);
+  } catch (err: any) {
+    console.error('[ValidationsAPI] PATCH /:id/status Error:', err);
+    res.status(500).json({ error: 'Unable to update rule status.' });
   }
 });
 
