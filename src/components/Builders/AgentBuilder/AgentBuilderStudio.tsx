@@ -23,6 +23,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
 
 export interface AgentBuilderStudioProps {
@@ -192,6 +193,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
         compact={draftMode}
         builderName={draftMode ? '' : 'Agent Studio'}
         builderIcon={draftMode ? undefined : Bot}
+        isDirty={isDirty}
         onClose={draftMode ? undefined : handleClose}
         titleNode={
           <input
@@ -264,15 +266,12 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
 
             {!draftMode && (
               <>
-                <button
-                  type="button"
+                <BuilderSaveButton
                   onClick={handleSaveDraft}
-                  disabled={isSaving}
-                  className="h-8 flex items-center gap-1.5 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <Save size={13} />
-                  <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
-                </button>
+                  hasChanges={isDirty}
+                  isSaving={isSaving}
+                  variant="secondary"
+                />
 
                 <button
                   type="button"
@@ -288,7 +287,6 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
           </>
         }
         onSave={draftMode ? handleSaveDraft : undefined}
-        saveLabel="Save & Close"
         isSaving={isSaving}
       />
 

@@ -364,6 +364,22 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       );
     }
 
+    // 3b. Check if viewing a Search page: /workspace/searches or /workspace/searches/:searchId
+    if (pathnames[0] === 'workspace' && pathnames[1] === 'searches') {
+      if (pathnames[2]) {
+        return renderConfigureButton(
+          'Configure Search',
+          () => window.dispatchEvent(new CustomEvent('aurora:open-search-studio')),
+          'SlidersHorizontal'
+        );
+      }
+      return renderConfigureButton(
+        'Configure Searches',
+        () => navigateWithReturn('/workspace/settings/platform-modules/searches-library'),
+        'SlidersHorizontal'
+      );
+    }
+
     // 4. Platform Operations & System Modules: /workspace/platform/*
     if (pathnames[0] === 'workspace' && pathnames[1] === 'platform' && pathnames[2]) {
       const feature = pathnames[2];

@@ -54,6 +54,12 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [rightSidebarTab, setRightSidebarTab] = useState<'inspector' | 'debugger' | 'architect'>('inspector');
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const markDirty = (dirty: boolean) => {
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
+  };
 
   React.useEffect(() => {
     if (initialWorkflow) {
@@ -73,7 +79,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
         });
       }
     }
-    onDirtyChange?.(false);
+    markDirty(false);
   }, [initialWorkflow?.id, builderContext.parentModuleId, builderContext.hostId, builderContext.hostType]);
 
   const effectiveFields = React.useMemo(() => {
@@ -110,7 +116,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
       };
 
       if (draftMode) {
-        onDirtyChange?.(false);
+        markDirty(false);
         if (onSave) onSave(workflowEntity);
         if (builderContext.onSaveSuccess) builderContext.onSaveSuccess(workflowEntity.id, workflowEntity);
         return;
@@ -128,11 +134,11 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
 
       if (res.ok) {
         const saved = await res.json();
-        onDirtyChange?.(false);
+        markDirty(false);
         if (onSave) onSave(saved);
         if (builderContext.onSaveSuccess) builderContext.onSaveSuccess(saved.id, saved);
       } else {
-        onDirtyChange?.(false);
+        markDirty(false);
         if (onSave) onSave(workflowEntity);
         if (builderContext.onSaveSuccess) builderContext.onSaveSuccess(workflowEntity.id, workflowEntity);
       }
@@ -150,19 +156,20 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
       <BuilderTopBar
         compact
         builderName=""
+        isDirty={isDirty}
         titleNode={
           <div className="flex items-center gap-2 min-w-0">
             <input
               type="text"
               value={name}
-              onChange={(e) => { setName(e.target.value); onDirtyChange?.(true); }}
+              onChange={(e) => { setName(e.target.value); markDirty(true); }}
               className="text-sm font-semibold bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 text-zinc-900 dark:text-white min-w-[140px]"
               placeholder="Untitled Workflow"
             />
             <input
               type="text"
               value={description}
-              onChange={(e) => { setDescription(e.target.value); onDirtyChange?.(true); }}
+              onChange={(e) => { setDescription(e.target.value); markDirty(true); }}
               className="hidden md:block text-xs text-zinc-400 bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 w-64 truncate"
               placeholder="Add description..."
             />
@@ -173,7 +180,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
             {builderContext.mode === 'global' && (
               <select
                 value={associatedModuleId}
-                onChange={(e) => { setAssociatedModuleId(e.target.value); onDirtyChange?.(true); }}
+                onChange={(e) => { setAssociatedModuleId(e.target.value); markDirty(true); }}
                 className="h-8 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
                 title="Associate Workflow with a Module or keep Global"
               >
@@ -205,7 +212,6 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
           </>
         }
         onSave={handleSaveWorkflow}
-        saveLabel={draftMode ? 'Save & Close' : 'Save'}
         isSaving={saving}
       />
 
@@ -213,7 +219,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
       <div className="flex-1 relative overflow-hidden">
           <WorkflowGraphEditor
             workflow={currentWorkflow}
-            onChange={(updatedWf: Workflow) => { setCurrentWorkflow(updatedWf); onDirtyChange?.(true); }}
+            onChange={(updatedWf: Workflow) => { setCurrentWorkflow(updatedWf); markDirty(true); }}
           showDebugger={showDebugger}
           setShowDebugger={setShowDebugger}
           selectedNodeId={selectedNodeId}

@@ -24,6 +24,7 @@ import { EmptyState } from '../../../components/UI/EmptyState';
 import { TrashService } from '../../../services/trashService';
 import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
 import { UnsavedChangesModal } from '../../../components/Common/UnsavedChangesModal';
+import { BuilderSaveButton } from '../../../components/Builders/Common/BuilderSaveButton';
 import { API_BASE_URL } from '../../../config';
 import { builderCache } from '../../../utils/builderCache';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../../services/templateService';
@@ -2101,17 +2102,12 @@ export const ReportManagementSettings: React.FC = () => {
                   <span className="hidden xl:inline">Export PDF</span>
                 </Button>
 
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <BuilderSaveButton
                   onClick={() => handleSaveReport('Draft')}
-                  loading={savingReport}
-                  className="gap-1.5 font-medium text-xs"
-                  title="Save Draft"
-                >
-                  <Save size={14} />
-                  <span className="hidden xl:inline">Save Draft</span>
-                </Button>
+                  hasChanges={isReportDirty}
+                  isSaving={savingReport}
+                  variant="secondary"
+                />
 
                 <Button
                   variant="primary"

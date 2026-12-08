@@ -316,7 +316,40 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         post: { summary: 'Create Work Queue', tags: ['Automation & Governance'], responses: createdResp },
       },
       '/api/validations': {
-        get: { summary: 'List Validation Rulesets', tags: ['Automation & Governance'], responses: okResp },
+        get: { summary: 'List Rules (supports ?moduleId, ?status, ?scope)', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Rule (Admin)', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/validations/{id}': {
+        get: { summary: 'Get Rule by ID', tags: ['Automation & Governance'], responses: okResp },
+        put: { summary: 'Update Rule & Snapshot Version (Admin)', tags: ['Automation & Governance'], responses: okResp },
+        delete: { summary: 'Delete Rule with Dependency Guard (Admin)', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/dependencies': {
+        get: { summary: 'Inspect Where-Used Dependencies for Rule', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/evaluate': {
+        post: { summary: 'Headlessly Evaluate JSON Payload Against Rule (with Trace)', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/evaluate-module/{moduleId}': {
+        post: { summary: 'Dry-Run Validate Payload Against All Active Module + Global Rules', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/versions': {
+        get: { summary: 'List Version History for Rule', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/rollback': {
+        post: { summary: 'Restore Rule to a Previous Version (Admin)', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/scan-records': {
+        post: { summary: 'Bulk Dry-Run Scan Existing Module Records Against Rule', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/analytics': {
+        get: { summary: 'Get Rule Violation Analytics & Recent Activity Feed', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/call/{slug}': {
+        post: { summary: 'Invoke a Reusable Callable Rule (UDF) by Slug', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/validations/{id}/sweep': {
+        post: { summary: 'Run Scheduled Compliance Sweep Across Module Records (Admin)', tags: ['Automation & Governance'], responses: okResp },
       },
       '/api/connectors': {
         get: { summary: 'List External Connectors', tags: ['Automation & Governance'], responses: okResp },
@@ -362,7 +395,7 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         delete: { summary: 'Delete Saved Search Alert Subscription', tags: ['Analytics & Search'], responses: okResp },
       },
       '/api/searches/execute': {
-        post: { summary: 'Execute Parameterized Search with RBAC, RLS, Synonyms, Ranking, Full-Set KPIs & Field Aliases', tags: ['Analytics & Search'], responses: okResp },
+        post: { summary: 'Execute Parameterized Search (Modules or Query Studio Saved Query) with RBAC, RLS, Synonyms, Ranking, Full-Set KPIs & Field Aliases', tags: ['Analytics & Search'], responses: okResp },
       },
       '/api/searches/compile': {
         post: { summary: 'Compile Visual Search Config to Preview SQL', tags: ['Analytics & Search'], responses: okResp },
@@ -686,13 +719,113 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
     paths['/api/kpis'] = {
       get: {
         summary: 'List Global Metrics',
-        description: `Returns all Global Metric definitions with downstream usage counts.${activeSlugs.length ? ` Active slugs: ${activeSlugs.join(', ')}` : ''}`,
+        description: `Returns all RBAC-accessible Global Metric definitions with downstream usage counts.${activeSlugs.length ? ` Active slugs: ${activeSlugs.join(', ')}` : ''}`,
         tags: ['Global Metrics'],
         parameters: [
           { name: 'category', in: 'query', schema: { type: 'string' } },
           { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE', 'DRAFT', 'ARCHIVED'] } }
         ],
         responses: { '200': { description: 'Array of Global Metric definitions' } }
+      },
+      post: {
+        summary: 'Create or Upsert Global Metric',
+        description: 'Creates a new Global Metric or updates an existing one (recording a version history snapshot on update).',
+        tags: ['Global Metrics'],
+        responses: { '200': { description: 'Saved Global Metric definition' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}'] = {
+      get: {
+        summary: 'Get Global Metric',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Global Metric definition' } }
+      },
+      put: {
+        summary: 'Update Global Metric',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Updated Global Metric definition' } }
+      },
+      delete: {
+        summary: 'Delete Global Metric',
+        description: 'Deletes a metric. Returns 409 IN_USE with usages if referenced unless force=true.',
+        tags: ['Global Metrics'],
+        parameters: [
+          { name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'force', in: 'query', schema: { type: 'boolean' } }
+        ],
+        responses: { '200': { description: 'Deleted confirmation' }, '409': { description: 'Metric is actively in use' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/breakdown'] = {
+      post: {
+        summary: 'Slice Global Metric by Dimension',
+        description: 'Groups matching records by dimensionFieldId and computes the metric aggregate per slice.',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Dimension breakdown slices' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/usages'] = {
+      get: {
+        summary: 'Get Downstream Metric Usages',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'List of surfaces, formulas, and automations referencing this metric' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/versions'] = {
+      get: {
+        summary: 'Get Metric Definition Version History',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Version history entries' } }
+      }
+    };
+
+    paths['/api/kpis/{idOrSlug}/rollback'] = {
+      post: {
+        summary: 'Rollback Metric Definition Version',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'idOrSlug', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Restored Global Metric definition' } }
+      }
+    };
+
+    paths['/api/kpis/scorecards'] = {
+      get: {
+        summary: 'List Executive Scorecards',
+        tags: ['Global Metrics'],
+        responses: { '200': { description: 'Array of Executive Scorecards' } }
+      },
+      post: {
+        summary: 'Create or Update Executive Scorecard',
+        tags: ['Global Metrics'],
+        responses: { '200': { description: 'Saved Executive Scorecard' } }
+      }
+    };
+
+    paths['/api/kpis/scorecards/{scorecardId}'] = {
+      delete: {
+        summary: 'Delete Executive Scorecard',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'scorecardId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Deleted confirmation' } }
+      }
+    };
+
+    paths['/api/kpis/scorecards/{scorecardId}/schedule-digest'] = {
+      post: {
+        summary: 'Schedule Executive Scorecard Email Digest',
+        description: 'Creates an active CRON Automation that emails live Scorecard metrics and check-in notes to recipients.',
+        tags: ['Global Metrics'],
+        parameters: [{ name: 'scorecardId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Scheduled digest automation metadata' } }
       }
     };
 

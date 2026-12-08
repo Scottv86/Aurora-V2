@@ -346,16 +346,6 @@ export const WORKSPACE_APP_VIEWS: Record<string, WorkspaceAppViewConfig> = {
     route: '/workspace/approvals',
     defaultMode: 'side_dock',
     supportedModes: ['bottom_dock', 'side_dock', 'in_app', 'fullscreen']
-  },
-  searches: {
-    id: 'searches',
-    label: 'Searches',
-    subtitle: 'Cross-module self-service searches with dynamic filtering',
-    iconName: 'Search',
-    accentColor: 'bg-indigo-600 text-white',
-    route: '/workspace/searches',
-    defaultMode: 'side_dock',
-    supportedModes: ['bottom_dock', 'side_dock', 'in_app', 'fullscreen']
   }
 };
 

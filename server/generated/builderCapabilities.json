@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T10:35:21.842Z",
+  "generatedAt": "2026-12-07T23:30:30.105Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
@@ -478,6 +478,7 @@
         "PIN_RECORD_NOTE",
         "ALLOCATE_SERVICE_DESK_SESSION",
         "SEND_SERVICE_DESK_MESSAGE",
+        "RUN_SAVED_QUERY",
         "IF_CONDITION",
         "SWITCH_CASE",
         "LOOP_FOREACH",

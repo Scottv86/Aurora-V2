@@ -1447,7 +1447,6 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
           </>
         }
         onSave={canManageBrands ? handleSave : undefined}
-        saveLabel={draftMode ? 'Save to Draft' : isNewBrand ? 'Create Brand' : 'Save'}
         isSaving={isSaving}
         onClose={draftMode ? undefined : requestExit}
       />

@@ -1169,7 +1169,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
           </div>
         }
         onClose={draftMode ? undefined : requestClose}
-        isDirty={!draftMode && isDirty}
+        isDirty={isDirty}
         titleNode={
           <input
             type="text"
@@ -1282,8 +1282,8 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               <button
                 type="button"
                 onClick={() => handleSave('DRAFT')}
-                disabled={isSaving}
-                className="h-8 hidden sm:inline-flex items-center px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                disabled={isSaving || !isDirty}
+                className="h-8 hidden sm:inline-flex items-center px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
               >
                 Save Draft
               </button>
@@ -1291,7 +1291,6 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
           </>
         }
         onSave={() => handleSave(draftMode ? 'DRAFT' : 'PUBLISHED')}
-        saveLabel={draftMode ? 'Save & Close' : 'Publish Query'}
         isSaving={isSaving}
       />
 

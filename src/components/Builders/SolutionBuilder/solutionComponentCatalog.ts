@@ -127,7 +127,7 @@ export const SOLUTION_COMPONENT_CATALOG: SolutionComponentMeta[] = [
     type: 'KPI',
     label: 'Metrics',
     singularLabel: 'Metric',
-    description: 'Calculated KPIs, targets, and threshold alert rules',
+    description: 'Governed metrics, multi-metric formulas, dynamic targets, breakdowns, and threshold alerts',
     column: 'DATA_LOGIC',
     icon: Target,
     builderRoute: '/workspace/settings/platform-modules/kpi-management',

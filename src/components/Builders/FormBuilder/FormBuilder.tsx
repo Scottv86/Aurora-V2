@@ -8,6 +8,7 @@ import {
   AURORA_MODAL_CANCEL_BTN,
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../UI/AuroraModal';
+import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import {
   Plus,
   Minus,
@@ -705,6 +706,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
     return internalForm;
   }, [isModuleEmbedded, externalForms, activeFormId, internalForm, propModuleId]);
 
+  const [isDirty, setIsDirty] = useState(false);
+
   // Sync when initialForm prop changes in standalone mode (keyed by id so parent re-renders don't wipe edits)
   useEffect(() => {
     if (!isModuleEmbedded && initialForm) {
@@ -715,6 +718,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
       setInternalForm(norm);
       setCurrentStepId(norm.steps[0]?.id || 'step-1');
     }
+    setIsDirty(false);
     onDirtyChange?.(false);
   }, [initialForm?.id, isModuleEmbedded, propModuleId, builderContext.parentModuleId]);
 
@@ -722,6 +726,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
   const updateActiveForm = (
     updater: (prev: CanonicalFormDefinition) => CanonicalFormDefinition
   ) => {
+    setIsDirty(true);
     onDirtyChange?.(true);
     if (isModuleEmbedded && onFormsChange) {
       onFormsChange((prevForms) =>
@@ -1783,6 +1788,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
         toast.success(`Form "${draftSaved.name}" updated in Solution draft.`);
         if (builderContext.onSaveSuccess) builderContext.onSaveSuccess(draftSaved.id, draftSaved);
         if (onSave) onSave(draftSaved);
+        setIsDirty(false);
         onDirtyChange?.(false);
         return;
       }
@@ -1814,6 +1820,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
       } else {
         throw new Error('Server returned an error saving form');
       }
+      setIsDirty(false);
       onDirtyChange?.(false);
     } catch (err: any) {
       toast.error(err.message || 'Failed to save form');
@@ -2180,14 +2187,11 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           )}
 
           {!isModuleEmbedded && (
-            <Button
+            <BuilderSaveButton
               onClick={handleSaveStandaloneForm}
-              loading={saving}
-              className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs px-3 py-1.5 rounded-lg shadow-xs transition-colors cursor-pointer"
-            >
-              <Save size={13} />
-              <span>Save</span>
-            </Button>
+              hasChanges={isDirty}
+              isSaving={saving}
+            />
           )}
         </div>
       </div>

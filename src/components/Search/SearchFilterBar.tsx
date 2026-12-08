@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Search, X, Plus, User, Building2,
   ChevronDown, Check, Clock,
-  RotateCcw, Sparkles, Filter, Lock, Calendar
+  Sparkles, Filter, Lock, Calendar, SlidersHorizontal
 } from 'lucide-react';
 import { Button } from '../UI/Primitives';
 import { SavedSearchEntity, SearchParameterExposed } from '../../types/searchBuilder';
@@ -24,7 +24,10 @@ export interface SearchFilterBarProps {
   isSearching?: boolean;
   className?: string;
   compact?: boolean;
+  borderless?: boolean;
   lockedParameters?: string[];
+  presetsSlot?: React.ReactNode;
+  rightSlot?: React.ReactNode;
 }
 
 export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
@@ -37,12 +40,16 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
   onExecuteSearch,
   isSearching = false,
   className,
-  lockedParameters = []
+  borderless = false,
+  lockedParameters = [],
+  presetsSlot,
+  rightSlot
 }) => {
   const { tenant, modules, members, user } = usePlatform();
   const { session } = useAuth();
   const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token') || '';
   const tenantId = tenant?.id || '';
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [showAddFilterMenu, setShowAddFilterMenu] = useState(false);
   const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
   const [userSearchText, setUserSearchText] = useState('');
@@ -91,12 +98,17 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Scoped modules for field extraction
+  // Scoped data modules only (excludes Workspace Pages, Reports, System/Platform items)
   const scopedModules = useMemo(() => {
+    const dataModules = (modules || []).filter((m: any) => {
+      if (m.type === 'PAGE' || m.type === 'REPORT' || m.type === 'PLATFORM' || m.type === 'SYSTEM') return false;
+      if (m.enabled === false || m.status === 'INACTIVE') return false;
+      return true;
+    });
     const targetIds = searchDef.targetModuleIds || [];
-    if (!targetIds.length) return modules || [];
-    return (modules || []).filter(m => targetIds.includes(m.id));
-  }, [modules, searchDef.targetModuleIds]);
+    if (!targetIds.length || searchDef.scopeType === 'PLATFORM') return dataModules;
+    return dataModules.filter(m => targetIds.includes(m.id));
+  }, [modules, searchDef.targetModuleIds, searchDef.scopeType]);
 
   // Exposed controls from search configuration
   const configuredControls: SearchParameterExposed[] = useMemo(() => {
@@ -219,10 +231,19 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     return fieldsByModule;
   }, [scopedModules]);
 
+  // Count active non-empty filter parameters (excluding 'all_time')
+  const activeParamCount = useMemo(() => {
+    return Object.entries(activeParameters).filter(([, v]) => {
+      if (v === undefined || v === null || v === '' || v === 'all_time') return false;
+      if (Array.isArray(v) && v.length === 0) return false;
+      return true;
+    }).length;
+  }, [activeParameters]);
+
   // Check if any filter is active
   const hasActiveFilters = useMemo(() => {
-    return !!keyword || Object.values(activeParameters).some(v => v !== undefined && v !== null && v !== '');
-  }, [keyword, activeParameters]);
+    return !!keyword || activeParamCount > 0;
+  }, [keyword, activeParamCount]);
 
   const DATE_PRESETS = [
     { label: 'Today', value: 'today' },
@@ -253,58 +274,119 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     setOpenDropdownKey(paramName);
   };
 
+  const searchPlaceholder = `Search ${
+    searchDef.searchConfig?.sourceQueryName
+      ? searchDef.searchConfig.sourceQueryName
+      : scopedModules.length
+        ? scopedModules.map(m => m.name.toLowerCase()).join(', ')
+        : 'records'
+  }...`;
+
+  const isManualSearchOnly = searchDef.searchConfig?.enableInstantSearch === false;
+
   return (
-    <div className={cn("space-y-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs", className)}>
-      {/* Search Omnibar & Execute Row */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={keyword}
-            onChange={(e) => onKeywordChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && onExecuteSearch) onExecuteSearch();
-            }}
-            placeholder={`Search across ${scopedModules.length ? scopedModules.map(m => m.name).join(', ') : 'all modules'}... (press /)`}
-            className="w-full pl-10 pr-9 py-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-          />
-          {keyword && (
-            <button
-              onClick={() => onKeywordChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+    <div
+      className={cn(
+        borderless
+          ? 'bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800 shrink-0'
+          : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-visible',
+        className
+      )}
+    >
+      {/* Single Compact Module-Table-Style Toolbar Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 min-h-[44px] py-1.5">
+        {/* Left: Google-style Tonal Search Pill + Presets Dropdown + Filter Toggle */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <div className="relative w-56 sm:w-72 focus-within:sm:w-80 h-8 flex items-center transition-all duration-200">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none"
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={keyword}
+              onChange={(e) => onKeywordChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && onExecuteSearch) onExecuteSearch();
+              }}
+              placeholder={searchPlaceholder}
+              className="w-full h-8 bg-zinc-100/85 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-white dark:focus:bg-zinc-900 border border-transparent focus:border-indigo-400/80 dark:focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/15 rounded-full pl-8.5 pr-7 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none transition-all"
+            />
+            {keyword && (
+              <button
+                type="button"
+                onClick={() => onKeywordChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition-colors cursor-pointer"
+                title="Clear search"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          {isManualSearchOnly && onExecuteSearch && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onExecuteSearch}
+              disabled={isSearching}
+              className="h-8 px-2.5 text-xs font-medium gap-1.5 rounded-lg"
             >
-              <X size={14} />
+              {isSearching ? <Sparkles size={13} className="animate-spin" /> : <Search size={13} />}
+              <span>Search</span>
+            </Button>
+          )}
+
+          {/* Presets / Saved Views Dropdown Slot (aligned with Module Table SavedViewsSelector) */}
+          {presetsSlot}
+
+          {/* Filter Toggle Button (exact match with TableFilterBar.tsx) */}
+          <button
+            type="button"
+            onClick={() => setFiltersExpanded(prev => !prev)}
+            className={cn(
+              "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer select-none",
+              (activeParamCount > 0 || filtersExpanded)
+                ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+                : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
+            )}
+          >
+            <SlidersHorizontal
+              size={13}
+              className={(activeParamCount > 0 || filtersExpanded) ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"}
+            />
+            <span>Filter</span>
+            {activeParamCount > 0 && (
+              <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[9px] flex items-center justify-center font-bold ml-0.5">
+                {activeParamCount}
+              </span>
+            )}
+          </button>
+
+          {/* Clear All Link (matching TableFilterBar.tsx) */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors px-1 cursor-pointer"
+            >
+              Clear all
             </button>
           )}
         </div>
 
-        {onExecuteSearch && (
-          <Button
-            size="sm"
-            onClick={onExecuteSearch}
-            disabled={isSearching}
-            className="h-9 px-4 text-xs font-semibold gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
-          >
-            {isSearching ? <Sparkles size={14} className="animate-spin" /> : <Search size={14} />}
-            Search
-          </Button>
-        )}
-
-        {hasActiveFilters && (
-          <button
-            onClick={onResetFilters}
-            className="p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors"
-            title="Reset All Filters"
-          >
-            <RotateCcw size={15} />
-          </button>
+        {/* Right Slot: Alerts + Refresh + Layout Switcher + Export */}
+        {rightSlot && (
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {rightSlot}
+          </div>
         )}
       </div>
 
-      {/* Filter Chips Bar */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      {/* Expandable Compact Filter Chips Row (shown when Filter is toggled open) */}
+      {filtersExpanded && (
+      <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-t border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/40 dark:bg-zinc-900/40">
         {/* Render Curated & Dynamic Controls */}
         {allControls.map(ctrl => {
           const currentVal = activeParameters[ctrl.parameterName] !== undefined 
@@ -1215,10 +1297,11 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         {/* Dynamic "+ Add Filter" for any custom module field */}
         <div className="relative" ref={addFilterRef}>
           <button
+            type="button"
             onClick={() => setShowAddFilterMenu(!showAddFilterMenu)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
           >
-            <Plus size={13} />
+            <Plus size={12} />
             <span>Add Filter</span>
           </button>
 
@@ -1295,6 +1378,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 };

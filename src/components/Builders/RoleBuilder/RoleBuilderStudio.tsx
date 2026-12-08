@@ -622,15 +622,20 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     capabilities, modulePolicies, workflowPolicies, aiPolicies
   }), [name, slug, description, type, status, color, parentGroupId, capabilities, modulePolicies, workflowPolicies, aiPolicies]);
   const baselineRoleSnapshotRef = React.useRef<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+
   useEffect(() => {
     if (loading) return;
     if (pendingBaselineSyncRef.current || baselineRoleSnapshotRef.current === null) {
       baselineRoleSnapshotRef.current = serializedRoleState;
       pendingBaselineSyncRef.current = false;
+      setIsDirty(false);
       onDirtyChange?.(false);
       return;
     }
-    onDirtyChange?.(serializedRoleState !== baselineRoleSnapshotRef.current);
+    const dirty = serializedRoleState !== baselineRoleSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
   }, [serializedRoleState, loading]);
 
   const performBack = () => navigate('/workspace/settings/platform-modules/roles-library');
@@ -656,6 +661,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
           ) : undefined
         }
         onClose={draftMode ? undefined : handleBack}
+        isDirty={isDirty}
         title={name || 'Untitled Role'}
         leftExtra={
           <div className="flex items-center gap-2 min-w-0">
@@ -680,7 +686,6 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
           ) : undefined
         }
         onSave={handleSave}
-        saveLabel={draftMode ? 'Save & Close' : isNew ? 'Create Role' : 'Save Role'}
         isSaving={saving}
       />
 

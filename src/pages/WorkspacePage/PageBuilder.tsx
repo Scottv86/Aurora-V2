@@ -1436,7 +1436,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
           ) : undefined
         }
         onClose={draftMode ? undefined : requestExitPage}
-        isDirty={!draftMode && isDirty}
+        isDirty={isDirty}
         titleNode={
           <input
             type="text"
@@ -1470,7 +1470,6 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
           </>
         }
         onSave={handleSave}
-        saveLabel={draftMode ? 'Save & Close' : 'Save Layout'}
         isSaving={saving}
       />
 

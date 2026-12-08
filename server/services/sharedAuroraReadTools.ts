@@ -7,6 +7,7 @@ import {
 } from './complianceEngineService';
 import { safeFetchWebPage } from '../lib/safeWebFetch';
 import { extractPdfTextLocally } from '../lib/localPdfExtract';
+import { listGlobalMetricsTool, evaluateGlobalMetricTool } from './kpiAgentTools';
 
 export interface AuroraReadToolContext {
   tenantId: string;
@@ -404,6 +405,47 @@ export const AURORA_READ_ONLY_TOOL_DECLARATIONS: any[] = [
       required: ['url'],
     },
   },
+  {
+    name: 'list_global_metrics',
+    description:
+      'List all active governed Global Metrics (KPIs) defined in Metrics Studio for the current tenant, including their slugs, categories, targets, and certified status.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        category: {
+          type: Type.STRING,
+          description: 'Optional category filter (e.g. Sales, Operations, Finance, Support).',
+        },
+      },
+    },
+  },
+  {
+    name: 'evaluate_global_metric',
+    description:
+      'Evaluate a governed Global Metric by ID or slug using the canonical Metrics Studio engine, with optional record or time-window scoping.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        idOrSlug: {
+          type: Type.STRING,
+          description: 'The metric ID or slug (e.g. monthly-revenue).',
+        },
+        recordId: {
+          type: Type.STRING,
+          description: 'Optional record ID to scope the metric to a specific record.',
+        },
+        linkFieldId: {
+          type: Type.STRING,
+          description: 'Optional linking field ID on the metric source module.',
+        },
+        timeHorizonOverride: {
+          type: Type.STRING,
+          description: 'Optional time period override (today, this_week, mtd, qtd, ytd, trailing_30d, all_time).',
+        },
+      },
+      required: ['idOrSlug'],
+    },
+  },
 ];
 
 /**
@@ -424,6 +466,8 @@ export const WORKSPACE_SHARED_READ_TOOL_NAMES = new Set<string>([
   'inspect_system_health',
   'evaluate_compliance',
   'get_builder_schema_contract',
+  'list_global_metrics',
+  'evaluate_global_metric',
 ]);
 
 export const WORKSPACE_SHARED_READ_TOOL_DECLARATIONS: any[] =
@@ -2133,6 +2177,21 @@ export async function executeAuroraReadTool(
       } catch (err: any) {
         return { url: targetUrl, error: err?.message || 'Unable to fetch webpage.' };
       }
+    }
+
+    case 'list_global_metrics': {
+      const category = args.category ? String(args.category) : undefined;
+      return await listGlobalMetricsTool(tenantId, category);
+    }
+
+    case 'evaluate_global_metric': {
+      const idOrSlug = String(args.idOrSlug || '').trim();
+      if (!idOrSlug) return { error: 'idOrSlug is required.' };
+      return await evaluateGlobalMetricTool(tenantId, idOrSlug, {
+        recordId: args.recordId ? String(args.recordId) : undefined,
+        linkFieldId: args.linkFieldId ? String(args.linkFieldId) : undefined,
+        timeHorizonOverride: args.timeHorizonOverride ? String(args.timeHorizonOverride) : undefined,
+      });
     }
 
     default:

@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePositions } from '../../hooks/usePositions';
 import { useGlobalLists } from '../../hooks/useGlobalList';
 import { API_BASE_URL } from '../../config';
+import { RuleGuardPicker } from './RuleGuardPicker';
 import { 
   Zap, Plus, Trash2, CheckCircle2, XCircle, 
   ChevronDown, ChevronUp, RefreshCw,
@@ -3217,6 +3218,19 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                           <Plus size={11} />
                           Add Condition Row
                         </button>
+
+                        <div className="pt-3 mt-2 border-t border-zinc-200/80 dark:border-zinc-800">
+                          <RuleGuardPicker
+                            value={inputsPayload.validationRulesetId || ''}
+                            onChange={(rulesetId) =>
+                              handleUpdateRuleProperty({
+                                inputs: { ...inputsPayload, validationRulesetId: rulesetId || undefined },
+                              })
+                            }
+                            label="Require Rule to Pass (Precondition Guard)"
+                            helperText="Only run this automation if the selected Rules Studio rule passes on the record."
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

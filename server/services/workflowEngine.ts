@@ -1,6 +1,8 @@
 import { Workflow, WorkflowNode } from '../../src/types/platform';
 import { resolveAction } from '../workflow/actions/core';
 import { globalPrisma } from '../lib/prisma';
+import { validateRecordRules } from '../../src/lib/validationEngine';
+import { loadGlobalListsForValidation } from './builderSyncService';
 import { emitTenantUpdate } from '../socket';
 import { SlaService } from './slaService';
 
@@ -429,6 +431,35 @@ export class WorkflowEngine {
     }
 
     return nextTransitions;
+  }
+
+  public static async evaluateRuleGuard(
+    db: any,
+    tenantId: string,
+    validationRulesetId: string | undefined,
+    record: any,
+    fields: any[] = []
+  ): Promise<{ passed: boolean; errorMessage?: string }> {
+    if (!validationRulesetId) return { passed: true };
+    try {
+      const client = db || globalPrisma;
+      const ruleset = await client.validationRuleset.findFirst({
+        where: { id: String(validationRulesetId), tenantId },
+      });
+      if (!ruleset || ruleset.status === 'DRAFT' || ruleset.status === 'ARCHIVED' || !Array.isArray(ruleset.rules)) {
+        return { passed: true };
+      }
+      const globalListData = await loadGlobalListsForValidation(client, tenantId);
+      const recData = record?.data && typeof record.data === 'object' ? { ...record.data, status: record.status } : record || {};
+      const errs = validateRecordRules(recData, ruleset.rules as any[], fields, globalListData);
+      const blocking = errs.filter((e) => e.enforcement === 'block' || e.severity === 'error');
+      if (blocking.length > 0) {
+        return { passed: false, errorMessage: blocking.map((e) => e.message).join(' | ') };
+      }
+      return { passed: true };
+    } catch {
+      return { passed: true };
+    }
   }
 
   public static evaluateCondition(record: any, condition?: string, layout?: any[]): boolean {

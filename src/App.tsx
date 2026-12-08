@@ -122,6 +122,7 @@ const SitesPage = lazy(() => import('./pages/Settings/SitesPage').then(m => ({ d
 const SiteBuilderPage = lazy(() => import('./pages/Settings/SiteBuilderPage').then(m => ({ default: m.SiteBuilderPage })));
 const PortalViewPage = lazy(() => import('./pages/Platform/PortalViewPage').then(m => ({ default: m.PortalViewPage })));
 const PublicMetricEmbedPage = lazy(() => import('./pages/Platform/PublicMetricEmbedPage').then(m => ({ default: m.PublicMetricEmbedPage })));
+const ScorecardWallboardPage = lazy(() => import('./pages/Platform/ScorecardWallboardPage').then(m => ({ default: m.ScorecardWallboardPage })));
 
 const BrandBuilderPage = lazy(() => import('./pages/Settings/BrandBuilderPage').then(m => ({ default: m.BrandBuilderPage })));
 const BrandStudioPage = lazy(() => import('./pages/Settings/BrandStudioPage').then(m => ({ default: m.BrandStudioPage })));
@@ -303,6 +304,7 @@ const App = () => {
               <Route path="/" element={<Navigate to="/workspace" replace />} />
               <Route path="/public/portal/:siteId" element={<PortalViewPage />} />
           <Route path="/embed/metric/:slug" element={<PublicMetricEmbedPage />} />
+          <Route path="/scorecards/:scorecardId/wallboard" element={<ProtectedRoute><ScorecardWallboardPage /></ProtectedRoute>} />
 
                 {/* Aurora Chat (Unified all-in-one sidebar/screen) */}
                 <Route path="/workspace/aurora-vibe" element={<ProtectedRoute><AntigravityChat /></ProtectedRoute>} />

@@ -255,7 +255,7 @@ STRICT RULES:
 1. Return ONLY the expression string. No markdown, no comments, no intro.
 2. If you don't understand the request, return a helpful comment starting with "// AI: " explaining why.
 3. Use single quotes for strings: 'Value'.
-4. Boolean values (e.g. checkboxes) are evaluated as string literals ('true' or 'false'). For boolean checks, compare against string literals, e.g. {boolean_field} == 'true' or {boolean_field} != 'true', instead of raw true/false.
+4. Boolean values (e.g. checkboxes) are evaluated as native booleans (true or false). For boolean checks, compare against true or false, e.g. {boolean_field} == true or {boolean_field} == false.
 5. Correctly handle singular vs plural requests (e.g. "first letter" = 1, "first 3 letters" = 3).
 6. For collection operations (SUM, AVG, COUNT), ensure the field is a list or repeatable group.`;
 

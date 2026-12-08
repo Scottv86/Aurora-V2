@@ -55,7 +55,13 @@ export interface SearchUXConfig {
   allowExport: boolean;
   allowPersonalPresets: boolean;
   enableInstantSearch: boolean;
+  stickyFooter?: boolean;
+  density?: 'compact' | 'default' | 'spacious';
+  recordOpenMode?: 'modal' | 'page' | 'split';
   entityTarget?: SearchTargetEntity;
+  /** Optional Saved Query ID (from Query Studio) powering this search instead of direct Modules */
+  sourceQueryId?: string;
+  sourceQueryName?: string;
   exposedControls: SearchParameterExposed[];
   fieldAliases?: SearchFieldAlias[];
   synonyms?: SearchSynonymGroup[];
@@ -119,6 +125,7 @@ export interface SearchAlertSubscription {
 export interface SearchExecutionPayload {
   searchId?: string;
   queryId?: string;
+  sourceQueryId?: string;
   sql?: string;
   targetModuleIds?: string[];
   scopeType?: SearchScopeType;

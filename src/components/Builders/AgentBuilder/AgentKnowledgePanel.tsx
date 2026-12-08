@@ -31,6 +31,7 @@ import { ContextSource } from '../../../types/solutions';
 import { AddContextSourceModal } from '../../Modals/AddContextSourceModal';
 import { AddCustomToolModal } from '../../Modals/AddCustomToolModal';
 import { useUsers } from '../../../hooks/useUsers';
+import { RuleGuardPicker } from '../../Builder/RuleGuardPicker';
 import { toast } from 'sonner';
 
 export interface AgentKnowledgePanelProps {
@@ -814,6 +815,17 @@ export const AgentKnowledgePanel: React.FC<AgentKnowledgePanelProps> = ({
                 checked={blueprint.guardrails.readOnlyMode}
                 onChange={(e) => updateGuardrails({ readOnlyMode: e.target.checked })}
                 className="w-4 h-4 accent-amber-600"
+              />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60">
+              <RuleGuardPicker
+                value={(blueprint.guardrails as any).validationRulesetId || ''}
+                onChange={(rulesetId) =>
+                  updateGuardrails({ validationRulesetId: rulesetId || undefined } as any)
+                }
+                label="Policy Guardrail Rule (Rules Studio)"
+                helperText="Enforce a Rules Studio policy before this AI Agent executes record updates or approvals."
               />
             </div>
           </div>

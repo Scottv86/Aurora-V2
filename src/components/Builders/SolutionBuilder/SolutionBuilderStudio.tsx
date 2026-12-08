@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
+import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 
 import {
   SolutionBlueprint,
@@ -1054,15 +1055,12 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
             <span className="hidden md:inline">Export</span>
           </button>
 
-          <button
-            type="button"
+          <BuilderSaveButton
             onClick={handleSaveBlueprint}
-            disabled={isSaving}
-            className="h-8 px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : 'Save'}</span>
-          </button>
+            hasChanges={isDirty}
+            isSaving={isSaving}
+            variant="secondary"
+          />
 
           <button
             type="button"

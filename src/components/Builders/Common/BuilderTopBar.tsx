@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowLeft, Save, X, LucideIcon } from 'lucide-react';
+import { ArrowLeft, X, LucideIcon } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { BuilderSaveButton } from './BuilderSaveButton';
 
 export interface BuilderTopBarProps {
   /** Canonical name of the builder shown in the header, e.g. "Module Builder", "Form Builder" */
@@ -31,8 +32,6 @@ export interface BuilderTopBarProps {
   right?: React.ReactNode;
   /** Optional primary Save button handler */
   onSave?: () => void;
-  /** Label for the primary Save button */
-  saveLabel?: string;
   /** Disable / loading state for Save button */
   isSaving?: boolean;
   saveDisabled?: boolean;
@@ -66,7 +65,6 @@ export const BuilderTopBar: React.FC<BuilderTopBarProps> = ({
   center,
   right,
   onSave,
-  saveLabel = 'Save',
   isSaving = false,
   saveDisabled = false,
   saveTitle,
@@ -168,16 +166,13 @@ export const BuilderTopBar: React.FC<BuilderTopBarProps> = ({
         {right}
 
         {onSave && (
-          <button
-            type="button"
+          <BuilderSaveButton
             onClick={onSave}
-            disabled={isSaving || saveDisabled}
+            hasChanges={isDirty}
+            isSaving={isSaving}
+            disabled={saveDisabled}
             title={saveTitle}
-            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-medium shadow-xs transition-colors cursor-pointer shrink-0"
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : saveLabel}</span>
-          </button>
+          />
         )}
 
         {onClose && (

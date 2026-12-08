@@ -27,9 +27,6 @@ const QueryExplorer = lazy(() =>
   import('../../pages/Settings/QueryExplorer').then((m) => ({ default: m.QueryExplorer }))
 );
 const ApprovalsHubPage = lazy(() => import('../../pages/Approvals/ApprovalsHubPage'));
-const SearchesDirectoryPage = lazy(() =>
-  import('../../pages/Search/SearchesDirectoryPage').then((m) => ({ default: m.SearchesDirectoryPage }))
-);
 const QAHubApp = lazy(() =>
   import('../../pages/Apps/QAHubApp').then((m) => ({ default: m.QAHubApp }))
 );
@@ -74,7 +71,6 @@ export const DockedAppContent: React.FC<DockedAppContentProps> = ({ appId, compa
         {appId === 'directory' && <PeopleOrgDirectory />}
         {appId === 'query' && <QueryExplorer embedded />}
         {appId === 'approvals' && <ApprovalsHubPage />}
-        {appId === 'searches' && <SearchesDirectoryPage />}
         {appId === 'qa-hub' && <QAHubApp compact />}
       </Suspense>
     </div>

@@ -9,7 +9,7 @@ import {
   Sliders,
   TrendingUp
 } from 'lucide-react';
-import { KpiDefinition, KpiEvaluationResult, KpiSparklinePoint } from '../../types/kpi';
+import { KpiDefinition, KpiEvaluationResult, KpiSparklinePoint, KpiBreakdownResponse } from '../../types/kpi';
 import { KpiService } from '../../services/kpiService';
 import { KpiCardView } from './KpiCardView';
 import { toast } from 'sonner';
@@ -33,6 +33,8 @@ export const MetricDrillDownDrawer: React.FC<MetricDrillDownDrawerProps> = ({
 }) => {
   const [history, setHistory] = useState<KpiSparklinePoint[]>([]);
   const [snapshotting, setSnapshotting] = useState(false);
+  const [selectedDimension, setSelectedDimension] = useState<string>('');
+  const [breakdown, setBreakdown] = useState<KpiBreakdownResponse | null>(null);
 
   useEffect(() => {
     if (!isOpen || !kpi?.id) return;
@@ -40,8 +42,18 @@ export const MetricDrillDownDrawer: React.FC<MetricDrillDownDrawerProps> = ({
     KpiService.getHistory(tenantId, kpi.id).then((pts) => {
       if (active) setHistory(pts);
     });
+    const dims = kpi.breakdownDimensions || kpi.formatOptions?.breakdownDimensions || [];
+    const dim = selectedDimension && dims.includes(selectedDimension) ? selectedDimension : dims[0] || '';
+    if (dim) {
+      setSelectedDimension(dim);
+      KpiService.getBreakdown(tenantId, kpi.id, dim).then((res) => {
+        if (active) setBreakdown(res);
+      });
+    } else {
+      setBreakdown(null);
+    }
     return () => { active = false; };
-  }, [isOpen, kpi?.id, tenantId]);
+  }, [isOpen, kpi?.id, tenantId, selectedDimension]);
 
   if (!isOpen || !kpi) return null;
 
@@ -148,6 +160,58 @@ export const MetricDrillDownDrawer: React.FC<MetricDrillDownDrawerProps> = ({
               </p>
             )}
           </div>
+
+          {/* Dimension Breakdown Slices */}
+          {((kpi.breakdownDimensions || kpi.formatOptions?.breakdownDimensions || []).length > 0) && (
+            <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-zinc-800 dark:text-zinc-200">Breakdown by Dimension</span>
+                <select
+                  value={selectedDimension}
+                  onChange={(e) => setSelectedDimension(e.target.value)}
+                  className="px-2 py-1 text-[11px] rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700"
+                >
+                  {(kpi.breakdownDimensions || kpi.formatOptions?.breakdownDimensions || []).map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              {breakdown && breakdown.slices.length > 0 ? (
+                <div className="space-y-2">
+                  {breakdown.slices.slice(0, 8).map((s) => {
+                    const targetModId = kpi.sourceType === 'module_record' ? kpi.sourceConfig?.moduleId : undefined;
+                    const handleSliceClick = () => {
+                      if (!targetModId) return;
+                      window.location.href = `/module/${encodeURIComponent(targetModId)}?filterField=${encodeURIComponent(selectedDimension)}&filterValue=${encodeURIComponent(s.key)}`;
+                    };
+                    return (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={handleSliceClick}
+                        disabled={!targetModId}
+                        title={targetModId ? `View records where ${selectedDimension} = ${s.label}` : undefined}
+                        className="w-full text-left space-y-1 p-1.5 -mx-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors disabled:hover:bg-transparent cursor-pointer disabled:cursor-default group"
+                      >
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate flex items-center gap-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                            {s.label}
+                            {targetModId && <ExternalLink size={10} className="opacity-0 group-hover:opacity-100 transition-opacity" />}
+                          </span>
+                          <span className="font-semibold tabular-nums">{s.formattedValue} ({s.sharePercent}%)</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${Math.min(100, s.sharePercent)}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-400">No slice data available for this dimension.</p>
+              )}
+            </div>
+          )}
 
           {/* Definition & Governance Metadata */}
           <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 space-y-2.5 text-xs">

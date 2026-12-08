@@ -3,6 +3,8 @@ import crypto from 'crypto';
 import { globalPrisma } from '../lib/prisma';
 import { SecurityScreeningService } from '../services/securityScreening';
 import { logRecordActivity } from '../lib/audit';
+import { validateRecordRules } from '../../src/lib/validationEngine';
+import { loadGlobalListsForValidation } from '../services/builderSyncService';
 import { handleGetOrInitPublicSiteChatSession, handlePublicSiteChatMessage, handleServiceDeskCardAction } from './serviceDeskRoutes';
 
 const router = Router();
@@ -633,21 +635,30 @@ router.post('/forms/:formId/submit', async (req, res) => {
         const ruleset = await globalPrisma.validationRuleset.findFirst({
           where: { id: String(rulesetId), tenantId }
         });
-        if (ruleset && Array.isArray(ruleset.rules)) {
-          for (const rule of ruleset.rules as any[]) {
-            if (!rule || rule.enabled === false) continue;
-            const targetField = rule.fieldId || rule.targetField;
-            if (!targetField) continue;
-            const val = cleanData[targetField];
-            if (rule.type === 'REQUIRED' && (val === undefined || val === null || val === '')) {
-              return res.status(400).json({ error: rule.errorMessage || `${targetField} is required by validation ruleset` });
-            }
-            if (rule.pattern && val) {
-              const rx = new RegExp(rule.pattern);
-              if (!rx.test(String(val))) {
-                return res.status(400).json({ error: rule.errorMessage || `Validation failed for ${targetField}` });
-              }
-            }
+        if (ruleset && ruleset.status !== 'DRAFT' && ruleset.status !== 'ARCHIVED' && Array.isArray(ruleset.rules)) {
+          const formFields = Array.isArray((formatted as any).fields)
+            ? (formatted as any).fields
+            : Array.isArray((formatted as any).schema?.layout)
+              ? (formatted as any).schema.layout
+              : [];
+          const globalListData = await loadGlobalListsForValidation(globalPrisma, tenantId);
+          const rulesToRun = (ruleset.rules as any[]).map((r: any) => ({
+            ...r,
+            status: r.status || ruleset.status || 'ACTIVE',
+            priority: r.priority ?? ruleset.priority ?? 100,
+            stopOnFirstError: r.stopOnFirstError ?? ruleset.stopOnFirstError ?? false,
+            effectiveFrom: r.effectiveFrom ?? (ruleset.effectiveFrom ? new Date(ruleset.effectiveFrom).toISOString() : null),
+            effectiveTo: r.effectiveTo ?? (ruleset.effectiveTo ? new Date(ruleset.effectiveTo).toISOString() : null),
+          }));
+          const validationErrors = validateRecordRules(cleanData, rulesToRun, formFields, globalListData, undefined, {
+            isNewRecord: true,
+          });
+          const hardErrors = validationErrors.filter((e) => e.enforcement === 'block');
+          if (hardErrors.length > 0) {
+            return res.status(400).json({
+              error: hardErrors.map((e) => e.message).join(' | '),
+              validationErrors: hardErrors,
+            });
           }
         }
       } catch (valErr) {

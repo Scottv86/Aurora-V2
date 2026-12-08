@@ -1126,18 +1126,31 @@ model Workflow {
 }
 
 model ValidationRuleset {
-  id          String   @id @default(cuid())
-  tenantId    String   @map("tenant_id")
-  moduleId    String?  @map("module_id")
-  name        String
-  description String?
-  scope       String   @default("GLOBAL")
-  rules       Json     @default("[]")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id               String    @id @default(cuid())
+  tenantId         String    @map("tenant_id")
+  moduleId         String?   @map("module_id")
+  name             String
+  slug             String?
+  description      String?
+  ruleType         String    @default("VALIDATION") @map("rule_type")
+  scope            String    @default("GLOBAL")
+  status           String    @default("ACTIVE")
+  sweepSchedule    String    @default("off") @map("sweep_schedule")
+  priority         Int       @default(100)
+  stopOnFirstError Boolean   @default(false) @map("stop_on_first_error")
+  effectiveFrom    DateTime? @map("effective_from")
+  effectiveTo      DateTime? @map("effective_to")
+  version          Int       @default(1)
+  versions         Json      @default("[]")
+  executionStats   Json      @default("{}") @map("execution_stats")
+  rules            Json      @default("[]")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   @@index([tenantId])
   @@index([moduleId])
+  @@index([tenantId, status, priority])
+  @@index([tenantId, ruleType])
   @@map("validation_rulesets")
 }
 

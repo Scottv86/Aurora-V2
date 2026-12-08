@@ -4,6 +4,7 @@ import { emitTenantUpdate } from '../socket';
 import { TenantRequest } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
 import { validateRecordRules } from '../../src/lib/validationEngine';
+import { executeRuleOutcomeActions } from '../services/ruleOutcomeExecutor';
 import { WorkflowEngine } from '../services/workflowEngine';
 import { AutomationEngine } from '../services/automationEngine';
 import { triggerWebhooks } from '../services/webhookService';
@@ -14,6 +15,9 @@ import {
   formatFormRowForModule,
   syncModuleBuilderEntities,
   getActiveRulesForModule,
+  loadGlobalListsForValidation,
+  buildCrossRecordContextForRules,
+  recordRuleExecutionTelemetry,
   getActiveWorkflowForModule,
 } from '../services/builderSyncService';
 
@@ -920,15 +924,36 @@ router.post('/records', async (req: TenantRequest, res) => {
     }
 
     // Custom Validation Rules check (from canonical ValidationRuleset table + Global rulesets)
-    const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config.validationRules);
+    const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config.validationRules || []);
     if (activeRules.length > 0) {
-      const validationErrors = validateRecordRules(data, activeRules, allFields);
-      const hardErrors = validationErrors.filter(e => e.severity === 'error');
+      const [globalListData, crossRecordContext] = await Promise.all([
+        loadGlobalListsForValidation(db, tenantId),
+        buildCrossRecordContextForRules(db, tenantId, module.id, activeRules, undefined, data),
+      ]);
+      const validationErrors = validateRecordRules(data, activeRules, allFields, globalListData, undefined, {
+        isNewRecord: true,
+        userRole: (req as any).user?.role,
+        crossRecordContext,
+      });
+      recordRuleExecutionTelemetry(db, tenantId, module.id, validationErrors, data?.name || data?.title || 'New Record');
+      const hardErrors = validationErrors.filter(e => e.enforcement === 'block');
       if (hardErrors.length > 0) {
         return res.status(400).json({ 
           error: `Validation failed: ${hardErrors.map(e => e.message).join(' | ')}` 
         });
       }
+      const outcomeRes = await executeRuleOutcomeActions({
+        db,
+        tenantId,
+        moduleId: module.id,
+        data,
+        rules: activeRules,
+        fields: allFields,
+        globalListData,
+        crossRecordContext,
+        actorId: (req as any).user?.id,
+      });
+      Object.assign(data, outcomeRes.mutatedData);
     }
     let finalData = { ...data };
     
@@ -1142,6 +1167,9 @@ router.post('/records/bulk', async (req: TenantRequest, res) => {
     const requiredFields = allFields.filter((f: any) => f.required);
     const containerTypes = ['fieldGroup', 'group', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline'];
 
+    const bulkActiveRules = await getActiveRulesForModule(db, tenantId, module.id, config.validationRules || []);
+    const bulkGlobalListData = bulkActiveRules.length > 0 ? await loadGlobalListsForValidation(db, tenantId) : {};
+
     // Pre-validate all records before starting the transaction
     for (let i = 0; i < records.length; i++) {
       const row = records[i];
@@ -1164,9 +1192,12 @@ router.post('/records/bulk', async (req: TenantRequest, res) => {
         });
       }
 
-      if (config.validationRules && Array.isArray(config.validationRules)) {
-        const validationErrors = validateRecordRules(row, config.validationRules, allFields);
-        const hardErrors = validationErrors.filter(e => e.severity === 'error');
+      if (bulkActiveRules.length > 0) {
+        const validationErrors = validateRecordRules(row, bulkActiveRules, allFields, bulkGlobalListData, undefined, {
+          isNewRecord: true,
+          userRole: (req as any).user?.role,
+        });
+        const hardErrors = validationErrors.filter(e => e.enforcement === 'block');
         if (hardErrors.length > 0) {
           return res.status(400).json({
             error: `Validation failed at row ${i + 1}: ${hardErrors.map(e => e.message).join(' | ')}`,
@@ -1727,10 +1758,20 @@ router.put('/records/:id', async (req: TenantRequest, res) => {
       }
 
       // Custom Validation Rules check (canonical ValidationRuleset table + module config)
-      const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config);
+      const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config.validationRules || []);
       if (activeRules.length > 0) {
-        const validationErrors = validateRecordRules(updatedData, activeRules, allFields);
-        const hardErrors = validationErrors.filter(e => e.severity === 'error');
+        const [globalListData, crossRecordContext] = await Promise.all([
+          loadGlobalListsForValidation(db, tenantId),
+          buildCrossRecordContextForRules(db, tenantId, module.id, activeRules, existing.id, updatedData),
+        ]);
+        const validationErrors = validateRecordRules(updatedData, activeRules, allFields, globalListData, undefined, {
+          isNewRecord: false,
+          previousStatus: existing.status,
+          userRole: (req as any).user?.role,
+          crossRecordContext,
+        });
+        recordRuleExecutionTelemetry(db, tenantId, module.id, validationErrors, updatedData?.name || updatedData?.title || existing.id);
+        const hardErrors = validationErrors.filter(e => e.enforcement === 'block');
         if (hardErrors.length > 0) {
           return res.status(400).json({ 
             error: `Validation failed: ${hardErrors.map(e => e.message).join(' | ')}` 
@@ -2327,10 +2368,20 @@ router.patch('/records/:id', async (req: TenantRequest, res) => {
       }
 
       // Custom Validation Rules check (canonical ValidationRuleset table + module config)
-      const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config);
+      const activeRules = await getActiveRulesForModule(db, tenantId, module.id, config.validationRules || []);
       if (activeRules.length > 0) {
-        const validationErrors = validateRecordRules(updatedData, activeRules, allFields);
-        const hardErrors = validationErrors.filter(e => e.severity === 'error');
+        const [globalListData, crossRecordContext] = await Promise.all([
+          loadGlobalListsForValidation(db, tenantId),
+          buildCrossRecordContextForRules(db, tenantId, module.id, activeRules, existing.id, updatedData),
+        ]);
+        const validationErrors = validateRecordRules(updatedData, activeRules, allFields, globalListData, undefined, {
+          isNewRecord: false,
+          previousStatus: existing.status,
+          userRole: (req as any).user?.role,
+          crossRecordContext,
+        });
+        recordRuleExecutionTelemetry(db, tenantId, module.id, validationErrors, updatedData?.name || updatedData?.title || existing.id);
+        const hardErrors = validationErrors.filter(e => e.enforcement === 'block');
         if (hardErrors.length > 0) {
           return res.status(400).json({ 
             error: `Validation failed: ${hardErrors.map(e => e.message).join(' | ')}` 
@@ -2717,6 +2768,38 @@ router.delete('/records/:id', async (req: TenantRequest, res) => {
     }
     if (existing && !isRecordWithinRowScope((req as any).user, existing, existing.moduleId)) {
       return res.status(403).json({ error: 'Access denied: Record is outside your role row-level scope' });
+    }
+    if (existing && existing.moduleId) {
+      const modCfg = ((existing as any).module?.config || {}) as any;
+      const activeRules = await getActiveRulesForModule(db, tenantId, existing.moduleId, modCfg.validationRules || []);
+      const deleteRules = activeRules.filter(
+        (r: any) =>
+          (Array.isArray(r?.triggers) && r.triggers.includes('delete')) ||
+          (!Array.isArray(r?.triggers) && r?.triggerOn === 'delete')
+      );
+      if (deleteRules.length > 0) {
+        const recPayload = {
+          ...((existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>),
+          id: existing.id,
+          status: existing.status,
+        };
+        const [globalListData, crossRecordContext] = await Promise.all([
+          loadGlobalListsForValidation(db, tenantId),
+          buildCrossRecordContextForRules(db, tenantId, existing.moduleId, deleteRules, existing.id, recPayload),
+        ]);
+        const deleteErrors = validateRecordRules(recPayload, deleteRules, [], globalListData, undefined, {
+          isNewRecord: false,
+          isDelete: true,
+          userRole: (req as any).user?.role,
+          crossRecordContext,
+        });
+        const hardDeleteErrors = deleteErrors.filter((e) => e.enforcement === 'block');
+        if (hardDeleteErrors.length > 0) {
+          return res.status(400).json({
+            error: `Cannot delete record: ${hardDeleteErrors.map((e) => e.message).join(' | ')}`,
+          });
+        }
+      }
     }
     if (existing) {
       const recData = (existing.data || {}) as any;

@@ -662,14 +662,14 @@ export const KpiCardView: React.FC<KpiCardViewProps> = ({
             </div>
           )}
 
-          {kpi?.targetValue && showTargetBar && result?.targetProgressPercent !== undefined && (
+          {(result?.targetValue ?? kpi?.targetValue) && showTargetBar && result?.targetProgressPercent !== undefined && (
             <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {result.targetProgressPercent}% of target
+              {result.targetProgressPercent}% of goal
             </div>
           )}
         </div>
 
-        {kpi?.targetValue && showTargetBar && result?.targetProgressPercent !== undefined && (
+        {(result?.targetValue ?? kpi?.targetValue) && showTargetBar && result?.targetProgressPercent !== undefined && (
           <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
             <div
               className={cn(
@@ -686,6 +686,37 @@ export const KpiCardView: React.FC<KpiCardViewProps> = ({
               )}
               style={{ width: `${Math.min(100, Math.max(0, result.targetProgressPercent))}%` }}
             />
+          </div>
+        )}
+
+        {(result?.paceProjection || result?.anomaly) && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+            {result?.paceProjection && (
+              <span
+                className={cn(
+                  'text-[10px] font-medium',
+                  result.paceProjection.paceStatus === 'on_pace'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : result.paceProjection.paceStatus === 'slightly_behind'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                )}
+              >
+                {result.paceProjection.label}
+              </span>
+            )}
+            {result?.anomaly && (
+              <span
+                className={cn(
+                  'text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
+                  result.anomaly.direction === 'spike'
+                    ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                )}
+              >
+                {result.anomaly.label}
+              </span>
+            )}
           </div>
         )}
       </div>

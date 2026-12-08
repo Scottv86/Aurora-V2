@@ -130,7 +130,19 @@ export function runSolutionCriticAndRepair(
 
     if (art.type === 'VALIDATION' && Array.isArray(c.rules)) {
       let upgraded = false;
+      if (!c.status) { c.status = 'ACTIVE'; upgraded = true; }
+      if (typeof c.priority !== 'number') { c.priority = 100; }
       c.rules = c.rules.map((r: any, idx: number) => {
+        if (r.mode === 'decision_table' && r.decisionTable && Array.isArray(r.decisionTable.rows)) {
+          return {
+            ...r,
+            isActive: r.isActive !== false,
+            status: r.status || c.status || 'ACTIVE',
+            severity: r.severity || 'error',
+            enforcement: r.enforcement || 'block',
+            triggerOn: r.triggerOn || 'always',
+          };
+        }
         if (r.expression && r.errorMessage && typeof r.isActive === 'boolean') return r;
         upgraded = true;
         const fid = r.field || r.fieldId || r.targetField || 'status';
@@ -269,6 +281,12 @@ export function auditAndRepairSolutionDraft(artifacts: any[]): SolutionAuditRepo
   // 1. Check unlinked Forms / Workflows / Validations / Queues / Reports
   for (const art of cloned) {
     if (['FORM', 'WORKFLOW', 'VALIDATION', 'QUEUE', 'REPORT', 'KPI'].includes(art.type)) {
+      if (
+        art.type === 'VALIDATION' &&
+        (art.content?.ruleType === 'FUNCTION' || art.content?.scope === 'GLOBAL')
+      ) {
+        continue;
+      }
       if (!art.linkedModuleId || !artifactIdSet.has(art.linkedModuleId)) {
         if (primaryMod) {
           art.linkedModuleId = primaryMod.id;

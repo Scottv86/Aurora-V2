@@ -171,7 +171,7 @@ export interface SiteWidget {
     | 'testimonials' | 'cta_strip' | 'embed_iframe' | 'bottom_nav_bar' | 'floating_action_btn' 
     | 'push_prompt' | 'infinite_stream' | 'slider_carousel' | 'cms_collection_list'
     | 'heading_block' | 'text_paragraph' | 'horizontal_rule' | 'content_panel' | 'vertical_spacer'
-    | 'search_embed' | 'checkout_widget' | 'customer_billing_widget';
+    | 'search_embed' | 'checkout_widget' | 'customer_billing_widget' | 'global_metric';
   enabled: boolean;
   title: string;
   subtitle?: string;

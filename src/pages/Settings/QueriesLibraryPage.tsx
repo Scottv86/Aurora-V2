@@ -377,7 +377,7 @@ export const QueriesLibraryPage: React.FC = () => {
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       <PageHeader
         title="Queries"
-        description="Create and manage reusable data queries for dashboards, reports, searches, and automations."
+        description="Build reusable SQL, visual, and Connector datasets that power Searches, Reports, KPIs, and Automations."
         actions={
           <Button
             onClick={() => handleCreateNew()}

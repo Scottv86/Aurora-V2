@@ -1,4 +1,5 @@
 export * from './Common/BuilderTopBar';
+export * from './Common/BuilderSaveButton';
 export * from './Common/BuilderLoader';
 export * from './Common/BuilderOverlayShell';
 export * from './Common/BuilderLibraryCard';

@@ -1,5 +1,8 @@
 import { WorkflowEngine } from './workflowEngine';
+import { validateRecordRules, evaluateRuleWithTrace } from '../../src/lib/validationEngine';
+import { loadGlobalListsForValidation } from './builderSyncService';
 import { resolveAction } from '../workflow/actions/core';
+import { executeKpiEvaluation } from '../routes/kpiRoutes';
 
 export interface AutomationAction {
   id?: string;
@@ -43,6 +46,14 @@ export interface AutomationContext {
   };
   inputs: Record<string, any>;
   steps: Record<string, { output: any }>;
+  kpi?: Record<string, {
+    value: number;
+    formatted: string;
+    target?: number;
+    status: string;
+    statusColor: string;
+    name: string;
+  }>;
   loop?: {
     item: any;
     index: number;
@@ -166,6 +177,27 @@ export class AutomationEngine {
           continue;
         }
 
+        // Enforce optional Rules Studio Precondition Guard (inputs.validationRulesetId)
+        const guardRulesetId = (automation as any)?.inputs?.validationRulesetId;
+        if (guardRulesetId && db) {
+          try {
+            const guardRuleset = await db.validationRuleset.findFirst({
+              where: { id: String(guardRulesetId), tenantId: event.tenantId },
+            });
+            if (guardRuleset && guardRuleset.status !== 'DRAFT' && guardRuleset.status !== 'ARCHIVED' && Array.isArray(guardRuleset.rules)) {
+              const globalListData = await loadGlobalListsForValidation(db, event.tenantId);
+              const recData = event.record?.data && typeof event.record.data === 'object' ? event.record.data : event.record || {};
+              const guardErrors = validateRecordRules(recData, guardRuleset.rules as any[], [], globalListData);
+              if (guardErrors.some((e) => e.enforcement === 'block' || e.severity === 'error')) {
+                console.log(`[AutomationEngine] Rule guard "${guardRuleset.name}" blocked automation "${automation.name}". Skipping.`);
+                continue;
+              }
+            }
+          } catch (guardErr) {
+            console.warn('[AutomationEngine] Rule guard check warning:', guardErr);
+          }
+        }
+
         this.runPipeline(automation, event.record, {}, 'MODULE_EVENT', db).catch((err) => {
           console.error(`[AutomationEngine] Pipeline failed for automation "${automation.name}":`, err);
         });
@@ -198,8 +230,51 @@ export class AutomationEngine {
         record: mappedTriggerRecord || triggerRecord
       },
       inputs: inputs || {},
-      steps: {}
+      steps: {},
+      kpi: {}
     };
+
+    // Hydrate {{kpi.<slug>.<prop>}} tokens referenced anywhere in this automation's actions
+    try {
+      if (inputs?.slug && inputs?.value !== undefined) {
+        context.kpi![String(inputs.slug)] = {
+          value: Number(inputs.value),
+          formatted: String(inputs.formattedValue ?? inputs.value),
+          target: inputs.targetValue !== undefined ? Number(inputs.targetValue) : undefined,
+          status: String(inputs.statusLabel || 'Active'),
+          statusColor: String(inputs.statusColor || 'zinc'),
+          name: String(inputs.kpiName || inputs.slug),
+        };
+      }
+      const serializedActions = JSON.stringify(actions || []);
+      const kpiTokenMatches = Array.from(serializedActions.matchAll(/\{\{\s*kpi\.([a-zA-Z0-9_-]+)\./g)).map((m) => m[1]);
+      const uniqueSlugs = Array.from(new Set(kpiTokenMatches)).filter((s) => !context.kpi![s]);
+      if (uniqueSlugs.length > 0 && automation.tenantId) {
+        const kpis = await db.kpiDefinition.findMany({
+          where: {
+            tenantId: automation.tenantId,
+            OR: [{ slug: { in: uniqueSlugs } }, { id: { in: uniqueSlugs } }]
+          }
+        }).catch(() => []);
+        await Promise.all(
+          kpis.map(async (k: any) => {
+            const evalRes = await executeKpiEvaluation(automation.tenantId, k);
+            const entry = {
+              value: evalRes.value,
+              formatted: evalRes.formattedValue,
+              target: evalRes.targetValue,
+              status: evalRes.statusLabel || 'Active',
+              statusColor: evalRes.statusColor || 'zinc',
+              name: k.name,
+            };
+            context.kpi![k.slug] = entry;
+            context.kpi![k.id] = entry;
+          })
+        );
+      }
+    } catch (kpiErr) {
+      console.warn('[AutomationEngine] KPI token hydration notice:', kpiErr);
+    }
 
     const run = await db.automationRun.create({
       data: {
@@ -299,6 +374,50 @@ export class AutomationEngine {
 
         // Pipeline control-flow primitives (unique to sequential Automation pipelines;
         // Workflows model branching and waits as graph nodes).
+        case 'EVALUATE_RULE': {
+          const rulesetId = action.config?.validationRulesetId || action.config?.ruleId;
+          if (!rulesetId || !db) {
+            result = { status: 'SKIPPED', reason: 'No rule ID configured' };
+            break;
+          }
+          const ruleset = await db.validationRuleset.findFirst({
+            where: { id: String(rulesetId), tenantId: context.tenantId || context.trigger?.tenantId },
+          });
+          if (!ruleset || !Array.isArray(ruleset.rules)) {
+            result = { status: 'SKIPPED', reason: 'Rule not found' };
+            break;
+          }
+          const recData =
+            context.trigger?.record?.data && typeof context.trigger.record.data === 'object'
+              ? { ...context.trigger.record.data, status: context.trigger.record.status }
+              : context.trigger?.record || {};
+          const globalListData = await loadGlobalListsForValidation(
+            db,
+            context.tenantId || context.trigger?.tenantId || ''
+          );
+          const mergedOutputs: Record<string, any> = {};
+          let allValid = true;
+          const errors: string[] = [];
+          for (const r of ruleset.rules as any[]) {
+            const tr = evaluateRuleWithTrace(r, recData, [], globalListData);
+            if (!tr.valid) {
+              allValid = false;
+              errors.push(tr.overrideMessage || r.errorMessage || 'Rule failed');
+            }
+            if (tr.outputs) Object.assign(mergedOutputs, tr.outputs);
+          }
+          (context as any).rule = {
+            id: ruleset.id,
+            name: ruleset.name,
+            valid: allValid,
+            blocked: !allValid,
+            outputs: mergedOutputs,
+            errors,
+          };
+          result = { status: 'SUCCESS', valid: allValid, outputs: mergedOutputs, errors };
+          break;
+        }
+
         case 'IF_CONDITION': {
           const condition = action.config.condition;
           const thenSteps = action.config.thenSteps || [];

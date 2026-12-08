@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { TenantRequest, requireTenantAdmin } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
-import { getSavedQueryDependencies } from '../services/queryExecutionService';
+import { getSavedQueryDependencies, executeSavedQuery } from '../services/queryExecutionService';
 
 const router = Router();
 
@@ -796,6 +796,7 @@ router.post('/execute', async (req: TenantRequest, res: Response) => {
       rankingRules: reqRankingRules,
       aggregateColumns: reqAggregateColumns,
       scopeType: reqScopeType,
+      sourceQueryId: reqSourceQueryId,
     } = req.body;
 
     let targetSearch: any = null;
@@ -815,6 +816,77 @@ router.post('/execute', async (req: TenantRequest, res: Response) => {
       }
       if (!userHasSearchAccess(user, targetSearch.allowedRoleIds)) {
         return res.status(403).json({ error: 'You do not have permission to run this search.' });
+      }
+    }
+
+    // If powered by a Query Studio Saved Query, delegate execution to queryExecutionService (RBAC + RLS + Connector safe)
+    const effectiveSourceQueryId =
+      targetSearch?.searchConfig?.sourceQueryId || reqSourceQueryId || '';
+    if (effectiveSourceQueryId) {
+      try {
+        const qRes = await executeSavedQuery({
+          db: (req as any).prisma || globalPrisma,
+          tenantId,
+          user: (user || {}) as any,
+          queryIdOrSlug: String(effectiveSourceQueryId),
+          runtimeParams: { ...(parameters || {}), ...(keyword ? { keyword, query: keyword } : {}) },
+          maxRows: 1000,
+        });
+
+        let allRows: any[] = Array.isArray(qRes.rows) ? qRes.rows : [];
+
+        // Apply keyword filter over returned rows if query didn't consume it
+        if (keyword && typeof keyword === 'string' && keyword.trim()) {
+          const kwLower = keyword.trim().toLowerCase();
+          allRows = allRows.filter((r) => JSON.stringify(r).toLowerCase().includes(kwLower));
+        }
+
+        // Apply sorting if requested
+        if (sortKey) {
+          const dir = (sortDirection || 'desc').toLowerCase() === 'asc' ? 1 : -1;
+          allRows = [...allRows].sort((a, b) => {
+            const av = a?.[sortKey] ?? a?.data?.[sortKey] ?? '';
+            const bv = b?.[sortKey] ?? b?.data?.[sortKey] ?? '';
+            return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+          });
+        }
+
+        const totalCount = allRows.length;
+        const limit = Math.min(Math.max(Number(pageSize) || 25, 1), 100);
+        const pageNum = Math.max(Number(page) || 1, 1);
+        const offset = (pageNum - 1) * limit;
+        const pagedRows = allRows.slice(offset, offset + limit).map((row, i) => ({
+          id: row.id || `qrow_${offset + i}`,
+          module_name: row.module_name || qRes.query?.name || 'Saved Query',
+          title: row.title || row.name || row.id || `Row ${offset + i + 1}`,
+          status: row.status || 'Active',
+          ...row,
+        }));
+
+        const cols = (qRes.columns || []).map((c: any) => ({
+          name: typeof c === 'string' ? c : c.name,
+          type: typeof c === 'string' ? 'string' : c.type || 'string',
+        }));
+
+        return res.json({
+          success: true,
+          rows: pagedRows,
+          rowCount: pagedRows.length,
+          totalCount,
+          page: pageNum,
+          pageSize: limit,
+          durationMs: Date.now() - startTime,
+          aggregates: {
+            moduleCounts: { [qRes.query?.name || 'Saved Query']: totalCount },
+            numericAggregates: {},
+          },
+          columns: cols,
+        });
+      } catch (qErr: any) {
+        const status = qErr.statusCode || 500;
+        return res.status(status).json({
+          error: qErr.message || 'Failed to run underlying Saved Query.',
+        });
       }
     }
 
@@ -1256,7 +1328,22 @@ router.post('/execute', async (req: TenantRequest, res: Response) => {
         m.name AS module_name,
         m.icon AS module_icon,
         r.status,
-        COALESCE(r.data->>'title', r.data->>'name', r.id) AS title,
+        COALESCE(
+          NULLIF(TRIM(r.data->>'title'), ''),
+          NULLIF(TRIM(r.data->>'name'), ''),
+          NULLIF(TRIM(r.data->>'subject'), ''),
+          NULLIF(TRIM(r.data->>'summary'), ''),
+          NULLIF(TRIM(r.data->>'label'), ''),
+          NULLIF(TRIM(r.data->>'full_name'), ''),
+          NULLIF(TRIM(r.data->>'fullName'), ''),
+          NULLIF(TRIM(r.data->>'applicant_name'), ''),
+          NULLIF(TRIM(r.data->>'customer_name'), ''),
+          NULLIF(TRIM(r.data->>'client_name'), ''),
+          NULLIF(TRIM(r.data->>'company_name'), ''),
+          NULLIF(TRIM(r.data->>'reference'), ''),
+          NULLIF(TRIM(r.data->>'reference_number'), ''),
+          NULLIF(TRIM(r.data->>'_record_key'), '')
+        ) AS title,
         r.data->>'assigneeId' AS assignee_id,
         COALESCE(tm.first_name || ' ' || tm.family_name, r.data->>'assigneeName', 'Unassigned') AS assignee_name,
         tm.avatar_url AS assignee_avatar,
@@ -1286,6 +1373,33 @@ router.post('/execute', async (req: TenantRequest, res: Response) => {
       }
     );
 
+    // Ensure every row has a human-readable title (never a raw CUID)
+    const IGNORED_TITLE_KEYS = new Set([
+      'id', 'status', 'assigneeId', 'assigneeName', 'assignedTo',
+      'createdAt', 'updatedAt', 'created_at', 'updated_at', 'tenantId', 'tenant_id',
+    ]);
+    const CUID_LIKE_RE = /^c[a-z0-9]{20,}$/i;
+    const normalizedRows = (rowsResult || []).map((row: any) => {
+      let resolvedTitle = row.title;
+      if (!resolvedTitle && row.data && typeof row.data === 'object') {
+        for (const [k, v] of Object.entries(row.data)) {
+          if (IGNORED_TITLE_KEYS.has(k) || k.startsWith('_')) continue;
+          if (typeof v === 'string') {
+            const trimmed = v.trim();
+            if (trimmed.length > 0 && trimmed.length <= 120 && !CUID_LIKE_RE.test(trimmed)) {
+              resolvedTitle = trimmed;
+              break;
+            }
+          }
+        }
+      }
+      if (!resolvedTitle) {
+        const shortRef = String(row.id || '').slice(-6).toUpperCase();
+        resolvedTitle = `${row.module_name || 'Record'} #${shortRef}`;
+      }
+      return { ...row, title: resolvedTitle };
+    });
+
     const totalCount = Number(countResult?.[0]?.total || 0);
     const moduleCounts: Record<string, number> = {};
     for (const row of modBreakdownResult || []) {
@@ -1313,8 +1427,8 @@ router.post('/execute', async (req: TenantRequest, res: Response) => {
 
     res.json({
       success: true,
-      rows: rowsResult || [],
-      rowCount: (rowsResult || []).length,
+      rows: normalizedRows,
+      rowCount: normalizedRows.length,
       totalCount,
       page: Number(page) || 1,
       pageSize: limit,

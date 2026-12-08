@@ -112,17 +112,6 @@ export const AURORA_APPS: AppItem[] = [
     status: 'active'
   },
   {
-    id: 'searches',
-    label: 'Searches',
-    iconName: 'Search',
-    description: 'Cross-module self-service searches with dynamic filtering and bulk exports',
-    color: 'text-indigo-500',
-    to: '/workspace/searches',
-    category: 'Data & Search',
-    isCore: true,
-    status: 'active'
-  },
-  {
     id: 'query',
     label: 'Query Explorer',
     iconName: 'Terminal',

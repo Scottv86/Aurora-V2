@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
 import { 
   Save, 
   Plus, 
@@ -851,14 +852,10 @@ Rule: ${typeInstructions[contentType]}`;
             <option value="published" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Published</option>
           </select>
 
-          <button
+          <BuilderSaveButton
             onClick={handleSave}
-            className="h-8 flex items-center gap-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors font-medium text-xs shadow-xs cursor-pointer shrink-0"
-          >
-            <Save className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xl:inline">Save Content</span>
-            <span className="xl:hidden">Save</span>
-          </button>
+            hasChanges={isDirty}
+          />
 
           <button
             type="button"

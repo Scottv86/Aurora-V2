@@ -1926,9 +1926,8 @@ export const GlobalListsSettings: React.FC<GlobalListsSettingsProps> = ({
             </>
           }
           onSave={canManageLists ? handleSaveList : undefined}
-          saveLabel={draftMode ? 'Save to Solution' : draftList?.isNewDraft ? 'Save List' : isDirty ? 'Save' : 'Saved'}
           isSaving={isSaving}
-          saveDisabled={isSaving || (!isDirty && !draftList?.isNewDraft && !draftMode)}
+          saveDisabled={isSaving || (!isDirty && !draftList?.isNewDraft)}
           saveTitle="Save changes (Ctrl/Cmd + S)"
           onClose={draftMode ? undefined : handleBackClick}
           closeTitle="Close (Esc)"

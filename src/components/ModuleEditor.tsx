@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import ReactGridLayout from 'react-grid-layout';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
+import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -2199,6 +2200,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     nextKeyNumber: 1,
     titleFieldId: '',
     subtitleFieldIds: [] as string[],
+    headerMetrics: [] as any[],
+    recordHeaderMetrics: [] as any[],
     customerRefPrefix: '',
     customerRefSuffix: '',
     customerRefNextNumber: 10001,
@@ -2295,6 +2298,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       pipelineDateFieldId: '',
       titleFieldId: '',
       subtitleFieldIds: [] as string[],
+    headerMetrics: [] as any[],
+    recordHeaderMetrics: [] as any[],
       cardFields: [] as { fieldId: string, visible: boolean }[],
       portfolioSettings: {
         galleryFieldId: '',
@@ -2768,6 +2773,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
   // Validation Rules State
   const [validationRules, setValidationRules] = useState<ValidationRule[]>([]);
+  const [selectedValidationRuleId, setSelectedValidationRuleId] = useState<string | null>(null);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
@@ -7409,15 +7415,13 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           )}
 
           {/* Primary Save (Saves Draft Version — Does Not Update Live Workspace) */}
-          <button 
+          <BuilderSaveButton
             onClick={() => handleSave()}
-            disabled={isSaving || isLoading}
+            hasChanges={effectiveIsDirty}
+            isSaving={isSaving}
+            disabled={isLoading}
             title={draftMode ? 'Save changes to Solution draft' : (id === 'new' ? 'Create module' : 'Save new draft version (Ctrl+S) — does not update live workspace')}
-            className="h-8 flex items-center gap-1.5 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : (draftMode ? 'Save & Close' : 'Save')}</span>
-          </button>
+          />
 
           {/* Overflow / More Menu */}
           <div className="relative" ref={headerMoreRef}>
@@ -11585,28 +11589,74 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               <div className="max-w-3xl mx-auto bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-xs">
                 <div className="flex items-center justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800 pb-4">
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Validation Rules ({validationRules.length})</h3>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Rules ({validationRules.length})</h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Validation rules open in Aurora’s dedicated Rules Builder modal while staying synced with {moduleSettings.name}.
+                      Each rule opens directly in Aurora&apos;s Rules Studio while staying synced with {moduleSettings.name}.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSpecialistModal('validations')}
+                    onClick={() => {
+                      const newRuleId = `rule_${Date.now()}`;
+                      setValidationRules((prev) => [
+                        ...prev,
+                        {
+                          id: newRuleId,
+                          name: `New ${moduleSettings.name || 'Module'} Rule`,
+                          mode: 'visual',
+                          expression: '',
+                          errorMessage: 'Please check your input before saving.',
+                          isActive: true,
+                          status: 'ACTIVE',
+                          severity: 'error',
+                          enforcement: 'block',
+                          showBanner: true,
+                          showInline: true,
+                          showToast: true,
+                          triggerOn: 'always',
+                        },
+                      ]);
+                      setSelectedValidationRuleId(newRuleId);
+                      setSpecialistModal('validations');
+                    }}
                     className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
                   >
-                    <Settings2 size={13} />
-                    <span>Open Rule Studio</span>
+                    <Plus size={13} />
+                    <span>New Rule</span>
                   </button>
                 </div>
                 {validationRules.length === 0 ? (
-                  <p className="text-xs text-zinc-400 py-6 text-center">No validation rules configured yet.</p>
+                  <p className="text-xs text-zinc-400 py-6 text-center">No rules configured for this module yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {validationRules.map((r: any, idx: number) => (
-                      <div key={r.id || idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
-                        <span className="font-medium text-zinc-800 dark:text-zinc-100">{r.name || r.message || `Rule ${idx + 1}`}</span>
-                        <button type="button" onClick={() => setSpecialistModal('validations')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Studio</button>
+                      <div key={r.id || idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-medium text-zinc-800 dark:text-zinc-100 block truncate">{r.name || r.message || `Rule ${idx + 1}`}</span>
+                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {r.mode === 'decision_table' ? 'Decision Table' : r.mode === 'expression' ? 'Formula' : 'Visual'} · {r.isActive === false ? 'Inactive' : 'Active'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedValidationRuleId(r.id);
+                              setSpecialistModal('validations');
+                            }}
+                            className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer"
+                          >
+                            Edit in Rules Studio
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setValidationRules((prev) => prev.filter((item) => item.id !== r.id))}
+                            className="text-zinc-400 hover:text-rose-600 cursor-pointer"
+                            title="Remove rule"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -11770,8 +11820,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
               <ValidationsTab
                 validationRules={validationRules}
                 setValidationRules={setValidationRules}
+                selectedRuleId={selectedValidationRuleId}
                 fields={flattenFields(layout)}
-                showAiAssist={false}
               />
             )}
             {specialistModal === 'automation' && (

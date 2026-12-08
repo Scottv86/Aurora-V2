@@ -7,6 +7,7 @@ import {
   useLayoutEffect } from 'react';
 import { useParams,
   useNavigate,
+  useLocation,
   Link,
   Navigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -141,6 +142,7 @@ export const RecordDetailView = ({
   const isPreview = Boolean(previewConfig?.enabled);
   const { pageId, queueId, moduleId: routeModuleId, recordId: routeRecordId, parentModuleId, parentRecordId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const auth = useAuth();
   const queryClient = useQueryClient();
   const { session, user: supabaseUser } = auth;
@@ -254,6 +256,14 @@ export const RecordDetailView = ({
   }, [initialRecordProp, recordId]);
 
   const getBackUrl = useCallback(() => {
+    const stateReturnUrl = (location.state as any)?.returnUrl;
+    if (typeof stateReturnUrl === 'string' && stateReturnUrl.startsWith('/')) {
+      return stateReturnUrl;
+    }
+    const qsReturnUrl = new URLSearchParams(location.search).get('returnUrl');
+    if (qsReturnUrl && qsReturnUrl.startsWith('/')) {
+      return qsReturnUrl;
+    }
     if (parentModuleId && parentRecordId) {
       return `/workspace/modules/${parentModuleId}/records/${parentRecordId}`;
     }
@@ -264,7 +274,7 @@ export const RecordDetailView = ({
       return `/workspace/queues/${queueId}`;
     }
     return `/workspace/modules/${routeModuleId || moduleId}`;
-  }, [parentModuleId, parentRecordId, pageId, queueId, routeModuleId, moduleId]);
+  }, [location.state, location.search, parentModuleId, parentRecordId, pageId, queueId, routeModuleId, moduleId]);
 
   useEffect(() => {
     const fetchQuickActions = async () => {

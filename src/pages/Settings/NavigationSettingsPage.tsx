@@ -3,6 +3,7 @@ import {
   useNavigate,
   useSearchParams,
   useLocation } from 'react-router-dom';
+import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
 import { 
   Save,
   Plus,
@@ -1079,15 +1080,11 @@ export const NavigationSettingsPage = () => {
             </div>
           )}
 
-          <button
-            type="button"
+          <BuilderSaveButton
             onClick={handleSave}
-            disabled={saving}
-            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer shrink-0"
-          >
-            <Save size={13} />
-            <span>{saving ? 'Saving...' : 'Save Layout'}</span>
-          </button>
+            hasChanges={isDirty}
+            isSaving={saving}
+          />
 
           <button
             type="button"

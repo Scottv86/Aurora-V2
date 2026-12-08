@@ -55,10 +55,76 @@ export interface KpiFormatOptions {
   allowExternalEmbed?: boolean;
   certified?: boolean;
   ownerName?: string;
+  ownerId?: string;
   allowedRoles?: string[];
+  breakdownDimensions?: string[];
   snapshotHistory?: KpiSparklinePoint[];
+  versionHistory?: KpiVersionEntry[];
   lastThresholdState?: string;
   lastBreachAlertAt?: string;
+}
+
+export interface KpiVersionEntry {
+  version: number;
+  savedAt: string;
+  savedBy: string;
+  summary: string;
+  snapshot: Partial<KpiDefinition>;
+}
+
+export interface KpiBreakdownSlice {
+  key: string;
+  label: string;
+  value: number;
+  formattedValue: string;
+  count: number;
+  sharePercent: number;
+}
+
+export interface KpiBreakdownResponse {
+  kpiId: string;
+  dimensionFieldId: string;
+  total: number;
+  slices: KpiBreakdownSlice[];
+}
+
+export interface KpiScorecardCheckIn {
+  id: string;
+  status: 'on_track' | 'at_risk' | 'behind' | 'completed';
+  note: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface KpiScorecardItem {
+  id: string;
+  kpiId: string;
+  parentItemId?: string | null;
+  weight?: number;
+  ownerName?: string;
+  milestoneNote?: string;
+  checkIns?: KpiScorecardCheckIn[];
+}
+
+export interface KpiScorecard {
+  id: string;
+  name: string;
+  description?: string;
+  ownerName?: string;
+  ownerId?: string;
+  items: KpiScorecardItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KpiLinkedAutomation {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  triggers?: any[];
+  actions?: any[];
+  updatedAt?: string;
 }
 
 export interface KpiEvaluationContext {
@@ -107,7 +173,7 @@ export interface KpiBatchEvaluateResponse {
 }
 
 export interface KpiUsageReference {
-  surface: 'module_block' | 'module_ribbon' | 'record_header' | 'page_widget' | 'queue_ribbon' | 'report' | 'content_block' | 'site_portal';
+  surface: 'module_block' | 'module_ribbon' | 'record_header' | 'page_widget' | 'queue_ribbon' | 'report' | 'content_block' | 'site_portal' | 'formula_kpi' | 'automation';
   entityId: string;
   entityName: string;
   route?: string;
@@ -155,6 +221,7 @@ export interface KpiDefinition {
     type?: 'static' | 'dynamic_kpi' | 'monthly_budget';
     dynamicKpiId?: string;
     targetPercent?: number;
+    monthlyTargets?: number[];
   } | null;
   thresholds: KpiThresholdRule[];
   timeHorizon: KpiTimeHorizon;
@@ -163,7 +230,10 @@ export interface KpiDefinition {
   defaultVariant?: KpiCardVariant;
   certified?: boolean;
   ownerName?: string;
+  ownerId?: string;
   allowedRoles?: string[];
+  breakdownDimensions?: string[];
+  versionCount?: number;
   status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED';
   cacheTtlSeconds: number;
   downstreamUsagesCount?: number;
@@ -190,6 +260,20 @@ export interface KpiEvaluationResult {
   sparklineData?: KpiSparklinePoint[];
   matchedRecordCount?: number;
   drillDownFilters?: KpiFilterCondition[];
+  warning?: string;
+  paceProjection?: {
+    projectedValue: number;
+    projectedFormatted: string;
+    projectedTargetPercent: number;
+    paceStatus: 'on_pace' | 'slightly_behind' | 'off_pace';
+    label: string;
+  };
+  anomaly?: {
+    direction: 'spike' | 'drop';
+    zScore: number;
+    baselineMean: number;
+    label: string;
+  };
   evaluatedAt: string;
   cached?: boolean;
 }

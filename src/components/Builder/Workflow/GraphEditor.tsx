@@ -27,6 +27,7 @@ import { CustomWorkflowNode } from './CustomNode';
 import { CustomWorkflowEdge } from './CustomEdge';
 import { CustomWorkflowZone } from './CustomZone';
 import { StepPickerPopover, StepPickerSelection } from './StepPickerPopover';
+import { RuleGuardPicker } from '../RuleGuardPicker';
 import {
   ACTION_CATEGORIES,
   ACTION_COLOR_CLASSES,
@@ -1161,6 +1162,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
           actionButtonLabel: e.actionButtonLabel,
           buttonVariant: e.buttonVariant,
           requiredFieldIds: e.requiredFieldIds,
+          validationRulesetId: (e as any).validationRulesetId,
         },
       })) || [];
 
@@ -2798,6 +2800,29 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                               <p className="text-[10px] text-zinc-500 italic px-1">
                                 This logic determines if a record follows this path. Leave empty for unconditional transitions.
                               </p>
+                            </div>
+
+                            <div className="pt-2">
+                              <RuleGuardPicker
+                                value={((edges.find(e => e.id === selectedEdgeId) as any)?.data?.validationRulesetId) || ''}
+                                onChange={(rulesetId) => {
+                                  setEdges((eds) =>
+                                    eds.map((edge) =>
+                                      edge.id === selectedEdgeId
+                                        ? {
+                                            ...edge,
+                                            data: {
+                                              ...((edge as any).data || {}),
+                                              validationRulesetId: rulesetId || undefined,
+                                            },
+                                          }
+                                        : edge
+                                    )
+                                  );
+                                }}
+                                label="Require Rule to Pass (Stage Guard)"
+                                helperText="Blocks this workflow transition if the selected Rules Studio rule fails."
+                              />
                             </div>
 
                             <div className="p-4 bg-amber-500/5 border border-amber-500/10 rounded-2xl space-y-2">

@@ -7,6 +7,7 @@ import {
   AURORA_MODAL_DANGER_BTN,
 } from '../../components/UI/AuroraModal';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
 import { motion } from 'motion/react';
 import { 
   ArrowLeft, 
@@ -1460,14 +1461,11 @@ export const SiteBuilderPage: React.FC = () => {
             <span className="hidden sm:inline">Templates</span>
           </button>
 
-          <button
+          <BuilderSaveButton
             onClick={handleSave}
-            disabled={saving}
-            className="h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <Save size={13} />
-            <span>{saving ? 'Saving...' : 'Save'}</span>
-          </button>
+            hasChanges={isDirty}
+            isSaving={saving}
+          />
 
           <button
             onClick={() => window.open(`/public/portal/${site.id}`, '_blank')}

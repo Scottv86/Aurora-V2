@@ -216,6 +216,43 @@ export const Breadcrumbs = ({ trailingCrumb }: BreadcrumbsProps = {}) => {
     return !['records', 'sub', 'member', 'teams', 'positions', 'page'].includes(item.segment);
   });
 
+  // When a record was opened in Full Page mode from a Search, reflect the Search trail in breadcrumbs
+  const navState = (location.state as any) || {};
+  if (
+    isWorkspace &&
+    !isSettings &&
+    pathnames.includes('records') &&
+    typeof navState.returnUrl === 'string' &&
+    navState.returnUrl.startsWith('/workspace/searches')
+  ) {
+    const recordCrumb = breadcrumbItems[breadcrumbItems.length - 1];
+    const searchSlugOrId = navState.returnUrl.replace(/^\/workspace\/searches\/?/, '').split(/[/?#]/)[0];
+    const searchLabel =
+      navState.fromSearchName ||
+      (searchSlugOrId && breadcrumbOverrides[searchSlugOrId]) ||
+      'Search';
+
+    const resolvedRecordCrumb =
+      recordCrumb && recordCrumb.segment !== 'workspace'
+        ? {
+            ...recordCrumb,
+            label:
+              recordCrumb.label && recordCrumb.label !== '...'
+                ? recordCrumb.label
+                : navState.fromRecordTitle || recordCrumb.label,
+          }
+        : null;
+
+    breadcrumbItems = [
+      { segment: 'workspace', to: '/workspace', label: 'Workspace' },
+      { segment: 'searches', to: '/workspace/searches', label: 'Searches' },
+      ...(searchSlugOrId
+        ? [{ segment: searchSlugOrId, to: navState.returnUrl, label: searchLabel }]
+        : []),
+      ...(resolvedRecordCrumb ? [resolvedRecordCrumb] : []),
+    ];
+  }
+
   // For /workspace/settings index route, display "Settings > Overview"
   if (isSettings && breadcrumbItems.length === 1 && breadcrumbItems[0].segment === 'settings') {
     breadcrumbItems.push({

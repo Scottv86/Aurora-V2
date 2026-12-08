@@ -361,20 +361,239 @@ export async function syncStandaloneToModuleConfig(db: any, tenantId: string, mo
   }
 }
 
+export async function loadGlobalListsForValidation(db: any, tenantId: string): Promise<Record<string, any[]>> {
+  const map: Record<string, any[]> = {};
+  try {
+    const lists = await db.globalList.findMany({
+      where: { tenantId },
+      include: { items: { where: { isActive: true } } },
+    });
+    for (const l of lists || []) {
+      const items = Array.isArray(l.items) ? l.items : [];
+      if (l.name) map[l.name] = items;
+      if (l.slug) map[l.slug] = items;
+      if (l.id) map[l.id] = items;
+    }
+  } catch {
+    // Graceful fallback if tenant has no global lists
+  }
+  return map;
+}
+
+export async function loadCallableRulesRegistry(
+  db: any,
+  tenantId: string
+): Promise<Record<string, { slug: string; name: string; rule: any }>> {
+  const registry: Record<string, { slug: string; name: string; rule: any }> = {};
+  try {
+    const fnRulesets = await db.validationRuleset.findMany({
+      where: {
+        tenantId,
+        status: { notIn: ['DRAFT', 'ARCHIVED'] },
+        slug: { not: null },
+      },
+      select: { id: true, name: true, slug: true, ruleType: true, rules: true },
+    });
+    for (const rs of fnRulesets || []) {
+      const slugKey = String(rs.slug || '').trim().toLowerCase();
+      if (!slugKey) continue;
+      const rsRules = Array.isArray(rs.rules) ? (rs.rules as any[]) : [];
+      const primaryRule = rsRules[0];
+      if (!primaryRule) continue;
+      registry[slugKey] = {
+        slug: slugKey,
+        name: rs.name || primaryRule.name || slugKey,
+        rule: {
+          ...primaryRule,
+          ruleType: primaryRule.ruleType || rs.ruleType || 'FUNCTION',
+        },
+      };
+    }
+  } catch (err) {
+    console.warn('[BuilderSync] loadCallableRulesRegistry fallback:', err);
+  }
+  return registry;
+}
+
+export async function buildCrossRecordContextForRules(
+  db: any,
+  tenantId: string,
+  moduleId: string | null | undefined,
+  rules: any[],
+  currentRecordId?: string,
+  recordData?: Record<string, any>
+): Promise<{
+  existingRecords?: any[];
+  currentRecordId?: string;
+  relatedModuleRecords?: Record<string, any[]>;
+  parentRecord?: Record<string, any> | null;
+  callableRules?: Record<string, { slug: string; name: string; rule: any }>;
+} | undefined> {
+  if (!Array.isArray(rules) || rules.length === 0) return undefined;
+  const serialized = JSON.stringify(rules);
+  const needsUnique = serialized.includes('IS_UNIQUE') || serialized.includes('"is_unique"');
+  const needsParent = serialized.includes('PARENT_FIELD');
+  const needsUdf = serialized.includes('RULE(') || serialized.includes('RULE_OUTPUT(');
+  const existsMatches = [...serialized.matchAll(/EXISTS_IN_MODULE\([^,]+,\s*['"]([^'"]+)['"]/g)];
+
+  if (!needsUnique && !needsParent && !needsUdf && existsMatches.length === 0) {
+    return undefined;
+  }
+
+  const ctx: {
+    existingRecords?: any[];
+    currentRecordId?: string;
+    relatedModuleRecords?: Record<string, any[]>;
+    parentRecord?: Record<string, any> | null;
+    callableRules?: Record<string, { slug: string; name: string; rule: any }>;
+  } = { currentRecordId };
+
+  if (needsUdf) {
+    ctx.callableRules = await loadCallableRulesRegistry(db, tenantId);
+  }
+
+  if (needsUnique && moduleId) {
+    try {
+      ctx.existingRecords = await db.record.findMany({
+        where: { moduleId },
+        select: { id: true, data: true },
+        take: 1000,
+      });
+    } catch {
+      ctx.existingRecords = [];
+    }
+  }
+
+  if (needsParent && recordData) {
+    const parentId = recordData.parentId || recordData.parentRecordId || recordData.parent_id;
+    if (parentId) {
+      try {
+        const parent = await db.record.findFirst({ where: { id: String(parentId) } });
+        ctx.parentRecord = parent ? { ...(parent.data as any), id: parent.id, status: parent.status } : null;
+      } catch {
+        ctx.parentRecord = null;
+      }
+    }
+  }
+
+  if (existsMatches.length > 0) {
+    ctx.relatedModuleRecords = {};
+    const targetKeys = [...new Set(existsMatches.map((m) => m[1]))];
+    for (const key of targetKeys) {
+      try {
+        const targetMod = await db.module.findFirst({
+          where: { OR: [{ id: key }, { slug: key }, { name: key }] },
+        });
+        if (targetMod) {
+          const recs = await db.record.findMany({
+            where: { moduleId: targetMod.id },
+            select: { id: true, data: true },
+            take: 1000,
+          });
+          ctx.relatedModuleRecords[key] = recs;
+        }
+      } catch {
+        ctx.relatedModuleRecords[key] = [];
+      }
+    }
+  }
+
+  return ctx;
+}
+
+export function recordRuleExecutionTelemetry(
+  db: any,
+  tenantId: string,
+  moduleId: string,
+  validationErrors: Array<{ ruleId?: string; ruleName?: string; message: string; severity: string; enforcement: string; targetFieldIds?: string[] }>,
+  recordLabel?: string
+): void {
+  // Fire-and-forget telemetry update so record saves stay fast
+  (async () => {
+    try {
+      const rulesets = await db.validationRuleset.findMany({
+        where: {
+          tenantId,
+          status: { notIn: ['DRAFT', 'ARCHIVED'] },
+          OR: [{ moduleId }, { scope: 'GLOBAL' }],
+        },
+        select: { id: true, rules: true, executionStats: true },
+      });
+
+      const failedRuleIds = new Set(validationErrors.map((e) => e.ruleId).filter(Boolean));
+      const nowIso = new Date().toISOString();
+
+      for (const rs of rulesets || []) {
+        const rsRules = Array.isArray(rs.rules) ? (rs.rules as any[]) : [];
+        const rsRuleIds = new Set(rsRules.map((r) => r?.id).filter(Boolean));
+        const matchingErrors = validationErrors.filter((e) => e.ruleId && rsRuleIds.has(e.ruleId));
+
+        const prev = (rs.executionStats && typeof rs.executionStats === 'object' ? rs.executionStats : {}) as any;
+        const fieldCounts: Record<string, number> = { ...(prev.fieldViolationCounts || {}) };
+        for (const err of matchingErrors) {
+          for (const fid of err.targetFieldIds || []) {
+            fieldCounts[fid] = (fieldCounts[fid] || 0) + 1;
+          }
+        }
+
+        const prevRecent = Array.isArray(prev.recentViolations) ? prev.recentViolations : [];
+        const newEntries = matchingErrors.map((err) => ({
+          at: nowIso,
+          recordLabel: recordLabel || 'Record',
+          ruleName: err.ruleName || 'Rule',
+          message: err.message,
+          severity: err.severity,
+          enforcement: err.enforcement,
+        }));
+
+        const nextStats = {
+          totalEvaluations: (prev.totalEvaluations || 0) + 1,
+          totalViolations: (prev.totalViolations || 0) + (matchingErrors.length > 0 ? 1 : 0),
+          totalBlocks: (prev.totalBlocks || 0) + (matchingErrors.some((e) => e.enforcement === 'block') ? 1 : 0),
+          lastTriggeredAt: matchingErrors.length > 0 ? nowIso : prev.lastTriggeredAt || null,
+          fieldViolationCounts: fieldCounts,
+          recentViolations: [...newEntries, ...prevRecent].slice(0, 25),
+        };
+
+        if (failedRuleIds.size > 0 || (prev.totalEvaluations || 0) % 5 === 0) {
+          await db.validationRuleset.update({
+            where: { id: rs.id },
+            data: { executionStats: nextStats },
+          });
+        }
+      }
+    } catch {
+      // Never impact record mutations on telemetry errors
+    }
+  })();
+}
+
 export async function getActiveRulesForModule(db: any, tenantId: string, moduleId: string, fallbackRules: any[] = []): Promise<any[]> {
   try {
     await ensureTenantBuilderEntitiesMigrated(db, tenantId);
     const rulesets = await db.validationRuleset.findMany({
       where: {
         tenantId,
+        status: { notIn: ['DRAFT', 'ARCHIVED'] },
+        ruleType: { not: 'FUNCTION' },
         OR: [
           { moduleId },
           { scope: 'GLOBAL' },
         ],
       },
+      orderBy: [{ priority: 'asc' }, { updatedAt: 'desc' }],
     });
     if (rulesets.length > 0) {
-      return rulesets.flatMap((rs: any) => (Array.isArray(rs.rules) ? rs.rules : []));
+      return rulesets.flatMap((rs: any) =>
+        (Array.isArray(rs.rules) ? rs.rules : []).map((r: any) => ({
+          ...r,
+          status: r.status || rs.status || 'ACTIVE',
+          priority: r.priority ?? rs.priority ?? 100,
+          stopOnFirstError: r.stopOnFirstError ?? rs.stopOnFirstError ?? false,
+          effectiveFrom: r.effectiveFrom ?? (rs.effectiveFrom ? new Date(rs.effectiveFrom).toISOString() : null),
+          effectiveTo: r.effectiveTo ?? (rs.effectiveTo ? new Date(rs.effectiveTo).toISOString() : null),
+        }))
+      );
     }
   } catch (err) {
     console.warn('[BuilderSync] getActiveRulesForModule fallback:', err);

@@ -1,6 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  createPortal } from 'react-dom';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion,
   AnimatePresence } from 'motion/react';
 import { 
@@ -11,17 +9,18 @@ import {
   Columns,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ExternalLink,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
   X,
-  Maximize2,
   CheckSquare,
   Square,
   MinusSquare,
   Sparkles,
   Bookmark,
+  Star,
   Plus,
   Check,
   RefreshCw,
@@ -32,7 +31,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '../UI/Primitives';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -67,6 +65,7 @@ import { RecordDetailView } from '../../pages/Record/RecordDetailView';
 import { extractWorkflowStatusesFromModules } from '../../utils/workflowStatusExtractor';
 import { API_BASE_URL } from '../../config';
 import { PageLoader } from '../UI/PageLoader';
+import { UserAvatarWithPresence } from '../Common/UserPresenceBadge';
 
 const DEFAULT_COLUMNS: QueryColumnConfig[] = [
   { name: 'title', label: 'Record / Title', type: 'link', visible: true },
@@ -101,7 +100,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
   title,
   className,
   onRecordClick,
-  showKpis = true,
+  showKpis: _showKpis = true,
   allowExport = true
 }) => {
   const { tenant, modules, user } = usePlatform();
@@ -151,7 +150,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
   const [results, setResults] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [serverAggregates, setServerAggregates] = useState<SearchExecutionAggregates | null>(null);
+  const [, setServerAggregates] = useState<SearchExecutionAggregates | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -176,9 +175,22 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
   const [presets, setPresets] = useState<SearchPresetEntity[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [isPresetsOpen, setIsPresetsOpen] = useState(false);
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [newPresetShared, setNewPresetShared] = useState(false);
+  const presetsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (presetsMenuRef.current && !presetsMenuRef.current.contains(e.target as Node)) {
+        setIsPresetsOpen(false);
+        setIsSavingPreset(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   // Subscriptions & Alerts Modal State
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
@@ -252,6 +264,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
       const payload = {
         searchId: searchDef?.id || searchId,
+        sourceQueryId: searchDef?.searchConfig?.sourceQueryId,
         scopeType: searchDef?.scopeType,
         targetModuleIds: searchDef?.targetModuleIds || [],
         entityTarget: searchDef?.searchConfig?.entityTarget,
@@ -463,11 +476,22 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
     }
   };
 
-  // Record Click: Opens Slide-over Drawer
+  // Record Click: respects configured recordOpenMode ('modal' | 'page' | 'split') — no slide-over drawers
   const handleRowClick = (record: any) => {
     setSelectedRecord(record);
     if (onRecordClick) {
       onRecordClick(record);
+      return;
+    }
+    const openMode = searchDef?.searchConfig?.recordOpenMode || 'modal';
+    if (openMode === 'page') {
+      const returnUrl = `${window.location.pathname}${window.location.search}`;
+      const recordTitle = resolveRecordTitle(record).primary;
+      navigate(`/workspace/modules/${record.module_id}/records/${record.id}`, {
+        state: { returnUrl, fromSearchName: searchDef?.name, fromRecordTitle: recordTitle },
+      });
+    } else if (openMode === 'split' || viewMode === 'split') {
+      setViewMode('split');
     } else {
       setDrawerRecord(record);
     }
@@ -602,40 +626,6 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
     return extractWorkflowStatusesFromModules(modules || [], searchDef?.targetModuleIds || []);
   }, [modules, searchDef?.targetModuleIds]);
 
-  // Analytics KPI aggregates
-  const kpiMetrics = useMemo(() => {
-    const numericSums: Record<string, { label: string; sum: number; isCurrency: boolean }> = {};
-    
-    activeColumns.forEach(col => {
-      if (col.type === 'currency' || col.type === 'number') {
-        numericSums[col.name] = {
-          label: col.label || col.name,
-          sum: 0,
-          isCurrency: col.type === 'currency'
-        };
-      }
-    });
-
-    const moduleCounts: Record<string, number> = {};
-    results.forEach(row => {
-      const mod = row.module_name || 'Other';
-      moduleCounts[mod] = (moduleCounts[mod] || 0) + 1;
-
-      Object.keys(numericSums).forEach(colName => {
-        const raw = row[colName] !== undefined ? row[colName] : row.data?.[colName];
-        const parsed = parseFloat(String(raw).replace(/[^0-9.-]+/g, ''));
-        if (!isNaN(parsed)) {
-          numericSums[colName].sum += parsed;
-        }
-      });
-    });
-
-    return {
-      moduleCounts,
-      numericSums
-    };
-  }, [results, activeColumns]);
-
   if (loadingDef) {
     return (
       <PageLoader variant="panel" label="Loading search view..." className="rounded-3xl border border-zinc-200 dark:border-zinc-800 min-h-[240px]" />
@@ -668,71 +658,129 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
 
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
-  // Dynamic Column Cell Value Renderer
+  // Friendly record title resolver (prevents raw CUIDs from displaying as titles)
+  const resolveRecordTitle = (row: any): { primary: string; subtitle?: string } => {
+    const cuidLike = /^c[a-z0-9]{20,}$/i;
+    const rawTitle = typeof row.title === 'string' ? row.title.trim() : '';
+    const recordKey = row.data?._record_key ? String(row.data._record_key) : undefined;
+
+    if (rawTitle && rawTitle !== row.id && !cuidLike.test(rawTitle)) {
+      return { primary: rawTitle, subtitle: recordKey && recordKey !== rawTitle ? recordKey : undefined };
+    }
+
+    if (row.data && typeof row.data === 'object') {
+      const ignored = new Set([
+        'id', 'status', 'assigneeId', 'assigneeName', 'assignedTo',
+        'createdAt', 'updatedAt', 'created_at', 'updated_at', 'tenantId', 'tenant_id',
+      ]);
+      for (const [k, v] of Object.entries(row.data)) {
+        if (ignored.has(k) || k.startsWith('_')) continue;
+        if (typeof v === 'string') {
+          const t = v.trim();
+          if (t.length > 0 && t.length <= 120 && !cuidLike.test(t)) {
+            return { primary: t, subtitle: recordKey && recordKey !== t ? recordKey : undefined };
+          }
+        }
+      }
+    }
+
+    const shortRef = String(row.id || '').slice(-6).toUpperCase();
+    return {
+      primary: recordKey || `${row.module_name || 'Record'} #${shortRef}`,
+      subtitle: undefined,
+    };
+  };
+
+  // Dynamic Column Cell Value Renderer (aligned 1:1 with ModuleView & Table.tsx)
   const renderCellValue = (col: QueryColumnConfig, row: any) => {
     const val = row[col.name] !== undefined ? row[col.name] : row.data?.[col.name];
 
     if (col.name === 'title' || col.type === 'link') {
+      const { primary, subtitle } = resolveRecordTitle(row);
       return (
-        <div>
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100 hover:text-indigo-600 dark:hover:text-indigo-400">
-            {String(val ?? row.id)}
+        <div className="min-w-0">
+          <span className="font-normal text-zinc-800 dark:text-zinc-100 hover:text-indigo-600 dark:hover:text-indigo-400 truncate block max-w-[260px]">
+            {primary}
           </span>
-          <div className="text-[10px] text-zinc-400 font-mono">
-            {row.id.substring(0, 10)}...
-          </div>
+          {subtitle && (
+            <div className="text-[11px] text-zinc-400 font-mono truncate">
+              {subtitle}
+            </div>
+          )}
         </div>
       );
     }
 
-    if (col.type === 'badge' || col.name === 'status' || col.name === 'module_name') {
+    if (col.name === 'status') {
+      if (val === undefined || val === null || val === '') {
+        return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      }
       return (
-        <span className={cn(
-          "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold",
-          col.name === 'status'
-            ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40"
-            : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40"
-        )}>
-          {String(val ?? '—')}
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40">
+          {String(val)}
         </span>
       );
     }
 
     if (col.type === 'avatar' || col.name === 'assignee_name') {
+      const displayName = typeof val === 'string' ? val.trim() : '';
+      if (!displayName || displayName === 'Unassigned') {
+        return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      }
       return (
-        <div className="flex items-center gap-1.5">
-          <div className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-[10px] font-bold text-zinc-600 dark:text-zinc-300 shrink-0">
-            {String(val || 'U').charAt(0).toUpperCase()}
-          </div>
-          <span className="text-xs text-zinc-700 dark:text-zinc-300 truncate">
-            {String(val || 'Unassigned')}
+        <div className="flex items-center gap-2 min-w-0">
+          <UserAvatarWithPresence
+            avatarUrl={row.assignee_avatar}
+            name={displayName}
+            size="xs"
+            showPresence={false}
+          />
+          <span className="font-normal text-zinc-700 dark:text-zinc-200 truncate max-w-[160px]">
+            {displayName}
           </span>
         </div>
       );
     }
 
     if (col.type === 'date' || col.name === 'created_at' || col.name === 'updated_at') {
+      if (!val) return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
       return (
-        <span className="text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-          {val ? new Date(val).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+        <span className="font-normal text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
+          {new Date(val).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
         </span>
       );
     }
 
     if (col.type === 'currency') {
+      if (val === undefined || val === null || val === '') {
+        return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      }
       const num = parseFloat(String(val).replace(/[^0-9.-]+/g, ''));
       return (
-        <span className="font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-          {!isNaN(num) ? `$${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (val ?? '—')}
+        <span className="font-normal text-zinc-700 dark:text-zinc-200 whitespace-nowrap tabular-nums">
+          {!isNaN(num) ? `$${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : String(val)}
         </span>
       );
     }
 
-    if (col.type === 'number' || col.name === 'files') {
+    if (col.name === 'files') {
+      const count = Array.isArray(val) ? val.length : (typeof val === 'number' ? val : 0);
+      if (count <= 0) return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      return (
+        <span className="font-normal text-zinc-600 dark:text-zinc-400 tabular-nums">
+          {count.toLocaleString()}
+        </span>
+      );
+    }
+
+    if (col.type === 'number') {
+      if (val === undefined || val === null || val === '') {
+        return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+      }
       const num = parseFloat(String(val));
       return (
-        <span className="font-mono text-zinc-600 dark:text-zinc-400">
-          {!isNaN(num) ? num.toLocaleString() : (val ?? '—')}
+        <span className="font-normal text-zinc-700 dark:text-zinc-300 tabular-nums">
+          {!isNaN(num) ? num.toLocaleString() : String(val)}
         </span>
       );
     }
@@ -741,188 +789,222 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
       const isTrue = val === true || val === 'true' || val === 1 || val === '1';
       return (
         <span className={cn(
-          "inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold",
-          isTrue ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+          "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
+          isTrue ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
         )}>
           {isTrue ? 'Yes' : 'No'}
         </span>
       );
     }
 
+    if (val === undefined || val === null || val === '') {
+      return <span className="text-zinc-300 dark:text-zinc-600 select-none">—</span>;
+    }
+
     return (
-      <span className="text-zinc-700 dark:text-zinc-300 truncate max-w-[200px] block">
-        {val !== undefined && val !== null ? String(val) : '—'}
+      <span className="font-normal text-zinc-700 dark:text-zinc-300 truncate max-w-[200px] block">
+        {String(val)}
       </span>
     );
   };
 
+  const isStickyFooter = Boolean(effectiveSearchDef.searchConfig?.stickyFooter);
+  const density = effectiveSearchDef.searchConfig?.density || 'default';
+  const paddingClass =
+    density === 'compact' ? 'px-3 py-1' : density === 'spacious' ? 'px-4 py-3.5' : 'px-3.5 py-2';
+  const headerPaddingClass =
+    density === 'compact' ? 'px-3 py-1.5' : density === 'spacious' ? 'px-4 py-2.5' : 'px-3.5 py-2';
+  const checkboxPaddingClass =
+    density === 'compact' ? 'py-1' : density === 'spacious' ? 'py-3.5' : 'py-2';
+  const bodyTextSize =
+    density === 'compact' ? 'text-xs' : density === 'spacious' ? 'text-sm' : 'text-[13px]';
+
   return (
-    <div className={cn("flex flex-col h-full space-y-4 font-sans", className)}>
-      {/* Top Search Controls Bar */}
+    <div
+      className={cn(
+        'flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs font-sans relative',
+        isStickyFooter ? 'h-full max-h-full' : 'min-h-0',
+        className
+      )}
+    >
+      {/* Top Search Controls Bar (Single Module-Table-Style Toolbar + Collapsible Filters) */}
       {displayMode !== 'results_only' && (
-        <div className="space-y-3">
-          {/* Header Title & Presentation Layout Switcher */}
-          {title && (
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">{title}</h3>
-                <span className="text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-bold px-2 py-0.5 rounded-full">
-                  {totalCount} records
-                </span>
+        <SearchFilterBar
+          searchDef={effectiveSearchDef}
+          activeParameters={parameters}
+          keyword={keyword}
+          onKeywordChange={setKeyword}
+          onParameterChange={handleParameterChange}
+          onResetFilters={handleResetFilters}
+          onExecuteSearch={() => runSearch(1)}
+          isSearching={isSearching}
+          lockedParameters={effectiveLockedParams}
+          borderless
+          presetsSlot={
+            effectiveSearchDef.searchConfig?.allowPersonalPresets !== false ? (
+              <div className="relative" ref={presetsMenuRef}>
+                {(() => {
+                  const activePreset = presets.find((p) => p.id === activePresetId) || null;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsPresetsOpen((prev) => !prev)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors select-none cursor-pointer",
+                          activePreset
+                            ? "bg-indigo-50/80 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold"
+                            : "bg-transparent border-transparent text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
+                        )}
+                      >
+                        <Bookmark
+                          size={13}
+                          className={
+                            activePreset
+                              ? "text-indigo-600 dark:text-indigo-400 fill-indigo-600/20"
+                              : "text-zinc-400"
+                          }
+                        />
+                        <span className="max-w-[140px] truncate">
+                          {activePreset ? activePreset.name : 'All Records'}
+                        </span>
+                        {!activePreset && (
+                          <Star size={10} className="text-amber-500 fill-amber-500 shrink-0" />
+                        )}
+                        <ChevronDown size={12} className="text-zinc-400 opacity-80 shrink-0" />
+                      </button>
+
+                      {isPresetsOpen && (
+                        <div className="absolute left-0 top-full mt-1.5 w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl p-1.5 z-50">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivePresetId(null);
+                              handleResetFilters();
+                              setIsPresetsOpen(false);
+                            }}
+                            className={cn(
+                              "w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer",
+                              activePresetId === null
+                                ? "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold"
+                                : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            )}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Star size={11} className="text-amber-500 fill-amber-500" />
+                              <span>All Records</span>
+                            </span>
+                            {activePresetId === null && <Check size={13} />}
+                          </button>
+
+                          {presets.length > 0 && (
+                            <div className="mt-1 pt-1 border-t border-zinc-100 dark:border-zinc-800 space-y-0.5 max-h-48 overflow-y-auto custom-scrollbar">
+                              {presets.map((preset) => (
+                                <div
+                                  key={preset.id}
+                                  onClick={() => {
+                                    handleApplyPreset(preset);
+                                    setIsPresetsOpen(false);
+                                  }}
+                                  className={cn(
+                                    "w-full px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer group",
+                                    activePresetId === preset.id
+                                      ? "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold"
+                                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                  )}
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    {preset.isShared ? (
+                                      <Users size={11} className="text-emerald-500 shrink-0" />
+                                    ) : (
+                                      <Bookmark size={11} className="text-zinc-400 shrink-0" />
+                                    )}
+                                    <span className="truncate">{preset.name}</span>
+                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {activePresetId === preset.id && <Check size={12} />}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleDeletePreset(preset.id, e)}
+                                      className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-400 hover:text-rose-500 transition-opacity cursor-pointer"
+                                      title="Delete preset"
+                                    >
+                                      <X size={11} />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="mt-1 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                            {isSavingPreset ? (
+                              <div className="p-1.5 space-y-1.5">
+                                <input
+                                  type="text"
+                                  value={newPresetName}
+                                  onChange={(e) => setNewPresetName(e.target.value)}
+                                  placeholder="Preset name..."
+                                  autoFocus
+                                  className="w-full px-2 py-1 text-xs bg-zinc-50 dark:bg-zinc-950 border border-indigo-400 rounded-lg focus:outline-none text-zinc-900 dark:text-zinc-100"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveCurrentPreset();
+                                    if (e.key === 'Escape') setIsSavingPreset(false);
+                                  }}
+                                />
+                                <div className="flex items-center justify-between gap-2">
+                                  {isAdmin ? (
+                                    <label className="flex items-center gap-1 text-[11px] text-zinc-500 cursor-pointer select-none">
+                                      <input
+                                        type="checkbox"
+                                        checked={newPresetShared}
+                                        onChange={(e) => setNewPresetShared(e.target.checked)}
+                                        className="rounded border-zinc-300 text-indigo-600"
+                                      />
+                                      <span>Share with team</span>
+                                    </label>
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsSavingPreset(false)}
+                                      className="px-2 py-1 text-[11px] text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={handleSaveCurrentPreset}
+                                      className="px-2.5 py-1 text-[11px] font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-md cursor-pointer"
+                                    >
+                                      Save
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setIsSavingPreset(true)}
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <Plus size={12} />
+                                <span>Save current view as preset</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
-
-              {/* View Layout Toggles & Export */}
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl">
-                <button
-                  onClick={() => setViewMode('table')}
-                  className={cn("p-1.5 rounded-lg transition-all", viewMode === 'table' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-xs" : "text-zinc-400")}
-                  title="Table View"
-                >
-                  <TableIcon size={14} />
-                </button>
-                <button
-                  onClick={() => setViewMode('cards')}
-                  className={cn("p-1.5 rounded-lg transition-all", viewMode === 'cards' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-xs" : "text-zinc-400")}
-                  title="Card View"
-                >
-                  <LayoutGrid size={14} />
-                </button>
-                <button
-                  onClick={() => setViewMode('split')}
-                  className={cn("p-1.5 rounded-lg transition-all", viewMode === 'split' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-xs" : "text-zinc-400")}
-                  title="Split Preview"
-                >
-                  <Columns size={14} />
-                </button>
-
-                {allowExport && effectiveSearchDef.searchConfig?.allowExport !== false && (
-                  <>
-                    <div className="w-[1px] h-4 bg-zinc-200 dark:bg-zinc-700 mx-1" />
-                    <button
-                      onClick={() => handleExportCSV(false)}
-                      disabled={!results.length}
-                      className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg transition-colors cursor-pointer"
-                      title="Export to CSV"
-                    >
-                      <Download size={14} />
-                    </button>
-                    <button
-                      onClick={handleExportToReport}
-                      disabled={!results.length}
-                      className="px-2 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                      title="Create Report from this Search"
-                    >
-                      <BarChart2 size={13} />
-                      <span className="hidden sm:inline">Export to Report</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Personal Presets Tab Bar */}
-          {effectiveSearchDef.searchConfig?.allowPersonalPresets !== false && (
-          <div className="flex items-center justify-between gap-2 overflow-x-auto custom-scrollbar pb-1">
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => {
-                  setActivePresetId(null);
-                  handleResetFilters();
-                }}
-                className={cn(
-                  "px-3 py-1 text-xs font-semibold rounded-xl border transition-all shrink-0 flex items-center gap-1.5",
-                  activePresetId === null
-                    ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 shadow-xs"
-                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                )}
-              >
-                <span>All Records</span>
-              </button>
-
-              {presets.map(preset => (
-                <div
-                  key={preset.id}
-                  onClick={() => handleApplyPreset(preset)}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded-xl border transition-all shrink-0 flex items-center gap-1.5 cursor-pointer group",
-                    activePresetId === preset.id
-                      ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 shadow-xs"
-                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300"
-                  )}
-                  title={preset.isShared ? 'Team Shared Preset' : 'Personal Preset'}
-                >
-                  {preset.isShared ? (
-                    <Users size={11} className={activePresetId === preset.id ? "text-indigo-600 dark:text-indigo-400" : "text-emerald-500"} />
-                  ) : (
-                    <Bookmark size={11} className={activePresetId === preset.id ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400"} />
-                  )}
-                  <span>{preset.name}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => handleDeletePreset(preset.id, e)}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-rose-500 transition-opacity ml-0.5"
-                    title="Delete preset"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
-
-              {isSavingPreset ? (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <input
-                    type="text"
-                    value={newPresetName}
-                    onChange={(e) => setNewPresetName(e.target.value)}
-                    placeholder="Preset name..."
-                    autoFocus
-                    className="px-2 py-1 text-xs bg-white dark:bg-zinc-900 border border-indigo-500 rounded-lg focus:outline-none text-zinc-900 dark:text-zinc-100"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSaveCurrentPreset();
-                      if (e.key === 'Escape') setIsSavingPreset(false);
-                    }}
-                  />
-                  {isAdmin && (
-                    <label className="flex items-center gap-1 text-[11px] text-zinc-500 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={newPresetShared}
-                        onChange={(e) => setNewPresetShared(e.target.checked)}
-                        className="rounded border-zinc-300 text-indigo-600"
-                      />
-                      <span>Team</span>
-                    </label>
-                  )}
-                  <button
-                    onClick={handleSaveCurrentPreset}
-                    className="p-1 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg cursor-pointer"
-                    title="Save"
-                  >
-                    <Check size={13} />
-                  </button>
-                  <button
-                    onClick={() => setIsSavingPreset(false)}
-                    className="p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
-                    title="Cancel"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsSavingPreset(true)}
-                  className="px-2.5 py-1 text-[11px] font-medium text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-xl transition-colors shrink-0 flex items-center gap-1 border border-dashed border-zinc-200 dark:border-zinc-800 cursor-pointer"
-                  title="Save current filters as a preset"
-                >
-                  <Plus size={11} />
-                  <span>Save Preset</span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
+            ) : undefined
+          }
+          rightSlot={
+            <>
               {persistedSearchId && (
                 <button
                   type="button"
@@ -930,87 +1012,83 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                     setAlertName(effectiveSearchDef.name ? `${effectiveSearchDef.name} Alert` : 'Search Alert');
                     setIsAlertsModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
                   title="Subscribe to alerts for this search"
                 >
-                  <Bell size={12} className={alerts.length > 0 ? 'text-indigo-500' : ''} />
+                  <Bell size={13} className={alerts.length > 0 ? 'text-indigo-500' : 'text-zinc-400'} />
                   <span>Alerts{alerts.length > 0 ? ` (${alerts.length})` : ''}</span>
                 </button>
               )}
+
               <button
+                type="button"
                 onClick={() => runSearch(page)}
                 disabled={isSearching}
-                className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg transition-colors shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center h-8 w-8 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
                 title="Refresh results"
               >
                 <RefreshCw size={13} className={isSearching ? "animate-spin text-indigo-600" : ""} />
               </button>
-            </div>
-          </div>
-          )}
 
-          {/* Interactive Filter Bar */}
-          <SearchFilterBar
-            searchDef={effectiveSearchDef}
-            activeParameters={parameters}
-            keyword={keyword}
-            onKeywordChange={setKeyword}
-            onParameterChange={handleParameterChange}
-            onResetFilters={handleResetFilters}
-            onExecuteSearch={() => runSearch(1)}
-            isSearching={isSearching}
-            lockedParameters={effectiveLockedParams}
-          />
+              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg h-8">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  className={cn("p-1.5 rounded-md transition-all cursor-pointer", viewMode === 'table' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-2xs" : "text-zinc-400 hover:text-zinc-700")}
+                  title="Table View"
+                >
+                  <TableIcon size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={cn("p-1.5 rounded-md transition-all cursor-pointer", viewMode === 'cards' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-2xs" : "text-zinc-400 hover:text-zinc-700")}
+                  title="Card View"
+                >
+                  <LayoutGrid size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('split')}
+                  className={cn("p-1.5 rounded-md transition-all cursor-pointer", viewMode === 'split' ? "bg-white dark:bg-zinc-900 text-indigo-600 shadow-2xs" : "text-zinc-400 hover:text-zinc-700")}
+                  title="Split Preview"
+                >
+                  <Columns size={13} />
+                </button>
 
-          {/* KPI & Summary Bar (Full-Set Server Aggregations) */}
-          {showKpis && (results.length > 0 || totalCount > 0) && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-1">
-              <div className="p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs">
-                <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Total Matches</div>
-                <div className="text-base font-bold text-zinc-900 dark:text-white mt-0.5">{totalCount.toLocaleString()}</div>
+                {allowExport && effectiveSearchDef.searchConfig?.allowExport !== false && (
+                  <>
+                    <div className="w-[1px] h-3.5 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
+                    <button
+                      type="button"
+                      onClick={() => handleExportCSV(false)}
+                      disabled={!results.length}
+                      className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-md transition-colors cursor-pointer disabled:opacity-40"
+                      title="Export to CSV"
+                    >
+                      <Download size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportToReport}
+                      disabled={!results.length}
+                      className="px-2 py-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-md transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      title="Create Report from this Search"
+                    >
+                      <BarChart2 size={12} />
+                      <span className="hidden sm:inline">Report</span>
+                    </button>
+                  </>
+                )}
               </div>
-
-              {/* Full-Set Server Numeric / Currency Aggregates */}
-              {Object.entries(serverAggregates?.numericAggregates || kpiMetrics.numericSums).slice(0, 2).map(([key, metric]: [string, any]) => (
-                <div key={key} className="p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider truncate">
-                    {metric.label} Total
-                  </div>
-                  <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
-                    {metric.isCurrency
-                      ? `$${Number(metric.sum || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : Number(metric.sum || 0).toLocaleString()}
-                  </div>
-                  {typeof metric.avg === 'number' && metric.count > 0 && (
-                    <div className="text-[10px] text-zinc-400 mt-0.5">
-                      Avg:{' '}
-                      {metric.isCurrency
-                        ? `$${metric.avg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        : metric.avg.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {/* Full-Set Module Breakdown */}
-              <div className="col-span-2 p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl shadow-xs flex items-center justify-between gap-2">
-                <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider shrink-0">By Module</div>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {Object.entries(serverAggregates?.moduleCounts || kpiMetrics.moduleCounts).map(([mod, count]) => (
-                    <span key={mod} className="text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md text-zinc-700 dark:text-zinc-300">
-                      {mod}: <strong className="text-indigo-600 dark:text-indigo-400 font-semibold">{Number(count).toLocaleString()}</strong>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+            </>
+          }
+        />
       )}
 
-      {/* Results View Container */}
+      {/* Results View Container (Flush inside unified card) */}
       {displayMode !== 'search_bar_only' && (
-        <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs relative">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
           {searchError && (
             <div className="p-3 mx-4 my-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs rounded-xl">
               {searchError}
@@ -1018,11 +1096,17 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
           )}
 
           {/* Main Results Split Screen */}
-          <div className="flex-1 flex overflow-hidden relative">
+          <div className={cn('flex-1 flex relative', isStickyFooter ? 'overflow-hidden min-h-0' : '')}>
             {/* Table / Card List */}
-            <div className={cn("flex-1 overflow-y-auto custom-scrollbar", viewMode === 'split' && selectedRecord ? "w-1/2 border-r border-zinc-200 dark:border-zinc-800" : "w-full")}>
+            <div
+              className={cn(
+                'flex-1 custom-scrollbar',
+                isStickyFooter ? 'overflow-y-auto' : 'overflow-x-auto',
+                viewMode === 'split' && selectedRecord ? 'w-1/2 border-r border-zinc-200 dark:border-zinc-800' : 'w-full'
+              )}
+            >
               {isSearching ? (
-                <PageLoader variant="compact" label="Filtering records across custom modules..." className="py-16" />
+                <PageLoader variant="compact" label="Loading records..." className="py-16" />
               ) : results.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-16 space-y-3 text-center">
                   <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400">
@@ -1119,8 +1203,10 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                         </div>
 
                         <div>
-                          <h5 className="text-xs font-bold text-zinc-900 dark:text-white line-clamp-1">{r.title}</h5>
-                          <p className="text-[10px] text-zinc-400 mt-0.5">ID: {r.id}</p>
+                          <h5 className="text-xs font-bold text-zinc-900 dark:text-white line-clamp-1">{resolveRecordTitle(r).primary}</h5>
+                          {resolveRecordTitle(r).subtitle && (
+                            <p className="text-[10px] text-zinc-400 mt-0.5 font-mono">{resolveRecordTitle(r).subtitle}</p>
+                          )}
                         </div>
 
                         {/* Top 3 Result Columns Display */}
@@ -1151,9 +1237,9 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                 /* Table Layout with Click-to-Sort & Row Selection */
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-zinc-50/90 dark:bg-zinc-950/80 border-b border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-400 uppercase tracking-wider sticky top-0 z-10 backdrop-blur-xs">
+                    <tr className="bg-zinc-50/90 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800 text-xs font-normal text-zinc-500 dark:text-zinc-400 sticky top-0 z-10 backdrop-blur-xs">
                       {/* Select All Checkbox */}
-                      <th className="px-3 py-3 w-8 text-center">
+                      <th className={cn('px-3 w-8 text-center font-normal', headerPaddingClass)}>
                         <button
                           type="button"
                           onClick={handleToggleSelectAll}
@@ -1176,7 +1262,7 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                           <th 
                             key={col.name} 
                             onClick={() => handleSortColumn(col.name)}
-                            className="px-4 py-3 whitespace-nowrap cursor-pointer hover:bg-zinc-100/60 dark:hover:bg-zinc-850/60 transition-colors select-none group"
+                            className={cn(headerPaddingClass, "font-normal whitespace-nowrap cursor-pointer hover:bg-zinc-100/60 dark:hover:bg-zinc-850/60 transition-colors select-none group")}
                           >
                             <div className="flex items-center gap-1.5">
                               <span>{col.label || col.name}</span>
@@ -1193,10 +1279,10 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                           </th>
                         );
                       })}
-                      <th className="px-4 py-3 text-right whitespace-nowrap">Action</th>
+                      <th className={cn(headerPaddingClass, "font-normal text-right whitespace-nowrap")}>Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-xs">
+                  <tbody className={cn("divide-y divide-zinc-100 dark:divide-zinc-800/70 leading-5 bg-white dark:bg-[#101010]", bodyTextSize)}>
                     {results.map((row) => {
                       const isSelected = selectedRowIds.has(row.id);
                       return (
@@ -1204,12 +1290,12 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                           key={row.id}
                           onClick={() => handleRowClick(row)}
                           className={cn(
-                            "hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer transition-colors",
+                            "hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 cursor-pointer transition-colors",
                             isSelected && "bg-indigo-50/50 dark:bg-indigo-950/30",
                             selectedRecord?.id === row.id && !isSelected && "bg-zinc-100/60 dark:bg-zinc-800/60"
                           )}
                         >
-                          <td className="px-3 py-3 w-8 text-center" onClick={(e) => e.stopPropagation()}>
+                          <td className={cn("px-3 w-8 text-center align-middle", checkboxPaddingClass)} onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={(e) => handleToggleSelectRow(row.id, e)}
@@ -1220,11 +1306,11 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
                           </td>
 
                           {activeColumns.map(col => (
-                            <td key={col.name} className="px-4 py-3">
+                            <td key={col.name} className={cn(paddingClass, "align-middle")}>
                               {renderCellValue(col, row)}
                             </td>
                           ))}
-                          <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <td className={cn(paddingClass, "text-right align-middle whitespace-nowrap")} onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => handleRowClick(row)}
                               className="p-1.5 text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors"
@@ -1241,54 +1327,17 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
               )}
             </div>
 
-            {/* Split View Detail Panel */}
+            {/* Split View Detail Panel (renders real RecordDetailView inline) */}
             {viewMode === 'split' && selectedRecord && (
-              <div className="w-1/2 p-5 bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto custom-scrollbar space-y-4">
-                <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                  <div>
-                    <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                      {selectedRecord.module_name} Record
-                    </span>
-                    <h4 className="text-sm font-bold text-zinc-900 dark:text-white mt-0.5">{selectedRecord.title}</h4>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => navigate(`/workspace/modules/${selectedRecord.module_id}/records/${selectedRecord.id}`)}
-                    className="gap-1.5 text-xs"
-                  >
-                    <span>Full View</span>
-                    <ExternalLink size={12} />
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
-                    <p className="font-semibold text-zinc-900 dark:text-white mt-1">{selectedRecord.status}</p>
-                  </div>
-                  <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Assignee</span>
-                    <p className="font-semibold text-zinc-900 dark:text-white mt-1">{selectedRecord.assignee_name}</p>
-                  </div>
-                </div>
-
-                {/* Custom Fields in Data */}
-                {selectedRecord.data && typeof selectedRecord.data === 'object' && (
-                  <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
-                    <h6 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Record Attributes</h6>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {Object.entries(selectedRecord.data)
-                        .filter(([k]) => !['title', 'name', 'assigneeId'].includes(k))
-                        .map(([k, v]) => (
-                          <div key={k} className="p-2 bg-zinc-50 dark:bg-zinc-950 rounded-lg">
-                            <span className="text-[10px] text-zinc-400 font-mono capitalize">{k.replace(/_/g, ' ')}</span>
-                            <p className="text-zinc-800 dark:text-zinc-200 font-medium truncate mt-0.5">{String(v ?? '—')}</p>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                )}
+              <div className="w-1/2 bg-white dark:bg-zinc-900 overflow-hidden flex flex-col min-h-0">
+                <RecordDetailView
+                  key={`split_${selectedRecord.id}`}
+                  isModal={true}
+                  recordIdProp={selectedRecord.id}
+                  moduleIdProp={selectedRecord.module_id}
+                  initialRecordProp={selectedRecord}
+                  onClose={() => setSelectedRecord(null)}
+                />
               </div>
             )}
           </div>
@@ -1366,78 +1415,26 @@ export const SearchRenderer: React.FC<SearchRendererProps> = ({
         </div>
       )}
 
-      {/* Slide-over Record Inspection Drawer (Portal) */}
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
+      {/* Centered Record Detail Modal (matches ModuleView AuroraModal 1:1 — no slide-over drawers) */}
+      <AuroraModal
+        isOpen={Boolean(drawerRecord)}
+        onClose={() => setDrawerRecord(null)}
+        containerClassName="p-2 sm:p-3 overflow-hidden"
+        className="w-full h-full max-w-none"
+      >
+        <div className="flex-1 w-full h-full min-h-0 overflow-hidden flex flex-col">
           {drawerRecord && (
-            <div className="fixed inset-0 z-[10000] flex justify-end">
-              {/* Backdrop */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setDrawerRecord(null)}
-                className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-              />
-
-              {/* Drawer Container */}
-              <motion.div
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
-                transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-                className="relative w-full max-w-3xl h-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col z-10 overflow-hidden"
-              >
-                {/* Drawer Top Header */}
-                <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/80 dark:bg-zinc-950/80 shrink-0">
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 uppercase">
-                      {drawerRecord.module_name}
-                    </span>
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white truncate max-w-md">
-                      {drawerRecord.title}
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => navigate(`/workspace/modules/${drawerRecord.module_id}/records/${drawerRecord.id}`)}
-                      className="gap-1.5 text-xs"
-                      title="Open full page"
-                    >
-                      <span>Full Page</span>
-                      <Maximize2 size={12} />
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={() => setDrawerRecord(null)}
-                      className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-lg transition-colors"
-                      title="Close drawer"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Drawer Content */}
-                <div className="flex-1 overflow-y-auto custom-scrollbar">
-                  <RecordDetailView
-                    key="search_drawer_detail_view"
-                    isModal={true}
-                    recordIdProp={drawerRecord.id}
-                    moduleIdProp={drawerRecord.module_id}
-                    initialRecordProp={drawerRecord}
-                    onClose={() => setDrawerRecord(null)}
-                  />
-                </div>
-              </motion.div>
-            </div>
+            <RecordDetailView
+              key={`search_modal_${drawerRecord.id}`}
+              isModal={true}
+              recordIdProp={drawerRecord.id}
+              moduleIdProp={drawerRecord.module_id}
+              initialRecordProp={drawerRecord}
+              onClose={() => setDrawerRecord(null)}
+            />
           )}
-        </AnimatePresence>,
-        document.body
-      )}
+        </div>
+      </AuroraModal>
 
       {/* Bulk Status Update Modal */}
       <AuroraModal

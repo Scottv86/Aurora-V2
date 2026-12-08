@@ -23,7 +23,6 @@ export interface InContextBuilderModalProps {
   /** Builder icon shown in the shared top bar */
   builderIcon?: LucideIcon;
   backLabel?: string;
-  saveLabel?: string;
   builderContext: StandaloneBuilderContext;
   children: React.ReactNode;
   onSave?: () => void;
@@ -49,7 +48,6 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   builderName,
   builderIcon,
   backLabel,
-  saveLabel = 'Save & Close',
   builderContext,
   children,
   onSave,
@@ -155,7 +153,6 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
           builderIcon={builderIcon}
           isDirty={isDirty}
           onSave={onSave}
-          saveLabel={saveLabel}
           isSaving={isSaving}
           onClose={handleAttemptClose}
           titleNode={

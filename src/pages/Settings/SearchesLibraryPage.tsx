@@ -158,7 +158,7 @@ export const SearchesLibraryPage: React.FC = () => {
       {/* Standardized Full-Width PageHeader matching Queries, Forms, Queues, Sites */}
       <PageHeader
         title="Searches"
-        description="Create and manage reusable searches across your Modules with custom filters, columns, and role-based access."
+        description="Design visual end-user search pages with drag-and-drop filters, presets, and alerts—powered by Modules or Query Studio datasets."
         actions={
           <div className="flex items-center gap-3">
             <Button

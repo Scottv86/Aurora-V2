@@ -263,7 +263,14 @@ export const SolutionBuilderModalHost: React.FC = () => {
           />
         );
 
-      case 'VALIDATION':
+      case 'VALIDATION': {
+        const draftGlobalLists: Record<string, any[]> = {};
+        artifacts
+          .filter((a) => ['GLOBAL_LIST', 'LIST'].includes(String(normalizeArtifactType(a.type))))
+          .forEach((l) => {
+            const items = Array.isArray(l.content?.items) ? l.content.items : [];
+            if (l.name) draftGlobalLists[l.name] = items;
+          });
         return (
           <ValidationBuilder
             key={activeArtifact.id}
@@ -276,6 +283,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
               description: activeArtifact.description,
             }}
             fields={draftModuleFields}
+            draftGlobalListData={draftGlobalLists}
             onDirtyChange={setIsModalDirty}
             onSave={(savedRuleset) => {
               commitDraftUpdate(
@@ -287,6 +295,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
             }}
           />
         );
+      }
 
       case 'PERMISSION':
         return (
@@ -437,11 +446,40 @@ export const SolutionBuilderModalHost: React.FC = () => {
           />
         );
 
-      case 'KPI':
+      case 'KPI': {
+        const draftModulesForKpi = artifacts
+          .filter((a) => normalizeArtifactType(a.type) === 'MODULE')
+          .map((m) => ({
+            id: m.id,
+            name: m.name,
+            fields: Array.isArray(m.content?.layout)
+              ? m.content.layout
+              : Array.isArray(m.content?.fields)
+                ? m.content.fields
+                : [],
+          }));
+        const draftQueriesForKpi = artifacts
+          .filter((a) => normalizeArtifactType(a.type) === 'QUERY')
+          .map((q) => ({
+            id: q.id,
+            name: q.name,
+            columnsConfig: Array.isArray(q.content?.columnsConfig) ? q.content.columnsConfig : [],
+          }));
+        const draftKpisForKpi = artifacts
+          .filter((a) => normalizeArtifactType(a.type) === 'KPI')
+          .map((k) => ({
+            id: k.id,
+            name: k.name,
+            slug: k.content?.slug || k.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          }));
+
         return (
           <KpiBuilder
             key={activeArtifact.id}
             draftMode
+            draftModules={draftModulesForKpi}
+            draftQueries={draftQueriesForKpi}
+            draftKpis={draftKpisForKpi}
             initialKpi={{
               ...(activeArtifact.content || {}),
               id: activeArtifact.id,
@@ -455,6 +493,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
             }}
           />
         );
+      }
 
       case 'INTEGRATION':
         return (
@@ -594,7 +633,6 @@ export const SolutionBuilderModalHost: React.FC = () => {
       builderName={`${meta.singularLabel} Studio`}
       builderIcon={meta.icon}
       backLabel="Back to Solution"
-      saveLabel="Save & Close"
       builderContext={builderContext}
       isDirty={isModalDirty}
       onSave={modalHeaderSaveHandler}

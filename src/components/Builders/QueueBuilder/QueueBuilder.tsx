@@ -15,7 +15,7 @@ import { GlobalMetricEmbedConfig } from '../../../types/kpi';
 import { ConditionalFormattingModal } from '../../Builder/ConditionalFormattingModal';
 import { flattenFields, slugify, cn, PRESET_FORMATTING_MAP } from '../../../lib/utils';
 import { PLATFORM_MODULES } from '../../../config/platformModules';
-import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import { toast } from 'sonner';
 
 export interface QueueBuilderProps {
@@ -156,19 +156,29 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   const baselineQueueSnapshotRef = React.useRef<string | null>(null);
   const lastQueueIdRef = React.useRef<string | undefined>(initialQueue?.id);
 
+  const [isDirty, setIsDirty] = useState(false);
+
   React.useEffect(() => {
     if (
       baselineQueueSnapshotRef.current === null ||
-      lastQueueIdRef.current !== initialQueue?.id ||
-      autoSyncedModuleRef.current
+      lastQueueIdRef.current !== initialQueue?.id
     ) {
       baselineQueueSnapshotRef.current = serializedQueueState;
       lastQueueIdRef.current = initialQueue?.id;
-      autoSyncedModuleRef.current = false;
+      setIsDirty(false);
       onDirtyChange?.(false);
       return;
     }
-    onDirtyChange?.(serializedQueueState !== baselineQueueSnapshotRef.current);
+    if (autoSyncedModuleRef.current) {
+      baselineQueueSnapshotRef.current = serializedQueueState;
+      autoSyncedModuleRef.current = false;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      return;
+    }
+    const dirty = serializedQueueState !== baselineQueueSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
   }, [serializedQueueState, initialQueue?.id]);
 
   // Target Module IDs
@@ -300,6 +310,8 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
       updatedAt: new Date().toISOString()
     };
 
+    baselineQueueSnapshotRef.current = serializedQueueState;
+    setIsDirty(false);
     onDirtyChange?.(false);
     onSave(payload);
   };
@@ -382,15 +394,11 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
           <span className="hidden xl:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
             {isUnifiedQueue ? `Unified (${currentTargetModuleIds.length} modules)` : 'Single Module'}
           </span>
-          <button
-            type="button"
+          <BuilderSaveButton
             onClick={handleSaveClick}
-            disabled={isSaving}
-            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
-          >
-            <Save size={13} />
-            <span>{isSaving ? 'Saving...' : draftMode ? 'Save & Close' : 'Save Queue'}</span>
-          </button>
+            hasChanges={isDirty}
+            isSaving={isSaving}
+          />
         </div>
       </div>
 

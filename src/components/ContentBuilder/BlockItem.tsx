@@ -56,7 +56,8 @@ const BLOCK_ICONS: Record<ContentBlockType, any> = {
   divider: Minus,
   spacer: Minus,
   quote: Quote,
-  code: Code
+  code: Code,
+  global_metric: Layout
 };
 
 export const BlockItem: React.FC<BlockItemProps> = ({

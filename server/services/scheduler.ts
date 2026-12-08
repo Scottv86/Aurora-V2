@@ -64,6 +64,9 @@ export class AutomationScheduler {
       // Check KPI metric threshold alerts & workflow triggers (5-minute cadence)
       await this.checkKpiThresholds();
 
+      // Record daily historical KPI snapshots once per day per active metric
+      await this.recordDailyKpiSnapshots();
+
       // Check statutory Record Disposal Schedules (RDS) and purge expired records (5-minute cadence)
       await this.checkRecordDisposalSchedules();
 
@@ -717,55 +720,89 @@ export class AutomationScheduler {
   }
 
   /**
-   * Evaluates active KPI metric threshold alerts and triggers automated workflows on breach.
+   * Evaluates active KPI metric threshold alerts and triggers automated workflows ONLY on actual breach transitions.
    */
   private static async checkKpiThresholds() {
     try {
+      const { evaluateKpiThresholdBreaches } = await import('../routes/kpiRoutes');
       const activeKpis = await globalPrisma.kpiDefinition.findMany({
-        where: { status: 'ACTIVE' }
+        where: { status: 'ACTIVE' },
+        select: { tenantId: true },
+        distinct: ['tenantId']
       });
 
-      for (const kpi of activeKpis) {
-        if (!kpi.thresholds || !Array.isArray(kpi.thresholds) || kpi.thresholds.length === 0) {
-          continue;
-        }
+      for (const { tenantId } of activeKpis) {
+        const report = await evaluateKpiThresholdBreaches(tenantId, 60);
+        if (!report.breaches || report.breaches.length === 0) continue;
 
-        // Check if there are any automations subscribed to KPI_THRESHOLD_BREACH for this KPI
         const allAutomations = await globalPrisma.automation.findMany({
-          where: {
-            tenantId: kpi.tenantId,
-            isActive: true
-          }
+          where: { tenantId, isActive: true }
         }).catch(() => []);
 
-        const automations = allAutomations.filter(a => {
+        const kpiAutomations = allAutomations.filter(a => {
           const triggers = Array.isArray(a.triggers) ? (a.triggers as any[]) : [];
           return triggers.some(t => t.type === 'KPI_THRESHOLD_BREACH') || (a as any).triggerType === 'KPI_THRESHOLD_BREACH';
         });
 
-        if (automations.length === 0) continue;
+        if (kpiAutomations.length === 0) continue;
 
-        // Perform threshold checks and trigger automations
-        for (const auto of automations) {
-          const rawConfig = (auto as any).triggerConfig;
-          const config = typeof rawConfig === 'string' 
-            ? JSON.parse(rawConfig || '{}') 
-            : (rawConfig || {});
+        for (const breach of report.breaches) {
+          for (const auto of kpiAutomations) {
+            const triggers = Array.isArray(auto.triggers) ? (auto.triggers as any[]) : [];
+            const matchedTrigger = triggers.find((t: any) => {
+              if (t?.type !== 'KPI_THRESHOLD_BREACH') return false;
+              const targetKpi = t.kpiId || t.config?.kpiId;
+              return !targetKpi || targetKpi === breach.kpiId || targetKpi === breach.slug;
+            });
 
-          if (config.kpiId && config.kpiId !== kpi.id && config.kpiId !== kpi.slug) {
-            continue;
+            if (!matchedTrigger) continue;
+
+            console.log(`[Scheduler] KPI threshold breach (${breach.statusLabel}) fired automation "${auto.name}" on "${breach.name}"`);
+            await AutomationEngine.runPipeline(
+              auto,
+              null,
+              {
+                kpiId: breach.kpiId,
+                kpiName: breach.name,
+                slug: breach.slug,
+                value: breach.value,
+                formattedValue: breach.formattedValue,
+                targetValue: breach.targetValue,
+                statusLabel: breach.statusLabel,
+                statusColor: breach.statusColor,
+                previousState: breach.previousState,
+              },
+              'KPI_THRESHOLD_BREACH',
+              globalPrisma
+            ).catch(err => {
+              console.error(`[Scheduler] Error running KPI automation ${auto.id}:`, err);
+            });
           }
-
-          // Execute pipeline
-          console.log(`[Scheduler] KPI threshold trigger fired for automation "${auto.name}" on KPI "${kpi.name}"`);
-          await AutomationEngine.runPipeline(auto, null, { kpiId: kpi.id, kpiName: kpi.name }, 'KPI_THRESHOLD_BREACH', globalPrisma).catch(err => {
-            console.error(`[Scheduler] Error running KPI automation ${auto.id}:`, err);
-          });
         }
       }
     } catch (err) {
-      // Safe catch to prevent scheduler interruption
       console.warn('[Scheduler] KPI threshold check notice:', err);
+    }
+  }
+
+  /**
+   * Automatically persists a daily historical snapshot for each ACTIVE KPI (idempotent per day).
+   */
+  private static async recordDailyKpiSnapshots() {
+    try {
+      const { recordKpiSnapshotForTenant } = await import('../routes/kpiRoutes');
+      const today = new Date().toISOString().slice(0, 10);
+      const activeKpis = await globalPrisma.kpiDefinition.findMany({
+        where: { status: 'ACTIVE' }
+      });
+      for (const kpi of activeKpis) {
+        const fmtOpts: any = (kpi.formatOptions && typeof kpi.formatOptions === 'object') ? kpi.formatOptions : {};
+        const history: Array<{ date: string; value: number }> = Array.isArray(fmtOpts.snapshotHistory) ? fmtOpts.snapshotHistory : [];
+        if (history.some((pt) => pt.date === today)) continue;
+        await recordKpiSnapshotForTenant(kpi.tenantId, kpi).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('[Scheduler] Daily KPI snapshot notice:', err);
     }
   }
 

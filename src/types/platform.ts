@@ -717,14 +717,48 @@ export interface WorkflowEntity {
   updatedAt?: string;
 }
 
+export interface ValidationRulesetVersion {
+  version: number;
+  savedAt: string;
+  savedBy?: string;
+  summary?: string;
+  snapshot: {
+    name: string;
+    description?: string;
+    scope: 'GLOBAL' | 'MODULE' | 'FORM';
+    moduleId?: string | null;
+    status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+    priority?: number;
+    stopOnFirstError?: boolean;
+    effectiveFrom?: string | null;
+    effectiveTo?: string | null;
+    rules: any[];
+  };
+}
+
 export interface ValidationRulesetEntity {
   id: string;
   tenantId: string;
-  moduleId?: string;
+  moduleId?: string | null;
   moduleName?: string;
   name: string;
+  slug?: string | null;
+  ruleType?: 'VALIDATION' | 'FUNCTION' | 'SCORING';
+  sweepSchedule?: 'off' | 'daily' | 'weekly' | 'monthly';
   description?: string;
   scope: 'GLOBAL' | 'MODULE' | 'FORM';
+  status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+  priority?: number;
+  stopOnFirstError?: boolean;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  version?: number;
+  versions?: ValidationRulesetVersion[];
+  executionStats?: {
+    totalEvaluations?: number;
+    totalViolations?: number;
+    lastTriggeredAt?: string;
+  };
   rules: any[];
   createdAt?: string;
   updatedAt?: string;
