@@ -201,10 +201,11 @@ export const WorkflowStatusHoverCard: React.FC<WorkflowStatusHoverCardProps> = (
     }
   }, [slaStatus]);
 
-  // Transitions split into primary and alternative
+  // Transitions split into primary and alternative (respecting edge.isPrimary sorting)
   const availableTransitions = resolution?.availableTransitions || [];
-  const primaryTransition = availableTransitions.length > 0 ? availableTransitions[0] : null;
-  const alternativeTransitions = availableTransitions.length > 1 ? availableTransitions.slice(1) : [];
+  const primaryTransition = resolution?.primaryAction || (availableTransitions.length > 0 ? availableTransitions[0] : null);
+  const alternativeTransitions = resolution?.alternativeActions
+    || (primaryTransition ? availableTransitions.filter((t: NextStepAction) => t.targetNodeId !== primaryTransition.targetNodeId) : []);
 
   const requiredRemaining = currentStageSubstepsSummary?.requiredRemaining ?? 0;
   const totalSubsteps = currentStageSubstepsSummary?.total ?? 0;
@@ -398,7 +399,12 @@ export const WorkflowStatusHoverCard: React.FC<WorkflowStatusHoverCardProps> = (
                           {primaryTransition.label || `Move to ${primaryTransition.targetNodeName}`}
                         </span>
                       </span>
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-black/15 text-white/90 shrink-0">
+                      <span className={cn(
+                        "text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded shrink-0",
+                        primaryTransition.variant === 'destructive'
+                          ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                          : "bg-black/15 text-white/90"
+                      )}>
                         Next
                       </span>
                     </button>
@@ -500,7 +506,7 @@ export const WorkflowStatusHoverCard: React.FC<WorkflowStatusHoverCardProps> = (
                   className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0 ml-2"
                 >
                   <WorkflowIcon size={10} />
-                  <span>Console</span>
+                  <span>View Workflow</span>
                   <ExternalLink size={9} />
                 </button>
               )}

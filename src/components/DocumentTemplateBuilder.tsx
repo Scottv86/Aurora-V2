@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
+import {
+  StudioArtifactDetailsModal,
+  StudioArtifactDetailsValues,
+  isPlaceholderArtifactName,
+  useArtifactDetailsGuard,
+} from './Builders/Common/StudioArtifactDetailsModal';
+import { StudioLifecycleToolbar } from './Builders/Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../hooks/useStudioLifecycle';
 import { 
   Save, 
   Plus, 
@@ -49,9 +57,11 @@ import {
   Zap,
   Filter,
   ChevronDown,
-  Database
+  Database,
+  Pencil
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { StudioDeviceFrame } from './Builders/Common/StudioDeviceFrame';
 import { 
   DocumentTemplate, 
   ContentType, 
@@ -111,6 +121,10 @@ export const DocumentTemplateBuilder: React.FC<DocumentTemplateBuilderProps> = (
 
   // Primary document state
   const [name, setName] = useState(template?.name || '');
+  const [description, setDescription] = useState((template as any)?.description || (template?.metadata as any)?.description || '');
+  const [detailsModalMode, setDetailsModalMode] = useState<'create' | 'edit' | null>(() =>
+    !template?.id && isPlaceholderArtifactName(template?.name, 'Content') ? 'create' : null
+  );
   const [contentType, setContentType] = useState<ContentType>(template?.type || initialType);
   const [status, setStatus] = useState<'draft' | 'published'>(
     template?.status?.toLowerCase() === 'published' ? 'published' : 'draft'
@@ -565,10 +579,20 @@ Return ONLY the refined HTML, without markdown fences or additional explanation.
     setTimeout(() => setCopiedTag(null), 1500);
   };
 
-  const handleSave = async () => {
+  const detailsGuard = useArtifactDetailsGuard('Content', name);
+
+  const handleSave = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
     const tenantId = tenant?.id || 'default';
     const userId = user?.id || 'user';
-    if (!name.trim()) {
+    if (!effectiveName) {
       toast.error('Please enter a content title');
       return;
     }
@@ -577,16 +601,17 @@ Return ONLY the refined HTML, without markdown fences or additional explanation.
       const compiledHTML = compileBlocksToHTML(blocks, globalFont);
       const savedTemplate = await DocumentService.saveTemplate(tenantId, {
         ...template,
-        name,
+        name: effectiveName,
+        description: effectiveDescription,
         type: contentType,
         content: compiledHTML,
         blocks,
         fontFamily: globalFont,
-        metadata,
+        metadata: { ...metadata, description: effectiveDescription },
         status: status === 'published' ? 'Published' : 'Draft',
         moduleId,
         createdBy: userId
-      });
+      } as any);
       baselineTemplateSnapshotRef.current = serializedTemplateState;
       setIsDirty(false);
       toast.success('Content saved successfully');
@@ -657,6 +682,32 @@ Rule: ${typeInstructions[contentType]}`;
     else triggerExit(() => onCancel?.());
   };
 
+  const contentLifecycle = useStudioLifecycle({
+    studioType: 'content',
+    artifactId: template?.id || null,
+    artifactName: name || 'Untitled Template',
+    isDirty,
+    getSnapshot: () => ({
+      name,
+      contentType,
+      status,
+      globalFont,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.contentType) setContentType(snap.contentType);
+      if (snap.globalFont) setGlobalFont(snap.globalFont);
+      if (snap.status) setStatus(snap.status);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+    onAfterDeploy: async () => {
+      setStatus('published');
+    },
+  });
+
   return (
     <BuilderOverlayShell
       isOpen={isVisible}
@@ -680,13 +731,24 @@ Rule: ${typeInstructions[contentType]}`;
           <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
           <div className="flex items-center gap-2 min-w-0">
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Untitled Content"
-              className="font-semibold text-zinc-900 dark:text-white bg-transparent border-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 placeholder:text-zinc-400 text-sm transition-all focus:outline-none min-w-[120px] max-w-[200px] truncate"
-            />
+            <button
+              type="button"
+              onClick={() => setDetailsModalMode('edit')}
+              title={
+                description?.trim()
+                  ? `${name || 'Untitled Content'} — ${description.trim()} (Click to edit details)`
+                  : 'Click to edit content name & description'
+              }
+              className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[240px]"
+            >
+              <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                {name?.trim() || 'Untitled Content'}
+              </span>
+              <Pencil
+                size={12}
+                className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+              />
+            </button>
             {isDirty && (
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
             )}
@@ -853,9 +915,11 @@ Rule: ${typeInstructions[contentType]}`;
           </select>
 
           <BuilderSaveButton
-            onClick={handleSave}
+            onClick={() => handleSave()}
             hasChanges={isDirty}
           />
+
+          <StudioLifecycleToolbar lifecycle={contentLifecycle} />
 
           <button
             type="button"
@@ -1411,10 +1475,13 @@ Rule: ${typeInstructions[contentType]}`;
         )}>
           {/* A. EMAIL CANVAS */}
           {contentType === 'email' && (
-            <div className={cn(
-              "transition-all duration-300 w-full flex flex-col items-center py-4",
-              viewport === 'mobile' ? "max-w-sm" : "max-w-2xl"
-            )}>
+            <StudioDeviceFrame
+              viewport={viewport}
+              mode={activeTab === 'preview' ? 'preview' : 'canvas'}
+              desktopClassName="max-w-2xl"
+              className="space-y-3 py-4"
+            >
+            <div className="w-full flex flex-col items-center">
               {/* Email Chrome Preview */}
               <div className={cn(
                 "w-full rounded-t-2xl p-4 text-xs space-y-2 shadow-xl border transition-colors",
@@ -1491,6 +1558,7 @@ Rule: ${typeInstructions[contentType]}`;
                 )}
               </div>
             </div>
+            </StudioDeviceFrame>
           )}
 
           {/* B. LETTER / DOCUMENT CANVAS */}
@@ -1589,12 +1657,17 @@ Rule: ${typeInstructions[contentType]}`;
 
           {/* C. SITE / WEB PAGE CANVAS */}
           {contentType === 'page' && (
+            <StudioDeviceFrame
+              viewport={viewport}
+              mode={activeTab === 'preview' ? 'preview' : 'canvas'}
+              desktopClassName="max-w-5xl"
+              className="space-y-3 my-4"
+            >
             <div 
               style={{ fontFamily: getFontFamilyCSS(globalFont) }}
               className={cn(
-                "transition-all duration-300 w-full shadow-2xl rounded-2xl overflow-hidden border transition-colors my-4",
-                previewMode === 'dark' ? "bg-zinc-950 border-zinc-800" : "bg-white border-zinc-300",
-                viewport === 'mobile' ? "max-w-sm" : viewport === 'tablet' ? "max-w-2xl" : "max-w-5xl"
+                "transition-all duration-300 w-full shadow-2xl rounded-2xl overflow-hidden border transition-colors",
+                previewMode === 'dark' ? "bg-zinc-950 border-zinc-800" : "bg-white border-zinc-300"
               )}
             >
               {/* Browser bar mockup */}
@@ -1650,6 +1723,7 @@ Rule: ${typeInstructions[contentType]}`;
                 )}
               </div>
             </div>
+            </StudioDeviceFrame>
           )}
 
           {/* D. MESSAGE / SMS CANVAS */}
@@ -1937,6 +2011,37 @@ Rule: ${typeInstructions[contentType]}`;
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
+
+      <StudioArtifactDetailsModal
+        isOpen={detailsModalMode !== null || detailsGuard.isGuardOpen}
+        mode={detailsModalMode === 'create' && !detailsGuard.isGuardOpen ? 'create' : 'edit'}
+        artifactType="Content"
+        icon={Mail}
+        name={name}
+        description={description}
+        promptMessage={detailsGuard.isGuardOpen ? detailsGuard.guardPromptMessage : null}
+        onConfirm={(vals) => {
+          const wasGuard = detailsGuard.isGuardOpen;
+          setDetailsModalMode(null);
+          setName(vals.name);
+          setDescription(vals.description);
+          setIsDirty(true);
+          if (wasGuard) {
+            detailsGuard.handleGuardConfirm(vals);
+          }
+        }}
+        onCancel={() => {
+          if (detailsGuard.isGuardOpen) {
+            detailsGuard.handleGuardClose();
+            return;
+          }
+          const wasCreate = detailsModalMode === 'create';
+          setDetailsModalMode(null);
+          if (wasCreate) {
+            triggerExit(() => onCancel?.());
+          }
+        }}
+      />
     </div>
     </BuilderOverlayShell>
   );

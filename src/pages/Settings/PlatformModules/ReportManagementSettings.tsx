@@ -25,6 +25,11 @@ import { TrashService } from '../../../services/trashService';
 import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
 import { UnsavedChangesModal } from '../../../components/Common/UnsavedChangesModal';
 import { BuilderSaveButton } from '../../../components/Builders/Common/BuilderSaveButton';
+import {
+  StudioArtifactDetailsModal,
+  StudioArtifactDetailsValues,
+  useArtifactDetailsGuard,
+} from '../../../components/Builders/Common/StudioArtifactDetailsModal';
 import { API_BASE_URL } from '../../../config';
 import { builderCache } from '../../../utils/builderCache';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../../services/templateService';
@@ -553,7 +558,8 @@ export const ReportManagementSettings: React.FC = () => {
     const fetchQueries = async () => {
       try {
         const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        const res = await fetch(`${API_BASE_URL}/api/queries`, {
+        if (!token) return;
+        const res = await fetch(`${API_BASE_URL}/api/saved-queries`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'x-tenant-id': tenant?.id || 'default'
@@ -937,7 +943,7 @@ export const ReportManagementSettings: React.FC = () => {
       id: `draft_${Date.now()}`,
       tenantId: tenant.id,
       name: 'Untitled Report',
-      description: 'Custom report built from scratch.',
+      description: '',
       status: 'Draft',
       config: {
         dataSource: { type: 'local', tables: ['records'] },
@@ -950,10 +956,10 @@ export const ReportManagementSettings: React.FC = () => {
     setCurrentReport(draftReport);
     setSelectedWidgetId(null);
     setIsPreview(false);
-    setIsReportDirty(true);
+    setIsReportDirty(false);
+    setReportDetailsModalMode('create');
     navigate('?mode=builder');
     setShowCreatorModal(false);
-    toast.success('Blank report draft created!');
   };
 
   const handleCreateTemplate = async (template: { id?: string; slug?: string; name: string; description: string; config: any }) => {
@@ -1068,9 +1074,26 @@ export const ReportManagementSettings: React.FC = () => {
   };
 
 
+  const [reportDetailsModalMode, setReportDetailsModalMode] = useState<'create' | 'edit' | null>(null);
+  const reportDetailsGuard = useArtifactDetailsGuard('Report', currentReport?.name || '');
+
   // Save Report changes from Builder Canvas
-  const handleSaveReport = async (statusOverride?: 'Draft' | 'Published') => {
+  const handleSaveReport = async (
+    statusOverride?: 'Draft' | 'Published',
+    override?: StudioArtifactDetailsValues
+  ) => {
     if (!tenant?.id || !currentReport) return;
+    if (!override) {
+      const ok = reportDetailsGuard.ensureNamed(
+        statusOverride === 'Published' ? 'publishing' : 'saving',
+        (vals) => {
+          void handleSaveReport(statusOverride, vals);
+        }
+      );
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? currentReport.name).trim();
+    const effectiveDescription = override?.description ?? currentReport.description ?? '';
     setSavingReport(true);
     try {
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
@@ -1088,8 +1111,8 @@ export const ReportManagementSettings: React.FC = () => {
           'x-tenant-id': tenant.id
         },
         body: JSON.stringify({
-          name: currentReport.name,
-          description: currentReport.description,
+          name: effectiveName,
+          description: effectiveDescription,
           config: currentReport.config,
           status: updatedStatus,
           createdBy: currentReport.createdBy || user?.email || 'Admin'
@@ -2046,13 +2069,24 @@ export const ReportManagementSettings: React.FC = () => {
                 </span>
                 <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
                 <div className="flex items-center gap-2 min-w-0">
-                  <input
-                    type="text"
-                    value={currentReport.name}
-                    onChange={(e) => setCurrentReport(prev => prev ? { ...prev, name: e.target.value } : null)}
-                    placeholder="Untitled Report"
-                    className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[240px] truncate"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setReportDetailsModalMode('edit')}
+                    title={
+                      currentReport.description?.trim()
+                        ? `${currentReport.name || 'Untitled Report'} — ${currentReport.description.trim()} (Click to edit details)`
+                        : 'Click to edit report name & description'
+                    }
+                    className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[260px]"
+                  >
+                    <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                      {currentReport.name?.trim() || 'Untitled Report'}
+                    </span>
+                    <Edit2
+                      size={12}
+                      className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+                    />
+                  </button>
                   {isReportDirty && (
                     <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
                   )}
@@ -2954,6 +2988,48 @@ export const ReportManagementSettings: React.FC = () => {
           </BuilderOverlayShell>
         )
       )}
+
+      <StudioArtifactDetailsModal
+        isOpen={
+          Boolean(currentReport) &&
+          (reportDetailsModalMode !== null || reportDetailsGuard.isGuardOpen)
+        }
+        mode={
+          reportDetailsModalMode === 'create' && !reportDetailsGuard.isGuardOpen
+            ? 'create'
+            : 'edit'
+        }
+        artifactType="Report"
+        icon={BarChart2}
+        name={currentReport?.name || ''}
+        description={currentReport?.description || ''}
+        promptMessage={reportDetailsGuard.isGuardOpen ? reportDetailsGuard.guardPromptMessage : null}
+        onConfirm={(vals) => {
+          const wasGuard = reportDetailsGuard.isGuardOpen;
+          setReportDetailsModalMode(null);
+          setCurrentReport((prev) =>
+            prev ? { ...prev, name: vals.name, description: vals.description } : prev
+          );
+          setIsReportDirty(true);
+          if (wasGuard) {
+            reportDetailsGuard.handleGuardConfirm(vals);
+          }
+        }}
+        onCancel={() => {
+          if (reportDetailsGuard.isGuardOpen) {
+            reportDetailsGuard.handleGuardClose();
+            return;
+          }
+          const wasCreate = reportDetailsModalMode === 'create';
+          setReportDetailsModalMode(null);
+          if (wasCreate) {
+            setCurrentReport(null);
+            setIsReportDirty(false);
+            setIsBuilderFullscreen(false);
+            navigate('?');
+          }
+        }}
+      />
 
       <EmbedReportInPageModal
         isOpen={Boolean(embeddingReport)}

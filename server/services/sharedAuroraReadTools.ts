@@ -972,7 +972,7 @@ export async function executeAuroraReadTool(
               connectorId: true,
               displayName: true,
               isActive: true,
-              connector: { select: { name: true, slug: true, category: true } },
+              connector: { select: { name: true, category: true, isCustom: true } },
             },
           })
           .catch(() => []),
@@ -1006,7 +1006,18 @@ export async function executeAuroraReadTool(
           .findMany({
             where: { tenantId },
             take: 25,
-            select: { id: true, name: true, type: true, capabilities: true, parentGroupId: true },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              type: true,
+              status: true,
+              capabilities: true,
+              modulePolicies: true,
+              workflowPolicies: true,
+              aiPolicies: true,
+              parentGroupId: true,
+            },
           })
           .catch(() => []),
         (globalPrisma as any).brandKit
@@ -1079,12 +1090,12 @@ export async function executeAuroraReadTool(
               metadata: tenantRow.metadata,
             }
           : null,
-        connectors: connectors.map((c) => ({
+        connectors: connectors.map((c: any) => ({
           id: c.id,
           connectorId: c.connectorId,
           name: c.displayName || c.connector?.name,
-          slug: c.connector?.slug,
           category: c.connector?.category,
+          isCustom: Boolean(c.connector?.isCustom),
           isActive: c.isActive,
         })),
         globalLists: (globalLists || []).map((l: any) => ({
@@ -1138,6 +1149,31 @@ export async function executeAuroraReadTool(
         case 'AGENT':
           return { agents: await globalPrisma.agent.findMany({ where: { tenantId }, take: 25, select: { id: true, name: true, modelType: true } }).catch(() => []) };
         case 'QUEUE': {
+          try {
+            const dbQueues = await (globalPrisma as any).workQueue?.findMany({
+              where: { tenantId },
+              take: 25,
+              orderBy: { updatedAt: 'desc' },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                status: true,
+                moduleId: true,
+                isUnifiedQueue: true,
+                routingStrategy: true,
+                assignedTeamIds: true,
+                allowedRoleIds: true,
+                includeRoutedRecords: true,
+                queueConfig: true,
+              },
+            });
+            if (Array.isArray(dbQueues) && dbQueues.length > 0) {
+              return { queues: dbQueues };
+            }
+          } catch {
+            // Fallback to legacy workspaceSettings.queues if work_queues table not yet migrated
+          }
           const t = await globalPrisma.tenant.findUnique({ where: { id: tenantId }, select: { workspaceSettings: true } }).catch(() => null);
           const queues = Array.isArray((t?.workspaceSettings as any)?.queues) ? (t!.workspaceSettings as any).queues : [];
           return { queues: queues.slice(0, 25) };
@@ -1991,7 +2027,7 @@ export async function executeAuroraReadTool(
           ? globalPrisma.tenantConnector
               .findMany({
                 where: { tenantId },
-                include: { connector: { select: { name: true, slug: true, category: true } } },
+                include: { connector: { select: { name: true, category: true, isCustom: true } } },
                 take: 30,
               })
               .catch(() => [])
@@ -2052,7 +2088,7 @@ export async function executeAuroraReadTool(
                 activeCount: connectors.filter((c: any) => c.isActive).length,
                 inactiveConnectors: connectors
                   .filter((c: any) => !c.isActive)
-                  .map((c: any) => ({ id: c.id, name: c.displayName || c.connector?.name, slug: c.connector?.slug })),
+                  .map((c: any) => ({ id: c.id, connectorId: c.connectorId, name: c.displayName || c.connector?.name, category: c.connector?.category })),
               },
             }
           : {}),

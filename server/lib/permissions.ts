@@ -19,9 +19,29 @@ export interface ResolvedWorkflowPolicy {
   allowedQueueIds: string[];
   allowedWorkflowIds: string[];
   allowedTransitions: Record<string, string[]>;
+  allowedConnectorIds?: string[];
   canApprove: boolean;
   maxApprovalAmount: number | null;
 }
+
+export interface AssignmentScopeMeta {
+  expiresAt?: string | null;
+  scopeType?: 'GLOBAL' | 'TEAM' | 'DEPARTMENT' | 'REGION';
+  scopeId?: string | null;
+  scopeLabel?: string | null;
+}
+
+/**
+ * Checks whether a member's JIT assignment on a role is currently active (not expired).
+ */
+export const isRoleAssignmentActiveForMember = (workflowPolicies: any, memberId?: string): boolean => {
+  if (!memberId || !workflowPolicies || typeof workflowPolicies !== 'object') return true;
+  const meta = workflowPolicies.assignmentPolicies?.[memberId] as AssignmentScopeMeta | undefined;
+  if (!meta?.expiresAt) return true;
+  const exp = Date.parse(meta.expiresAt);
+  if (Number.isNaN(exp)) return true;
+  return exp > Date.now();
+};
 
 export interface EffectivePolicies {
   capabilities: string[];
@@ -74,10 +94,15 @@ export const hasCircularInheritance = async (
 /**
  * Fetches a single role's full inheritance chain ordered from root ancestor -> target role.
  */
-export const fetchInheritanceChain = async (roleId: string, tenantId: string) => {
+export const fetchInheritanceChain = async (
+  roleId: string,
+  tenantId: string,
+  options?: { includeInactive?: boolean; memberId?: string }
+) => {
   const chain: any[] = [];
   const visited = new Set<string>();
   let currentId: string | null | undefined = roleId;
+  const includeInactive = Boolean(options?.includeInactive);
 
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
@@ -87,6 +112,7 @@ export const fetchInheritanceChain = async (roleId: string, tenantId: string) =>
         id: true,
         name: true,
         slug: true,
+        status: true,
         capabilities: true,
         modulePolicies: true,
         workflowPolicies: true,
@@ -95,7 +121,20 @@ export const fetchInheritanceChain = async (roleId: string, tenantId: string) =>
       },
     });
     if (!group) break;
-    chain.unshift(group); // root ancestor first, child last
+    // If the target (root-most requested) role is DRAFT or ARCHIVED and we're enforcing runtime access, skip the entire chain
+    if (!includeInactive && currentId === roleId && group.status && group.status !== 'ACTIVE') {
+      return [];
+    }
+    // Check JIT expiration for the directly assigned role
+    if (!includeInactive && currentId === roleId && options?.memberId) {
+      if (!isRoleAssignmentActiveForMember(group.workflowPolicies, options.memberId)) {
+        return [];
+      }
+    }
+    // Skip inactive parent roles during runtime enforcement
+    if (includeInactive || !group.status || group.status === 'ACTIVE') {
+      chain.unshift(group); // root ancestor first, child last
+    }
     currentId = group.parentGroupId;
   }
 
@@ -105,13 +144,20 @@ export const fetchInheritanceChain = async (roleId: string, tenantId: string) =>
 /**
  * Recursively resolves all capabilities for a set of group IDs,
  * including those inherited from parent groups.
+ * Only enforces ACTIVE roles at runtime.
  */
-export const resolveCapabilities = async (groupIds: string[], tenantId: string): Promise<string[]> => {
+export const resolveCapabilities = async (
+  groupIds: string[],
+  tenantId: string,
+  options?: { includeInactive?: boolean; memberId?: string }
+): Promise<string[]> => {
   if (!groupIds.length) return [];
 
+  const includeInactive = Boolean(options?.includeInactive);
   const capabilities = new Set<string>();
   const processedGroups = new Set<string>();
   let groupsToProcess = [...groupIds];
+  const directSet = new Set(groupIds);
 
   while (groupsToProcess.length > 0) {
     const currentBatch = groupsToProcess.filter((id) => !processedGroups.has(id));
@@ -121,16 +167,24 @@ export const resolveCapabilities = async (groupIds: string[], tenantId: string):
       where: {
         id: { in: currentBatch },
         tenantId,
+        ...(!includeInactive ? { status: 'ACTIVE' } : {}),
       },
       select: {
         id: true,
+        status: true,
         capabilities: true,
+        workflowPolicies: true,
         parentGroupId: true,
       },
     });
 
     groups.forEach((g) => {
       processedGroups.add(g.id);
+      if (!includeInactive && directSet.has(g.id) && options?.memberId) {
+        if (!isRoleAssignmentActiveForMember(g.workflowPolicies, options.memberId)) {
+          return;
+        }
+      }
       const caps = (g.capabilities as string[]) || [];
       caps.forEach((c) => capabilities.add(c));
       if (g.parentGroupId && !processedGroups.has(g.parentGroupId)) {
@@ -153,7 +207,8 @@ export const resolveCapabilities = async (groupIds: string[], tenantId: string):
  */
 export const resolveEffectivePolicies = async (
   groupIds: string[],
-  tenantId: string
+  tenantId: string,
+  options?: { includeInactive?: boolean; memberId?: string }
 ): Promise<EffectivePolicies> => {
   const empty: EffectivePolicies = {
     capabilities: [],
@@ -162,6 +217,7 @@ export const resolveEffectivePolicies = async (
       allowedQueueIds: [],
       allowedWorkflowIds: [],
       allowedTransitions: {},
+      allowedConnectorIds: [],
       canApprove: false,
       maxApprovalAmount: null,
     },
@@ -175,6 +231,7 @@ export const resolveEffectivePolicies = async (
   const mergedModules: Record<string, ResolvedModulePolicy> = {};
   const queueIds = new Set<string>();
   const workflowIds = new Set<string>();
+  const connectorIds = new Set<string>();
   const transitionsMap: Record<string, Set<string>> = {};
   let canApprove = false;
   let maxApprovalAmount: number | null = null;
@@ -182,7 +239,7 @@ export const resolveEffectivePolicies = async (
   let hasExplicitModulePolicies = false;
 
   for (const gid of groupIds) {
-    const chain = await fetchInheritanceChain(gid, tenantId);
+    const chain = await fetchInheritanceChain(gid, tenantId, options);
     if (!chain.length) continue;
 
     // 1. Resolve chain-level overrides (root -> child)
@@ -224,6 +281,9 @@ export const resolveEffectivePolicies = async (
       }
       if (Array.isArray(wfPol.allowedWorkflowIds)) {
         wfPol.allowedWorkflowIds.forEach((w: string) => workflowIds.add(w));
+      }
+      if (Array.isArray(wfPol.allowedConnectorIds)) {
+        wfPol.allowedConnectorIds.forEach((c: string) => connectorIds.add(c));
       }
       if (wfPol.allowedTransitions && typeof wfPol.allowedTransitions === 'object') {
         for (const [wfId, tList] of Object.entries<any>(wfPol.allowedTransitions)) {
@@ -306,6 +366,7 @@ export const resolveEffectivePolicies = async (
       allowedQueueIds: Array.from(queueIds),
       allowedWorkflowIds: Array.from(workflowIds),
       allowedTransitions,
+      allowedConnectorIds: Array.from(connectorIds),
       canApprove,
       maxApprovalAmount,
     },
@@ -314,19 +375,14 @@ export const resolveEffectivePolicies = async (
   };
 };
 
-/**
- * Produces a detailed inheritance trace for the Role Builder Access Simulator.
- */
-export const simulateRoleAccess = async (roleId: string, tenantId: string) => {
-  const chain = await fetchInheritanceChain(roleId, tenantId);
-  if (!chain.length) return null;
-
+const computeSimulationFromChain = (chain: any[]) => {
   const target = chain[chain.length - 1];
   const capMap = new Map<string, { key: string; sourceRoleId: string; sourceRoleName: string; inherited: boolean }>();
   const modMap: Record<string, ResolvedModulePolicy & { sourceRoleName: string; inherited: boolean }> = {};
   const aiMap: Record<string, { decision: AIPolicyDecision; sourceRoleName: string; inherited: boolean }> = {};
   const queueIds = new Set<string>();
   const workflowIds = new Set<string>();
+  const connectorIds = new Set<string>();
   const transitions: Record<string, string[]> = {};
   let canApprove = false;
   let maxApprovalAmount: number | null = null;
@@ -371,6 +427,7 @@ export const simulateRoleAccess = async (roleId: string, tenantId: string) => {
       : {}) as any;
     if (Array.isArray(wfPol.allowedQueueIds)) wfPol.allowedQueueIds.forEach((q: string) => queueIds.add(q));
     if (Array.isArray(wfPol.allowedWorkflowIds)) wfPol.allowedWorkflowIds.forEach((w: string) => workflowIds.add(w));
+    if (Array.isArray(wfPol.allowedConnectorIds)) wfPol.allowedConnectorIds.forEach((c: string) => connectorIds.add(c));
     if (wfPol.allowedTransitions && typeof wfPol.allowedTransitions === 'object') {
       Object.assign(transitions, wfPol.allowedTransitions);
     }
@@ -394,6 +451,7 @@ export const simulateRoleAccess = async (roleId: string, tenantId: string) => {
   return {
     roleId: target.id,
     roleName: target.name,
+    roleStatus: target.status || 'ACTIVE',
     inheritanceChain: chain.map((n) => ({ id: n.id, name: n.name })),
     effectiveCapabilities: Array.from(capMap.values()),
     effectiveModulePolicies: modMap,
@@ -401,9 +459,52 @@ export const simulateRoleAccess = async (roleId: string, tenantId: string) => {
       allowedQueueIds: Array.from(queueIds),
       allowedWorkflowIds: Array.from(workflowIds),
       allowedTransitions: transitions,
+      allowedConnectorIds: Array.from(connectorIds),
       canApprove,
       maxApprovalAmount,
     },
     effectiveAIPolicies: aiMap,
   };
+};
+
+/**
+ * Produces a detailed inheritance trace for the Role Studio Access Simulator.
+ * Includes inactive/draft roles so admins can preview before activating.
+ */
+export const simulateRoleAccess = async (roleId: string, tenantId: string) => {
+  const chain = await fetchInheritanceChain(roleId, tenantId, { includeInactive: true });
+  if (!chain.length) return null;
+  return computeSimulationFromChain(chain);
+};
+
+/**
+ * Simulates an unsaved or Solution Studio draft role, merging any live parent inheritance chain.
+ */
+export const simulateDraftRoleAccess = async (
+  draft: {
+    id?: string;
+    name?: string;
+    status?: string;
+    parentGroupId?: string | null;
+    capabilities?: string[];
+    modulePolicies?: Record<string, any>;
+    workflowPolicies?: Record<string, any>;
+    aiPolicies?: Record<string, AIPolicyDecision>;
+  },
+  tenantId: string
+) => {
+  const parentChain = draft.parentGroupId
+    ? await fetchInheritanceChain(draft.parentGroupId, tenantId, { includeInactive: true })
+    : [];
+  const draftNode = {
+    id: draft.id || 'draft_preview',
+    name: draft.name || 'Untitled Draft Role',
+    status: draft.status || 'DRAFT',
+    capabilities: Array.isArray(draft.capabilities) ? draft.capabilities : [],
+    modulePolicies: draft.modulePolicies || {},
+    workflowPolicies: draft.workflowPolicies || {},
+    aiPolicies: draft.aiPolicies || {},
+    parentGroupId: draft.parentGroupId || null,
+  };
+  return computeSimulationFromChain([...parentChain, draftNode]);
 };

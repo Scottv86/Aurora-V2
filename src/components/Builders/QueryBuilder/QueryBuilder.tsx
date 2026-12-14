@@ -66,7 +66,12 @@ import { JsonViewerModal, FieldMetaInfo } from './JsonViewerModal';
 import { JsonCellRenderer } from './JsonCellRenderer';
 import { ReferencingRecordPopover } from '../../UI/ReferencingRecordPopover';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer, StudioAIContextPayload } from '../Common/StudioAICopilotDrawer';
 import { DependencyDrawer, DependencyItem } from '../Common/DependencyDrawer';
 import { formatSql } from '../../../utils/sqlFormatter';
@@ -729,9 +734,19 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sqlQuery, testParamValues, parameters, connectorId]);
 
+  const detailsGuard = useArtifactDetailsGuard('Query', name);
+
   // Save Query
-  const handleSave = async (publishStatus?: QueryStatus) => {
-    if (!name.trim()) {
+  const handleSave = async (publishStatus?: QueryStatus, override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed(publishStatus === 'PUBLISHED' ? 'publishing' : 'saving', (vals) => {
+        void handleSave(publishStatus, vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
+    if (!effectiveName) {
       toast.error('Please enter a query name.');
       return;
     }
@@ -767,8 +782,8 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
     const payload: Partial<SavedQueryEntity> = {
       id: queryId || undefined,
       tenantId,
-      name: name.trim(),
-      description: description.trim(),
+      name: effectiveName,
+      description: effectiveDescription,
       category,
       tags,
       iconName,
@@ -1123,12 +1138,39 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
     );
   };
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'query',
+    artifactId: initialQuery?.id || null,
+    artifactName: name || 'Untitled Query',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({
+      name,
+      description,
+      sql: sqlQuery,
+      visualConfig,
+      parameters,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (typeof snap.sql === 'string') setSqlQuery(snap.sql);
+      if (snap.visualConfig) setVisualConfig(snap.visualConfig);
+      if (Array.isArray(snap.parameters)) setParameters(snap.parameters);
+    },
+    onPersistDraft: async () => {
+      await handleSave('DRAFT');
+    },
+  });
+
   const studioContent = (
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-200">
       {/* Module Studio-Aligned Top Bar */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Queries Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           <div className="relative">
             <button
@@ -1170,15 +1212,22 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
         }
         onClose={draftMode ? undefined : requestClose}
         isDirty={isDirty}
-        titleNode={
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Untitled Query"
-            className="bg-transparent text-sm font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors min-w-[120px] max-w-[220px] truncate"
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Query',
+          name,
+          description,
+          placeholder: 'Untitled Query',
+          promptOnLaunch: !initialQuery?.id && !draftMode,
+          onCancelCreate: () => triggerExit(onClose),
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           <div className="flex items-center gap-1.5 shrink-0">
             <span

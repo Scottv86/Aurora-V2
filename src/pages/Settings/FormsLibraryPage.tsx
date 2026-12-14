@@ -518,12 +518,39 @@ export const FormsLibraryPage: React.FC = () => {
         builderIcon={FileText}
         backLabel="Back to Forms"
         builderContext={{ mode: 'global' }}
+        artifactDetails={{
+          artifactType: 'Form',
+          name: selectedForm?.name || '',
+          description: selectedForm?.description || '',
+          placeholder: 'Untitled Form',
+          promptOnLaunch: Boolean(isBuilderOpen && selectedForm && !selectedForm.id),
+          onCancelCreate: () => {
+            setIsBuilderOpen(false);
+            setIsFormDirty(false);
+            setSelectedForm(null);
+          },
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setSelectedForm((prev) =>
+              prev ? { ...prev, name: nextName, description: nextDesc } : prev
+            );
+            setIsFormDirty(true);
+          },
+        }}
       >
         <FormBuilder
           initialForm={selectedForm || undefined}
+          hostManagedDetails={true}
           onDirtyChange={setIsFormDirty}
+          onNameChange={(nextName) =>
+            setSelectedForm((prev) => (prev ? { ...prev, name: nextName } : prev))
+          }
           builderContext={{
             mode: 'global',
+            onCancel: () => {
+              setIsBuilderOpen(false);
+              setIsFormDirty(false);
+              setSelectedForm(null);
+            },
             onSaveSuccess: () => {
               setIsFormDirty(false);
               setIsBuilderOpen(false);

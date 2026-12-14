@@ -1,4 +1,6 @@
 import { WorkflowEngine } from './workflowEngine';
+import { getScopedPrisma } from '../lib/prisma';
+import { redactSensitivePayload } from '../lib/workflowSecurity';
 import { validateRecordRules, evaluateRuleWithTrace } from '../../src/lib/validationEngine';
 import { loadGlobalListsForValidation } from './builderSyncService';
 import { resolveAction } from '../workflow/actions/core';
@@ -102,7 +104,7 @@ export class AutomationEngine {
             validTo: event.row?.validTo || event.row?.valid_to || null,
             ...(event.metadata || {}),
           };
-          await this.executeAutomation(automation, syntheticRecord, event.type, db);
+          await this.runPipeline(automation, syntheticRecord, event.metadata || {}, event.type, db);
         }
       }
     } catch (err) {
@@ -335,29 +337,113 @@ export class AutomationEngine {
     context: AutomationContext,
     stepLogs: any[],
     tenantId: string,
-    db: any
+    db: any,
+    depth = 0
   ) {
+    if (depth > 8) {
+      throw new Error('Maximum nested automation control-flow depth (8) exceeded.');
+    }
+    const scopedDb = tenantId ? getScopedPrisma(tenantId, 'system', true) : db;
+
     for (let i = 0; i < steps.length; i++) {
       const action = steps[i];
       console.log(`[AutomationEngine] Executing action ${action.type}`);
       let output: any = null;
+      const maxRetries = Math.min(5, Math.max(0, Number(action.config?.maxRetries || 0)));
+      const baseBackoffMs = Math.min(10000, Math.max(250, Number(action.config?.backoffMs || 1000)));
+      const onErrorMode = action.onError || action.config?.onError || 'stop';
 
-      try {
+      let attempt = 0;
+      let succeeded = false;
+      let lastErr: any = null;
+
+      while (attempt <= maxRetries && !succeeded) {
+        attempt++;
+        try {
       switch (action.type) {
+        case 'CALL_CONNECTOR': {
+          const connectorId = action.config?.connectorId;
+          if (!connectorId) {
+            throw new Error('CALL_CONNECTOR requires a connectorId.');
+          }
+          const { executeConnectorRequest } = await import('./connectorExecutionService');
+          const rawPayload = action.config?.payload && typeof action.config.payload === 'object'
+            ? action.config.payload
+            : {};
+          const triggerRec = context.trigger?.record || {};
+          const recFields = triggerRec?.data && typeof triggerRec.data === 'object' ? { ...triggerRec.data, id: triggerRec.id, status: triggerRec.status } : triggerRec;
+          const resolvedPayload: Record<string, any> = {};
+          for (const [k, v] of Object.entries(rawPayload)) {
+            resolvedPayload[k] = typeof v === 'string'
+              ? v.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, path) => {
+                  const clean = path.trim().replace(/^(trigger\.record\.|record\.)/, '');
+                  const parts = clean.split('.');
+                  let val: any = recFields;
+                  for (const part of parts) {
+                    if (val == null || part === '__proto__' || part === 'constructor' || part === 'prototype') {
+                      val = undefined;
+                      break;
+                    }
+                    val = val[part];
+                  }
+                  return val !== undefined && val !== null ? String(val) : '';
+                })
+              : v;
+          }
+          const connRes = await executeConnectorRequest({
+            db: scopedDb,
+            tenantId,
+            connectorId: String(connectorId),
+            actionId: action.config?.actionId,
+            moduleId: action.config?.moduleId || triggerRec?.moduleId,
+            payload: resolvedPayload,
+            source: 'automation',
+          });
+          output = {
+            connectorId: connRes.connectorId,
+            connectorName: connRes.connectorName,
+            httpStatus: connRes.httpStatus,
+            durationMs: connRes.durationMs,
+            data: connRes.data,
+          };
+          if (action.config?.outputVariable) {
+            (context as any)[action.config.outputVariable] = connRes.data;
+          }
+          const recId = triggerRec?.id;
+          const outMappings = action.config?.outputMappings;
+          if (recId && outMappings && typeof outMappings === 'object' && connRes.data && typeof connRes.data === 'object') {
+            const existingRec = await scopedDb.record.findFirst({ where: { id: recId, tenantId } });
+            if (existingRec) {
+              const mergedData = { ...((existingRec.data as any) || {}) };
+              let changed = false;
+              for (const [srcKey, targetField] of Object.entries(outMappings)) {
+                if (targetField && connRes.data[srcKey] !== undefined) {
+                  mergedData[String(targetField)] = connRes.data[srcKey];
+                  changed = true;
+                }
+              }
+              if (changed) {
+                await scopedDb.record.updateMany({ where: { id: existingRec.id, tenantId }, data: { data: mergedData } });
+              }
+            }
+          }
+          break;
+        }
         case 'RUN_SAVED_QUERY': {
           const queryIdOrSlug = action.config?.savedQueryId || action.config?.querySlug || action.config?.queryId;
           if (!queryIdOrSlug) {
             throw new Error('RUN_SAVED_QUERY requires a savedQueryId or querySlug.');
           }
           const { executeSavedQuery } = await import('./queryExecutionService');
-          const runtimeParams = action.config?.parameters || {};
+          const rawParams = action.config?.parameters && typeof action.config.parameters === 'object' ? action.config.parameters : {};
+          const runtimeParams = this.interpolateObject(rawParams, context);
           const queryRes = await executeSavedQuery({
-            db,
+            db: scopedDb,
             tenantId,
-            user: { uid: 'automation-engine', roleId: 'admin', isSuperAdmin: true },
+            user: { uid: 'automation-engine', roleId: 'automation', isSuperAdmin: false },
             queryIdOrSlug: String(queryIdOrSlug),
             runtimeParams,
-            maxRows: Number(action.config?.maxRows || 250),
+            maxRows: Math.min(500, Number(action.config?.maxRows || 250)),
           });
           output = {
             queryId: queryRes.query.id,
@@ -372,29 +458,24 @@ export class AutomationEngine {
           break;
         }
 
-        // Pipeline control-flow primitives (unique to sequential Automation pipelines;
-        // Workflows model branching and waits as graph nodes).
         case 'EVALUATE_RULE': {
           const rulesetId = action.config?.validationRulesetId || action.config?.ruleId;
-          if (!rulesetId || !db) {
-            result = { status: 'SKIPPED', reason: 'No rule ID configured' };
+          if (!rulesetId || !scopedDb || !tenantId) {
+            output = { status: 'SKIPPED', reason: 'No rule ID configured' };
             break;
           }
-          const ruleset = await db.validationRuleset.findFirst({
-            where: { id: String(rulesetId), tenantId: context.tenantId || context.trigger?.tenantId },
+          const ruleset = await scopedDb.validationRuleset.findFirst({
+            where: { id: String(rulesetId), tenantId },
           });
           if (!ruleset || !Array.isArray(ruleset.rules)) {
-            result = { status: 'SKIPPED', reason: 'Rule not found' };
+            output = { status: 'SKIPPED', reason: 'Rule not found in workspace' };
             break;
           }
           const recData =
             context.trigger?.record?.data && typeof context.trigger.record.data === 'object'
               ? { ...context.trigger.record.data, status: context.trigger.record.status }
               : context.trigger?.record || {};
-          const globalListData = await loadGlobalListsForValidation(
-            db,
-            context.tenantId || context.trigger?.tenantId || ''
-          );
+          const globalListData = await loadGlobalListsForValidation(scopedDb, tenantId);
           const mergedOutputs: Record<string, any> = {};
           let allValid = true;
           const errors: string[] = [];
@@ -414,27 +495,30 @@ export class AutomationEngine {
             outputs: mergedOutputs,
             errors,
           };
-          result = { status: 'SUCCESS', valid: allValid, outputs: mergedOutputs, errors };
+          output = { status: 'SUCCESS', valid: allValid, outputs: mergedOutputs, errors };
           break;
         }
 
         case 'IF_CONDITION': {
-          const condition = action.config.condition;
-          const thenSteps = action.config.thenSteps || [];
-          const elseSteps = action.config.elseSteps || [];
+          const condition = action.config?.condition;
+          const thenSteps = Array.isArray(action.config?.thenSteps) ? action.config.thenSteps : [];
+          const elseSteps = Array.isArray(action.config?.elseSteps) ? action.config.elseSteps : [];
 
-          const isMatched = WorkflowEngine.evaluateCondition(
-            context.trigger.record,
-            condition,
-            null
-          );
+          const evalCtx = {
+            ...(context.trigger?.record || {}),
+            steps: context.steps,
+            inputs: context.inputs,
+            kpi: (context as any).kpi,
+            rule: (context as any).rule,
+          };
+          const isMatched = WorkflowEngine.evaluateCondition(evalCtx, condition, undefined);
 
           console.log(`[AutomationEngine] IF_CONDITION evaluated to: ${isMatched}`);
           const nestedLogs: any[] = [];
           if (isMatched) {
-            await this.executeSteps(thenSteps, context, nestedLogs, tenantId, db);
+            await this.executeSteps(thenSteps, context, nestedLogs, tenantId, scopedDb, depth + 1);
           } else {
-            await this.executeSteps(elseSteps, context, nestedLogs, tenantId, db);
+            await this.executeSteps(elseSteps, context, nestedLogs, tenantId, scopedDb, depth + 1);
           }
 
           output = { conditionMatched: isMatched, nestedLogs };
@@ -442,29 +526,33 @@ export class AutomationEngine {
         }
 
         case 'SWITCH_CASE': {
-          const switchValueRaw = action.config.switchValue;
-          const cases = action.config.cases || {};
-          const defaultSteps = action.config.defaultSteps || [];
+          const switchValueRaw = action.config?.switchValue;
+          const cases = action.config?.cases || {};
+          const defaultSteps = Array.isArray(action.config?.defaultSteps) ? action.config.defaultSteps : [];
 
           const switchValue = this.interpolateString(switchValueRaw || '', context);
           console.log(`[AutomationEngine] SWITCH_CASE switchValue: "${switchValue}"`);
 
-          const targetSteps = cases[switchValue] || defaultSteps;
+          const targetSteps = Array.isArray(cases[switchValue]) ? cases[switchValue] : defaultSteps;
           const nestedLogs: any[] = [];
-          await this.executeSteps(targetSteps, context, nestedLogs, tenantId, db);
+          await this.executeSteps(targetSteps, context, nestedLogs, tenantId, scopedDb, depth + 1);
 
           output = { switchValue, matchedCase: cases[switchValue] ? switchValue : 'default', nestedLogs };
           break;
         }
 
         case 'LOOP_FOREACH': {
-          const arrayPath = action.config.arrayPath;
-          const loopSteps = action.config.loopSteps || [];
+          const arrayPath = action.config?.arrayPath;
+          const loopSteps = Array.isArray(action.config?.loopSteps) ? action.config.loopSteps : [];
+          const MAX_LOOP_ITEMS = 100;
 
           const parts = (arrayPath || '').split('.');
           let listVal: any = context;
           for (const part of parts) {
-            if (listVal === null || listVal === undefined) break;
+            if (listVal === null || listVal === undefined || part === '__proto__' || part === 'constructor' || part === 'prototype') {
+              listVal = undefined;
+              break;
+            }
             listVal = listVal[part];
           }
 
@@ -472,40 +560,40 @@ export class AutomationEngine {
           const loopResults: any[] = [];
 
           if (Array.isArray(listVal)) {
-            for (let index = 0; index < listVal.length; index++) {
-              const item = listVal[index];
+            const capped = listVal.slice(0, MAX_LOOP_ITEMS);
+            for (let index = 0; index < capped.length; index++) {
+              const item = capped[index];
               const loopContext: AutomationContext = {
                 ...context,
                 loop: { item, index }
               };
               const nestedLogs: any[] = [];
-              await this.executeSteps(loopSteps, loopContext, nestedLogs, tenantId, db);
-              loopResults.push({ index, item, nestedLogs });
+              await this.executeSteps(loopSteps, loopContext, nestedLogs, tenantId, scopedDb, depth + 1);
+              loopResults.push({ index, nestedLogs });
             }
           }
 
-          output = { loopResults };
+          output = { processedCount: loopResults.length, cappedAt: MAX_LOOP_ITEMS, loopResults };
           break;
         }
 
         case 'DELAY': {
-          const delaySeconds = parseInt(this.interpolateString(action.config.delaySeconds || '0', context), 10);
-          console.log(`[AutomationEngine] DELAY: Sleeping for ${delaySeconds} seconds...`);
-          if (delaySeconds > 0) {
-            await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
+          const rawSeconds = parseInt(this.interpolateString(String(action.config?.delaySeconds || '0'), context), 10) || 0;
+          const safeSeconds = Math.min(30, Math.max(0, rawSeconds));
+          if (safeSeconds > 0) {
+            await new Promise(resolve => setTimeout(resolve, safeSeconds * 1000));
           }
-          output = { sleptSeconds: delaySeconds };
+          output = { requestedSeconds: rawSeconds, sleptSeconds: safeSeconds, capped: rawSeconds > 30 };
           break;
         }
 
         default: {
-          // Execute via the shared ActionRegistry used by both Workflows and Automations
           const sharedAction = resolveAction(action.type);
           if (sharedAction) {
             const interpolatedConfig = this.interpolateObject(action.config || {}, context);
             output = await sharedAction.execute(context.trigger.record, interpolatedConfig, {
               tenantId,
-              db,
+              db: scopedDb,
               getMappedRecord: this.getMappedRecord.bind(this),
               generateKeysAndAutonumbers: this.generateKeysAndAutonumbers.bind(this),
             });
@@ -514,30 +602,52 @@ export class AutomationEngine {
           throw new Error(`Unsupported action type: ${action.type}`);
         }
       }
+          succeeded = true;
+        } catch (stepErr: any) {
+          lastErr = stepErr;
+          if (attempt <= maxRetries) {
+            const waitMs = Math.min(15000, baseBackoffMs * Math.pow(2, attempt - 1));
+            await new Promise((r) => setTimeout(r, waitMs));
+          }
+        }
+      }
 
-      const stepKey = action.id || String(stepLogs.length);
-      context.steps[stepKey] = { output };
-      
-      stepLogs.push({
-        step: stepLogs.length,
-        actionType: action.type,
-        status: 'SUCCESS',
-        output
-      });
-      } catch (stepErr: any) {
-        if (action.onError === 'continue') {
-          const stepKey = action.id || String(stepLogs.length);
-          context.steps[stepKey] = { error: stepErr?.message || 'Step failed' };
-          stepLogs.push({
-            step: stepLogs.length,
+      if (!succeeded) {
+        const errMsg = lastErr?.message || 'Unknown step error';
+        stepLogs.push({
+          stepIndex: i,
+          actionType: action.type,
+          status: 'ERROR',
+          attempts: attempt,
+          error: errMsg
+        });
+        if (onErrorMode === 'dead_letter' && tenantId) {
+          const { DurableJobQueue } = await import('./durableJobQueue');
+          await DurableJobQueue.enqueue({
+            tenantId,
+            name: `Failed Step: ${action.type}`,
             actionType: action.type,
-            status: 'FAILED',
-            error: stepErr?.message || 'Step failed'
-          });
+            payload: redactSensitivePayload({ action, recordId: context.trigger?.record?.id, error: errMsg }),
+            maxRetries: 3,
+          }).catch(() => {});
           continue;
         }
-        throw stepErr;
+        if (onErrorMode === 'continue') {
+          continue;
+        }
+        throw lastErr;
       }
+
+      const stepKey = action.id || `step_${i}`;
+      context.steps[stepKey] = { output };
+      context.steps[String(i)] = { output };
+      stepLogs.push({
+        stepIndex: i,
+        actionType: action.type,
+        status: 'SUCCESS',
+        attempts: attempt,
+        output: redactSensitivePayload(output)
+      });
     }
   }
 
@@ -713,7 +823,8 @@ export class AutomationEngine {
       let currentVal: any = context;
       
       for (const part of parts) {
-        if (currentVal === null || currentVal === undefined) {
+        if (currentVal === null || currentVal === undefined || part === '__proto__' || part === 'constructor' || part === 'prototype') {
+          currentVal = undefined;
           break;
         }
         currentVal = currentVal[part];
@@ -721,5 +832,98 @@ export class AutomationEngine {
       
       return currentVal !== undefined && currentVal !== null ? String(currentVal) : '';
     });
+  }
+
+  /**
+   * Safe server-side dry-run simulator for any Automation pipeline.
+   * Evaluates precondition rules & control flow without executing external writes.
+   */
+  static async simulate(
+    automation: any,
+    mockInput: Record<string, any>,
+    db: any,
+    tenantId: string
+  ) {
+    const WRITE_ACTIONS = new Set([
+      'CREATE_RECORD', 'UPDATE_RECORD', 'SEND_EMAIL', 'WEBHOOK', 'SLACK',
+      'GOOGLE_SHEETS_SYNC', 'STRIPE_PAYMENT_LINK', 'CALL_CONNECTOR', 'EXECUTE_CONNECTOR',
+      'ROUTE_TO_MODULE', 'ROUTE_TO_QUEUE', 'SET_ASSIGNEE', 'CREATE_REMINDER',
+      'RUN_AUTOMATION', 'SEND_INTERNAL_PING', 'GENERATE_PDF', 'START_WORKFLOW', 'TRANSITION_WORKFLOW'
+    ]);
+
+    const steps: any[] = [];
+    const warnings: string[] = [];
+
+    if (automation.conditions && String(automation.conditions).trim()) {
+      const condPassed = WorkflowEngine.evaluateCondition(mockInput, automation.conditions, undefined);
+      steps.push({
+        stepIndex: -1,
+        actionType: 'PRECONDITION',
+        status: condPassed ? 'PASSED' : 'SKIPPED',
+        durationMs: 1,
+        output: { condition: automation.conditions, matched: condPassed }
+      });
+      if (!condPassed) {
+        return { success: true, dryRun: true, status: 'SKIPPED', reason: 'Precondition did not match sample input.', preconditionMatched: false, steps, stepLogs: steps, warnings };
+      }
+    }
+
+    const actions = Array.isArray(automation.actions) ? automation.actions : [];
+    const simContext: AutomationContext = {
+      trigger: { type: 'DRY_RUN', record: mockInput },
+      inputs: mockInput,
+      steps: {}
+    };
+
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
+      const t0 = Date.now();
+      const interpolated = this.interpolateObject(action.config || {}, simContext);
+      if (action.type === 'IF_CONDITION') {
+        const matched = WorkflowEngine.evaluateCondition(mockInput, action.config?.condition, undefined);
+        steps.push({
+          stepIndex: i,
+          actionType: action.type,
+          status: 'PASSED',
+          durationMs: Math.max(1, Date.now() - t0),
+          output: { condition: action.config?.condition, matched, branch: matched ? 'then' : 'else' }
+        });
+      } else if (action.type === 'DELAY') {
+        steps.push({
+          stepIndex: i,
+          actionType: action.type,
+          status: 'WAITING',
+          durationMs: 1,
+          output: { simulatedDelaySeconds: action.config?.delaySeconds || 0 }
+        });
+      } else {
+        const isWrite = WRITE_ACTIONS.has(action.type);
+        const simOutput = {
+          simulated: true,
+          dryRun: true,
+          actionType: action.type,
+          resolvedConfig: redactSensitivePayload(interpolated),
+          message: isWrite ? '[DRY RUN - SIMULATED WRITE] External write intercepted safely.' : 'Action evaluated in dry-run mode.'
+        };
+        simContext.steps[action.id || `step_${i}`] = { output: simOutput };
+        steps.push({
+          stepIndex: i,
+          actionType: action.type,
+          status: isWrite ? 'SIMULATED_WRITE' : 'PASSED',
+          durationMs: Math.max(1, Date.now() - t0),
+          output: simOutput
+        });
+      }
+    }
+
+    return {
+      success: true,
+      dryRun: true,
+      status: 'SUCCESS',
+      preconditionMatched: true,
+      steps,
+      stepLogs: steps,
+      warnings
+    };
   }
 }

@@ -4,6 +4,7 @@ import {
   HelpCircle, Sparkles, Monitor, Tablet, Smartphone, ListOrdered, Boxes, Search
 } from 'lucide-react';
 import { UniversalWidgetRenderer } from './UniversalWidgetRenderer';
+import { StudioDeviceFrame } from '../Builders/Common/StudioDeviceFrame';
 import { cn } from '../../lib/utils';
 
 export interface PageEngineWidget {
@@ -49,12 +50,6 @@ export const PageBuilderEngine: React.FC<PageBuilderEngineProps> = ({
     onChangeWidgets([...widgets, newWidget]);
     setSelectedWidgetId(newWidget.id);
   };
-
-  const viewportWidthClass = {
-    desktop: 'w-full',
-    tablet: 'max-w-3xl mx-auto',
-    mobile: 'max-w-sm mx-auto'
-  }[viewport];
 
   return (
     <div className="flex flex-col h-full bg-zinc-50 dark:bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800">
@@ -127,9 +122,14 @@ export const PageBuilderEngine: React.FC<PageBuilderEngineProps> = ({
         )}
 
         {/* Center Canvas */}
-        <div className="flex-1 p-6 overflow-y-auto bg-zinc-100/50 dark:bg-zinc-950/40">
+        <div className="flex-1 p-6 overflow-y-auto bg-zinc-100/50 dark:bg-zinc-950/40 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]">
 
-          <div className={cn("transition-all duration-300 space-y-4", viewportWidthClass)}>
+          <StudioDeviceFrame
+            viewport={viewport}
+            mode={readOnly ? 'preview' : 'canvas'}
+            desktopClassName="w-full"
+            className="space-y-4"
+          >
             {widgets.length === 0 ? (
               <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8">
                 <Layout className="mx-auto h-10 w-10 text-zinc-300 dark:text-zinc-700 mb-2" />
@@ -150,7 +150,7 @@ export const PageBuilderEngine: React.FC<PageBuilderEngineProps> = ({
                 </div>
               ))
             )}
-          </div>
+          </StudioDeviceFrame>
         </div>
       </div>
     </div>

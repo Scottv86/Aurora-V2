@@ -21,6 +21,8 @@ import { cn } from '../../../lib/utils';
 import { useAuth } from '../../../hooks/useAuth';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { testingApi } from '../../../services/testingService';
+import { StudioLifecycleToolbar } from '../Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import {
   CONFIGURE_INPUT,
   CONFIGURE_PRIMARY_BTN,
@@ -59,12 +61,18 @@ function formatRelative(dateStr?: string | null): string {
 
 export interface TestStudioProps {
   initialSuiteId?: string | null;
+  externalName?: string;
+  externalDescription?: string;
+  onDetailsChange?: (details: { name: string; description: string }) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onSuiteSaved?: (suite: TestSuite) => void;
 }
 
 export const TestStudio: React.FC<TestStudioProps> = ({
   initialSuiteId,
+  externalName,
+  externalDescription,
+  onDetailsChange,
   onDirtyChange,
   onSuiteSaved,
 }) => {
@@ -83,8 +91,21 @@ export const TestStudio: React.FC<TestStudioProps> = ({
   );
 
   // Suite form state
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const [name, setName] = useState(externalName || '');
+  const [description, setDescription] = useState(externalDescription || '');
+
+  // Sync name & description updates from host InContextBuilderModal top bar
+  useEffect(() => {
+    if (externalName !== undefined && externalName !== name) {
+      setName(externalName);
+    }
+  }, [externalName]);
+
+  useEffect(() => {
+    if (externalDescription !== undefined && externalDescription !== description) {
+      setDescription(externalDescription);
+    }
+  }, [externalDescription]);
   const [category, setCategory] = useState('Functional');
   const [targetType, setTargetType] = useState<TestTargetType>('AURORA_APP');
   const [baseUrl, setBaseUrl] = useState('');
@@ -121,6 +142,7 @@ export const TestStudio: React.FC<TestStudioProps> = ({
   const hydrateForm = (s: TestSuite) => {
     setName(s.name);
     setDescription(s.description || '');
+    onDetailsChange?.({ name: s.name, description: s.description || '' });
     setCategory(s.category || 'General');
     setTargetType(s.targetType);
     setBaseUrl(s.baseUrl || '');
@@ -320,6 +342,21 @@ export const TestStudio: React.FC<TestStudioProps> = ({
     }
   };
 
+  const testLifecycle = useStudioLifecycle({
+    studioType: 'test',
+    artifactId: suiteId || null,
+    artifactName: name || suite?.name || 'Test Suite',
+    solutionId: suite?.solutionId || null,
+    getSnapshot: () => ({
+      name,
+      suite,
+      testCases: suite?.testCases || [],
+    }),
+    onPersistDraft: async () => {
+      await handleSaveSuite();
+    },
+  });
+
   if (loading) {
     return <PageLoader label="Loading Test Studio..." />;
   }
@@ -370,6 +407,7 @@ export const TestStudio: React.FC<TestStudioProps> = ({
           </button>
           {suiteId && (
             <>
+              <StudioLifecycleToolbar lifecycle={testLifecycle} />
               <button
                 type="button"
                 onClick={() => setShowNewCase(true)}

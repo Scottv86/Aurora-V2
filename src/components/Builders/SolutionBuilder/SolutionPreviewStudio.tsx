@@ -1269,8 +1269,23 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
           </div>
         );
 
-      case 'AUTOMATION':
-        /* AUTOMATION RULES PIPELINE PREVIEW */
+      case 'AUTOMATION': {
+        /* REAL AUTOMATION RULES PIPELINE PREVIEW */
+        const autContent = art.content || {};
+        const primaryAut = Array.isArray(autContent.automations) && autContent.automations.length > 0
+          ? autContent.automations[0]
+          : autContent;
+        const triggers: any[] = Array.isArray(primaryAut.triggers) ? primaryAut.triggers : [];
+        const actionsList: any[] = Array.isArray(primaryAut.actions) ? primaryAut.actions : [];
+        const conditionExpr = primaryAut.conditions || '';
+        const visualConds: any[] = Array.isArray(primaryAut.inputs?.visualConditions) ? primaryAut.inputs.visualConditions : [];
+        const guardRulesetId = primaryAut.inputs?.validationRulesetId || '';
+        const isActiveAut = primaryAut.isActive !== false;
+        const firstTrigger = triggers[0];
+        const triggerLabel = firstTrigger
+          ? (firstTrigger.type === 'MODULE_EVENT' ? firstTrigger.on : firstTrigger.type) || 'EVENT'
+          : 'No trigger configured';
+
         return (
           <div className={`bg-white/90 dark:bg-zinc-900/90 border border-amber-500/30 rounded-3xl p-6 shadow-2xl space-y-5 ${isFullscreen ? 'max-w-5xl mx-auto' : ''}`}>
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
@@ -1280,10 +1295,12 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-white">{art.name}</h3>
-                  <p className="text-xs text-zinc-500">Automated Workflow Trigger & Action Rules Pipeline</p>
+                  <p className="text-xs text-zinc-500">{art.description || primaryAut.description || 'Event-driven background automation pipeline'}</p>
                 </div>
               </div>
-              <span className="px-2.5 py-1 text-[10px] font-bold rounded-full bg-amber-500/10 text-amber-500 uppercase">AUTOMATION PIPELINE</span>
+              <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full uppercase ${isActiveAut ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'}`}>
+                {isActiveAut ? 'ACTIVE AUTOMATION' : 'PAUSED'}
+              </span>
             </div>
 
             <div className="space-y-3">
@@ -1292,36 +1309,70 @@ export const SolutionPreviewStudio: React.FC<SolutionPreviewStudioProps> = ({
                   <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 font-bold flex items-center justify-center text-xs">⚡</div>
                   <div>
                     <span className="text-xs font-bold text-zinc-900 dark:text-white">Trigger Event</span>
-                    <span className="text-[10px] text-zinc-400 font-mono block">ON_RECORD_SUBMITTED (Intake Form)</span>
+                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono block">
+                      {triggerLabel}
+                      {firstTrigger?.cronExpression ? ` (${firstTrigger.cronExpression})` : ''}
+                      {firstTrigger?.toStatus ? ` → ${firstTrigger.toStatus}` : ''}
+                    </span>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-500">Active Trigger</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  {triggers.length || 0} trigger{triggers.length === 1 ? '' : 's'}
+                </span>
               </div>
 
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between ml-4 border-l-4 border-l-amber-500">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-500 font-bold flex items-center justify-center text-xs">IF</div>
-                  <div>
-                    <span className="text-xs font-bold text-zinc-900 dark:text-white">Condition Evaluation Rule</span>
-                    <span className="text-[10px] text-zinc-400 font-mono block">IF (tier == &apos;Tier 3 Executive&apos; OR total &gt; 10000)</span>
+              {(conditionExpr || visualConds.length > 0 || guardRulesetId) && (
+                <div className="p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between ml-4 border-l-4 border-l-indigo-500">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-500 font-bold flex items-center justify-center text-xs">IF</div>
+                    <div>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">Precondition Gate</span>
+                      <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono block">
+                        {conditionExpr
+                          ? conditionExpr
+                          : visualConds.length > 0
+                          ? visualConds.map((c: any) => `${c.fieldId} ${c.operator} ${c.value ?? ''}`).join(` ${primaryAut.inputs?.conditionMatchType || 'AND'} `)
+                          : ''}
+                        {guardRulesetId ? `${conditionExpr || visualConds.length ? ' · ' : ''}Rules Studio Guard: ${guardRulesetId}` : ''}
+                      </span>
+                    </div>
                   </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-500">Guard</span>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-500">Evaluate Formula</span>
-              </div>
+              )}
 
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between ml-8 border-l-4 border-l-emerald-500">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-500 font-bold flex items-center justify-center text-xs">➜</div>
-                  <div>
-                    <span className="text-xs font-bold text-zinc-900 dark:text-white">Action Execution Sequence</span>
-                    <span className="text-[10px] text-zinc-400 font-mono block">DISPATCH_WEBHOOK + ASSIGN_SERVICE_TEAM + START_SLA_TIMER(4H)</span>
+              <div className="p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 ml-8 border-l-4 border-l-emerald-500 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-500 font-bold flex items-center justify-center text-xs">➜</div>
+                    <div>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">Action Steps</span>
+                      <span className="text-[10px] text-zinc-500 block">
+                        {actionsList.length === 0
+                          ? 'No actions configured yet'
+                          : `${actionsList.length} sequential step${actionsList.length === 1 ? '' : 's'}`}
+                      </span>
+                    </div>
                   </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-500">Pipeline</span>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-500">Execute Actions</span>
+                {actionsList.length > 0 && (
+                  <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800 space-y-1.5">
+                    {actionsList.map((act: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800">
+                        <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                          {idx + 1}. {act.name || act.type}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400">{act.type}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
         );
+      }
 
       case 'INTEGRATION':
       case 'API':

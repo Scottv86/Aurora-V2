@@ -127,6 +127,7 @@ export const RecordDetailView = ({
   isModal = false,
   isEmbedded = false,
   previewConfig,
+  detailLayoutTypeOverride,
   onRecordUpdate,
   onClose
 }: {
@@ -136,6 +137,7 @@ export const RecordDetailView = ({
   isModal?: boolean;
   isEmbedded?: boolean;
   previewConfig?: ModulePreviewConfig;
+  detailLayoutTypeOverride?: 'tabs' | 'split' | 'sidebar' | 'process' | 'accordion';
   onRecordUpdate?: (record: any) => void;
   onClose?: () => void;
 } = {}) => {
@@ -3778,9 +3780,12 @@ export const RecordDetailView = ({
 
     return {
       ...raw,
+      detail: detailLayoutTypeOverride
+        ? { ...(raw.detail || {}), layoutType: detailLayoutTypeOverride }
+        : raw.detail,
       actions: (raw.actions || []).filter((act: any) => act.label?.trim().toLowerCase() !== 'archive')
     };
-  }, [moduleData]);
+  }, [moduleData, detailLayoutTypeOverride]);
 
   const renderFieldsGrid = (tabId: string) => {
     if (!moduleData) return null;

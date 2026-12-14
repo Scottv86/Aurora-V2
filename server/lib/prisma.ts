@@ -149,6 +149,12 @@ export const getScopedPrisma = (
               if (operation === 'create') {
                 a.data = { ...(a.data || {}), tenantId: tId };
               }
+              if (operation === 'upsert') {
+                a.create = { ...(a.create || {}), tenantId: tId };
+                if (a.update && typeof a.update === 'object' && 'tenantId' in a.update) {
+                  a.update = { ...a.update, tenantId: tId };
+                }
+              }
             }
             return query(a);
           }
@@ -177,6 +183,12 @@ export const getScopedPrisma = (
                 if (operation === 'create') {
                   a.data = { ...(a.data || {}), tenantId: tId };
                 }
+                if (operation === 'upsert') {
+                  a.create = { ...(a.create || {}), tenantId: tId };
+                  if (a.update && typeof a.update === 'object' && 'tenantId' in a.update) {
+                    a.update = { ...a.update, tenantId: tId };
+                  }
+                }
               }
 
               // Execute the operation on the transaction client with safe model resolution
@@ -184,7 +196,7 @@ export const getScopedPrisma = (
               const txModel = (tx as any)[modelCamel] || (tx as any)[model] || (tx as any)[model.toLowerCase()];
               
               if (txModel && typeof txModel[operation] === 'function') {
-                return txModel[operation]({ ...args, [RLS_CONTEXT]: true } as any);
+                return txModel[operation]({ ...a, [RLS_CONTEXT]: true } as any);
               }
 
               // Fallback to standard query if dynamic resolution fails
@@ -202,6 +214,9 @@ export const getScopedPrisma = (
                 }
                 if (operation === 'create') {
                   a.data = { ...(a.data || {}), tenantId: tId };
+                }
+                if (operation === 'upsert') {
+                  a.create = { ...(a.create || {}), tenantId: tId };
                 }
               }
               return query(a);

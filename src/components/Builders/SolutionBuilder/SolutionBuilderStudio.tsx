@@ -19,10 +19,19 @@ import {
   Download,
   BookmarkPlus,
   X,
+  Pencil,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
+import { StudioLifecycleToolbar } from '../Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+import {
+  StudioArtifactDetailsModal,
+  StudioArtifactDetailsValues,
+  isPlaceholderArtifactName,
+  useArtifactDetailsGuard,
+} from '../Common/StudioArtifactDetailsModal';
 
 import {
   SolutionBlueprint,
@@ -140,6 +149,10 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
   const [isAddComponentModalOpen, setIsAddComponentModalOpen] = useState(false);
   const [auditReport, setAuditReport] = useState<SolutionAuditReportUI | null>(null);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
+  const [solutionDescription, setSolutionDescription] = useState(initialSolution?.description || '');
+  const [detailsModalMode, setDetailsModalMode] = useState<'create' | 'edit' | null>(() =>
+    !initialSolution?.id && isPlaceholderArtifactName(solutionName, 'Solution') ? 'create' : null
+  );
 
   const startResize = (panel: 'chat' | 'tree', e: React.MouseEvent) => {
     e.preventDefault();
@@ -561,12 +574,46 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
     handleSendMessage(actionText, 'default');
   };
 
-  const handleSaveBlueprint = async () => {
+  const detailsGuard = useArtifactDetailsGuard('Solution', solutionName);
+
+  const solutionLifecycle = useStudioLifecycle({
+    studioType: 'solution',
+    artifactId: solutionId || initialSolution?.id || null,
+    artifactName: solutionName || 'Untitled Solution',
+    isDirty,
+    solutionId: solutionId || initialSolution?.id || null,
+    getSnapshot: () => ({
+      solutionName,
+      solutionVersion,
+      solutionStatus,
+      connectedModules,
+      artifacts,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.solutionName) setSolutionName(snap.solutionName);
+      if (Array.isArray(snap.artifacts)) setArtifacts(snap.artifacts);
+    },
+    onPersistDraft: async () => {
+      await handleSaveBlueprint();
+    },
+  });
+
+  const handleSaveBlueprint = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSaveBlueprint(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? solutionName).trim();
+    const effectiveDescription = (override?.description ?? solutionDescription).trim();
     setIsSaving(true);
     try {
       const token = await getAuthToken();
       const firstPrompt = chatMessages.find((m) => m.role === 'self')?.text;
       const dynamicDescription =
+        effectiveDescription ||
         initialSolution?.description ||
         (firstPrompt
           ? `Solution built for "${firstPrompt.slice(0, 100)}"`
@@ -574,7 +621,7 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
 
       const payload = {
         id: solutionId,
-        name: solutionName,
+        name: effectiveName,
         description: dynamicDescription,
         category: initialSolution?.category || 'General',
         version: solutionVersion,
@@ -898,13 +945,24 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
           </span>
           <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
 
-          <input
-            type="text"
-            value={solutionName}
-            onChange={(e) => setSolutionName(e.target.value)}
-            placeholder="Untitled Solution"
-            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[110px] max-w-[220px] truncate"
-          />
+          <button
+            type="button"
+            onClick={() => setDetailsModalMode('edit')}
+            title={
+              solutionDescription?.trim()
+                ? `${solutionName || 'Untitled Solution'} — ${solutionDescription.trim()} (Click to edit details)`
+                : 'Click to edit solution name & description'
+            }
+            className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[240px]"
+          >
+            <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+              {solutionName?.trim() || 'Untitled Solution'}
+            </span>
+            <Pencil
+              size={12}
+              className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+            />
+          </button>
 
           {isDirty && (
             <span
@@ -1056,11 +1114,13 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
           </button>
 
           <BuilderSaveButton
-            onClick={handleSaveBlueprint}
+            onClick={() => handleSaveBlueprint()}
             hasChanges={isDirty}
             isSaving={isSaving}
             variant="secondary"
           />
+
+          <StudioLifecycleToolbar lifecycle={solutionLifecycle} />
 
           <button
             type="button"
@@ -1456,6 +1516,37 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
+
+      <StudioArtifactDetailsModal
+        isOpen={detailsModalMode !== null || detailsGuard.isGuardOpen}
+        mode={detailsModalMode === 'create' && !detailsGuard.isGuardOpen ? 'create' : 'edit'}
+        artifactType="Solution"
+        icon={Boxes}
+        name={solutionName}
+        description={solutionDescription}
+        promptMessage={detailsGuard.isGuardOpen ? detailsGuard.guardPromptMessage : null}
+        onConfirm={(vals) => {
+          const wasGuard = detailsGuard.isGuardOpen;
+          setSolutionName(vals.name);
+          setSolutionDescription(vals.description);
+          setIsDirty(true);
+          setDetailsModalMode(null);
+          if (wasGuard) {
+            detailsGuard.handleGuardConfirm(vals);
+          }
+        }}
+        onCancel={() => {
+          if (detailsGuard.isGuardOpen) {
+            detailsGuard.handleGuardClose();
+            return;
+          }
+          const wasCreate = detailsModalMode === 'create';
+          setDetailsModalMode(null);
+          if (wasCreate) {
+            exitStudio();
+          }
+        }}
+      />
     </div>
     </BuilderOverlayShell>
   );

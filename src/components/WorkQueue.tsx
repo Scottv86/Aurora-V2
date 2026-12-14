@@ -432,7 +432,7 @@ export const WorkQueue: React.FC<WorkQueueProps> = ({
                     {aiRecommendedCaseId === c.id && (
                       <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded-md w-fit">
                         <Sparkles size={10} />
-                        <span>AI Top Recommendation</span>
+                        <span>Recommended Next</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-1">
@@ -656,7 +656,7 @@ export const WorkQueue: React.FC<WorkQueueProps> = ({
           <div className="flex items-center gap-1.5">
             {aiRecommendedCaseId === c.id && (
               <span className="text-[9px] font-black uppercase text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded flex items-center gap-1">
-                <Sparkles size={10} /> AI Top
+                <Sparkles size={10} /> Next Best
               </span>
             )}
             <span className={cn("text-[10px] font-bold px-1.5 py-0.2 rounded border", getPriorityBadge(c.priority))}>

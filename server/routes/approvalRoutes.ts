@@ -528,20 +528,42 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
       return res.status(400).json({ error: 'Decision must be APPROVE or REJECT' });
     }
 
-    // Enforce centralized Role Builder workflow approval policies for non-admins
+    // Parse category and sourceId first so we can verify real DB monetary amounts
+    const cat = (category || id.split('_')[0]).toUpperCase();
+    const targetId = sourceId || (id.includes('_') ? id.slice(id.indexOf('_') + 1) : id);
+
+    // Enforce centralized Role Studio workflow approval policies for non-admins
     const reqUser: any = req.user;
     const rawRole = String(reqUser?.role || reqUser?.roleId || '').toLowerCase();
     const isAdminUser = Boolean(reqUser?.isSuperAdmin || rawRole.includes('admin') || rawRole.includes('owner'));
     const wfPolicy = reqUser?.effectivePolicies?.workflowPolicies;
-    if (!isAdminUser && wfPolicy && reqUser?.permissionGroupIds?.length > 0) {
-      if (wfPolicy.canApprove === false && (wfPolicy.maxApprovalAmount !== undefined || wfPolicy.allowedWorkflowIds?.length > 0 || wfPolicy.allowedQueueIds?.length > 0)) {
+    if (!isAdminUser) {
+      // If user has explicit workflow policies and cannot approve, block
+      if (wfPolicy && wfPolicy.canApprove === false) {
         return res.status(403).json({ error: 'Forbidden: Your role does not have workflow approval authority.' });
       }
-      if (decision === 'APPROVE' && typeof wfPolicy.maxApprovalAmount === 'number') {
-        const reqAmount = typeof req.body.amount === 'number' ? req.body.amount : Number(req.body.amount);
-        if (!Number.isNaN(reqAmount) && reqAmount > wfPolicy.maxApprovalAmount) {
+      if (decision === 'APPROVE' && wfPolicy && typeof wfPolicy.maxApprovalAmount === 'number') {
+        // Resolve authoritative monetary amount from the database rather than trusting req.body.amount
+        let dbAmount: number | null = null;
+        if (cat === 'INVOICE') {
+          const inv: any = await db.invoice.findUnique({ where: { id: targetId } }).catch(() => null);
+          const rawAmt = inv?.totalAmount ?? inv?.amount ?? inv?.total;
+          if (rawAmt !== undefined && rawAmt !== null) dbAmount = Number(rawAmt);
+        } else if (cat === 'WORKFLOW') {
+          const rec: any = await db.record.findUnique({ where: { id: targetId } }).catch(() => null);
+          const d = (rec?.data as any) || {};
+          const rawAmt = d.totalAmount ?? d.amount ?? d.total ?? d.value ?? d.budget ?? d.cost;
+          if (rawAmt !== undefined && rawAmt !== null) dbAmount = Number(rawAmt);
+        } else if (cat === 'REQUEST') {
+          const empReq: any = await db.employeeRequest.findUnique({ where: { id: targetId } }).catch(() => null);
+          const rawAmt = empReq?.amount ?? empReq?.cost ?? (empReq?.metadata as any)?.amount;
+          if (rawAmt !== undefined && rawAmt !== null) dbAmount = Number(rawAmt);
+        }
+        const fallbackBodyAmount = req.body.amount !== undefined ? Number(req.body.amount) : NaN;
+        const effectiveAmount = dbAmount !== null && !Number.isNaN(dbAmount) ? dbAmount : fallbackBodyAmount;
+        if (!Number.isNaN(effectiveAmount) && effectiveAmount > wfPolicy.maxApprovalAmount) {
           return res.status(403).json({
-            error: `Forbidden: Approval amount ($${reqAmount.toLocaleString()}) exceeds your role limit ($${wfPolicy.maxApprovalAmount.toLocaleString()}).`,
+            error: `Forbidden: Approval amount ($${effectiveAmount.toLocaleString()}) exceeds your role limit ($${wfPolicy.maxApprovalAmount.toLocaleString()}).`,
             maxApprovalAmount: wfPolicy.maxApprovalAmount,
           });
         }
@@ -553,10 +575,6 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
     const digitalSignature = crypto.createHash('sha256')
       .update(`${tenantId}:${id}:${decision}:${actorId}:${Date.now()}`)
       .digest('hex');
-
-    // Parse category and sourceId
-    const cat = (category || id.split('_')[0]).toUpperCase();
-    const targetId = sourceId || (id.includes('_') ? id.slice(id.indexOf('_') + 1) : id);
 
     let resultPayload: any = { success: true, decision, digitalSignature };
 
@@ -668,26 +686,89 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
       });
       resultPayload.rma = updated;
     } else if (cat === 'WORKFLOW') {
-      const record = await db.record.findUnique({
-        where: { id: targetId }
+      const record = await db.record.findFirst({
+        where: { id: targetId, tenantId },
+        include: { module: true }
       });
       if (record) {
-        const wfState = ((record.workflowState as any) || {});
+        const wfState = ((record.workflowState as any) || { history: [] });
         const currentApprovals = Array.isArray(wfState.approvals) ? [...wfState.approvals, actorEmail] : [actorEmail];
         const requiredQuorum = wfState.quorumRequired || 1;
-
         const isFullyApproved = decision === 'APPROVE' && currentApprovals.length >= requiredQuorum;
+        const isRejected = decision === 'REJECT';
+
+        let nextWorkflowState: any = {
+          ...wfState,
+          approvals: currentApprovals,
+          status: isFullyApproved ? 'COMPLETED' : (isRejected ? 'REJECTED' : 'WAITING_APPROVAL'),
+          lastDecision: { decision, actor: actorEmail, notes, at: new Date().toISOString() }
+        };
+        let nextStatus = isFullyApproved ? 'Active' : (isRejected ? 'Rejected' : 'Pending Approval');
+
+        // Resume WorkflowEngine if the approval reached a terminal decision
+        if (isFullyApproved || isRejected) {
+          try {
+            const { WorkflowEngine } = await import('../services/workflowEngine');
+            const standaloneWf = await db.workflow.findFirst({
+              where: { tenantId, moduleId: record.moduleId, status: 'PUBLISHED' },
+              orderBy: { updatedAt: 'desc' }
+            });
+            const modCfg = (record.module?.config as any) || {};
+            const wfDef = standaloneWf
+              ? { id: standaloneWf.id, name: standaloneWf.name, nodes: (standaloneWf.nodes as any[]) || [], edges: (standaloneWf.edges as any[]) || [] }
+              : (modCfg.workflow || (Array.isArray(modCfg.workflows) ? modCfg.workflows[0] : null));
+
+            if (wfDef && Array.isArray(wfDef.nodes) && Array.isArray(wfDef.edges)) {
+              const outgoing = wfDef.edges.filter((e: any) => e.source === wfState.currentNodeId);
+              const matchKeyword = isFullyApproved ? 'approv' : 'reject';
+              const matchedEdge = outgoing.find((e: any) =>
+                String(e.label || e.actionButtonLabel || e.condition || '').toLowerCase().includes(matchKeyword)
+              ) || (isFullyApproved ? outgoing[0] : undefined);
+
+              if (matchedEdge?.target) {
+                const resumeState = {
+                  ...nextWorkflowState,
+                  currentNodeId: matchedEdge.target,
+                  activeNodeIds: [matchedEdge.target],
+                  history: [
+                    ...(Array.isArray(wfState.history) ? wfState.history : []),
+                    {
+                      nodeId: matchedEdge.target,
+                      timestamp: new Date().toISOString(),
+                      action: isFullyApproved ? 'Approved' : 'Rejected',
+                      triggeredBy: actorEmail,
+                      overrideReason: notes || undefined
+                    }
+                  ]
+                };
+                const evaluated = await WorkflowEngine.evaluate(
+                  {
+                    id: record.id,
+                    tenantId: record.tenantId,
+                    moduleId: record.moduleId,
+                    status: record.status,
+                    approvalDecision: isFullyApproved ? 'APPROVED' : 'REJECTED',
+                    ...((record.data as Record<string, any>) || {})
+                  },
+                  wfDef,
+                  resumeState,
+                  (record.module?.layout as any[]) || []
+                );
+                nextWorkflowState = evaluated;
+                const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+                if (finalNode?.name) nextStatus = finalNode.name;
+              }
+            }
+          } catch (resumeErr) {
+            console.error('[ApprovalRoutes] Failed to resume WorkflowEngine on approval decision:', resumeErr);
+          }
+        }
 
         const updated = await db.record.update({
-          where: { id: targetId },
+          where: { id: record.id },
           data: {
-            status: isFullyApproved ? 'Active' : (decision === 'REJECT' ? 'Rejected' : 'Pending Approval'),
-            workflowState: {
-              ...wfState,
-              approvals: currentApprovals,
-              status: isFullyApproved ? 'COMPLETED' : (decision === 'REJECT' ? 'REJECTED' : 'PENDING'),
-              lastDecision: { decision, actor: actorEmail, notes, at: new Date().toISOString() }
-            }
+            status: nextStatus,
+            workflowState: nextWorkflowState
           }
         });
         resultPayload.record = updated;

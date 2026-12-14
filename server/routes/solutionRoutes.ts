@@ -778,17 +778,19 @@ router.post('/:id/preflight', async (req: TenantRequest, res) => {
     }> = [];
 
     try {
-      const [existingModules, existingForms, existingWorkflows, existingRoles] = await Promise.all([
+      const [existingModules, existingForms, existingWorkflows, existingRoles, existingAutomations] = await Promise.all([
         (db as any).module?.findMany({ where: { tenantId }, select: { id: true, name: true, config: true } }).catch(() => []) || [],
         (db as any).form?.findMany({ where: { tenantId }, select: { id: true, name: true } }).catch(() => []) || [],
         (db as any).workflow?.findMany({ where: { tenantId }, select: { id: true, name: true, nodes: true } }).catch(() => []) || [],
         (db as any).permissionGroup?.findMany({ where: { tenantId }, select: { id: true, name: true } }).catch(() => []) || [],
+        (db as any).automation?.findMany({ where: { tenantId }, select: { id: true, name: true, actions: true } }).catch(() => []) || [],
       ]);
 
       const modByName = new Map<string, any>((existingModules || []).map((m: any) => [String(m.name || '').toLowerCase(), m]));
       const formNames = new Set((existingForms || []).map((f: any) => String(f.name || '').toLowerCase()));
       const wfByName = new Map<string, any>((existingWorkflows || []).map((w: any) => [String(w.name || '').toLowerCase(), w]));
       const roleNames = new Set((existingRoles || []).map((r: any) => String(r.name || '').toLowerCase()));
+      const autByName = new Map<string, any>((existingAutomations || []).map((a: any) => [String(a.name || '').toLowerCase(), a]));
 
       for (const art of artifacts) {
         const lower = String(art.name || '').toLowerCase();
@@ -835,6 +837,17 @@ router.post('/:id/preflight', async (req: TenantRequest, res) => {
             type: art.type,
             changeType: 'MODIFIED',
             summary: `Updates live workflow (${liveCount} → ${draftCount} stages)`,
+          });
+        } else if (art.type === 'AUTOMATION' && autByName.has(lower)) {
+          const liveAut = autByName.get(lower);
+          const liveSteps = Array.isArray(liveAut?.actions) ? liveAut.actions.length : 0;
+          const draftSteps = Array.isArray(art.content?.actions) ? art.content.actions.length : 0;
+          diffItems.push({
+            id: art.id,
+            name: art.name,
+            type: art.type,
+            changeType: 'MODIFIED',
+            summary: `Updates live automation (${liveSteps} → ${draftSteps} steps)`,
           });
         } else if ((art.type === 'FORM' && formNames.has(lower)) || (art.type === 'PERMISSION' && roleNames.has(lower))) {
           diffItems.push({
@@ -1255,9 +1268,13 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
             where: { id: `role_${rArt.id}` },
             update: {
               name: rArt.name,
+              slug: rc.slug || rArt.slug || `role-${rArt.id}`,
               description: rArt.description || rc.description || '',
               type: rc.type || 'SOLUTION',
               status: 'ACTIVE',
+              icon: rc.icon || 'Shield',
+              color: rc.color || '#4f46e5',
+              parentGroupId: rc.parentGroupId || null,
               capabilities: rc.capabilities || [],
               modulePolicies: remappedModulePolicies,
               workflowPolicies: rc.workflowPolicies || {},
@@ -1272,6 +1289,9 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               description: rArt.description || rc.description || '',
               type: rc.type || 'SOLUTION',
               status: 'ACTIVE',
+              icon: rc.icon || 'Shield',
+              color: rc.color || '#4f46e5',
+              parentGroupId: rc.parentGroupId || null,
               capabilities: rc.capabilities || [],
               modulePolicies: remappedModulePolicies,
               workflowPolicies: rc.workflowPolicies || {},
@@ -1923,29 +1943,36 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
           : null;
         const autModel: any = (db as any).automation || globalPrisma.automation;
         if (autModel) {
+          const liveAutId = `aut_${autArt.id}`;
+          const isActiveVal = autContent.isActive !== undefined ? Boolean(autContent.isActive) : true;
           await autModel.upsert({
-            where: { id: `aut_${autArt.id}` },
+            where: { id: liveAutId },
             update: {
               name: autArt.name,
               moduleId: resolvedModId,
               description: autArt.description || autContent.description,
+              conditions: autContent.conditions ?? null,
+              inputs: autContent.inputs || {},
               actions: autContent.actions || [],
               triggers: autContent.triggers || [],
-              isActive: true,
+              isActive: isActiveVal,
               status: 'PUBLISHED'
             },
             create: {
-              id: `aut_${autArt.id}`,
+              id: liveAutId,
               tenantId,
               moduleId: resolvedModId,
               name: autArt.name,
               description: autArt.description || autContent.description || 'Automation pipeline provisioned by Solution Builder',
+              conditions: autContent.conditions ?? null,
+              inputs: autContent.inputs || {},
               actions: autContent.actions || [],
               triggers: autContent.triggers || [],
-              isActive: true,
+              isActive: isActiveVal,
               status: 'PUBLISHED'
             }
           });
+          draftToLiveId.set(autArt.id, liveAutId);
           provisionedResources.push(`Automation Pipeline: ${autArt.name}`);
         }
       } catch (e) {
@@ -2048,7 +2075,7 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
       }
     }
 
-    // 13. Provision Work Queues (Tenant Workspace Queues — remapping moduleId & moduleIds)
+    // 13. Provision Work Queues (Dedicated work_queues table with legacy workspaceSettings fallback)
     const queueArtifacts = artifacts.filter((a: any) => a.type === 'QUEUE');
     if (queueArtifacts.length > 0) {
       try {
@@ -2058,6 +2085,7 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
         });
         const currentSettings = (tenantRecord?.workspaceSettings as any) || {};
         const existingQueues: any[] = Array.isArray(currentSettings.queues) ? [...currentSettings.queues] : [];
+        let useLegacyFallback = false;
 
         for (const qArt of queueArtifacts) {
           const qContent = qArt.content || {};
@@ -2066,38 +2094,90 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
           const resolvedModIds = Array.isArray(qContent.moduleIds)
             ? qContent.moduleIds.map((mid: string) => draftToLiveId.get(mid) || mid)
             : (resolvedModId ? [resolvedModId] : []);
-          const newQueue = {
-            id: `queue_${qArt.id}`,
-            name: qArt.name,
-            description: qArt.description || qContent.description || 'Work queue provisioned by Solution Builder',
-            moduleId: resolvedModId,
-            moduleIds: resolvedModIds,
-            isUnifiedQueue: Boolean(qContent.isUnifiedQueue),
-            queueConfig: qContent.queueConfig || {},
-            columns: qContent.queueConfig?.columns || qContent.columns || [],
-            conditions: qContent.queueConfig?.conditions || qContent.conditions || { rules: [] },
-            slaConfig: qContent.slaConfig || (qContent.queueConfig?.slaMinutes ? { slaMinutes: qContent.queueConfig.slaMinutes } : null),
-            createdAt: new Date().toISOString()
+          const queueSlug = (qContent.slug || qArt.name || qArt.id)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || `queue-${qArt.id}`;
+          const normalizedQueueConfig = {
+            ...(qContent.queueConfig || {}),
+            columns: qContent.queueConfig?.columns || qContent.columns || ['id', 'title', 'status', 'priority', 'assigneeId', 'createdAt'],
+            conditions: Array.isArray(qContent.queueConfig?.conditions)
+              ? { type: 'group', logicalOperator: 'AND', rules: qContent.queueConfig.conditions }
+              : (qContent.queueConfig?.conditions || { type: 'group', logicalOperator: 'AND', rules: [] }),
+            slaMinutes: qContent.queueConfig?.slaMinutes ?? qContent.slaMinutes ?? undefined,
+            slaWarningPercent: qContent.queueConfig?.slaWarningPercent ?? 75,
           };
 
-          const qIndex = existingQueues.findIndex(q => q.id === newQueue.id);
-          if (qIndex >= 0) {
-            existingQueues[qIndex] = { ...existingQueues[qIndex], ...newQueue };
-          } else {
-            existingQueues.push(newQueue);
+          const newQueue = {
+            id: `queue_${qArt.id}`,
+            tenantId,
+            name: qArt.name,
+            slug: queueSlug,
+            description: qArt.description || qContent.description || 'Work queue provisioned by Solution Studio',
+            iconName: qContent.iconName || 'ListOrdered',
+            isGlobal: true,
+            isUnifiedQueue: Boolean(qContent.isUnifiedQueue || resolvedModIds.length > 1),
+            moduleId: resolvedModId || null,
+            moduleIds: resolvedModIds,
+            routingStrategy: qContent.routingStrategy || 'MANUAL',
+            assignedTeamIds: Array.isArray(qContent.assignedTeamIds) ? qContent.assignedTeamIds : [],
+            allowedRoleIds: Array.isArray(qContent.allowedRoleIds) ? qContent.allowedRoleIds : [],
+            includeRoutedRecords: qContent.includeRoutedRecords !== undefined ? Boolean(qContent.includeRoutedRecords) : true,
+            queueConfig: normalizedQueueConfig,
+            status: qContent.status || 'PUBLISHED',
+          };
+
+          if (!useLegacyFallback) {
+            try {
+              await globalPrisma.workQueue.upsert({
+                where: { id: newQueue.id },
+                update: {
+                  name: newQueue.name,
+                  description: newQueue.description,
+                  iconName: newQueue.iconName,
+                  isUnifiedQueue: newQueue.isUnifiedQueue,
+                  moduleId: newQueue.moduleId,
+                  moduleIds: newQueue.moduleIds,
+                  routingStrategy: newQueue.routingStrategy,
+                  assignedTeamIds: newQueue.assignedTeamIds,
+                  allowedRoleIds: newQueue.allowedRoleIds,
+                  includeRoutedRecords: newQueue.includeRoutedRecords,
+                  queueConfig: newQueue.queueConfig,
+                  status: newQueue.status,
+                },
+                create: newQueue,
+              });
+            } catch (wqErr: any) {
+              if (wqErr?.code === 'P2021') {
+                useLegacyFallback = true;
+              } else {
+                throw wqErr;
+              }
+            }
+          }
+
+          if (useLegacyFallback) {
+            const qIndex = existingQueues.findIndex(q => q.id === newQueue.id);
+            if (qIndex >= 0) {
+              existingQueues[qIndex] = { ...existingQueues[qIndex], ...newQueue };
+            } else {
+              existingQueues.push({ ...newQueue, createdAt: new Date().toISOString() });
+            }
           }
           provisionedResources.push(`Work Queue: ${qArt.name}`);
         }
 
-        await globalPrisma.tenant.update({
-          where: { id: tenantId },
-          data: {
-            workspaceSettings: {
-              ...currentSettings,
-              queues: existingQueues
+        if (useLegacyFallback) {
+          await globalPrisma.tenant.update({
+            where: { id: tenantId },
+            data: {
+              workspaceSettings: {
+                ...currentSettings,
+                queues: existingQueues
+              }
             }
-          }
-        });
+          });
+        }
       } catch (e) {
         console.warn(`[SolutionDeployer] Queue provisioning error:`, e);
       }
@@ -2161,37 +2241,108 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
             : [];
           for (const iArt of integrationArtifacts) {
             const ic = iArt.content || {};
-            const resolvedTarget = ic.targetEntity ? (draftToLiveId.get(ic.targetEntity) || ic.targetEntity) : (iArt.linkedModuleId ? (draftToLiveId.get(iArt.linkedModuleId) || iArt.linkedModuleId) : null);
-            // If linked to a real active TenantConnector and connectorMapping table exists, upsert real mapping
-            if (ic.connectorId && (db as any).connectorMapping) {
-              try {
-                await (db as any).connectorMapping.upsert({
-                  where: { id: `cmap_${iArt.id}` },
-                  update: {
-                    connectorId: ic.connectorId,
-                    moduleId: resolvedTarget,
-                    sourceEntity: ic.sourceEntity || iArt.name,
-                    targetEntity: resolvedTarget || '',
-                    fieldMappings: ic.fieldMappings || {},
-                  },
-                  create: {
-                    id: `cmap_${iArt.id}`,
+            const resolvedTarget = ic.targetEntity
+              ? (draftToLiveId.get(ic.targetEntity) || ic.targetEntity)
+              : (iArt.linkedModuleId ? (draftToLiveId.get(iArt.linkedModuleId) || iArt.linkedModuleId) : null);
+
+            // 1. Provision or activate a real NexusConnector & TenantConnector
+            let provisionedConnectorId: string | null = ic.connectorId || null;
+            try {
+              if (provisionedConnectorId) {
+                const existingConn = await globalPrisma.nexusConnector.findUnique({
+                  where: { id: provisionedConnectorId },
+                });
+                if (!existingConn || (existingConn.tenantId !== null && existingConn.tenantId !== tenantId)) {
+                  provisionedConnectorId = null;
+                }
+              }
+
+              if (!provisionedConnectorId && (ic.endpointUrl || ic.config?.url || ic.provider)) {
+                const safeCfg: Record<string, any> = {
+                  ...(ic.config && typeof ic.config === 'object' ? ic.config : {}),
+                  url: ic.config?.url || ic.endpointUrl || '',
+                  method: ic.config?.method || ic.method || 'POST',
+                  auth: ic.config?.auth || (ic.authType ? { type: ic.authType } : { type: 'bearer' }),
+                  version: ic.config?.version || '1.0.0',
+                  retryPolicy: ic.config?.retryPolicy || { maxRetries: 2, timeoutMs: 15000 },
+                };
+                delete safeCfg.edgeFunctionLogic;
+
+                const createdConn = await globalPrisma.nexusConnector.create({
+                  data: {
+                    name: iArt.name,
+                    icon: ic.icon || 'Plug',
+                    category: ic.category || ic.provider || 'Solution Integration',
+                    edgeFunctionUrl: '/api/nexus-proxy/execute',
+                    ioSchema: ic.ioSchema || { inputs: [], outputs: [], config: [] },
+                    config: safeCfg,
+                    isCustom: true,
                     tenantId,
-                    connectorId: ic.connectorId,
-                    moduleId: resolvedTarget,
-                    sourceEntity: ic.sourceEntity || iArt.name,
-                    targetEntity: resolvedTarget || '',
-                    fieldMappings: ic.fieldMappings || {},
                   },
                 });
-              } catch {}
+                provisionedConnectorId = createdConn.id;
+              }
+
+              if (provisionedConnectorId) {
+                await db.tenantConnector.upsert({
+                  where: {
+                    tenantId_connectorId: { tenantId, connectorId: provisionedConnectorId },
+                  },
+                  update: { isActive: true },
+                  create: {
+                    tenantId,
+                    connectorId: provisionedConnectorId,
+                    isActive: true,
+                    displayName: iArt.name,
+                  },
+                });
+
+                // 2. Persist real connectorMappings onto the target module's config
+                const mappingDict =
+                  ic.connectorMappings?.[provisionedConnectorId] ||
+                  ic.fieldMappings ||
+                  null;
+                if (resolvedTarget && mappingDict && typeof mappingDict === 'object' && Object.keys(mappingDict).length > 0) {
+                  const targetMod = await db.module.findUnique({ where: { id: resolvedTarget } });
+                  if (targetMod) {
+                    const modCfg: any = (targetMod.config && typeof targetMod.config === 'object')
+                      ? { ...(targetMod.config as any) }
+                      : {};
+                    modCfg.connectorMappings = {
+                      ...(modCfg.connectorMappings || {}),
+                      [provisionedConnectorId]: mappingDict,
+                    };
+                    await db.module.update({
+                      where: { id: resolvedTarget },
+                      data: { config: modCfg },
+                    });
+                  }
+                }
+              }
+
+              // 3. Provision Outbound WebhookSubscription if specified
+              if (ic.webhook?.url) {
+                await globalPrisma.webhookSubscription.create({
+                  data: {
+                    tenantId,
+                    name: ic.webhook.name || `${iArt.name} Webhook`,
+                    url: String(ic.webhook.url),
+                    eventTypes: Array.isArray(ic.webhook.eventTypes) ? ic.webhook.eventTypes : ['record.created'],
+                    isActive: true,
+                  },
+                }).catch(() => {});
+              }
+            } catch (provErr) {
+              console.warn(`[SolutionDeployer] Connector provisioning warning for ${iArt.name}:`, provErr);
             }
+
             const entry = {
               id: `int_${iArt.id}`,
               solutionId: id,
               name: iArt.name,
+              connectorId: provisionedConnectorId,
               isSharedCore: Boolean(iArt.isSharedCore),
-              config: { ...ic, targetEntity: resolvedTarget || ic.targetEntity },
+              config: { ...ic, connectorId: provisionedConnectorId, targetEntity: resolvedTarget || ic.targetEntity },
               updatedAt: new Date().toISOString()
             };
             const idx = solutionIntegrations.findIndex((x) => x.id === entry.id);

@@ -30,6 +30,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { PageLoader } from '../UI/PageLoader';
 import { AuroraModal } from '../UI/AuroraModal';
+import { StudioDeviceFrame } from '../Builders/Common/StudioDeviceFrame';
 
 interface ModulePreviewModalProps {
   isOpen: boolean;
@@ -880,14 +881,20 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
               {isLoadingActual ? (
                 <PageLoader variant="panel" label="Loading sandbox snapshot..." className="flex-1" />
               ) : (
-                <div
-                  className={cn(
-                    'h-full flex flex-col overflow-hidden transition-all duration-200 bg-white dark:bg-zinc-950',
-                    viewport === 'desktop' && 'w-full',
-                    viewport === 'tablet' && 'w-[768px] max-w-full my-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl',
-                    viewport === 'mobile' && 'w-[390px] max-w-full my-4 rounded-[2rem] border-4 border-zinc-300 dark:border-zinc-700 shadow-2xl'
-                  )}
+                <StudioDeviceFrame
+                  viewport={viewport}
+                  mode="preview"
+                  desktopClassName="w-full h-full flex flex-col overflow-hidden"
+                  tabletClassName="my-4 h-[calc(100%-2rem)] flex flex-col gap-3"
+                  mobileClassName="my-4 h-[calc(100%-2rem)] flex flex-col gap-2.5"
                 >
+                  <div
+                    className={cn(
+                      'flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-zinc-950',
+                      viewport !== 'desktop' &&
+                        'rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xs'
+                    )}
+                  >
                   {surface === 'public_form' && activePublicForm ? (
                     <div className="flex-1 overflow-y-auto p-6 sm:p-10 bg-zinc-50 dark:bg-zinc-950 custom-scrollbar flex flex-col items-center">
                       <div className="w-full max-w-2xl">
@@ -938,7 +945,8 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
                       />
                     </div>
                   )}
-                </div>
+                  </div>
+                </StudioDeviceFrame>
               )}
             </div>
     </AuroraModal>

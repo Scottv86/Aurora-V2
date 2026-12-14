@@ -66,6 +66,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
   const [draftConnectorMappings, setDraftConnectorMappings] = useState<
     Record<string, Record<string, string>>
   >({});
+  const [draftDataPopulationRules, setDraftDataPopulationRules] = useState<any[]>([]);
 
   useEffect(() => {
     if (!activeArtifact) {
@@ -85,12 +86,15 @@ export const SolutionBuilderModalHost: React.FC = () => {
               description: activeArtifact.description || '',
               triggers: content.triggers || [],
               actions: content.actions || [],
+              conditions: content.conditions || null,
+              inputs: content.inputs || {},
               isActive: content.isActive ?? true,
             },
           ];
       setDraftAutomations(list);
     } else if (normType === 'INTEGRATION') {
       setDraftConnectorMappings(activeArtifact.content?.connectorMappings || {});
+      setDraftDataPopulationRules(activeArtifact.content?.dataPopulationRules || []);
     }
   }, [activeArtifact?.id]);
 
@@ -171,6 +175,9 @@ export const SolutionBuilderModalHost: React.FC = () => {
         ...(activeArtifact.content || {}),
         triggers: primary?.triggers || [],
         actions: primary?.actions || [],
+        conditions: primary?.conditions ?? null,
+        inputs: primary?.inputs || {},
+        isActive: primary?.isActive ?? true,
         automations: draftAutomations,
       },
       primary?.description
@@ -183,6 +190,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
     commitDraftUpdate(activeArtifact.name, {
       ...(activeArtifact.content || {}),
       connectorMappings: draftConnectorMappings,
+      dataPopulationRules: draftDataPopulationRules,
     });
     toast.success(`Integration "${activeArtifact.name}" saved to Solution draft.`);
     closeBuilderModal();
@@ -247,6 +255,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
           <WorkflowBuilder
             key={activeArtifact.id}
             draftMode
+            embedded
             builderContext={builderContext}
             initialWorkflow={{
               ...(activeArtifact.content || {}),
@@ -329,6 +338,8 @@ export const SolutionBuilderModalHost: React.FC = () => {
             moduleId={activeArtifact.linkedModuleId}
             fields={draftModuleFields}
             automations={draftAutomations}
+            draftMode
+            onDirtyChange={setIsModalDirty}
             setAutomations={(updater) => {
               setIsModalDirty(true);
               setDraftAutomations(updater);
@@ -381,6 +392,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
           <QueueBuilder
             key={activeArtifact.id}
             draftMode
+            hostManagedDetails={true}
             initialQueue={{
               ...(activeArtifact.content || {}),
               id: activeArtifact.id,
@@ -505,6 +517,11 @@ export const SolutionBuilderModalHost: React.FC = () => {
             setConnectorMappings={(updater) => {
               setIsModalDirty(true);
               setDraftConnectorMappings(updater);
+            }}
+            dataPopulationRules={draftDataPopulationRules}
+            setDataPopulationRules={(updater) => {
+              setIsModalDirty(true);
+              setDraftDataPopulationRules(updater);
             }}
           />
         );

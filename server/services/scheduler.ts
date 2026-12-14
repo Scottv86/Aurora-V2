@@ -74,6 +74,14 @@ export class AutomationScheduler {
       await DedupeService.checkScheduledDedupe();
     }
 
+    // Process due jobs in DurableJobQueue every minute
+    try {
+      const { DurableJobQueue } = await import('./durableJobQueue');
+      await DurableJobQueue.processDueJobs();
+    } catch (dqErr) {
+      console.error('[Scheduler] DurableJobQueue processing error:', dqErr);
+    }
+
     // Fetch and execute active Antigravity scheduled tasks
     try {
       const chatScheduledTasks = await (globalPrisma as any).antigravityScheduledTask.findMany({
@@ -399,7 +407,16 @@ export class AutomationScheduler {
         if (!wfState || !Array.isArray(wfState.history) || wfState.history.length === 0) continue;
 
         const modConfig = (record.module?.config || {}) as any;
-        const workflow = modConfig.workflow || (Array.isArray(modConfig.workflows) ? modConfig.workflows[0] : null);
+        let workflow = modConfig.workflow || (Array.isArray(modConfig.workflows) ? modConfig.workflows[0] : null);
+        if (!workflow || !Array.isArray(workflow.nodes)) {
+          const standaloneWf = await globalPrisma.workflow.findFirst({
+            where: { tenantId: record.tenantId, moduleId: record.moduleId, status: 'PUBLISHED' },
+            orderBy: { updatedAt: 'desc' }
+          });
+          if (standaloneWf) {
+            workflow = { id: standaloneWf.id, name: standaloneWf.name, nodes: (standaloneWf.nodes as any[]) || [], edges: (standaloneWf.edges as any[]) || [] };
+          }
+        }
         if (!workflow || !Array.isArray(workflow.nodes)) continue;
 
         const activeIds: string[] = Array.isArray(wfState.activeNodeIds)
@@ -408,7 +425,7 @@ export class AutomationScheduler {
 
         const dueEntryIndex = wfState.history.findIndex((h: any) =>
           activeIds.includes(h.nodeId) &&
-          h.result?.status === 'WAITING' &&
+          (h.result?.status === 'WAITING' || h.result?.status === 'WAITING_APPROVAL') &&
           h.result?.waitUntil &&
           new Date(h.result.waitUntil).getTime() <= now
         );
@@ -417,7 +434,7 @@ export class AutomationScheduler {
 
         const dueEntry = wfState.history[dueEntryIndex];
         const delayNode = workflow.nodes.find((n: any) => n.id === dueEntry.nodeId);
-        if (!delayNode || delayNode.type !== 'DELAY') continue;
+        if (!delayNode || (delayNode.type !== 'DELAY' && delayNode.type !== 'APPROVAL')) continue;
 
         const isSla = Boolean(dueEntry.result?.isSla);
         const breachAction = String(dueEntry.result?.breachAction || 'notify');

@@ -4,6 +4,8 @@ import {
   useSearchParams,
   useLocation } from 'react-router-dom';
 import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
+import { StudioLifecycleToolbar } from '../../components/Builders/Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { 
   Save,
   Plus,
@@ -927,6 +929,31 @@ export const NavigationSettingsPage = () => {
     }
   };
 
+  const menuLifecycle = useStudioLifecycle({
+    studioType: 'menu',
+    artifactId: `menu_${activeScope.type}_${activeScope.id || 'default'}`,
+    artifactName: navigationName || 'Workspace Menu',
+    isDirty,
+    getSnapshot: () => ({
+      navigationName,
+      layoutStyle,
+      showBreadcrumbs,
+      activeScope,
+      menuConfigState,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.navigationName) setNavigationName(snap.navigationName);
+      if (snap.layoutStyle) setLayoutStyle(snap.layoutStyle);
+      if (snap.showBreadcrumbs !== undefined) setShowBreadcrumbs(snap.showBreadcrumbs);
+      if (snap.menuConfigState) setMenuConfigState(snap.menuConfigState);
+      setIsDirty(true);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+  });
+
   if (loading) {
     return (
       <BuilderOverlayShell isOpen={isOverlayVisible} onBackdropClick={requestExitMenu} onEscape={requestExitMenu} onExitComplete={handleMenuExitComplete}>
@@ -1085,6 +1112,8 @@ export const NavigationSettingsPage = () => {
             hasChanges={isDirty}
             isSaving={saving}
           />
+
+          <StudioLifecycleToolbar lifecycle={menuLifecycle} />
 
           <button
             type="button"

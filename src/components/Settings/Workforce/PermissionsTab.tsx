@@ -35,21 +35,28 @@ export const PermissionsTab = ({ memberId, assignedGroups, onUpdate }: Permissio
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [effectivePerms, setEffectivePerms] = useState<EffectivePermissions | null>(null);
+  const [fullPolicySummary, setFullPolicySummary] = useState<any>(null);
   const [loadingPerms, setLoadingPerms] = useState(true);
 
   const fetchEffectivePerms = useCallback(async () => {
     if (!tenant?.id || !memberId) return;
     setLoadingPerms(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/members/${memberId}/effective-permissions`, {
-        headers: {
-          'Authorization': `Bearer ${session?.access_token}`,
-          'x-tenant-id': tenant.id
-        }
-      });
+      const headers = {
+        'Authorization': `Bearer ${session?.access_token}`,
+        'x-tenant-id': tenant.id
+      };
+      const [res, simRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/members/${memberId}/effective-permissions`, { headers }),
+        fetch(`${API_BASE_URL}/api/permissions/simulate-member/${memberId}`, { method: 'POST', headers }).catch((): null => null),
+      ]);
       if (!res.ok) throw new Error('Failed to load access summary');
       const data = await res.json();
       setEffectivePerms(data);
+      if (simRes && simRes.ok) {
+        const simData = await simRes.json();
+        setFullPolicySummary(simData?.effectivePolicies || null);
+      }
     } catch (err: any) {
       console.error(err);
       toast.error(err.message);
@@ -91,8 +98,8 @@ export const PermissionsTab = ({ memberId, assignedGroups, onUpdate }: Permissio
           <ConfigureCardHeader
             icon={<Shield size={16} />}
             tone="indigo"
-            title="Groups"
-            description="Groups determine what this member can see and do in the platform."
+            title="Assigned Roles"
+            description="Roles determine which Modules, Workflows, and AI features this person can access."
             actions={
               <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-xs font-medium text-zinc-600 dark:text-zinc-300 tabular-nums">
                 {assignedGroups.length} assigned
@@ -191,8 +198,8 @@ export const PermissionsTab = ({ memberId, assignedGroups, onUpdate }: Permissio
             <ConfigureCardHeader
               icon={<Fingerprint size={16} />}
               tone="indigo"
-              title="Permissions summary"
-              description="Effective access from assigned groups"
+              title="Effective access summary"
+              description="Combined permissions across all active roles"
             />
 
             {loadingPerms ? (
@@ -262,10 +269,36 @@ export const PermissionsTab = ({ memberId, assignedGroups, onUpdate }: Permissio
                   </div>
                 )}
 
+                {fullPolicySummary && (
+                  <div className="space-y-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Modules, Workflows &amp; AI
+                    </h4>
+                    <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                      <span>Governed Modules</span>
+                      <span className="font-mono font-semibold">{Object.keys(fullPolicySummary.modulePolicies || {}).length}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                      <span>Workflow Approvals</span>
+                      <span className="font-semibold">
+                        {fullPolicySummary.workflowPolicies?.canApprove
+                          ? fullPolicySummary.workflowPolicies?.maxApprovalAmount != null
+                            ? `Up to $${fullPolicySummary.workflowPolicies.maxApprovalAmount.toLocaleString()}`
+                            : 'Unlimited'
+                          : 'Not Allowed'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                      <span>AI Guardrail Overrides</span>
+                      <span className="font-mono font-semibold">{Object.keys(fullPolicySummary.aiPolicies || {}).length}</span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 rounded-lg flex items-start gap-2.5 border border-zinc-200/80 dark:border-zinc-800">
                   <Info className="text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" size={14} />
                   <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                    This summary shows all permissions for this member based on their assigned groups.
+                    This summary shows combined effective access across all active Roles assigned to this person.
                   </p>
                 </div>
               </div>

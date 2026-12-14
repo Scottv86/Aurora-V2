@@ -5,9 +5,14 @@ import { API_BASE_URL } from '../../config';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../../components/Builders/Common/StudioArtifactDetailsModal';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { AutomationsTab } from '../../components/Builder/AutomationsTab';
-import { Zap, Plus, Trash2, Search, X } from 'lucide-react';
+import { StudioAICopilotDrawer } from '../../components/Builders/Common/StudioAICopilotDrawer';
+import { Zap, Plus, Trash2, Search, X, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { TrashService } from '../../services/trashService';
 import { flattenFields } from '../../lib/utils';
@@ -29,7 +34,10 @@ export const AutomationsPage: React.FC = () => {
   const [isAutomationDirty, setIsAutomationDirty] = useState(false);
   const [isSavingRule, setIsSavingRule] = useState(false);
   const [ruleToDelete, setRuleToDelete] = useState<any | null>(null);
+  const [deleteImpactWarning, setDeleteImpactWarning] = useState<string | null>(null);
   const [isDeletingRule, setIsDeletingRule] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [showAICopilot, setShowAICopilot] = useState(false);
 
   const selectedRule = useMemo(
     () => automations.find(a => a.id === selectedRuleId) || null,
@@ -41,25 +49,29 @@ export const AutomationsPage: React.FC = () => {
     return targetMod ? flattenFields(targetMod.layout || []) : [];
   }, [modules, selectedRule?.moduleId]);
 
+  const authHeaders = () => ({
+    'x-tenant-id': tenant?.id || '',
+    ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+  });
+
   const fetchAutomations = async () => {
     if (!builderCache.has('automations_all')) setLoading(true);
+    setLoadError(null);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
       const res = await fetch(`${API_BASE_URL}/api/automations`, {
-        headers: {
-          'x-tenant-id': tenant.id || '',
-          'Authorization': `Bearer ${token}`
-        }
+        headers: authHeaders()
       });
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : [];
         setAutomations(list);
         builderCache.set('automations_all', list);
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        setLoadError(errBody.error || `Could not load automations (HTTP ${res.status}).`);
       }
-    } catch (err) {
-      console.error('Error fetching automations:', err);
-      toast.error('Failed to load automations');
+    } catch {
+      setLoadError('Unable to reach the server. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -67,27 +79,33 @@ export const AutomationsPage: React.FC = () => {
 
   useEffect(() => {
     fetchAutomations();
-  }, [tenant?.id]);
+  }, [tenant?.id, session?.access_token]);
 
-  // Sync deletions queued inside AutomationsTab back to the backend
+  // Sync deletions queued inside AutomationsTab back to the backend (with TrashService soft-delete)
   useEffect(() => {
     if (deletedAutomationIds.length === 0) return;
     const idsToDelete = [...deletedAutomationIds];
     setDeletedAutomationIds([]);
-    const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
     Promise.all(
-      idsToDelete.map(id =>
-        fetch(`${API_BASE_URL}/api/automations/${id}`, {
+      idsToDelete.map(async (id) => {
+        const res = await fetch(`${API_BASE_URL}/api/automations/${id}`, {
           method: 'DELETE',
-          headers: {
-            'x-tenant-id': tenant.id || '',
-            'Authorization': `Bearer ${token}`
-          }
-        })
-      )
+          headers: authHeaders()
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Failed to delete automation (HTTP ${res.status})`);
+        }
+      })
     )
-      .then(() => fetchAutomations())
-      .catch(err => console.error('Failed to delete automation:', err));
+      .then(() => {
+        toast.success('Automation deleted');
+        fetchAutomations();
+      })
+      .catch((err: any) => {
+        toast.error(err?.message || 'Failed to delete automation');
+        fetchAutomations();
+      });
   }, [deletedAutomationIds]);
 
   const handleCreateRule = () => {
@@ -111,19 +129,28 @@ export const AutomationsPage: React.FC = () => {
     setIsStudioOpen(true);
   };
 
-  const handleSaveRule = async (rule: any) => {
-    if (!rule?.name?.trim()) {
+  const automationDetailsGuard = useArtifactDetailsGuard('Automation', selectedRule?.name || '');
+
+  const handleSaveRule = async (rule: any, override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = automationDetailsGuard.ensureNamed('saving', (vals) => {
+        void handleSaveRule(rule, vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? rule?.name ?? '').trim();
+    const effectiveDescription = override?.description ?? rule?.description ?? '';
+    if (!effectiveName) {
       toast.error('Automation name is required');
       return;
     }
     setIsSavingRule(true);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
       const isNew = String(rule.id).startsWith('temp-') || rule.id === 'new';
       const url = isNew ? `${API_BASE_URL}/api/automations` : `${API_BASE_URL}/api/automations/${rule.id}`;
       const payload = {
-        name: rule.name.trim(),
-        description: rule.description || '',
+        name: effectiveName,
+        description: effectiveDescription,
         moduleId: rule.moduleId || null,
         inputs: rule.inputs || {},
         actions: rule.actions || [],
@@ -133,11 +160,7 @@ export const AutomationsPage: React.FC = () => {
       };
       const res = await fetch(url, {
         method: isNew ? 'POST' : 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-tenant-id': tenant.id || '',
-          'Authorization': `Bearer ${token}`
-        },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(payload)
       });
       if (!res.ok) {
@@ -160,17 +183,43 @@ export const AutomationsPage: React.FC = () => {
     }
   };
 
-  const handleDeleteRule = (id: string, e: React.MouseEvent) => {
+  const handleDeleteRule = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const rule = automations.find(a => a.id === id);
-    if (rule) setRuleToDelete(rule);
+    if (!rule) return;
+    setRuleToDelete(rule);
+    setDeleteImpactWarning(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/automations/${id}/impact`, { headers: authHeaders() });
+      if (res.ok) {
+        const imp = await res.json();
+        const parts: string[] = [];
+        if (imp.referencingWorkflows?.length > 0) {
+          parts.push(`referenced by ${imp.referencingWorkflows.length} workflow(s): ${imp.referencingWorkflows.map((w: any) => w.name).join(', ')}`);
+        }
+        if (imp.recentRunCount > 0) parts.push(`${imp.recentRunCount} recorded run(s)`);
+        if (parts.length > 0) {
+          setDeleteImpactWarning(`Warning: This automation is ${parts.join(' and ')}. Deleting it will stop those triggers.`);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
   };
 
   const confirmDeleteRule = async () => {
     if (!ruleToDelete) return;
     setIsDeletingRule(true);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
+      const res = await fetch(`${API_BASE_URL}/api/automations/${ruleToDelete.id}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || `Failed to delete automation (HTTP ${res.status})`);
+        return;
+      }
       await TrashService.softDelete({
         tenantId: tenant.id || '',
         token: session?.access_token,
@@ -179,23 +228,17 @@ export const AutomationsPage: React.FC = () => {
         title: ruleToDelete.name,
         subtitle: ruleToDelete.description || `Automation: ${ruleToDelete.name}`,
         payload: ruleToDelete
-      });
-      await fetch(`${API_BASE_URL}/api/automations/${ruleToDelete.id}`, {
-        method: 'DELETE',
-        headers: {
-          'x-tenant-id': tenant.id || '',
-          'Authorization': `Bearer ${token}`
-        }
       }).catch(() => {});
       if (selectedRuleId === ruleToDelete.id) {
         setSelectedRuleId(null);
         setIsStudioOpen(false);
       }
-      toast.success('Automation moved to Recycling Bin');
+      toast.success(`"${ruleToDelete.name}" moved to Trash`);
       setRuleToDelete(null);
+      setDeleteImpactWarning(null);
       fetchAutomations();
     } catch (err: any) {
-      toast.error(err?.message || 'Error deleting automation');
+      toast.error(err?.message || 'Network error while deleting automation');
     } finally {
       setIsDeletingRule(false);
     }
@@ -350,42 +393,108 @@ export const AutomationsPage: React.FC = () => {
             setIsStudioOpen(false);
             setIsAutomationDirty(false);
             setSelectedRuleId(null);
+            setShowAICopilot(false);
           }}
           isDirty={isAutomationDirty}
+          onSave={selectedRule ? () => handleSaveRule(selectedRule) : undefined}
+          isSaving={isSavingRule}
           onDiscardAndExit={() => {
             setIsAutomationDirty(false);
             setIsStudioOpen(false);
             setSelectedRuleId(null);
+            setShowAICopilot(false);
+            fetchAutomations();
           }}
           title={selectedRule ? selectedRule.name : 'New Automation'}
-          builderName="Automation Studio"
+          builderName="Automations Studio"
           builderIcon={Zap}
           backLabel="Back to Automations"
           builderContext={{ mode: 'global' }}
+          artifactDetails={
+            selectedRule
+              ? {
+                  artifactType: 'Automation',
+                  name: selectedRule.name || '',
+                  description: selectedRule.description || '',
+                  placeholder: 'Untitled Automation',
+                  promptOnLaunch: Boolean(
+                    isStudioOpen && String(selectedRule.id).startsWith('temp-')
+                  ),
+                  onCancelCreate: () => {
+                    const tempIdToRemove = selectedRule.id;
+                    setAutomations((prev) => prev.filter((a) => a.id !== tempIdToRemove));
+                    setIsStudioOpen(false);
+                    setIsAutomationDirty(false);
+                    setSelectedRuleId(null);
+                    setShowAICopilot(false);
+                  },
+                  onUpdate: ({ name: nextName, description: nextDesc }) => {
+                    setAutomations((prev) =>
+                      prev.map((a) =>
+                        a.id === selectedRule.id
+                          ? { ...a, name: nextName, description: nextDesc }
+                          : a
+                      )
+                    );
+                    setIsAutomationDirty(true);
+                  },
+                  externalOpen: automationDetailsGuard.isGuardOpen,
+                  externalPromptMessage: automationDetailsGuard.guardPromptMessage,
+                  onExternalConfirm: automationDetailsGuard.handleGuardConfirm,
+                  onExternalClose: automationDetailsGuard.handleGuardClose,
+                }
+              : undefined
+          }
         >
-          <div className="h-full w-full overflow-hidden">
-            <AutomationsTab
-              mode="global"
-              moduleId={selectedRule?.moduleId || undefined}
-              fields={activeFields}
-              automations={automations}
-              setAutomations={setAutomations}
-              deletedAutomationIds={deletedAutomationIds}
-              setDeletedAutomationIds={setDeletedAutomationIds}
-              initialSelectedRuleId={selectedRuleId}
-              onSaveRule={handleSaveRule}
-              isSaving={isSavingRule}
-              onDirtyChange={setIsAutomationDirty}
+          <div className="h-full w-full flex min-h-0 overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-hidden">
+              <AutomationsTab
+                mode="global"
+                moduleId={selectedRule?.moduleId || undefined}
+                fields={activeFields}
+                automations={automations}
+                setAutomations={setAutomations}
+                deletedAutomationIds={deletedAutomationIds}
+                setDeletedAutomationIds={setDeletedAutomationIds}
+                initialSelectedRuleId={selectedRuleId}
+                onSaveRule={handleSaveRule}
+                isSaving={isSavingRule}
+                onDirtyChange={setIsAutomationDirty}
+                onToggleAICopilot={() => setShowAICopilot((prev) => !prev)}
+                isAICopilotOpen={showAICopilot}
+              />
+            </div>
+            <StudioAICopilotDrawer
+              isOpen={showAICopilot}
+              onClose={() => setShowAICopilot(false)}
+              entityContext={{
+                domain: 'automation_builder',
+                id: selectedRule?.id || 'automation_studio',
+                title: selectedRule?.name || 'Automations Studio',
+                status: selectedRule?.isActive === false ? 'PAUSED' : 'ACTIVE',
+                keyAttributes: {
+                  automationId: selectedRule?.id || null,
+                  moduleId: selectedRule?.moduleId || null,
+                  triggers: selectedRule?.triggers || [],
+                  actionCount: Array.isArray(selectedRule?.actions) ? selectedRule.actions.length : 0,
+                },
+              }}
             />
           </div>
         </InContextBuilderModal>
 
         <DeleteConfirmationModal
           isOpen={Boolean(ruleToDelete)}
-          onClose={() => setRuleToDelete(null)}
+          onClose={() => {
+            setRuleToDelete(null);
+            setDeleteImpactWarning(null);
+          }}
           onConfirm={confirmDeleteRule}
           title="Delete Automation"
-          description="Are you sure you want to delete this automation rule? It will be moved to the Recycling Bin."
+          description={
+            deleteImpactWarning ||
+            'Are you sure you want to delete this automation? It will be moved to Trash.'
+          }
           itemName={ruleToDelete?.name}
           isDeleting={isDeletingRule}
         />

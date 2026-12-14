@@ -150,6 +150,12 @@ CREATE POLICY tenant_isolation_automations ON "automations" FOR ALL USING (has_t
 DROP POLICY IF EXISTS tenant_isolation_automation_runs ON "automation_runs";
 CREATE POLICY tenant_isolation_automation_runs ON "automation_runs" FOR ALL USING (has_tenant_access(tenant_id));
 
+DROP POLICY IF EXISTS tenant_isolation_permission_groups ON "permission_groups";
+CREATE POLICY tenant_isolation_permission_groups ON "permission_groups" FOR ALL USING (has_tenant_access(tenant_id));
+
+DROP POLICY IF EXISTS tenant_isolation_member_permission_groups ON "member_permission_groups";
+CREATE POLICY tenant_isolation_member_permission_groups ON "member_permission_groups" FOR ALL USING (has_tenant_access(tenant_id));
+
 -- Sub-resource Isolation
 DROP POLICY IF EXISTS subresource_isolation_phone ON "member_phone_numbers";
 CREATE POLICY subresource_isolation_phone ON "member_phone_numbers" FOR ALL USING (has_tenant_access(tenant_id));

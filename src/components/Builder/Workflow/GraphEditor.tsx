@@ -17,8 +17,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import '@xyflow/react/dist/style.css';
 import {
   Zap, Clock, Play, Settings2, Trash2, ChevronLeft, ChevronRight,
-  Search, Sparkles as SparklesIcon, X as CloseIcon,
-  CheckSquare, Plus, ChevronUp, ChevronDown, Workflow as WorkflowIcon,
+  Search, X, X as CloseIcon, Check,
+  CheckSquare, Plus, ChevronUp, ChevronDown,
   CheckCircle2, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2, Map as MapIcon, Crosshair,
 } from 'lucide-react';
 import { Workflow, WorkflowNodeType, WorkflowSubstep } from '../../../types/platform';
@@ -64,6 +64,8 @@ import {
   AuroraModalFooter,
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../UI/AuroraModal';
+import { SharedActionConfigPanel } from '../../Builders/Common/SharedActionConfigPanel';
+import { useActionPickerData } from '../../../hooks/useActionPickerData';
 
 interface GraphEditorProps {
   workflow?: Workflow;
@@ -91,847 +93,6 @@ const nodeTypes = {
 
 const edgeTypes = {
   workflowEdge: CustomWorkflowEdge,
-};
-
-interface ActionConfigPanelProps {
-  nodeId: string;
-  actionType: string;
-  config: Record<string, any>;
-  updateNodeConfig: (nodeId: string, updated: Record<string, any>) => void;
-  automations: any[];
-  flatFields: any[];
-}
-
-const ActionConfigPanel: React.FC<ActionConfigPanelProps> = ({
-  nodeId,
-  actionType,
-  config,
-  updateNodeConfig,
-  automations,
-  flatFields
-}) => {
-  const [tempFieldKey, setTempFieldKey] = React.useState('');
-  const [tempFieldValue, setTempFieldValue] = React.useState('');
-  const [tempParamKey, setTempParamKey] = React.useState('');
-  const [tempParamValue, setTempParamValue] = React.useState('');
-
-  const handleAddParam = () => {
-    if (!tempParamKey.trim()) return;
-    const currentInputs = config.inputs || {};
-    updateNodeConfig(nodeId, {
-      inputs: {
-        ...currentInputs,
-        [tempParamKey.trim()]: tempParamValue
-      }
-    });
-    setTempParamKey('');
-    setTempParamValue('');
-  };
-
-  const handleRemoveParam = (key: string) => {
-    const currentInputs = { ...(config.inputs || {}) };
-    delete currentInputs[key];
-    updateNodeConfig(nodeId, { inputs: currentInputs });
-  };
-
-  const insertParamVariable = (variableName: string) => {
-    setTempParamValue(prev => prev + `{{${variableName}}}`);
-  };
-
-  const handleAddFieldUpdate = () => {
-    if (!tempFieldKey) return;
-    const currentFields = config.fields || {};
-    updateNodeConfig(nodeId, {
-      fields: {
-        ...currentFields,
-        [tempFieldKey]: tempFieldValue
-      }
-    });
-    setTempFieldKey('');
-    setTempFieldValue('');
-  };
-
-  const handleRemoveFieldUpdate = (key: string) => {
-    const currentFields = { ...(config.fields || {}) };
-    delete currentFields[key];
-    updateNodeConfig(nodeId, { fields: currentFields });
-  };
-
-  const insertVariable = (targetField: string, variableName: string) => {
-    const currentVal = config[targetField] || '';
-    const newVal = currentVal + `{{${variableName}}}`;
-    updateNodeConfig(nodeId, { [targetField]: newVal });
-  };
-
-  const canonicalActionType = normalizeActionType(actionType);
-
-  switch (canonicalActionType) {
-    case 'RUN_AUTOMATION':
-      const mappedParams = config.inputs || {};
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Select Automation</label>
-            <select
-              value={config.automationId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { automationId: e.target.value, inputs: {} })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="">-- Choose Automation --</option>
-              {automations.map((aut: any) => (
-                <option key={aut.id} value={aut.id}>
-                  {aut.name} {aut.description ? `(${aut.description})` : ''}
-                </option>
-              ))}
-            </select>
-            {automations.length === 0 && (
-              <p className="text-[10px] text-zinc-500 italic px-1">No automations found.</p>
-            )}
-          </div>
-
-          {config.automationId && (
-            <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-              <label className="text-xs font-medium text-zinc-400 px-1">Input Parameters</label>
-
-              {Object.keys(mappedParams).length > 0 ? (
-                <div className="space-y-2">
-                  {Object.entries(mappedParams).map(([key, val]: [string, any]) => (
-                    <div key={key} className="flex items-center justify-between p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                      <div className="truncate pr-2">
-                        <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{key}</span>
-                        <span className="mx-1 text-zinc-400">→</span>
-                        <span className="text-xs font-mono text-indigo-500">{String(val)}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveParam(key)}
-                        className="text-rose-500 hover:text-rose-600 p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[10px] text-zinc-500 italic px-1">No input parameters mapped.</p>
-              )}
-
-              <div className="p-3 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Key (e.g. email)"
-                    value={tempParamKey}
-                    onChange={(e) => setTempParamKey(e.target.value)}
-                    className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Value"
-                    value={tempParamValue}
-                    onChange={(e) => setTempParamValue(e.target.value)}
-                    className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                {flatFields.length > 0 && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-zinc-400 block">Insert record variable</label>
-                    <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto p-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-                      {flatFields.map(f => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => insertParamVariable(f.name)}
-                          className="px-1.5 py-0.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 rounded text-[8px] font-mono hover:border-indigo-500 transition-colors"
-                        >
-                          {f.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleAddParam}
-                  disabled={!tempParamKey}
-                  className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-lg py-1.5 text-xs font-bold transition-colors"
-                >
-                  Add Parameter
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      );
-
-    case 'SEND_EMAIL':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Recipient (To)</label>
-            <input
-              type="text"
-              placeholder="e.g. customer@example.com or {{email}}"
-              value={config.to || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { to: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Subject</label>
-            <input
-              type="text"
-              placeholder="e.g. Action Required: {{title}}"
-              value={config.subject || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { subject: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Body</label>
-            <textarea
-              rows={4}
-              placeholder="Write email contents..."
-              value={config.body || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { body: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-sans resize-y"
-            />
-          </div>
-
-          {flatFields.length > 0 && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Insert variable into Body</label>
-              <div className="flex flex-wrap gap-1.5 p-2 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/80 rounded-xl">
-                {flatFields.map(f => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => insertVariable('body', f.name)}
-                    className="px-2 py-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 rounded text-[9px] font-mono hover:border-indigo-500 transition-colors"
-                  >
-                    {f.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      );
-
-    case 'SLACK':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Slack Channel</label>
-            <input
-              type="text"
-              placeholder="#general"
-              value={config.channel || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { channel: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Message Template</label>
-            <textarea
-              rows={3}
-              placeholder="e.g. New record: {{name}}"
-              value={config.message || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { message: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-sans resize-y"
-            />
-          </div>
-
-          {flatFields.length > 0 && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Insert variable</label>
-              <div className="flex flex-wrap gap-1.5 p-2 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/80 rounded-xl">
-                {flatFields.map(f => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => insertVariable('message', f.name)}
-                    className="px-2 py-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 rounded text-[9px] font-mono hover:border-indigo-500 transition-colors"
-                  >
-                    {f.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      );
-
-    case 'UPDATE_RECORD':
-      return (
-        <div className="space-y-4">
-          <label className="text-xs font-medium text-zinc-400 px-1">Field Updates</label>
-
-          {Object.keys(config.fields || {}).length > 0 ? (
-            <div className="space-y-2">
-              {Object.entries(config.fields || {}).map(([key, val]: [string, any]) => {
-                const fieldDef = flatFields.find(f => f.name === key || f.id === key);
-                const fieldLabel = fieldDef?.label || key;
-                return (
-                  <div key={key} className="flex items-center justify-between p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                    <div className="truncate pr-2">
-                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{fieldLabel}</span>
-                      <span className="mx-1 text-zinc-400">→</span>
-                      <span className="text-xs font-mono text-indigo-500">{String(val)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFieldUpdate(key)}
-                      className="text-rose-500 hover:text-rose-600 p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-[10px] text-zinc-500 italic px-1">No field updates defined.</p>
-          )}
-
-          <div className="p-3 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={tempFieldKey}
-                onChange={(e) => setTempFieldKey(e.target.value)}
-                className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none"
-              >
-                <option value="">-- Field --</option>
-                {flatFields.map(f => (
-                  <option key={f.id} value={f.name || f.id}>{f.label}</option>
-                ))}
-              </select>
-
-              <input
-                type="text"
-                placeholder="Value"
-                value={tempFieldValue}
-                onChange={(e) => setTempFieldValue(e.target.value)}
-                className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleAddFieldUpdate}
-              disabled={!tempFieldKey}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-lg py-1.5 text-xs font-bold transition-colors"
-            >
-              Add Field Update
-            </button>
-          </div>
-        </div>
-      );
-
-    case 'GENERATE_PDF': {
-      const docTemplates = getDocumentTemplates();
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Document Template</label>
-            <select
-              value={config.templateId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { templateId: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-semibold"
-            >
-              <option value="">-- Choose Template --</option>
-              {docTemplates.map(t => (
-                <option key={t.id} value={t.id}>{t.name} ({t.type})</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-zinc-400 px-1">Or Direct Template ID</label>
-            <input
-              type="text"
-              placeholder="e.g. tmpl_nda_standard"
-              value={config.templateId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { templateId: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-mono"
-            />
-          </div>
-        </div>
-      );
-    }
-
-    case 'WEBHOOK':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Webhook URL</label>
-            <input
-              type="text"
-              placeholder="https://api.example.com/webhook"
-              value={config.url || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { url: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Method</label>
-            <select
-              value={config.method || 'POST'}
-              onChange={(e) => updateNodeConfig(nodeId, { method: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="GET">GET</option>
-              <option value="POST">POST</option>
-              <option value="PUT">PUT</option>
-              <option value="DELETE">DELETE</option>
-            </select>
-          </div>
-        </div>
-      );
-
-    case 'AI_SUMMARIZE':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Source Field</label>
-            <select
-              value={config.sourceField || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { sourceField: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="">-- Choose Field --</option>
-              {flatFields.map(f => (
-                <option key={f.id} value={f.name || f.id}>{f.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      );
-
-    case 'AI_AGENT': {
-      const savedAgents = builderCache.get<any[]>('agents_default') || [];
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Assigned Autonomous Agent</label>
-            <select
-              value={config.agentId || ''}
-              onChange={(e) => {
-                const selected = savedAgents.find(a => a.id === e.target.value);
-                updateNodeConfig(nodeId, { 
-                  agentId: e.target.value,
-                  agentName: selected?.name || '',
-                  agentRole: selected?.roleTitle || ''
-                });
-              }}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-semibold"
-            >
-              <option value="">-- General Autonomous Agent --</option>
-              {savedAgents.map(a => (
-                <option key={a.id} value={a.id}>{a.name} ({a.roleTitle || 'Digital Coworker'})</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Task / Step Directives</label>
-            <textarea
-              rows={4}
-              placeholder="e.g. Evaluate this record for payment discrepancies, check Stripe status, and flag for supervisor review..."
-              value={config.task || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { task: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all font-sans resize-y"
-            />
-          </div>
-        </div>
-      );
-    }
-
-    case 'CREATE_RECORD':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Target Module (ID, slug, or name)</label>
-            <input
-              type="text"
-              placeholder="Leave blank for current module, or enter module slug/ID"
-              value={config.targetModule || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { targetModule: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Initial Field Values (JSON)</label>
-            <textarea
-              rows={4}
-              placeholder={'{\n  "title": "{{title}}",\n  "status": "New"\n}'}
-              value={config.payloadJson || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { payloadJson: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
-            />
-          </div>
-        </div>
-      );
-
-    case 'SEND_INTERNAL_PING':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Channel</label>
-            <input
-              type="text"
-              placeholder="general"
-              value={config.channel || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { channel: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Notification Message</label>
-            <textarea
-              rows={3}
-              placeholder="e.g. {{title}} requires attention."
-              value={config.message || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { message: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
-            />
-          </div>
-        </div>
-      );
-
-    case 'CREATE_NOTE':
-    case 'PIN_RECORD_NOTE':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Note Title</label>
-            <input
-              type="text"
-              placeholder={canonicalActionType === 'PIN_RECORD_NOTE' ? 'Important Alert' : 'Operational Note'}
-              value={config.title || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { title: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Note Content</label>
-            <textarea
-              rows={3}
-              placeholder="e.g. Escalated automatically for {{title}}"
-              value={config.body ?? config.content ?? ''}
-              onChange={(e) => updateNodeConfig(nodeId, { body: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
-            />
-          </div>
-        </div>
-      );
-
-    case 'CREATE_REMINDER':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Reminder Title</label>
-            <input
-              type="text"
-              placeholder="e.g. Follow up on {{title}}"
-              value={config.title || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { title: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 px-1">Due Expression</label>
-              <input
-                type="text"
-                placeholder="e.g. +2 days at 09:00"
-                value={config.dueOffset ?? config.dueDate ?? ''}
-                onChange={(e) => updateNodeConfig(nodeId, { dueOffset: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 px-1">Priority</label>
-              <select
-                value={config.priority || 'MEDIUM'}
-                onChange={(e) => updateNodeConfig(nodeId, { priority: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              >
-                <option value="LOW">LOW</option>
-                <option value="MEDIUM">MEDIUM</option>
-                <option value="HIGH">HIGH</option>
-                <option value="URGENT">URGENT</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      );
-
-    case 'GEMINI_PROMPT':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Prompt Template</label>
-            <textarea
-              rows={4}
-              placeholder="e.g. Categorize this request: {{description}}"
-              value={config.prompt || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { prompt: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Target Field</label>
-            <select
-              value={config.targetField || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { targetField: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="">-- Optional: Store in field --</option>
-              {flatFields.map(f => (
-                <option key={f.id} value={f.name || f.id}>{f.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      );
-
-    case 'STRIPE_PAYMENT_LINK':
-      return (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 px-1">Amount</label>
-              <input
-                type="number"
-                min={0}
-                placeholder="100"
-                value={config.amount ?? ''}
-                onChange={(e) => updateNodeConfig(nodeId, { amount: e.target.value ? Number(e.target.value) : '' })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 px-1">Currency</label>
-              <input
-                type="text"
-                placeholder="USD"
-                value={config.currency || 'USD'}
-                onChange={(e) => updateNodeConfig(nodeId, { currency: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Description</label>
-            <input
-              type="text"
-              placeholder="Payment for {{title}}"
-              value={config.description || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { description: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-        </div>
-      );
-
-    case 'GOOGLE_SHEETS_SYNC':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Spreadsheet ID</label>
-            <input
-              type="text"
-              placeholder="Google Sheet ID"
-              value={config.sheetId ?? config.spreadsheetId ?? ''}
-              onChange={(e) => updateNodeConfig(nodeId, { sheetId: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Range</label>
-            <input
-              type="text"
-              placeholder="Sheet1!A1"
-              value={config.range || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { range: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-        </div>
-      );
-
-    case 'ROUTE_TO_MODULE':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Target Module ID</label>
-            <input
-              type="text"
-              placeholder="Target module UUID"
-              value={config.targetModuleId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { targetModuleId: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-        </div>
-      );
-
-    case 'SET_ASSIGNEE':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Assignment Mode</label>
-            <select
-              value={config.assignmentType || 'USER'}
-              onChange={(e) => updateNodeConfig(nodeId, { assignmentType: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="USER">Specific User</option>
-              <option value="TEAM">Team (Round-Robin)</option>
-              <option value="POSITION">Position (Round-Robin)</option>
-            </select>
-          </div>
-          {(config.assignmentType || 'USER') === 'USER' && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Assignee User ID or Variable</label>
-              <input
-                type="text"
-                placeholder="e.g. member_id or {{ownerId}}"
-                value={config.assigneeId || ''}
-                onChange={(e) => updateNodeConfig(nodeId, { assigneeId: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-          )}
-          {config.assignmentType === 'TEAM' && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Team ID</label>
-              <input
-                type="text"
-                placeholder="Team UUID"
-                value={config.teamId || ''}
-                onChange={(e) => updateNodeConfig(nodeId, { teamId: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-          )}
-          {config.assignmentType === 'POSITION' && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Position ID</label>
-              <input
-                type="text"
-                placeholder="Position UUID"
-                value={config.positionId || ''}
-                onChange={(e) => updateNodeConfig(nodeId, { positionId: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-          )}
-        </div>
-      );
-
-    case 'ADD_PARTICIPANT':
-    case 'REMOVE_PARTICIPANT':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Participant User ID or Variable</label>
-            <input
-              type="text"
-              placeholder="e.g. member_id or {{reviewerId}}"
-              value={config.participantId || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { participantId: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-        </div>
-      );
-
-    case 'COMPLETE_REMINDER':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Match Mode</label>
-            <select
-              value={config.match || 'ALL_ON_RECORD'}
-              onChange={(e) => updateNodeConfig(nodeId, { match: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="ALL_ON_RECORD">All Pending Reminders on Record</option>
-              <option value="BY_TITLE">Match by Title Keyword</option>
-            </select>
-          </div>
-          {config.match === 'BY_TITLE' && (
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-zinc-400 px-1">Title Contains</label>
-              <input
-                type="text"
-                placeholder="e.g. Follow up"
-                value={config.titleContains || ''}
-                onChange={(e) => updateNodeConfig(nodeId, { titleContains: e.target.value })}
-                className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-              />
-            </div>
-          )}
-        </div>
-      );
-
-    case 'ALLOCATE_SERVICE_DESK_SESSION':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Owner Type</label>
-            <select
-              value={config.ownerType || 'AI_AGENT'}
-              onChange={(e) => updateNodeConfig(nodeId, { ownerType: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            >
-              <option value="AI_AGENT">AI Agent</option>
-              <option value="HUMAN">Human Specialist</option>
-            </select>
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Owner Name</label>
-            <input
-              type="text"
-              placeholder="e.g. Tier 2 Support"
-              value={config.ownerName || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { ownerName: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all"
-            />
-          </div>
-        </div>
-      );
-
-    case 'SEND_SERVICE_DESK_MESSAGE':
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-400 px-1">Message Content</label>
-            <textarea
-              rows={3}
-              placeholder="e.g. Your ticket {{title}} has been escalated."
-              value={config.message || ''}
-              onChange={(e) => updateNodeConfig(nodeId, { message: e.target.value })}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all resize-y"
-            />
-          </div>
-        </div>
-      );
-
-    default:
-      return (
-        <div className="p-4 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-center text-xs text-zinc-500">
-          No configuration required.
-        </div>
-      );
-  }
 };
 
 export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({ 
@@ -964,8 +125,8 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
   const { zoom } = useViewport();
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [leftPanelWidth, setLeftPanelWidth] = React.useState(248);
-  const [leftPanelCollapsed, setLeftPanelCollapsed] = React.useState(true);
+  const [leftPanelWidth, setLeftPanelWidth] = React.useState(264);
+  const [leftPanelCollapsed, setLeftPanelCollapsed] = React.useState(false);
   const [rightPanelWidth, setRightPanelWidth] = React.useState(320);
   const [resizingPanel, setResizingPanel] = React.useState<'left' | 'right' | null>(null);
   const [showMiniMap, setShowMiniMap] = React.useState(false);
@@ -1013,9 +174,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showActionModal]);
 
-  const { tenant } = usePlatform();
-  const { session } = useAuth();
-  const [automations, setAutomations] = React.useState<any[]>([]);
+  const actionPickerData = useActionPickerData();
   const [newSubstepText, setNewSubstepText] = React.useState('');
   const [isNewSubstepRequired, setIsNewSubstepRequired] = React.useState(true);
 
@@ -1089,28 +248,6 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
     }));
   };
 
-  React.useEffect(() => {
-    const loadAutomations = async () => {
-      if (!tenant?.id) return;
-      try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
-        const res = await fetch(`${API_BASE_URL}/api/automations`, {
-          headers: {
-            'x-tenant-id': tenant.id,
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setAutomations(data);
-        }
-      } catch (err) {
-        console.error('Failed to fetch automations:', err);
-      }
-    };
-    loadAutomations();
-  }, [tenant?.id, session?.access_token]);
-
   const flatFields = React.useMemo(() => {
     const flatten = (items: any[]): any[] => {
       const res: any[] = [];
@@ -1158,6 +295,10 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
         animated: true,
         className: 'stroke-zinc-400 dark:stroke-zinc-600',
         data: {
+          condition: e.condition,
+          conditionMode: (e as any).conditionMode,
+          conditionRules: (e as any).conditionRules,
+          conditionCombinator: (e as any).conditionCombinator,
           isPrimary: e.isPrimary,
           actionButtonLabel: e.actionButtonLabel,
           buttonVariant: e.buttonVariant,
@@ -1550,12 +691,24 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
       edges: edges.map(e => {
         const edgeLabel = typeof e.label === 'string' ? e.label : (e.label as any)?.props?.children || '';
         const edgeData = (e as any).data || {};
+        // Preserve explicit condition separately from cosmetic branch labels ('Yes', 'No', 'Path 2')
+        const isCosmeticBranchLabel = ['Yes', 'No', 'Path 1', 'Path 2', 'Path 3', 'Approved', 'Rejected'].includes(edgeLabel.trim());
+        const resolvedCondition =
+          edgeData.condition !== undefined
+            ? edgeData.condition
+            : isCosmeticBranchLabel
+              ? ''
+              : edgeLabel;
         return {
           id: e.id,
           source: e.source,
           target: e.target,
           label: edgeLabel,
-          condition: edgeLabel,
+          condition: resolvedCondition,
+          conditionMode: edgeData.conditionMode,
+          conditionRules: edgeData.conditionRules,
+          conditionCombinator: edgeData.conditionCombinator,
+          validationRulesetId: edgeData.validationRulesetId,
           isPrimary: edgeData.isPrimary,
           actionButtonLabel: edgeData.actionButtonLabel,
           buttonVariant: edgeData.buttonVariant,
@@ -1613,12 +766,12 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
               title="Drag to resize node library"
             />
           )}
-          <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 shrink-0">
+          <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center gap-1.5 shrink-0">
             <div className="relative flex-1 min-w-0">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input 
                 type="text" 
-                placeholder="Search nodes..." 
+                placeholder="Search steps..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full h-8 bg-zinc-100/80 dark:bg-zinc-800/80 border border-transparent rounded-lg pl-8 pr-8 text-xs text-zinc-900 dark:text-white focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:border-indigo-500 transition-colors placeholder-zinc-400"
@@ -1654,7 +807,16 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
             {PALETTE_NODE_ITEMS.filter(item => 
               item.label.toLowerCase().includes(searchQuery.toLowerCase()) || 
               item.desc.toLowerCase().includes(searchQuery.toLowerCase())
-            ).map((item) => (
+            ).map((item) => {
+              const paletteColorClasses: Record<string, string> = {
+                indigo: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white',
+                violet: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 group-hover:bg-violet-500 group-hover:text-white',
+                amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500 group-hover:text-white',
+                emerald: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500 group-hover:text-white',
+                zinc: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 group-hover:bg-zinc-600 group-hover:text-white',
+                rose: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 group-hover:bg-rose-500 group-hover:text-white',
+              };
+              return (
               <button
                 key={item.type}
                 draggable
@@ -1662,7 +824,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                 onClick={() => addNodeFromLibrary(item.type)}
                 className="w-full group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 cursor-pointer"
               >
-                <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors", `bg-${item.color}-500/10 text-${item.color}-500 group-hover:bg-${item.color}-500 group-hover:text-white`)}>
+                <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors", paletteColorClasses[item.color] || paletteColorClasses.indigo)}>
                   <item.icon size={14} />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1670,7 +832,8 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                   <div className="text-[11px] text-zinc-400 truncate">{item.desc}</div>
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       </motion.div>
@@ -1682,8 +845,8 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
         className="max-w-4xl max-h-[84vh]"
       >
         <AuroraModalHeader
-          title="Automation Library"
-          subtitle="Choose an action to execute when this workflow step is reached."
+          title="Action Library"
+          subtitle="Choose an action to run when a record reaches this step."
           icon={<Zap size={18} />}
           tone="indigo"
           onClose={() => setShowActionModal(false)}
@@ -1844,29 +1007,23 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
 
 
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* Center Top Bar (aligned with h-11 sidebars) */}
-          <div className="h-11 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
+          {/* Sleek Canvas Control Strip (aligned h-11 with left & right sidebars) */}
+          <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
               {leftPanelCollapsed && (
                 <button
                   type="button"
                   onClick={() => setLeftPanelCollapsed(false)}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/80 transition-colors shrink-0 cursor-pointer"
-                  title="Expand node library"
+                  title="Show step palette"
                 >
                   <ChevronRight size={13} />
-                  <span>Nodes</span>
+                  <span>Steps</span>
                 </button>
               )}
-              <div className="flex items-center gap-2 min-w-0">
-                <WorkflowIcon size={14} className="text-indigo-500 shrink-0" />
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                  {workflow?.name || 'Workflow'}
-                </span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {edges.length} {edges.length === 1 ? 'edge' : 'edges'}
-                </span>
-              </div>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                {nodes.length} {nodes.length === 1 ? 'step' : 'steps'} · {edges.length} {edges.length === 1 ? 'connection' : 'connections'}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -2071,7 +1228,7 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                 title="Drag to resize properties panel"
               />
               {/* Tab Switcher */}
-              <div className="h-11 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 px-2 bg-zinc-50/50 dark:bg-transparent shrink-0">
+              <div className="h-11 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 px-2.5 bg-white dark:bg-zinc-900 shrink-0">
                 <div className="flex-1 grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
                   {[
                     { id: 'inspector', label: 'Properties', icon: Settings2 },
@@ -2407,13 +1564,13 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
 
                                {nodes.find(n => n.id === selectedNodeId)?.data.actionType ? (
                                  <div className="p-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2.5">
-                                   <ActionConfigPanel
-                                     nodeId={selectedNodeId!}
+                                   <SharedActionConfigPanel
                                      actionType={nodes.find(n => n.id === selectedNodeId)?.data.actionType!}
                                      config={nodes.find(n => n.id === selectedNodeId)?.data.config || {}}
-                                     updateNodeConfig={updateNodeConfig}
-                                     automations={automations}
+                                     onChange={(patch) => updateNodeConfig(selectedNodeId!, patch)}
                                      flatFields={flatFields}
+                                     pickerData={actionPickerData}
+                                     scope="workflow"
                                    />
                                  </div>
                                ) : (
@@ -2572,6 +1729,146 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                                   </div>
                                 )}
                               </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* APPROVAL Gate Inspector (Quorum, SLA & Escalation Ladder) */}
+                        {nodes.find(n => n.id === selectedNodeId)?.data.type === 'APPROVAL' && (() => {
+                          const appCfg = (nodes.find(n => n.id === selectedNodeId)?.data.config || {}) as Record<string, any>;
+                          const tiers: any[] = Array.isArray(appCfg.escalationTiers) ? appCfg.escalationTiers : [];
+                          return (
+                            <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                              <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 block">Approval Settings</span>
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">Approver Role or Group</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. Finance Manager, Legal Team"
+                                  value={appCfg.approverRole || ''}
+                                  onChange={(e) => updateNodeConfig(selectedNodeId!, { approverRole: e.target.value })}
+                                  className="w-full h-8 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">Approvals Required</label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={appCfg.quorumRequired ?? 1}
+                                    onChange={(e) => updateNodeConfig(selectedNodeId!, { quorumRequired: Math.max(1, Number(e.target.value) || 1) })}
+                                    className="w-full h-8 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">SLA Deadline (hours)</label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={appCfg.slaHours ?? 24}
+                                    onChange={(e) => updateNodeConfig(selectedNodeId!, { slaHours: Math.max(1, Number(e.target.value) || 24) })}
+                                    className="w-full h-8 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                                  />
+                                </div>
+                              </div>
+                              <label className="flex items-center justify-between gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                                <span>Count business hours only</span>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(appCfg.businessHoursOnly)}
+                                  onChange={(e) => updateNodeConfig(selectedNodeId!, { businessHoursOnly: e.target.checked })}
+                                  className="w-4 h-4 rounded text-indigo-600"
+                                />
+                              </label>
+                              <div className="space-y-2 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">SLA Escalation Ladder</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateNodeConfig(selectedNodeId!, {
+                                      escalationTiers: [...tiers, { id: `tier_${Date.now()}`, afterHours: 24, action: 'escalate', targetUserOrRole: '' }]
+                                    })}
+                                    className="text-[11px] font-medium text-indigo-600 hover:underline cursor-pointer"
+                                  >
+                                    + Add Tier
+                                  </button>
+                                </div>
+                                {tiers.map((tier, tIdx) => (
+                                  <div key={tier.id || tIdx} className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        value={tier.afterHours ?? 24}
+                                        onChange={(e) => {
+                                          const next = [...tiers];
+                                          next[tIdx] = { ...tier, afterHours: Number(e.target.value) || 1 };
+                                          updateNodeConfig(selectedNodeId!, { escalationTiers: next });
+                                        }}
+                                        className="w-16 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                      />
+                                      <span className="text-[11px] text-zinc-500">hrs →</span>
+                                      <select
+                                        value={tier.action || 'notify'}
+                                        onChange={(e) => {
+                                          const next = [...tiers];
+                                          next[tIdx] = { ...tier, action: e.target.value };
+                                          updateNodeConfig(selectedNodeId!, { escalationTiers: next });
+                                        }}
+                                        className="flex-1 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                      >
+                                        <option value="notify">Send Warning</option>
+                                        <option value="escalate">Escalate to Role/User</option>
+                                        <option value="auto_reject">Auto-Reject</option>
+                                        <option value="auto_approve">Auto-Approve</option>
+                                      </select>
+                                      <button
+                                        type="button"
+                                        onClick={() => updateNodeConfig(selectedNodeId!, { escalationTiers: tiers.filter((_, i) => i !== tIdx) })}
+                                        className="text-zinc-400 hover:text-rose-500 px-1 cursor-pointer"
+                                      >
+                                        ×
+                                      </button>
+                                    </div>
+                                    {(tier.action === 'notify' || tier.action === 'escalate') && (
+                                      <input
+                                        type="text"
+                                        placeholder="Target role or email (e.g. Director of Ops)"
+                                        value={tier.targetUserOrRole || ''}
+                                        onChange={(e) => {
+                                          const next = [...tiers];
+                                          next[tIdx] = { ...tier, targetUserOrRole: e.target.value };
+                                          updateNodeConfig(selectedNodeId!, { escalationTiers: next });
+                                        }}
+                                        className="w-full h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                      />
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* CODE_TRANSFORM Inspector (Sandboxed JS Transform) */}
+                        {nodes.find(n => n.id === selectedNodeId)?.data.type === 'CODE_TRANSFORM' && (() => {
+                          const codeCfg = (nodes.find(n => n.id === selectedNodeId)?.data.config || {}) as Record<string, any>;
+                          return (
+                            <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">JavaScript Transform</span>
+                                <span className="text-[10px] text-zinc-400">Sandboxed · 1s timeout</span>
+                              </div>
+                              <textarea
+                                rows={7}
+                                value={codeCfg.code || 'return { ...input, totalWithTax: (Number(input.amount) || 0) * 1.1 };'}
+                                onChange={(e) => updateNodeConfig(selectedNodeId!, { code: e.target.value })}
+                                className="w-full p-2.5 rounded-lg bg-zinc-950 text-emerald-300 border border-zinc-800 font-mono text-[11px] focus:outline-none focus:border-indigo-500 resize-y"
+                              />
+                              <p className="text-[11px] text-zinc-500">
+                                Access record fields via <code>input</code> and prior step outputs via <code>input.steps</code>. Return an object for downstream steps.
+                              </p>
                             </div>
                           );
                         })()}
@@ -2780,27 +2077,168 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                             </div>
                           </div>
 
-                          <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
-                            <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Branching Logic</h4>
-                            
-                            <div className="space-y-2">
-                              <label className="text-xs font-medium text-zinc-400 px-1">Condition Expression</label>
-                              <textarea 
-                                value={edges.find(e => e.id === selectedEdgeId)?.label as string || ''}
-                                onChange={(e) => {
-                                  setEdges(eds => eds.map(edge => 
-                                    edge.id === selectedEdgeId 
-                                      ? { ...edge, label: e.target.value }
-                                      : edge
-                                  ));
-                                }}
-                                placeholder="e.g. amount > 5000"
-                                className="w-full h-32 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-xs font-mono text-indigo-500 focus:outline-none focus:border-indigo-500 transition-all resize-none"
-                              />
-                              <p className="text-[10px] text-zinc-500 italic px-1">
-                                This logic determines if a record follows this path. Leave empty for unconditional transitions.
-                              </p>
-                            </div>
+                          <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                            {(() => {
+                              const currentEdge = edges.find(e => e.id === selectedEdgeId);
+                              const edgeData = ((currentEdge as any)?.data || {}) as Record<string, any>;
+                              const conditionMode: 'visual' | 'expression' = edgeData.conditionMode || 'visual';
+                              const rules: any[] = Array.isArray(edgeData.conditionRules) ? edgeData.conditionRules : [];
+                              const combinator: 'AND' | 'OR' = edgeData.conditionCombinator || 'AND';
+
+                              const updateEdgeData = (patch: Record<string, any>, nextLabel?: string) => {
+                                setEdges(eds => eds.map(edge =>
+                                  edge.id === selectedEdgeId
+                                    ? {
+                                        ...edge,
+                                        ...(nextLabel !== undefined ? { label: nextLabel } : {}),
+                                        data: { ...((edge as any).data || {}), ...patch }
+                                      }
+                                    : edge
+                                ));
+                              };
+
+                              return (
+                                <>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Transition Condition</span>
+                                    <div className="flex bg-zinc-100 dark:bg-zinc-800 rounded-lg p-0.5 text-[11px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => updateEdgeData({ conditionMode: 'visual' })}
+                                        className={cn(
+                                          'px-2 py-0.5 rounded-md font-medium cursor-pointer',
+                                          conditionMode === 'visual' ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-xs' : 'text-zinc-500'
+                                        )}
+                                      >
+                                        Visual
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => updateEdgeData({ conditionMode: 'expression' })}
+                                        className={cn(
+                                          'px-2 py-0.5 rounded-md font-medium cursor-pointer',
+                                          conditionMode === 'expression' ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-xs' : 'text-zinc-500'
+                                        )}
+                                      >
+                                        Expression
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {conditionMode === 'visual' ? (
+                                    <div className="space-y-2">
+                                      {rules.length > 1 && (
+                                        <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+                                          <span>Match</span>
+                                          <select
+                                            value={combinator}
+                                            onChange={(e) => updateEdgeData({ conditionCombinator: e.target.value })}
+                                            className="h-7 px-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200"
+                                          >
+                                            <option value="AND">ALL conditions (AND)</option>
+                                            <option value="OR">ANY condition (OR)</option>
+                                          </select>
+                                        </div>
+                                      )}
+
+                                      {rules.map((rule, rIdx) => (
+                                        <div key={rIdx} className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                                          <div className="flex items-center gap-1.5">
+                                            <select
+                                              value={rule.field || ''}
+                                              onChange={(e) => {
+                                                const next = [...rules];
+                                                next[rIdx] = { ...rule, field: e.target.value };
+                                                updateEdgeData({ conditionMode: 'visual', conditionRules: next });
+                                              }}
+                                              className="flex-1 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                            >
+                                              <option value="">Select field...</option>
+                                              <option value="status">Status</option>
+                                              <option value="priority">Priority</option>
+                                              <option value="amount">Amount</option>
+                                              {flatFields.map(f => (
+                                                <option key={f.id} value={f.name || f.id}>{f.label || f.name}</option>
+                                              ))}
+                                            </select>
+                                            <button
+                                              type="button"
+                                              onClick={() => updateEdgeData({ conditionRules: rules.filter((_, i) => i !== rIdx) })}
+                                              className="text-zinc-400 hover:text-rose-500 px-1 cursor-pointer"
+                                            >
+                                              ×
+                                            </button>
+                                          </div>
+                                          <div className="flex items-center gap-1.5">
+                                            <select
+                                              value={rule.operator || '=='}
+                                              onChange={(e) => {
+                                                const next = [...rules];
+                                                next[rIdx] = { ...rule, operator: e.target.value };
+                                                updateEdgeData({ conditionMode: 'visual', conditionRules: next });
+                                              }}
+                                              className="w-28 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                            >
+                                              <option value="==">equals</option>
+                                              <option value="!=">does not equal</option>
+                                              <option value=">">greater than</option>
+                                              <option value=">=">at least</option>
+                                              <option value="<">less than</option>
+                                              <option value="<=">at most</option>
+                                              <option value="contains">contains</option>
+                                              <option value="isEmpty">is empty</option>
+                                              <option value="isNotEmpty">is not empty</option>
+                                            </select>
+                                            {rule.operator !== 'isEmpty' && rule.operator !== 'isNotEmpty' && (
+                                              <input
+                                                type="text"
+                                                placeholder="Value"
+                                                value={rule.value ?? ''}
+                                                onChange={(e) => {
+                                                  const next = [...rules];
+                                                  next[rIdx] = { ...rule, value: e.target.value };
+                                                  updateEdgeData({ conditionMode: 'visual', conditionRules: next });
+                                                }}
+                                                className="flex-1 h-7 px-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                                              />
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+
+                                      <button
+                                        type="button"
+                                        onClick={() => updateEdgeData({
+                                          conditionMode: 'visual',
+                                          conditionRules: [...rules, { field: flatFields[0]?.name || 'status', operator: '==', value: '' }]
+                                        })}
+                                        className="w-full h-8 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-400 text-xs font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                                      >
+                                        + Add Condition Rule
+                                      </button>
+                                      {rules.length === 0 && (
+                                        <p className="text-[11px] text-zinc-500">
+                                          No conditions set — records can follow this path automatically or via manual button.
+                                        </p>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-1.5">
+                                      <textarea
+                                        rows={4}
+                                        value={edgeData.condition ?? (typeof currentEdge?.label === 'string' ? currentEdge.label : '')}
+                                        onChange={(e) => updateEdgeData({ conditionMode: 'expression', condition: e.target.value }, e.target.value)}
+                                        placeholder="e.g. amount > 5000 && priority == 'High'"
+                                        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-2 text-xs font-mono text-indigo-600 dark:text-indigo-400 focus:outline-none focus:border-indigo-500 resize-y"
+                                      />
+                                      <p className="text-[11px] text-zinc-500">
+                                        Evaluated safely on the server. Leave blank for unconditional transitions.
+                                      </p>
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
 
                             <div className="pt-2">
                               <RuleGuardPicker
@@ -2821,18 +2259,8 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                                   );
                                 }}
                                 label="Require Rule to Pass (Stage Guard)"
-                                helperText="Blocks this workflow transition if the selected Rules Studio rule fails."
+                                helperText="Blocks this transition if the selected Rules Studio rule fails."
                               />
-                            </div>
-
-                            <div className="p-4 bg-amber-500/5 border border-amber-500/10 rounded-2xl space-y-2">
-                               <div className="flex items-center gap-2 text-amber-500">
-                                 <SparklesIcon size={12} />
-                                 <span className="text-[10px] font-bold uppercase tracking-widest">AI Tip</span>
-                               </div>
-                               <p className="text-[10px] text-zinc-500 leading-relaxed">
-                                 You can use any record field here. Example: <code className="text-amber-600 font-bold">priority === 'High'</code>
-                               </p>
                             </div>
                           </div>
                         </div>
@@ -2841,29 +2269,23 @@ export const WorkflowGraphEditorContent: React.FC<GraphEditorProps> = ({
                   </div>
                 ) : (
                   <WorkflowDebugger
-                    workflow={workflow}
+                    workflow={workflow!}
                     fields={flatFields}
-                    onHighlightPath={(passedIds, failedId) => {
-                      const passedSet = new Set(passedIds);
+                    selectedNodeId={selectedNodeId}
+                    onHighlightNode={(nid) => {
+                      onNodeSelect(nid);
+                      onEdgeSelect(null);
+                    }}
+                    onTraceUpdate={(statusMap) => {
                       setNodes((nds) =>
                         nds.map((n) => ({
                           ...n,
                           data: {
                             ...n.data,
-                            testStatus:
-                              failedId === n.id
-                                ? 'failed'
-                                : passedSet.has(n.id)
-                                  ? 'passed'
-                                  : undefined,
+                            testStatus: statusMap[n.id] || undefined,
                           },
                         }))
                       );
-                    }}
-                    onSelectNode={(nodeId) => {
-                      onNodeSelect(nodeId);
-                      onEdgeSelect(null);
-                      setRightSidebarTab('inspector');
                     }}
                   />
                 )}

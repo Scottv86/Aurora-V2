@@ -15,6 +15,9 @@ import {
   PanelRightOpen,
   Terminal,
   X,
+  KeyRound,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   SettingsSubNavLayout,
@@ -76,6 +79,111 @@ export const APISettings = () => {
   const [sandboxRunning, setSandboxRunning] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(true);
+
+  // Developer API Keys Management State
+  const [apiKeys, setApiKeys] = useState<any[]>([]);
+  const [loadingKeys, setLoadingKeys] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyScopes, setNewKeyScopes] = useState<string[]>(['read:workflows', 'execute:workflows']);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [newlyCreatedKey, setNewlyCreatedKey] = useState<string | null>(null);
+  const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null);
+
+  const AVAILABLE_SCOPES = [
+    { id: 'read:workflows', label: 'Read Workflows & Runs' },
+    { id: 'execute:workflows', label: 'Trigger, Simulate & Resume Workflows' },
+    { id: 'write:workflows', label: 'Create, Update & Publish Workflows' },
+    { id: 'read:automations', label: 'Read Automations, Runs & Quarantine' },
+    { id: 'execute:automations', label: 'Trigger, Simulate & Replay Automations' },
+    { id: 'write:automations', label: 'Create, Update & Publish Automations' },
+    { id: 'manage:settings', label: 'Full Settings Admin' },
+  ];
+
+  const fetchApiKeys = async () => {
+    if (!tenant?.id) return;
+    setLoadingKeys(true);
+    try {
+      const token = session?.access_token;
+      const res = await fetch(`${API_BASE_URL}/api/api-keys`, {
+        headers: {
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setApiKeys(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // non-fatal
+    } finally {
+      setLoadingKeys(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedApiId === 'developer-api-keys') {
+      fetchApiKeys();
+    }
+  }, [selectedApiId, tenant?.id, session?.access_token]);
+
+  const handleCreateApiKey = async () => {
+    if (!newKeyName.trim() || !tenant?.id) {
+      toast.error('Please enter a name for the API key');
+      return;
+    }
+    setCreatingKey(true);
+    setNewlyCreatedKey(null);
+    try {
+      const token = session?.access_token;
+      const res = await fetch(`${API_BASE_URL}/api/api-keys`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ name: newKeyName.trim(), scopes: newKeyScopes }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Failed to create API key');
+        return;
+      }
+      const created = await res.json();
+      setNewlyCreatedKey(created.rawKey || null);
+      setNewKeyName('');
+      toast.success('Developer API key created');
+      fetchApiKeys();
+    } catch {
+      toast.error('Network error while creating API key');
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleRevokeApiKey = async (id: string) => {
+    if (!tenant?.id) return;
+    setRevokingKeyId(id);
+    try {
+      const token = session?.access_token;
+      const res = await fetch(`${API_BASE_URL}/api/api-keys/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) {
+        toast.error('Failed to revoke API key');
+        return;
+      }
+      toast.success('API key revoked');
+      setApiKeys((prev) => prev.filter((k) => k.id !== id));
+    } finally {
+      setRevokingKeyId(null);
+    }
+  };
 
   const activeApi: APICatalogEntry | undefined = useMemo(
     () => API_CATALOG.find((api) => api.id === selectedApiId) || API_CATALOG[0],
@@ -552,6 +660,151 @@ export const APISettings = () => {
               </table>
             </div>
           </div>
+
+          {/* Interactive Developer API Key Manager when viewing Developer API Keys */}
+          {activeApi?.id === 'developer-api-keys' && (
+            <div className={cn(CONFIGURE_CARD, 'p-5 space-y-4')}>
+              <ConfigureCardHeader
+                icon={KeyRound}
+                title="Tenant Developer API Keys"
+                description="Mint scoped keys (aurora_sk_...) for external scripts, CI/CD, and webhook integrations."
+              />
+
+              {newlyCreatedKey && (
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 p-3.5 space-y-2">
+                  <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                    Copy your new API key now — it will not be shown again:
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-emerald-200 dark:border-emerald-500/30 text-xs font-mono text-emerald-700 dark:text-emerald-300 truncate">
+                      {newlyCreatedKey}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(newlyCreatedKey, 'API key copied to clipboard')}
+                      className={cn(CONFIGURE_PRIMARY_BTN, 'h-8 px-3 text-xs shrink-0')}
+                    >
+                      <Copy size={12} />
+                      <span>Copy Key</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Create New Key Form */}
+              <div className="p-3.5 rounded-xl bg-zinc-50/80 dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    placeholder="Key label (e.g. ERP Sync Worker)"
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                    className={cn(CONFIGURE_INPUT, 'flex-1 h-8 text-xs')}
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingKey || !newKeyName.trim()}
+                    onClick={handleCreateApiKey}
+                    className={cn(CONFIGURE_PRIMARY_BTN, 'h-8 px-3.5 text-xs shrink-0')}
+                  >
+                    {creatingKey ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                    <span>Create API Key</span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {AVAILABLE_SCOPES.map((s) => {
+                    const checked = newKeyScopes.includes(s.id);
+                    return (
+                      <label
+                        key={s.id}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors',
+                          checked
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setNewKeyScopes((prev) =>
+                              e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id)
+                            )
+                          }
+                          className="w-3.5 h-3.5 rounded text-indigo-600"
+                        />
+                        <span>{s.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Active Keys Table */}
+              <div className={CONFIGURE_TABLE_WRAP}>
+                <table className="w-full text-left text-xs">
+                  <thead className={CONFIGURE_THEAD}>
+                    <tr>
+                      <th className="px-4 py-2.5">Name</th>
+                      <th className="px-4 py-2.5">Prefix</th>
+                      <th className="px-4 py-2.5">Scopes</th>
+                      <th className="px-4 py-2.5">Last Used</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                    {loadingKeys ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-5 text-center text-zinc-400">
+                          Loading API keys...
+                        </td>
+                      </tr>
+                    ) : apiKeys.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-5 text-center text-zinc-500">
+                          No active Developer API keys yet. Create one above to authenticate external requests.
+                        </td>
+                      </tr>
+                    ) : (
+                      apiKeys.map((k) => (
+                        <tr key={k.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
+                          <td className="px-4 py-2.5 font-medium text-zinc-900 dark:text-zinc-100">{k.name}</td>
+                          <td className="px-4 py-2.5 font-mono text-zinc-500">{k.keyPrefix}</td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex flex-wrap gap-1">
+                              {(k.scopes || []).map((sc: string) => (
+                                <span
+                                  key={sc}
+                                  className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono text-zinc-600 dark:text-zinc-300"
+                                >
+                                  {sc}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-zinc-500">
+                            {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString() : 'Never'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <button
+                              type="button"
+                              disabled={revokingKeyId === k.id}
+                              onClick={() => handleRevokeApiKey(k.id)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 size={12} />
+                              <span>Revoke</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Sticky Sandbox & Testing Sidebar */}

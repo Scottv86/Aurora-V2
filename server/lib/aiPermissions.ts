@@ -39,7 +39,7 @@ export interface AIFeatureAccessResult {
   featureKey: string;
 }
 
-const ALL_AI_FEATURES: AIFeatureKey[] = [
+export const ALL_AI_FEATURES: AIFeatureKey[] = [
   'ai:antigravity_agent',
   'ai:subagent_delegation',
   'ai:scheduled_tasks',
@@ -67,6 +67,43 @@ const ALL_AI_FEATURES: AIFeatureKey[] = [
   'ai:smart_inbox',
   'ai:vector_embeddings',
   'ai:public_portal_chat'
+];
+
+export interface AIFeatureCatalogItem {
+  key: AIFeatureKey;
+  label: string;
+  category: 'Assistants & Agents' | 'Studios & Builders' | 'Documents & Knowledge' | 'Operations & Automation';
+  description: string;
+}
+
+export const AI_FEATURE_CATALOG: AIFeatureCatalogItem[] = [
+  { key: 'ai:antigravity_agent', label: 'Workspace Assistant', category: 'Assistants & Agents', description: 'Use the Aurora conversational assistant across workspaces.' },
+  { key: 'ai:subagent_delegation', label: 'Specialist Sub-Agents', category: 'Assistants & Agents', description: 'Allow the assistant to delegate multi-step tasks to specialist sub-agents.' },
+  { key: 'ai:scheduled_tasks', label: 'Scheduled AI Tasks', category: 'Assistants & Agents', description: 'Create and run recurring background AI tasks and briefings.' },
+  { key: 'ai:public_portal_chat', label: 'Portal Chat Assistant', category: 'Assistants & Agents', description: 'Interact with AI chat widgets embedded on external Sites and Portals.' },
+  { key: 'ai:solution_builder', label: 'Solution Studio AI', category: 'Studios & Builders', description: 'Generate and edit complete multi-module solutions with AI.' },
+  { key: 'ai:agent_builder', label: 'Agent Studio AI', category: 'Studios & Builders', description: 'Create, configure, and test autonomous AI agents.' },
+  { key: 'ai:form_builder', label: 'Form Studio AI', category: 'Studios & Builders', description: 'Generate form layouts, fields, and conditional logic with AI.' },
+  { key: 'ai:page_builder', label: 'Site & Portal AI', category: 'Studios & Builders', description: 'Generate pages, sections, and layouts in Site Studio.' },
+  { key: 'ai:connector_architect', label: 'Connector Architect AI', category: 'Studios & Builders', description: 'Design and scaffold API connectors and integration mappings with AI.' },
+  { key: 'ai:brand_kit_generator', label: 'Brand Kit Generator', category: 'Studios & Builders', description: 'Generate colour palettes, typography, and brand themes with AI.' },
+  { key: 'ai:formula_assistant', label: 'Formula Assistant', category: 'Studios & Builders', description: 'Write and debug calculated field formulas and validation rules with AI.' },
+  { key: 'ai:report_generator', label: 'Analytics & Reports AI', category: 'Studios & Builders', description: 'Generate charts, KPIs, and natural-language data summaries.' },
+  { key: 'ai:record_summary', label: 'Record Summarisation', category: 'Documents & Knowledge', description: 'Generate instant AI briefings and activity summaries on records.' },
+  { key: 'ai:document_template', label: 'Document Templates AI', category: 'Documents & Knowledge', description: 'Draft and generate documents from templates using AI.' },
+  { key: 'ai:document_ocr', label: 'Document OCR & Extraction', category: 'Documents & Knowledge', description: 'Extract text and structured fields from uploaded PDFs and images.' },
+  { key: 'ai:document_copilot', label: 'Document Copilot', category: 'Documents & Knowledge', description: 'Chat with, review, and draft edits inside Universal Documents.' },
+  { key: 'ai:document_magic_populate', label: 'Magic Populate', category: 'Documents & Knowledge', description: 'Auto-fill record fields from uploaded documents using AI.' },
+  { key: 'ai:document_classification_pii', label: 'PII & Document Classification', category: 'Documents & Knowledge', description: 'Automatically classify document types and detect sensitive PII.' },
+  { key: 'ai:document_record_converter', label: 'Document-to-Record Converter', category: 'Documents & Knowledge', description: 'Convert unstructured documents into structured Module records.' },
+  { key: 'ai:document_redaction', label: 'PII Redaction', category: 'Documents & Knowledge', description: 'Automatically detect and redact sensitive personal data in documents.' },
+  { key: 'ai:document_version_diff', label: 'Document Version Diff', category: 'Documents & Knowledge', description: 'Compare document revisions with AI-highlighted clause changes.' },
+  { key: 'ai:document_obligation_extractor', label: 'Obligation Extractor', category: 'Documents & Knowledge', description: 'Extract deadlines, renewals, and contractual obligations from documents.' },
+  { key: 'ai:vector_embeddings', label: 'Semantic Search & Embeddings', category: 'Documents & Knowledge', description: 'Index and search knowledge using AI vector embeddings.' },
+  { key: 'ai:workflow_actions', label: 'AI Workflow Steps', category: 'Operations & Automation', description: 'Execute AI decision and generation steps inside Workflows and Automations.' },
+  { key: 'ai:smart_inbox', label: 'Smart Inbox Triage', category: 'Operations & Automation', description: 'Draft replies, classify threads, and triage incoming messages with AI.' },
+  { key: 'ai:workforce_onboarding', label: 'Workforce Onboarding AI', category: 'Operations & Automation', description: 'Assist with onboarding checklists, role recommendations, and staff setup.' },
+  { key: 'ai:digital_twin', label: 'Digital Twin Simulation', category: 'Operations & Automation', description: 'Run predictive operational simulations and scenario modelling.' },
 ];
 
 /**

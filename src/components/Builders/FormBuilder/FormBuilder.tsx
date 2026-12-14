@@ -9,7 +9,16 @@ import {
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../UI/AuroraModal';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
+import { StudioLifecycleToolbar } from '../Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import {
+  StudioArtifactDetailsModal,
+  StudioArtifactDetailsValues,
+  isPlaceholderArtifactName,
+  useArtifactDetailsGuard,
+} from '../Common/StudioArtifactDetailsModal';
+import {
+  Pencil,
   Plus,
   Minus,
   Trash2,
@@ -129,6 +138,9 @@ export interface FormBuilderProps {
   builderContext?: StandaloneBuilderContext;
   onSave?: (form: FormEntity) => void;
   onDirtyChange?: (isDirty: boolean) => void;
+  onNameChange?: (name: string) => void;
+  /** When true, the outer InContextBuilderModal top bar owns the breadcrumb title chip & create prompt */
+  hostManagedDetails?: boolean;
   /** When true (e.g. inside Solution Studio), saves purely to draft state without hitting live REST API */
   draftMode?: boolean;
 
@@ -647,6 +659,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
   builderContext = { mode: 'global' },
   onSave,
   onDirtyChange,
+  onNameChange,
+  hostManagedDetails = false,
   draftMode = false,
   mode: explicitMode,
   forms: externalForms,
@@ -1773,11 +1787,42 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
     toast.success(`Added ${placements.length} fields from ${resolvedModuleName}`);
   };
 
-  const handleSaveStandaloneForm = async () => {
+  const [detailsModalMode, setDetailsModalMode] = useState<'create' | 'edit' | null>(() =>
+    !hostManagedDetails &&
+    !isModuleEmbedded &&
+    !draftMode &&
+    !initialForm?.id &&
+    isPlaceholderArtifactName(activeForm.name, 'Form')
+      ? 'create'
+      : null
+  );
+  const detailsGuard = useArtifactDetailsGuard('Form', activeForm.name);
+
+  // Sync name & description updates coming from host InContextBuilderModal top bar
+  useEffect(() => {
+    if (!hostManagedDetails || !initialForm) return;
+    setInternalForm((prev) => {
+      const nextName = initialForm.name ?? prev.name;
+      const nextDesc = initialForm.description ?? prev.description;
+      if (prev.name === nextName && prev.description === nextDesc) return prev;
+      return { ...prev, name: nextName, description: nextDesc };
+    });
+  }, [hostManagedDetails, initialForm?.name, initialForm?.description]);
+
+  const handleSaveStandaloneForm = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSaveStandaloneForm(vals);
+      });
+      if (!ok) return;
+    }
+    const formToSave = override
+      ? { ...activeForm, name: override.name, description: override.description }
+      : activeForm;
     setSaving(true);
     try {
       const payload = toFormEntityPayload(
-        activeForm,
+        formToSave,
         tenant?.id || 't1',
         resolvedModuleLayout,
         resolvedWorkflow
@@ -1913,10 +1958,29 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
             </button>
           ) : (
             <div className="flex items-center gap-2 min-w-0">
-              <FileText size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-white truncate max-w-[200px]">
-                {activeForm.name}
-              </span>
+              {!hostManagedDetails && (
+                <>
+                  <FileText size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => setDetailsModalMode('edit')}
+                    title={
+                      activeForm.description?.trim()
+                        ? `${activeForm.name} — ${activeForm.description.trim()} (Click to edit details)`
+                        : 'Click to edit form name & description'
+                    }
+                    className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[220px]"
+                  >
+                    <span className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-white truncate">
+                      {activeForm.name || 'Untitled Form'}
+                    </span>
+                    <Pencil
+                      size={12}
+                      className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+                    />
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedItemId(null)}
@@ -2187,15 +2251,34 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           )}
 
           {!isModuleEmbedded && (
-            <BuilderSaveButton
-              onClick={handleSaveStandaloneForm}
-              hasChanges={isDirty}
-              isSaving={saving}
-            />
+            <>
+              <BuilderSaveButton
+                onClick={() => handleSaveStandaloneForm()}
+                hasChanges={isDirty}
+                isSaving={saving}
+              />
+              {!draftMode && <StudioLifecycleToolbar lifecycle={formLifecycle} />}
+            </>
           )}
         </div>
       </div>
   );
+
+  const formLifecycle = useStudioLifecycle({
+    studioType: 'form',
+    artifactId: !isModuleEmbedded && initialForm?.id ? String(initialForm.id) : null,
+    artifactName: internalForm?.name || 'Untitled Form',
+    isDirty,
+    readOnly: draftMode || isModuleEmbedded,
+    getSnapshot: () => internalForm,
+    onApplySnapshot: (snap: any) => {
+      if (!snap || isModuleEmbedded) return;
+      setInternalForm(snap);
+    },
+    onPersistDraft: async () => {
+      await handleSaveStandaloneForm();
+    },
+  });
 
   return (
     <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
@@ -6341,6 +6424,40 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           </button>
         </AuroraModalFooter>
       </AuroraModal>
+
+      <StudioArtifactDetailsModal
+        isOpen={detailsModalMode !== null || detailsGuard.isGuardOpen}
+        mode={detailsModalMode === 'create' && !detailsGuard.isGuardOpen ? 'create' : 'edit'}
+        artifactType="Form"
+        icon={FileText}
+        name={activeForm.name || ''}
+        description={activeForm.description || ''}
+        promptMessage={detailsGuard.isGuardOpen ? detailsGuard.guardPromptMessage : null}
+        onConfirm={(vals) => {
+          const wasGuard = detailsGuard.isGuardOpen;
+          setDetailsModalMode(null);
+          updateActiveForm((prev) => ({
+            ...prev,
+            name: vals.name,
+            description: vals.description,
+          }));
+          onNameChange?.(vals.name);
+          if (wasGuard) {
+            detailsGuard.handleGuardConfirm(vals);
+          }
+        }}
+        onCancel={() => {
+          if (detailsGuard.isGuardOpen) {
+            detailsGuard.handleGuardClose();
+            return;
+          }
+          const wasCreate = detailsModalMode === 'create';
+          setDetailsModalMode(null);
+          if (wasCreate) {
+            builderContext?.onCancel?.();
+          }
+        }}
+      />
     </div>
   );
 };

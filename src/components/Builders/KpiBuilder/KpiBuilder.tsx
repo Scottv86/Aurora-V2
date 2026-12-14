@@ -18,7 +18,12 @@ import { usePlatform } from '../../../hooks/usePlatform';
 import { cn } from '../../../lib/utils';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer, StudioAIContextPayload } from '../Common/StudioAICopilotDrawer';
 import { DependencyDrawer, DependencyItem } from '../Common/DependencyDrawer';
 import { ShareEmbedModal } from '../Common/ShareEmbedModal';
@@ -548,8 +553,18 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     }
   };
 
-  const handleSave = async () => {
-    if (!name.trim()) {
+  const detailsGuard = useArtifactDetailsGuard('Metric', name);
+
+  const handleSave = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = override?.description ?? description;
+    if (!effectiveName) {
       toast.error('Metric name is required');
       return;
     }
@@ -558,10 +573,15 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
       setActiveTab('data');
       return;
     }
+    const draftToSave = {
+      ...currentDraft,
+      name: effectiveName,
+      description: effectiveDescription,
+    };
     setIsSaving(true);
     try {
       if (draftMode) {
-        const draftSaved = { ...currentDraft, id: initialKpi?.id || `kpi_${Date.now()}` } as KpiDefinition;
+        const draftSaved = { ...draftToSave, id: initialKpi?.id || `kpi_${Date.now()}` } as KpiDefinition;
         toast.success(`Metric "${draftSaved.name}" updated in Solution draft.`);
         baselineSnapshotRef.current = serializedKpiState;
         setIsDirty(false);
@@ -570,7 +590,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
         onClose();
         return;
       }
-      const saved = await KpiService.saveKpi(tenantId, currentDraft);
+      const saved = await KpiService.saveKpi(tenantId, draftToSave);
       toast.success(initialKpi ? 'Metric updated successfully' : 'Metric created successfully');
       baselineSnapshotRef.current = serializedKpiState;
       setIsDirty(false);
@@ -624,12 +644,42 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     [usages]
   );
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'metric',
+    artifactId: initialKpi?.id || null,
+    artifactName: name || 'Untitled Metric',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({
+      name,
+      slug,
+      description,
+      category,
+      iconName,
+      status,
+      sourceType,
+      moduleId,
+      aggregateType,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (snap.category) setCategory(snap.category);
+      if (snap.status) setStatus(snap.status);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+  });
+
   const studioContent = (
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
       {/* Unified Google-Style 48px Studio Top Bar (Module Studio Exemplar) */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Metrics Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           <div className="relative">
             <button
@@ -667,15 +717,22 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
         }
         onClose={draftMode ? undefined : requestClose}
         isDirty={isDirty}
-        titleNode={
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-b border-transparent hover:border-zinc-300 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none px-1.5 py-0.5 rounded-md transition-colors min-w-[140px] max-w-[230px]"
-            placeholder="Metric Name"
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Metric',
+          name,
+          description,
+          placeholder: 'Untitled Metric',
+          promptOnLaunch: !initialKpi?.id && !draftMode,
+          onCancelCreate: () => triggerExit(onClose),
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           <button
             type="button"
@@ -765,7 +822,7 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
             </button>
           </>
         }
-        onSave={handleSave}
+        onSave={() => handleSave()}
         isSaving={isSaving}
       />
 

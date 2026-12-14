@@ -2,8 +2,28 @@ import express from 'express';
 import { TenantRequest, requireTenantAdmin } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
 import { encryptSecret } from '../lib/crypto';
+import { safeFetch } from '../lib/ssrfGuard';
+import {
+  sanitizeConnectorConfig,
+  parseCurlCommand,
+  parseOpenApiSpec,
+} from '../services/connectorExecutionService';
 
 const router = express.Router();
+
+/**
+ * Helper to verify tenant access to a connector (global official or owned by tenant).
+ */
+async function findAccessibleConnector(connectorId: string, tenantId: string) {
+  const connector = await globalPrisma.nexusConnector.findUnique({
+    where: { id: connectorId },
+  });
+  if (!connector) return null;
+  if (connector.tenantId !== null && connector.tenantId !== tenantId) {
+    return null;
+  }
+  return connector;
+}
 
 // GET all connectors (Registry + Tenant activations)
 router.get('/', async (req: TenantRequest, res) => {
@@ -11,37 +31,60 @@ router.get('/', async (req: TenantRequest, res) => {
     const tenantId = req.tenantId!;
     const db = req.db!;
 
-    console.log(`[ConnectorsAPI] Fetching connectors for tenant: ${tenantId}`);
-
-    // 1. Fetch registry items
     const registry = await globalPrisma.nexusConnector.findMany({
       where: {
-        OR: [
-          { tenantId: null },
-          { tenantId: tenantId }
-        ]
+        OR: [{ tenantId: null }, { tenantId }],
       },
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
     });
 
-    // 2. Fetch tenant-specific activations
     const active = await db.tenantConnector.findMany({
       where: { tenantId },
       include: {
-        connector: true, // Include registry details (ioSchema, etc.)
+        connector: true,
         secrets: {
           select: {
             secretKey: true,
-          }
-        }
-      }
+            updatedAt: true,
+          },
+        },
+      },
     });
 
-    console.log(`[ConnectorsAPI] Found ${registry.length} registry items and ${active.length} active connectors`);
     res.json({ registry, active });
   } catch (err: any) {
     console.error('[ConnectorsAPI] GET / Error:', err);
-    res.status(500).json({ error: err.message || 'Unknown error fetching connectors' });
+    res.status(500).json({ error: err.message || 'Failed to fetch connectors' });
+  }
+});
+
+// GET single connector details + tenant activation state
+router.get('/:id', async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const { id } = req.params;
+
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    const activation = await db.tenantConnector.findUnique({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+      include: {
+        secrets: {
+          select: {
+            secretKey: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    res.json({ connector, activation });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load connector' });
   }
 });
 
@@ -52,30 +95,25 @@ router.post('/:id/activate', requireTenantAdmin, async (req: TenantRequest, res)
     const tenantId = req.tenantId!;
     const { id } = req.params;
 
-    const connector = await globalPrisma.nexusConnector.findUnique({
-      where: { id }
-    });
-
+    const connector = await findAccessibleConnector(id, tenantId);
     if (!connector) {
       return res.status(404).json({ error: 'Connector not found in registry' });
     }
 
     const tenantConnector = await db.tenantConnector.upsert({
       where: {
-        tenantId_connectorId: {
-          tenantId,
-          connectorId: id
-        }
+        tenantId_connectorId: { tenantId, connectorId: id },
       },
-      update: {
-        isActive: true
-      },
+      update: { isActive: true },
       create: {
         tenantId,
         connectorId: id,
         isActive: true,
-        displayName: connector.name
-      }
+        displayName: connector.name,
+      },
+      include: {
+        secrets: { select: { secretKey: true, updatedAt: true } },
+      },
     });
 
     res.json(tenantConnector);
@@ -91,91 +129,170 @@ router.post('/:id/deactivate', requireTenantAdmin, async (req: TenantRequest, re
     const tenantId = req.tenantId!;
     const { id } = req.params;
 
-    await db.tenantConnector.update({
-      where: {
-        tenantId_connectorId: {
-          tenantId,
-          connectorId: id
-        }
-      },
-      data: {
-        isActive: false
-      }
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    await db.tenantConnector.updateMany({
+      where: { tenantId, connectorId: id },
+      data: { isActive: false },
     });
 
-    res.json({ success: true });
+    res.json({ success: true, isActive: false });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// UPDATE config (secrets)
+// TOGGLE activation state for a connector
+router.post('/:id/toggle', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    const existing = await db.tenantConnector.findUnique({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+    });
+
+    const nextActive = existing ? !existing.isActive : true;
+
+    const updated = await db.tenantConnector.upsert({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+      update: { isActive: nextActive },
+      create: {
+        tenantId,
+        connectorId: id,
+        isActive: nextActive,
+        displayName: connector.name,
+      },
+      include: {
+        secrets: { select: { secretKey: true, updatedAt: true } },
+      },
+    });
+
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// UPDATE config (encrypted secrets)
 router.put('/:id/config', requireTenantAdmin, async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
     const { id } = req.params;
-    const { secrets } = req.body; // Map of key -> value
+    const { secrets, displayName } = req.body || {};
 
-    const tenantConnector = await db.tenantConnector.findUnique({
-      where: {
-        tenantId_connectorId: {
-          tenantId,
-          connectorId: id
-        }
-      }
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    // Ensure TenantConnector exists before storing secrets
+    const tenantConnector = await db.tenantConnector.upsert({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+      update: {
+        ...(displayName ? { displayName: String(displayName) } : {}),
+      },
+      create: {
+        tenantId,
+        connectorId: id,
+        isActive: false,
+        displayName: displayName ? String(displayName) : connector.name,
+      },
     });
 
-    if (!tenantConnector) {
-      return res.status(404).json({ error: 'Tenant connector not found' });
-    }
-
-    // Upsert secrets with AES-256-GCM encryption
-    for (const [key, value] of Object.entries(secrets)) {
-      if (!value) continue;
-      const encrypted = encryptSecret(String(value));
-      await db.tenantConnectorSecret.upsert({
-        where: {
-          tenantConnectorId_secretKey: {
+    if (secrets && typeof secrets === 'object') {
+      for (const [key, value] of Object.entries(secrets)) {
+        if (value === undefined || value === null || String(value).trim() === '') continue;
+        const encrypted = encryptSecret(String(value));
+        await db.tenantConnectorSecret.upsert({
+          where: {
+            tenantConnectorId_secretKey: {
+              tenantConnectorId: tenantConnector.id,
+              secretKey: key,
+            },
+          },
+          update: { secretValue: encrypted.encryptedKey },
+          create: {
             tenantConnectorId: tenantConnector.id,
-            secretKey: key
-          }
-        },
-        update: {
-          secretValue: encrypted.encryptedKey
-        },
-        create: {
-          tenantConnectorId: tenantConnector.id,
-          secretKey: key,
-          secretValue: encrypted.encryptedKey
-        }
-      });
+            secretKey: key,
+            secretValue: encrypted.encryptedKey,
+          },
+        });
+      }
     }
 
-    res.json({ success: true });
+    const refreshed = await db.tenantConnector.findUnique({
+      where: { id: tenantConnector.id },
+      include: {
+        secrets: { select: { secretKey: true, updatedAt: true } },
+      },
+    });
+
+    res.json({ success: true, activation: refreshed });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET logs for a specific connector
-router.get('/:id/logs', async (req: TenantRequest, res) => {
+// DELETE / REVOKE a single vaulted secret key
+router.delete('/:id/secrets/:secretKey', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id, secretKey } = req.params;
+
+    const tenantConnector = await db.tenantConnector.findUnique({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+    });
+    if (!tenantConnector) {
+      return res.status(404).json({ error: 'Connector activation not found' });
+    }
+
+    await db.tenantConnectorSecret.deleteMany({
+      where: {
+        tenantConnectorId: tenantConnector.id,
+        secretKey,
+      },
+    });
+
+    res.json({ success: true, revokedKey: secretKey });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET logs for a specific connector (admin-only to prevent operational/audit leakage)
+router.get('/:id/logs', requireTenantAdmin, async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
     const { id } = req.params;
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : undefined;
 
-    console.log(`[ConnectorsAPI] Fetching logs for connector ${id} in tenant ${tenantId}`);
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector && !id.startsWith('webhook_')) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    const where: any = { tenantId, connectorId: id };
+    if (statusFilter === 'SUCCESS' || statusFilter === 'ERROR') {
+      where.status = statusFilter;
+    }
 
     const logs = await db.connectorLog.findMany({
-      where: {
-        tenantId,
-        connectorId: id
-      },
-      orderBy: {
-        timestamp: 'desc'
-      },
-      take: 100
+      where,
+      orderBy: { timestamp: 'desc' },
+      take: 100,
     });
 
     res.json(logs);
@@ -185,30 +302,169 @@ router.get('/:id/logs', async (req: TenantRequest, res) => {
   }
 });
 
-// CREATE a custom connector
+// GET dependencies ("Where Used") across Modules, Automations, Workflows, Global Lists & Saved Queries
+router.get('/:id/dependencies', async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+
+    const connector = await findAccessibleConnector(id, tenantId);
+    if (!connector) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    const [modules, automations, workflows, globalLists, savedQueries] = await Promise.all([
+      db.module.findMany({ where: { tenantId }, select: { id: true, name: true, slug: true, config: true } }).catch(() => []),
+      db.automation.findMany({ where: { tenantId }, select: { id: true, name: true, isActive: true, actions: true, triggers: true } }).catch(() => []),
+      db.workflow.findMany({ where: { tenantId }, select: { id: true, name: true, steps: true, config: true } }).catch(() => []),
+      (db as any).globalList?.findMany?.({ where: { tenantId }, select: { id: true, name: true, config: true } }).catch(() => []) ?? [],
+      (db as any).savedQuery?.findMany?.({ where: { tenantId }, select: { id: true, name: true, connectorId: true } }).catch(() => []) ?? [],
+    ]);
+
+    const references: Array<{
+      assetType: 'module' | 'automation' | 'workflow' | 'global_list' | 'saved_query';
+      id: string;
+      name: string;
+      detail: string;
+      route: string;
+    }> = [];
+
+    // 1. Modules (fields, connectorMappings, dataPopulationRules)
+    for (const mod of modules) {
+      const cfg = (mod.config as any) || {};
+      const layoutStr = JSON.stringify(cfg.layout || cfg.fields || []);
+      const hasMapping = Boolean(cfg.connectorMappings?.[id]);
+      const hasRule = Array.isArray(cfg.dataPopulationRules) && cfg.dataPopulationRules.some((r: any) => r.connectorId === id);
+      const hasFieldRef = layoutStr.includes(`"connectorId":"${id}"`);
+
+      if (hasMapping || hasRule || hasFieldRef) {
+        const reasons: string[] = [];
+        if (hasFieldRef) reasons.push('Lookup / Connector field');
+        if (hasMapping) reasons.push('Data mapping');
+        if (hasRule) reasons.push('Auto-fill rule');
+        references.push({
+          assetType: 'module',
+          id: mod.id,
+          name: mod.name,
+          detail: reasons.join(' · '),
+          route: `/workspace/settings/platform-modules/module-builder/${mod.id}`,
+        });
+      }
+    }
+
+    // 2. Automations
+    for (const auto of automations) {
+      const actionsStr = JSON.stringify(auto.actions || []);
+      if (actionsStr.includes(id)) {
+        references.push({
+          assetType: 'automation',
+          id: auto.id,
+          name: auto.name,
+          detail: auto.isActive ? 'Active Automation action' : 'Inactive Automation action',
+          route: `/workspace/settings/platform-modules/automation-management`,
+        });
+      }
+    }
+
+    // 3. Workflows
+    for (const wf of workflows) {
+      const wfStr = JSON.stringify({ steps: wf.steps, config: wf.config });
+      if (wfStr.includes(id)) {
+        references.push({
+          assetType: 'workflow',
+          id: wf.id,
+          name: wf.name,
+          detail: 'Workflow step action',
+          route: `/workspace/settings/platform-modules/workflows-library`,
+        });
+      }
+    }
+
+    // 4. Global Lists (connectorSync)
+    for (const gl of globalLists) {
+      const glCfg = (gl.config as any) || {};
+      if (glCfg.connectorSync?.tenantConnectorId === id || glCfg.connectorSync?.connectorId === id) {
+        references.push({
+          assetType: 'global_list',
+          id: gl.id,
+          name: gl.name,
+          detail: `Synced Global List (${glCfg.connectorSync.schedule || 'manual'})`,
+          route: `/workspace/settings/platform-modules/global-lists`,
+        });
+      }
+    }
+
+    // 5. Saved Queries
+    for (const sq of savedQueries) {
+      if (sq.connectorId === id) {
+        references.push({
+          assetType: 'saved_query',
+          id: sq.id,
+          name: sq.name,
+          detail: 'Query data source',
+          route: `/workspace/settings/platform-modules/query-builder`,
+        });
+      }
+    }
+
+    res.json({
+      connectorId: id,
+      count: references.length,
+      references,
+    });
+  } catch (err: any) {
+    console.error('[ConnectorsAPI] GET /:id/dependencies Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to inspect dependencies' });
+  }
+});
+
+// CREATE a custom declarative HTTP connector
 router.post('/custom', requireTenantAdmin, async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
-    const { name, icon, category, ioSchema, edgeFunctionLogic, config } = req.body;
+    const { name, icon, category, ioSchema, edgeFunctionLogic, config, description } = req.body || {};
 
-    if (edgeFunctionLogic) {
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Connector name is required.' });
+    }
+
+    if (edgeFunctionLogic || config?.edgeFunctionLogic) {
       return res.status(400).json({
-        error: 'Arbitrary script evaluation is disabled for security. Please specify declarative HTTP endpoint settings in config.url.'
+        error: 'Arbitrary script evaluation is disabled for security. Specify declarative HTTP endpoint settings in config.url.',
       });
+    }
+
+    const sanitizedConfig = sanitizeConnectorConfig(config);
+    // Ensure config.url / method / auth are normalized if passed in ioSchema
+    if (!sanitizedConfig.url && ioSchema?.endpointUrl) {
+      sanitizedConfig.url = ioSchema.endpointUrl;
+    }
+    if (!sanitizedConfig.method && ioSchema?.method) {
+      sanitizedConfig.method = ioSchema.method;
+    }
+    if (!sanitizedConfig.auth && ioSchema?.authType) {
+      sanitizedConfig.auth = { type: ioSchema.authType };
+    }
+    if (description && !sanitizedConfig.description) {
+      sanitizedConfig.description = description;
+    }
+    if (!sanitizedConfig.version) {
+      sanitizedConfig.version = '1.0.0';
     }
 
     const connector = await globalPrisma.nexusConnector.create({
       data: {
-        name,
-        icon,
-        category,
-        ioSchema,
+        name: name.trim(),
+        icon: icon || 'Plug',
+        category: category || 'Custom REST',
+        ioSchema: ioSchema || { inputs: [], outputs: [], config: [] },
         isCustom: true,
         tenantId,
-        config: config || {},
-        edgeFunctionUrl: '/api/nexus-proxy/execute' 
-      }
+        config: sanitizedConfig,
+        edgeFunctionUrl: '/api/nexus-proxy/execute',
+      },
     });
 
     const tenantConnector = await db.tenantConnector.create({
@@ -216,13 +472,137 @@ router.post('/custom', requireTenantAdmin, async (req: TenantRequest, res) => {
         tenantId,
         connectorId: connector.id,
         isActive: true,
-        displayName: name
-      }
+        displayName: connector.name,
+      },
+      include: {
+        secrets: { select: { secretKey: true, updatedAt: true } },
+      },
     });
 
-    res.json({ connector, activation: tenantConnector });
+    res.status(201).json({ connector, activation: tenantConnector });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// UPDATE a custom connector (endpoint, auth, retryPolicy, actions, ioSchema, SemVer)
+router.put('/:id', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const { id } = req.params;
+    const { name, icon, category, ioSchema, config, edgeFunctionLogic } = req.body || {};
+
+    const existing = await globalPrisma.nexusConnector.findUnique({ where: { id } });
+    if (!existing || existing.tenantId !== tenantId || !existing.isCustom) {
+      return res.status(404).json({ error: 'Custom connector not found or cannot be edited.' });
+    }
+
+    if (edgeFunctionLogic || config?.edgeFunctionLogic) {
+      return res.status(400).json({
+        error: 'Arbitrary script evaluation is disabled for security.',
+      });
+    }
+
+    const mergedConfig = config !== undefined
+      ? sanitizeConnectorConfig({ ...(existing.config as any || {}), ...config })
+      : sanitizeConnectorConfig(existing.config);
+
+    const updated = await globalPrisma.nexusConnector.update({
+      where: { id },
+      data: {
+        ...(name ? { name: String(name).trim() } : {}),
+        ...(icon ? { icon: String(icon) } : {}),
+        ...(category ? { category: String(category) } : {}),
+        ...(ioSchema !== undefined ? { ioSchema } : {}),
+        config: mergedConfig,
+      },
+    });
+
+    if (name) {
+      await db.tenantConnector.updateMany({
+        where: { tenantId, connectorId: id },
+        data: { displayName: String(name).trim() },
+      });
+    }
+
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE a custom connector (enforces tenant ownership)
+router.delete('/:id', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const { id } = req.params;
+
+    const existing = await globalPrisma.nexusConnector.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Connector not found' });
+    }
+
+    // If official global connector, only remove tenant activation (never delete global record)
+    if (!existing.isCustom || existing.tenantId !== tenantId) {
+      await db.tenantConnector.deleteMany({
+        where: { tenantId, connectorId: id },
+      });
+      return res.json({ success: true, mode: 'deactivated_global' });
+    }
+
+    // Custom tenant-owned connector: remove activation & connector
+    await db.tenantConnector.deleteMany({
+      where: { tenantId, connectorId: id },
+    });
+    await globalPrisma.nexusConnector.delete({ where: { id } });
+
+    res.json({ success: true, mode: 'deleted_custom' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PARSE cURL command into declarative connector draft
+router.post('/parse-curl', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const { curl } = req.body || {};
+    if (!curl || typeof curl !== 'string') {
+      return res.status(400).json({ error: 'A cURL command string is required.' });
+    }
+    const parsed = parseCurlCommand(curl);
+    res.json(parsed);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to parse cURL command.' });
+  }
+});
+
+// IMPORT OpenAPI 3.x / Swagger 2.0 specification (from URL or raw JSON)
+router.post('/import-openapi', requireTenantAdmin, async (req: TenantRequest, res) => {
+  try {
+    const { specUrl, specJson } = req.body || {};
+    let spec: any = null;
+
+    if (specUrl && typeof specUrl === 'string') {
+      const fetchRes = await safeFetch(specUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!fetchRes.ok) {
+        return res.status(400).json({ error: `Failed to fetch OpenAPI spec (HTTP ${fetchRes.status}).` });
+      }
+      spec = await fetchRes.json();
+    } else if (specJson) {
+      spec = typeof specJson === 'string' ? JSON.parse(specJson) : specJson;
+    } else {
+      return res.status(400).json({ error: 'Provide either specUrl or specJson.' });
+    }
+
+    const parsed = parseOpenApiSpec(spec);
+    res.json(parsed);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to parse OpenAPI specification.' });
   }
 });
 

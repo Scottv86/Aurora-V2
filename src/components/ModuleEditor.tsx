@@ -3,6 +3,13 @@ import ReactGridLayout from 'react-grid-layout';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
 import {
+  StudioArtifactDetailsModal,
+  StudioArtifactDetailsValues,
+  isPlaceholderArtifactName,
+  useArtifactDetailsGuard,
+} from './Builders/Common/StudioArtifactDetailsModal';
+import { Pencil } from 'lucide-react';
+import {
   AuroraModal,
   AuroraModalHeader,
   AuroraModalFooter,
@@ -265,6 +272,7 @@ import { DesignControlOverlay } from './Builder/DesignControlOverlay';
 import { BuilderAICopilotDrawer } from './Builder/BuilderAICopilotDrawer';
 import { PublicFormPublishModal } from './Builder/PublicFormPublishModal';
 import { versionControlService } from '../utils/versionControlService';
+import { studioLifecycleApi } from '../services/studioLifecycleService';
 import { ModuleVersionSnapshot, ModuleVersionSnapshotState } from '../types/versionControl';
 
 
@@ -2187,6 +2195,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(id !== 'new');
   const [isRestricted, setIsRestricted] = useState(false);
+  const [moduleDetailsModalMode, setModuleDetailsModalMode] = useState<'create' | 'edit' | null>(() =>
+    (!id || id === 'new') && !draftMode ? 'create' : null
+  );
   
   const [moduleSettings, setModuleSettings] = useState({
     name: 'New Custom Module',
@@ -3660,11 +3671,22 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     };
   }, [draftModuleForPreview, masterDesignRecords, displayFields, workflow]);
 
-  const handleSave = useCallback(async (): Promise<ModuleVersionSnapshot | null> => {
+  const moduleDetailsGuard = useArtifactDetailsGuard('Module', moduleSettings.name);
+
+  const handleSave = useCallback(async (override?: StudioArtifactDetailsValues): Promise<ModuleVersionSnapshot | null> => {
+    if (!override) {
+      const ok = moduleDetailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return null;
+    }
+    const effectiveSettings = override
+      ? { ...moduleSettings, name: override.name, description: override.description }
+      : moduleSettings;
     if (draftMode) {
       const draftPayload = {
         ...(initialDraftModule || {}),
-        ...moduleSettings,
+        ...effectiveSettings,
         id: initialDraftModule?.id || `mod_${Date.now()}`,
         layout,
         tabs,
@@ -3677,7 +3699,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       setIsDirty(false);
       markSaved();
       onDirtyChange?.(false);
-      toast.success(`Module "${moduleSettings.name}" updated in Solution draft.`);
+      toast.success(`Module "${effectiveSettings.name}" updated in Solution draft.`);
       return null;
     }
     if (!tenant?.id) return null;
@@ -3688,7 +3710,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
       if (isNew) {
         const payload = {
-          ...moduleSettings,
+          ...effectiveSettings,
           config: {
             titleFieldId: moduleSettings.titleFieldId,
             subtitleFieldIds: moduleSettings.subtitleFieldIds,
@@ -3900,6 +3922,18 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     if (!result.success) {
       throw new Error(result.error || 'Failed to promote version to production');
     }
+
+    // Record deployment in unified Studio Lifecycle pipeline (non-blocking)
+    studioLifecycleApi
+      .deploy('module', id, {
+        artifactName: moduleSettings.name || targetVersion.moduleName || 'Module',
+        payload: targetVersion.snapshot,
+        versionTag: targetVersion.versionTag,
+        releaseNotes: options.releaseNotes || targetVersion.description || undefined,
+        mode: options.isRollback ? 'ROLLBACK' : 'IMMEDIATE',
+        bypassTestGates: options.isRollback,
+      })
+      .catch(() => {});
 
     // Sync automations on promotion to production
     for (const delId of deletedAutomationIds) {
@@ -7217,13 +7251,24 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 <span className="hidden xl:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
               </>
             )}
-            <input
-              type="text"
-              placeholder="Untitled Module"
-              value={moduleSettings.name}
-              onChange={(e) => setModuleSettings(prev => ({ ...prev, name: e.target.value }))}
-              className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 transition-all min-w-[96px] max-w-[160px] xl:max-w-[200px] truncate"
-            />
+            <button
+              type="button"
+              onClick={() => setModuleDetailsModalMode('edit')}
+              title={
+                moduleSettings.description?.trim()
+                  ? `${moduleSettings.name || 'Untitled Module'} — ${moduleSettings.description.trim()} (Click to edit details)`
+                  : 'Click to edit module name & description'
+              }
+              className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[200px] xl:max-w-[240px]"
+            >
+              <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                {moduleSettings.name?.trim() || 'Untitled Module'}
+              </span>
+              <Pencil
+                size={12}
+                className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+              />
+            </button>
             {effectiveIsDirty && (
               <span
                 className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
@@ -8287,8 +8332,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   className={cn(
                     "w-full mx-auto flex-1 flex flex-col gap-3 min-h-[680px] transition-all duration-300",
                     viewportSize === 'desktop' && "max-w-[1440px]",
-                    viewportSize === 'tablet' && "w-[768px] max-w-full p-5 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
-                    viewportSize === 'mobile' && "w-[390px] max-w-full p-3.5 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
+                    viewportSize === 'tablet' && "w-[768px] max-w-full p-6 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
+                    viewportSize === 'mobile' && "w-[390px] max-w-full p-4 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
                   )}
                 >
                   {/* Compact Design Selection Strip (Columns & Toolbar Quick-Inspect) */}
@@ -8437,8 +8482,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   className={cn(
                     "w-full mx-auto space-y-3 transition-all duration-300",
                     viewportSize === 'desktop' && "max-w-[1440px]",
-                    viewportSize === 'tablet' && "w-[768px] max-w-full p-5 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
-                    viewportSize === 'mobile' && "w-[390px] max-w-full p-3.5 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
+                    viewportSize === 'tablet' && "w-[768px] max-w-full p-6 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
+                    viewportSize === 'mobile' && "w-[390px] max-w-full p-4 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
                   )}
                 >
                   {viewportSize === 'tablet' && (
@@ -9682,8 +9727,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   className={cn(
                     "w-full mx-auto space-y-3 transition-all duration-300",
                     viewportSize === 'desktop' && (previewView === 'form' ? "max-w-3xl" : "max-w-6xl"),
-                    viewportSize === 'tablet' && "w-[768px] max-w-full p-5 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
-                    viewportSize === 'mobile' && "w-[390px] max-w-full p-3.5 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
+                    viewportSize === 'tablet' && "w-[768px] max-w-full p-6 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
+                    viewportSize === 'mobile' && "w-[390px] max-w-full p-4 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
                   )}
                 >
                   {viewportSize === 'tablet' && (
@@ -10912,7 +10957,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div>
                             <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Security & Permissions</h2>
                             <p className="text-xs text-zinc-500 mt-0.5">
-                              Access, CRUD, row-level scoping, and field-level privacy for this module are governed centrally in the Roles Builder.
+                              Access, CRUD, row-level scoping, and field-level privacy for this module are governed centrally in the Role Studio.
                             </p>
                           </div>
                           <button
@@ -10948,14 +10993,14 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {governingRoles.length === 0 ? (
                             <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 p-6 text-center space-y-2.5">
                               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                                Configure object CRUD, row scope (All / Team / Own), and field masking from the Roles Builder.
+                                Configure object CRUD, row scope (All / Team / Own), and field masking from the Role Studio.
                               </p>
                               <button
                                 type="button"
                                 onClick={() => navigate('/workspace/settings/platform-modules/roles-library')}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors cursor-pointer"
                               >
-                                <span>Configure in Roles Builder</span>
+                                <span>Configure in Role Studio</span>
                                 <ArrowRight size={12} />
                               </button>
                             </div>
@@ -11139,7 +11184,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div className="flex items-start gap-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
                             <Info size={14} className="text-zinc-400 shrink-0 mt-0.5" />
                             <div>
-                              <span className="font-medium text-zinc-700 dark:text-zinc-300">Single Source of Truth:</span> Masked fields are automatically sanitized on the server before reaching clients and LLM agent contexts, and hidden fields are completely stripped from API responses. Manage all rules from the Roles Builder.
+                              <span className="font-medium text-zinc-700 dark:text-zinc-300">Single Source of Truth:</span> Masked fields are automatically sanitized on the server before reaching clients and LLM agent contexts, and hidden fields are completely stripped from API responses. Manage all rules from the Role Studio.
                             </div>
                           </div>
                         </section>
@@ -18476,6 +18521,52 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           onCancel={() => setShowUnsavedConfirm(false)}
         />
       )}
+
+      <StudioArtifactDetailsModal
+        isOpen={(moduleDetailsModalMode !== null || moduleDetailsGuard.isGuardOpen) && !isLoading}
+        mode={
+          moduleDetailsModalMode === 'create' &&
+          !moduleDetailsGuard.isGuardOpen &&
+          isPlaceholderArtifactName(moduleSettings.name, 'Module')
+            ? 'create'
+            : 'edit'
+        }
+        artifactType="Module"
+        icon={Layers}
+        name={moduleSettings.name}
+        description={
+          moduleSettings.description === 'Created via Drag-and-Drop Builder' &&
+          moduleDetailsModalMode === 'create' &&
+          !moduleDetailsGuard.isGuardOpen
+            ? ''
+            : moduleSettings.description
+        }
+        promptMessage={moduleDetailsGuard.isGuardOpen ? moduleDetailsGuard.guardPromptMessage : null}
+        onConfirm={(vals) => {
+          const wasGuard = moduleDetailsGuard.isGuardOpen;
+          setModuleSettings((prev) => ({
+            ...prev,
+            name: vals.name,
+            description: vals.description,
+          }));
+          setIsDirty(true);
+          setModuleDetailsModalMode(null);
+          if (wasGuard) {
+            moduleDetailsGuard.handleGuardConfirm(vals);
+          }
+        }}
+        onCancel={() => {
+          if (moduleDetailsGuard.isGuardOpen) {
+            moduleDetailsGuard.handleGuardClose();
+            return;
+          }
+          const wasCreate = moduleDetailsModalMode === 'create';
+          setModuleDetailsModalMode(null);
+          if (wasCreate && isPlaceholderArtifactName(moduleSettings.name, 'Module')) {
+            triggerModuleExit(performExitModule);
+          }
+        }}
+      />
 
     </div>
   );

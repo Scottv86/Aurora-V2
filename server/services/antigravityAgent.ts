@@ -805,15 +805,20 @@ const agentTools = [
       },
       {
         name: "manage_security_and_permissions",
-        description: "Inspect, assign, or adjust tenant permission groups, field-level access, and security policies.",
+        description: "Inspect, create, update, simulate, or assign Aurora Roles (permission groups), module/field policies, workflow approvals, and AI guardrails.",
         parameters: {
           type: Type.OBJECT,
           properties: {
-            action: { type: Type.STRING, description: "Action: LIST_GROUPS, CREATE_GROUP, ASSIGN_MEMBER, REVOKE_MEMBER, SET_FIELD_ACCESS." },
-            groupId: { type: Type.STRING, description: "Target permission group ID." },
-            memberId: { type: Type.STRING, description: "Target member ID." },
-            groupName: { type: Type.STRING, description: "Name for new permission group." },
-            permissions: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Array of capability strings." }
+            action: { type: Type.STRING, description: "Action: LIST_GROUPS, CREATE_GROUP, UPDATE_GROUP, ASSIGN_MEMBER, REVOKE_MEMBER, SIMULATE_GROUP." },
+            groupId: { type: Type.STRING, description: "Target role (permission group) ID." },
+            memberId: { type: Type.STRING, description: "Target Workforce member ID." },
+            groupName: { type: Type.STRING, description: "Name for the role." },
+            description: { type: Type.STRING, description: "Plain description of the role." },
+            status: { type: Type.STRING, description: "Lifecycle status: ACTIVE, DRAFT, or ARCHIVED." },
+            permissions: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Array of capability strings." },
+            modulePolicies: { type: Type.OBJECT, description: "Map of moduleId -> ModulePolicy (access, CRUD, export, rowScope, fields)." },
+            workflowPolicies: { type: Type.OBJECT, description: "WorkflowPolicy (canApprove, maxApprovalAmount, allowedQueueIds, allowedWorkflowIds, allowedConnectorIds)." },
+            aiPolicies: { type: Type.OBJECT, description: "Map of AIFeatureKey -> ALLOW | DENY | INHERIT." }
           },
           required: ["action"]
         }
@@ -1064,12 +1069,59 @@ AURORA MODULE BUILDER AI PLAYBOOK:
    - Calculated fields use type "calculation" with calculationLogic referencing {{fieldId}} (or fields["<fieldId>"]) and calculationTriggers listing dependency field IDs.
 3. Tab-Aware Guidance:
    - Interface / Forms: Organize fields into clean fieldGroup sections, ensure clear labels, placeholders, and appropriate required flags.
-   - Workflow: Design clean START -> STATUS -> DECISION -> ACTION / DELAY (Wait/SLA) -> END flows. Supported workflow actions include CREATE_RECORD, UPDATE, ROUTE_TO_MODULE, EMAIL, NOTIFY, SLACK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, PDF, STRIPE_PAYMENT_LINK, AI_SUMMARIZE, GEMINI_PROMPT, AI_AGENT, WEBHOOK, GOOGLE_SHEETS_SYNC, RUN_AUTOMATION. DELAY nodes support duration/unit, targetDateField, businessHoursOnly, isSla, breachAction, and slaTarget.
+   - Workflow: Design clean START -> STATUS -> APPROVAL (with quorum, slaHours, escalationTiers) -> DECISION -> ACTION / CODE_TRANSFORM / DELAY (Wait/SLA) -> END flows. Supported workflow actions include CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL, SEND_EMAIL, SEND_INTERNAL_PING, SLACK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, GENERATE_PDF, STRIPE_PAYMENT_LINK, AI_SUMMARIZE, AI_PROMPT, AI_AGENT, CALL_CONNECTOR, WEBHOOK, GOOGLE_SHEETS_SYNC, RUN_AUTOMATION. Edges support visual conditionRules (AND/OR), expression conditions, requiredFieldIds, and Rules Studio guards (validationRulesetId).
    - Rules: Recommend Error (Block Save), Warning (Confirm to Bypass), or Info validation rules with clear user-facing messages.
    - Integrations: Recommend external API connectors, design REST endpoints (baseUrl, method, ioSchema), and map outputs to module fields.
-   - Automations: Build When -> If -> Then pipelines using triggers (RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED, ASSIGNEE_CHANGED, FORM_SUBMITTED, CRON, SLA_AGE, QUICK_ACTION) and {{ trigger.record.<field> }} / {{ steps.<id>.output.<key> }} variable syntax.
+   - Automations: Build When -> If -> Then pipelines using triggers (RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED, ASSIGNEE_CHANGED, FORM_SUBMITTED, CRON, SLA_AGE, QUICK_ACTION, KPI_THRESHOLD_BREACH, INBOUND_WEBHOOK, CALL_ONLY, LIST_*, SERVICE_DESK_*), optional Rules Studio precondition guard (inputs.validationRulesetId), shared actions (including START_WORKFLOW, TRANSITION_WORKFLOW, EVALUATE_RULE, RUN_SAVED_QUERY, CALL_CONNECTOR, AI_AGENT, RUN_AUTOMATION), per-step retry/backoff/dead-letter policies, and {{ trigger.record.<field> }} / {{ steps.<idx>.output.<key> }} / {{ rule.outputs.<key> }} / {{ kpi.<slug>.formatted }} tokens.
 4. Safety Guardrails:
    - Always prefer non-destructive ADD or UPDATE operations. Never delete existing fields, tabs, validation rules, or workflow nodes unless the user explicitly asks to remove them.
+================================================================================\n`;
+    } else if (ae.domain === 'workflow_builder') {
+      contextBlock += `\n================================================================================
+USER'S ACTIVE WORKFLOW STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
+  - Workflow Name: "${ae.title || ae.name}"
+  - Workflow ID: "${ae.id}"
+  - Summary: ${ae.summary || 'Visual workflow'}
+  - Metadata:
+${attrLines || '    * (New workflow)'}
+
+AURORA WORKFLOW STUDIO AI PLAYBOOK:
+1. Context & Target: The user is actively building Workflow "${ae.title || ae.name}" (ID: "${ae.id}").
+2. Supported Step Types:
+   - START (Trigger), STATUS (Stage with checklist substeps), APPROVAL (Human approval gate with approverRole, quorumRequired, slaHours, businessHoursOnly, escalationTiers), DECISION (Conditional split), ACTION (Automated step), DELAY (Wait/SLA timer), CODE_TRANSFORM (Sandboxed JS data transform), END (Complete).
+3. Supported Actions:
+   - Records & Queues: CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL.
+   - Comms & Docs: SEND_EMAIL, SEND_INTERNAL_PING, SLACK, GENERATE_PDF, CREATE_NOTE, CREATE_REMINDER.
+   - Unified AI & Connectors: AI_SUMMARIZE, AI_PROMPT, AI_AGENT (uses AgentBlueprint), CALL_CONNECTOR (vaulted Nexus Connector), WEBHOOK (SSRF-protected), RUN_AUTOMATION.
+4. Transitions & Guards:
+   - Edges support visual conditionRules (Field -> Operator -> Value, AND/OR), expression conditions, requiredFieldIds, and Rules Studio stage guards (validationRulesetId).
+5. Best Practices:
+   - Always recommend APPROVAL nodes with SLA deadlines for high-risk or financial steps.
+   - Recommend testing changes using the built-in server-side Dry-Run Simulator before publishing a new version.
+================================================================================\n`;
+    } else if (ae.domain === 'automation_builder') {
+      contextBlock += `\n================================================================================
+USER'S ACTIVE AUTOMATIONS STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
+  - Automation Name: "${ae.title || ae.name}"
+  - Automation ID: "${ae.id}"
+  - Summary: ${ae.summary || 'Event-driven automation pipeline'}
+  - Metadata:
+${attrLines || '    * (New automation)'}
+
+AURORA AUTOMATIONS STUDIO AI PLAYBOOK:
+1. Context & Target: The user is actively building Automation "${ae.title || ae.name}" (ID: "${ae.id}").
+2. Supported Triggers:
+   - Module Events: RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED (fromStatus/toStatus), ASSIGNEE_CHANGED, PARTICIPANTS_CHANGED, RELATION_LINKED, USER_MENTIONED, FORM_SUBMITTED, QUICK_ACTION.
+   - Time, Metrics & External: CRON (cronExpression), SLA_AGE (minutes), KPI_THRESHOLD_BREACH (kpiId), INBOUND_WEBHOOK (HMAC-SHA256 via x-aurora-signature), CALL_ONLY (sub-automation), LIST_* (Global Lists), SERVICE_DESK_*.
+3. Precondition Guards:
+   - Visual conditions (AND/OR), JavaScript expression (conditions), or reusable Rules Studio guard (inputs.validationRulesetId).
+4. Supported Actions (Shared Action Library):
+   - Records & Queues: CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL.
+   - Orchestration & Rules: START_WORKFLOW, TRANSITION_WORKFLOW, RUN_AUTOMATION, EVALUATE_RULE, RUN_SAVED_QUERY, IF_CONDITION, SWITCH_CASE, LOOP_FOREACH (max 100 items), DELAY (max 30s inline).
+   - Comms, AI & Connectors: SEND_EMAIL, SEND_INTERNAL_PING, GENERATE_PDF, STRIPE_PAYMENT_LINK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, AI_AGENT, AI_PROMPT, AI_SUMMARIZE, CALL_CONNECTOR (vaulted Nexus Connector), WEBHOOK (SSRF-protected).
+5. Resilience & Testing:
+   - Every action step supports onError ("stop" | "continue" | "dead_letter"), maxRetries (0-5), backoffMs, and idempotencyKey.
+   - Recommend testing with the built-in Dry-Run Simulator before enabling on live records, and monitoring failed payloads in the Quarantine & DLQ tab.
 ================================================================================\n`;
     } else {
       contextBlock += `\n================================================================================
@@ -3133,30 +3185,88 @@ export const executeAgentTool = async (
             }
           }
           else if (name === 'manage_security_and_permissions') {
-            const { action, groupId, memberId, groupName, permissions: _permissions } = args;
+            const { action, groupId, memberId, groupName, description, status, permissions: requestedCaps, modulePolicies, workflowPolicies, aiPolicies } = args;
             if (action === 'LIST_GROUPS') {
-              const groups = await db.permissionGroup.findMany({ where: { tenantId } });
+              const groups = await db.permissionGroup.findMany({ where: { tenantId }, orderBy: { name: 'asc' } });
               result = { success: true, count: groups.length, groups };
             } else if (action === 'CREATE_GROUP') {
               const group = await db.permissionGroup.create({
                 data: {
                   tenantId,
-                  name: groupName || "New Security Group",
-                  description: "Created by Aurora Security Governance"
+                  name: groupName || "New Role",
+                  description: description || "Created via Aurora AI",
+                  status: status || 'DRAFT',
+                  type: 'CUSTOM',
+                  capabilities: Array.isArray(requestedCaps) ? requestedCaps : [],
+                  modulePolicies: modulePolicies && typeof modulePolicies === 'object' ? modulePolicies : {},
+                  workflowPolicies: workflowPolicies && typeof workflowPolicies === 'object' ? workflowPolicies : {},
+                  aiPolicies: aiPolicies && typeof aiPolicies === 'object' ? aiPolicies : {},
                 }
               });
               result = { success: true, group };
+            } else if (action === 'UPDATE_GROUP') {
+              if (!groupId) {
+                result = { error: "groupId is required for UPDATE_GROUP." };
+              } else {
+                const existing = await db.permissionGroup.findFirst({ where: { id: groupId, tenantId } });
+                if (!existing) {
+                  result = { error: "Role not found in this workspace." };
+                } else if (existing.type === 'SYSTEM') {
+                  result = { error: "System roles cannot be modified via AI." };
+                } else {
+                  const updated = await db.permissionGroup.update({
+                    where: { id: groupId },
+                    data: {
+                      ...(groupName ? { name: groupName } : {}),
+                      ...(description !== undefined ? { description } : {}),
+                      ...(status ? { status } : {}),
+                      ...(Array.isArray(requestedCaps) ? { capabilities: requestedCaps } : {}),
+                      ...(modulePolicies && typeof modulePolicies === 'object' ? { modulePolicies } : {}),
+                      ...(workflowPolicies && typeof workflowPolicies === 'object' ? { workflowPolicies } : {}),
+                      ...(aiPolicies && typeof aiPolicies === 'object' ? { aiPolicies } : {}),
+                    },
+                  });
+                  result = { success: true, group: updated };
+                }
+              }
             } else if (action === 'ASSIGN_MEMBER') {
               if (!groupId || !memberId) {
                 result = { error: "groupId and memberId are required for ASSIGN_MEMBER." };
               } else {
-                const link = await db.memberPermissionGroup.create({
-                  data: { tenantId, memberId, permissionGroupId: groupId }
+                const [grp, mem] = await Promise.all([
+                  db.permissionGroup.findFirst({ where: { id: groupId, tenantId }, select: { id: true } }),
+                  db.tenantMember.findFirst({ where: { id: memberId, tenantId }, select: { id: true } }),
+                ]);
+                if (!grp || !mem) {
+                  result = { error: "Role or Workforce member not found in this workspace." };
+                } else {
+                  const link = await db.memberPermissionGroup.upsert({
+                    where: { memberId_permissionGroupId: { memberId, permissionGroupId: groupId } },
+                    create: { tenantId, memberId, permissionGroupId: groupId },
+                    update: {},
+                  });
+                  result = { success: true, link };
+                }
+              }
+            } else if (action === 'REVOKE_MEMBER') {
+              if (!groupId || !memberId) {
+                result = { error: "groupId and memberId are required for REVOKE_MEMBER." };
+              } else {
+                await db.memberPermissionGroup.deleteMany({
+                  where: { tenantId, memberId, permissionGroupId: groupId },
                 });
-                result = { success: true, link };
+                result = { success: true, revoked: true, groupId, memberId };
+              }
+            } else if (action === 'SIMULATE_GROUP') {
+              if (!groupId) {
+                result = { error: "groupId is required for SIMULATE_GROUP." };
+              } else {
+                const { simulateRoleAccess } = await import('../lib/permissions');
+                const sim = await simulateRoleAccess(groupId, tenantId);
+                result = sim ? { success: true, simulation: sim } : { error: "Role not found." };
               }
             } else {
-              result = { success: true, action, message: "Permission governance policy updated." };
+              result = { error: `Unsupported action "${action}". Use LIST_GROUPS, CREATE_GROUP, UPDATE_GROUP, ASSIGN_MEMBER, REVOKE_MEMBER, or SIMULATE_GROUP.` };
             }
           }
           else if (name === 'search_tenant_knowledge_base') {

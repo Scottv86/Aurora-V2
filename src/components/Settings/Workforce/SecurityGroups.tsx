@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Trash2, Edit2, CheckCircle2, Search, Plus, Sliders, ExternalLink, X } from 'lucide-react';
+import { Shield, Trash2, CheckCircle2, Search, Plus, Sliders, ExternalLink, X } from 'lucide-react';
 import { usePermissionGroups, PermissionGroup } from '../../../hooks/usePermissionGroups';
 import { Table, Column } from '../../UI/Table';
 import { CreateEditGroupModal } from './CreateEditGroupModal';
@@ -99,17 +99,36 @@ export const SecurityGroups = ({
     },
     {
       header: 'Status',
-      accessor: (g: any) => (
-        <div className="flex flex-col">
-          <span className="inline-flex items-center gap-1.5 w-fit px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-[11px] font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Active
-          </span>
-          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
-            Updated {new Date(g.updatedAt || g.createdAt).toLocaleDateString()}
-          </span>
-        </div>
-      )
+      accessor: (g: any) => {
+        const status = (g.status || 'ACTIVE').toUpperCase();
+        const isDraft = status === 'DRAFT';
+        const isArchived = status === 'ARCHIVED';
+        return (
+          <div className="flex flex-col">
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 w-fit px-2 py-0.5 rounded-full border text-[11px] font-medium',
+                isDraft
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/70 dark:border-amber-500/25 text-amber-700 dark:text-amber-400'
+                  : isArchived
+                  ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+                  : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/70 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400'
+              )}
+            >
+              <span
+                className={cn(
+                  'w-1.5 h-1.5 rounded-full',
+                  isDraft ? 'bg-amber-500' : isArchived ? 'bg-zinc-400' : 'bg-emerald-500'
+                )}
+              />
+              {isDraft ? 'Draft' : isArchived ? 'Archived' : 'Active'}
+            </span>
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+              Updated {new Date(g.updatedAt || g.createdAt).toLocaleDateString()}
+            </span>
+          </div>
+        );
+      }
     },
     {
       header: 'Actions',
@@ -124,24 +143,16 @@ export const SecurityGroups = ({
               navigate(`/workspace/settings/builder/role/${g.id}`);
             }}
             className={cn(CONFIGURE_SECONDARY_BTN, 'h-7 px-2.5 text-[11px]')}
-            title="Configure full policy in Role Studio"
+            title="Edit full role policy in Role Studio"
           >
             <Sliders size={12} />
             Role Studio
           </button>
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); handleEdit(g); }}
-            className="h-8 w-8 rounded-full inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="Quick edit capabilities"
-          >
-            <Edit2 size={14} />
-          </button>
-          <button
-            type="button"
             onClick={(e) => { e.stopPropagation(); setDeletingGroupId(g.id); }}
             className="h-8 w-8 rounded-full inline-flex items-center justify-center text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-            title="Delete group"
+            title="Delete role"
           >
             <Trash2 size={14} />
           </button>
@@ -163,8 +174,8 @@ export const SecurityGroups = ({
         <ConfigureCardHeader
           icon={<Shield size={16} />}
           tone="indigo"
-          title="Security groups"
-          description="Manage role definitions and permission scopes across your workspace."
+          title="Roles"
+          description="Manage workspace Roles and permission scopes. Open Role Studio to configure Modules, Workflows, and AI guardrails."
           actions={
             <button
               type="button"
@@ -172,7 +183,7 @@ export const SecurityGroups = ({
               className={CONFIGURE_SECONDARY_BTN}
             >
               <ExternalLink size={13} />
-              Open Role Studio
+              Open Roles Library
             </button>
           }
         />
@@ -182,7 +193,7 @@ export const SecurityGroups = ({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" size={14} />
             <input 
               type="text" 
-              placeholder="Search security groups..." 
+              placeholder="Search roles..." 
               value={searchQuery}
               onChange={(e) => onSearchChange?.(e.target.value)}
               className={cn(CONFIGURE_INPUT, 'pl-9 pr-8')}

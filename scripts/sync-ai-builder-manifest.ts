@@ -161,6 +161,8 @@ function main() {
       'server/services/automationEngine.ts',
       'server/workflow/actions/core.ts',
       'server/services/formulaService.ts',
+      'src/types/roles.ts',
+      'server/lib/aiPermissions.ts',
     ],
     builders: {
       MODULE: {
@@ -204,6 +206,19 @@ function main() {
       AUTOMATION: {
         ...(automationActions.length > 0 ? { engineActionTypes: automationActions } : {}),
       },
+      PERMISSION: (() => {
+        const rolesSf = parseSourceFile('src/types/roles.ts');
+        const aiPermsPath = path.join(ROOT, 'server/lib/aiPermissions.ts');
+        const aiPermsSrc = fs.existsSync(aiPermsPath) ? fs.readFileSync(aiPermsPath, 'utf-8') : '';
+        return {
+          rolePolicyProperties: rolesSf ? extractInterfaceProps(rolesSf, 'RolePolicy') : [],
+          modulePolicyProperties: rolesSf ? extractInterfaceProps(rolesSf, 'ModulePolicy') : [],
+          workflowPolicyProperties: rolesSf ? extractInterfaceProps(rolesSf, 'WorkflowPolicy') : [],
+          aiFeatureKeys: Array.from(aiPermsSrc.matchAll(/'(ai:[a-z0-9_]+)'/g), (m) => m[1]).filter(
+            (v, idx, arr) => arr.indexOf(v) === idx
+          ),
+        };
+      })(),
     },
   };
 

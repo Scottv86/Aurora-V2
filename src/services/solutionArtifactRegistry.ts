@@ -220,8 +220,8 @@ class SolutionArtifactRegistryManager {
     // 17. QUEUE (Work Queues & Triage)
     this.registerPlugin({
       type: 'QUEUE',
-      label: 'Work Queue & Triage',
-      description: 'Dynamic work item queues, priority routing, SLA tracking, and team assignment',
+      label: 'Work Queue & Routing',
+      description: 'Dynamic work queues with AND/OR rules, SLA tracking, push routing (Round-Robin / Least-Loaded), team ownership, and role access',
       iconName: 'ListOrdered',
       targetBuilderRoute: '/workspace/settings/platform-modules/queues-management',
       renderPreview: (_artifact) => null

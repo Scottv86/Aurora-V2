@@ -26,6 +26,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { StudioDeviceFrame } from '../Common/StudioDeviceFrame';
 import { PageLoader } from '../../UI/PageLoader';
 import { UserAvatarWithPresence } from '../../Common/UserPresenceBadge';
 import { QueryColumnConfig } from '../../../types/queryBuilder';
@@ -232,13 +233,6 @@ export const SearchDesignCanvas: React.FC<SearchDesignCanvasProps> = ({
   // Use real live rows; only fall back to sample rows in Solution Studio draftMode when modules aren't deployed yet
   const displayRows = isDraftMode && liveRows.length === 0 ? DRAFT_SAMPLE_ROWS : liveRows;
 
-  const viewportWidthClass =
-    viewport === 'mobile'
-      ? 'w-full max-w-[420px]'
-      : viewport === 'tablet'
-        ? 'w-full max-w-[780px]'
-        : 'w-full max-w-[1440px]';
-
   const handleFilterZoneDrop = (e: React.DragEvent, targetIdx?: number) => {
     e.preventDefault();
     e.stopPropagation();
@@ -426,16 +420,18 @@ export const SearchDesignCanvas: React.FC<SearchDesignCanvasProps> = ({
           stickyFooter && zoom === 1 ? 'flex-1 min-h-0 h-full' : 'min-h-full'
         )}
       >
-        <div
+        <StudioDeviceFrame
+          viewport={viewport}
+          mode="canvas"
+          desktopClassName="max-w-[1440px]"
           style={{
             transform: `scale(${zoom})`,
             transformOrigin: 'top center',
-            width: zoom < 1 ? `${100 / zoom}%` : '100%',
+            ...(viewport === 'desktop' ? { width: zoom < 1 ? `${100 / zoom}%` : '100%' } : {}),
           }}
           className={cn(
-            'transition-transform duration-150 space-y-4',
-            stickyFooter && zoom === 1 && 'flex-1 min-h-0 flex flex-col',
-            viewportWidthClass
+            'space-y-4',
+            stickyFooter && zoom === 1 && 'flex-1 min-h-0 flex flex-col'
           )}
         >
           {/* Guided 1-2-3 Starter Banner (shown only when no Data Source is chosen yet) */}
@@ -988,7 +984,7 @@ export const SearchDesignCanvas: React.FC<SearchDesignCanvasProps> = ({
               </div>
             </div>
           </div>
-        </div>
+        </StudioDeviceFrame>
       </div>
     </div>
   );

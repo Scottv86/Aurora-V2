@@ -49,6 +49,21 @@ export const TestingPage: React.FC = () => {
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [selectedSuite, setSelectedSuite] = useState<TestSuite | null>(null);
+  const [suiteDraftDetails, setSuiteDraftDetails] = useState<{ name: string; description: string }>({
+    name: '',
+    description: '',
+  });
+
+  useEffect(() => {
+    if (selectedSuite) {
+      setSuiteDraftDetails({
+        name: selectedSuite.name || '',
+        description: selectedSuite.description || '',
+      });
+    } else {
+      setSuiteDraftDetails({ name: '', description: '' });
+    }
+  }, [selectedSuite?.id, isStudioOpen]);
 
   const [suiteToDelete, setSuiteToDelete] = useState<TestSuite | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -326,11 +341,27 @@ export const TestingPage: React.FC = () => {
           setIsStudioOpen(false);
           setSelectedSuite(null);
         }}
-        title={selectedSuite ? selectedSuite.name : 'New Test Suite'}
+        title={suiteDraftDetails.name || selectedSuite?.name || 'New Test Suite'}
         builderName="Test Studio"
         builderIcon={FlaskConical}
         backLabel="Back to Tests"
         builderContext={{ mode: 'global' }}
+        artifactDetails={{
+          artifactType: 'Test Suite',
+          name: suiteDraftDetails.name,
+          description: suiteDraftDetails.description,
+          placeholder: 'Untitled Test Suite',
+          promptOnLaunch: Boolean(isStudioOpen && !selectedSuite?.id),
+          onCancelCreate: () => {
+            setIsStudioOpen(false);
+            setIsDirty(false);
+            setSelectedSuite(null);
+          },
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setSuiteDraftDetails({ name: nextName, description: nextDesc });
+            setIsDirty(true);
+          },
+        }}
         siblings={suites.map((s) => ({
           id: s.id,
           name: s.name,
@@ -345,9 +376,13 @@ export const TestingPage: React.FC = () => {
       >
         <TestStudio
           initialSuiteId={selectedSuite?.id || null}
+          externalName={suiteDraftDetails.name}
+          externalDescription={suiteDraftDetails.description}
+          onDetailsChange={(details) => setSuiteDraftDetails(details)}
           onDirtyChange={setIsDirty}
           onSuiteSaved={(saved) => {
             setSelectedSuite(saved);
+            setSuiteDraftDetails({ name: saved.name, description: saved.description || '' });
             fetchSuites();
           }}
         />

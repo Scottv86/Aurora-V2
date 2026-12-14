@@ -295,9 +295,83 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         get: { summary: 'List Automations', tags: ['Automation & Governance'], responses: okResp },
         post: { summary: 'Create Automation', tags: ['Automation & Governance'], responses: createdResp },
       },
+      '/api/automations/{id}': {
+        get: { summary: 'Get Automation by ID', tags: ['Automation & Governance'], responses: okResp },
+        put: { summary: 'Update Automation', tags: ['Automation & Governance'], responses: okResp },
+        delete: { summary: 'Delete Automation', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/{id}/publish': {
+        post: { summary: 'Publish Automation Version', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/{id}/trigger': {
+        post: { summary: 'Trigger Automation Execution', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/{id}/simulate': {
+        post: { summary: 'Dry-Run Simulate Automation', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/{id}/runs': {
+        get: { summary: 'List Automation Runs', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/runs/{runId}': {
+        get: { summary: 'Inspect Automation Run', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/runs/{runId}/replay': {
+        post: { summary: 'Replay Historical Automation Run', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/automations/queue': {
+        get: { summary: 'List Durable Job Queue & Dead-Letter Queue', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/quarantine': {
+        get: { summary: 'List Quarantined Payloads', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/quarantine/{id}/release': {
+        post: { summary: 'Release Quarantined Payload', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/automations/quarantine/{id}/reject': {
+        post: { summary: 'Reject Quarantined Payload', tags: ['Automation & Governance'], responses: okResp },
+      },
       '/api/workflows': {
         get: { summary: 'List Workflows', tags: ['Automation & Governance'], responses: okResp },
         post: { summary: 'Create Workflow', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/workflows/{id}': {
+        get: { summary: 'Get Workflow by ID', tags: ['Automation & Governance'], responses: okResp },
+        put: { summary: 'Update Workflow', tags: ['Automation & Governance'], responses: okResp },
+        delete: { summary: 'Delete Workflow', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/{id}/publish': {
+        post: { summary: 'Publish Workflow Version', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/{id}/trigger': {
+        post: { summary: 'Trigger Workflow Execution', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/workflows/{id}/simulate': {
+        post: { summary: 'Dry-Run Simulate Workflow', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/{id}/runs': {
+        get: { summary: 'List Workflow Run History', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/runs/{runId}': {
+        get: { summary: 'Inspect Workflow Run', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/runs/{runId}/transition': {
+        post: { summary: 'Transition Workflow Run Stage', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/runs/{runId}/resume': {
+        post: { summary: 'Resume Paused Workflow Run', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/runs/{runId}/cancel': {
+        post: { summary: 'Cancel Active Workflow Run', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/workflows/runs/{runId}/replay': {
+        post: { summary: 'Replay Historical Workflow Run', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/public/webhooks/workflows/{workflowId}': {
+        post: { summary: 'Inbound Signed Webhook Trigger for Workflow', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/api-keys': {
+        get: { summary: 'List Tenant Developer API Keys', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Scoped Developer API Key', tags: ['Automation & Governance'], responses: createdResp },
       },
       '/api/approvals': {
         get: {
@@ -312,8 +386,37 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         },
       },
       '/api/queues': {
-        get: { summary: 'List Work Distribution Queues', tags: ['Automation & Governance'], responses: okResp },
-        post: { summary: 'Create Work Queue', tags: ['Automation & Governance'], responses: createdResp },
+        get: { summary: 'List Work Distribution Queues (supports ?status, ?moduleId, ?search)', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create or Upsert Work Queue (Admin / Developer)', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/queues/{id}': {
+        get: { summary: 'Get Work Queue by ID or Slug', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        put: { summary: 'Update Work Queue & Snapshot Version (Admin / Developer)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        delete: { summary: 'Delete Work Queue with Dependency Guard (Admin / Developer)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/status': {
+        patch: { summary: 'Update Work Queue Status (DRAFT, PUBLISHED, ARCHIVED)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/items': {
+        get: { summary: 'Evaluate & Paginate Queue Records with Live SLA Status', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/metrics': {
+        get: { summary: 'Get Real-Time Queue Telemetry (Depth, SLA Breaches, Avg Wait)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/enqueue': {
+        post: { summary: 'Route a Record into a Work Queue & Apply Push Routing', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/claim-next': {
+        post: { summary: 'Atomically Claim Next Highest-Priority Unassigned Queue Item', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/dependencies': {
+        get: { summary: 'Inspect Where-Used Dependencies for Work Queue', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/versions': {
+        get: { summary: 'List Version History for Work Queue', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/queues/{id}/rollback': {
+        post: { summary: 'Restore Work Queue to a Previous Version (Admin / Developer)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
       },
       '/api/validations': {
         get: { summary: 'List Rules (supports ?moduleId, ?status, ?scope)', tags: ['Automation & Governance'], responses: okResp },
@@ -352,10 +455,65 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         post: { summary: 'Run Scheduled Compliance Sweep Across Module Records (Admin)', tags: ['Automation & Governance'], responses: okResp },
       },
       '/api/connectors': {
-        get: { summary: 'List External Connectors', tags: ['Automation & Governance'], responses: okResp },
+        get: { summary: 'List Connector Registry & Tenant Activations', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/connectors/custom': {
+        post: { summary: 'Create Custom Declarative HTTP Connector', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/connectors/parse-curl': {
+        post: { summary: 'Parse cURL Command into Declarative Connector Draft', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/connectors/import-openapi': {
+        post: { summary: 'Import OpenAPI 3.x / Swagger 2.0 Specification', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/connectors/{id}': {
+        get: { summary: 'Get Connector Details & Activation', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        put: { summary: 'Update Custom Connector Endpoint, Auth, Retry Policy & Schema', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        delete: { summary: 'Delete Custom Connector or Disconnect Official Connector', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/activate': {
+        post: { summary: 'Activate Connector for Tenant', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/deactivate': {
+        post: { summary: 'Deactivate Connector for Tenant', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/toggle': {
+        post: { summary: 'Toggle Connector Activation Status', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/config': {
+        put: { summary: 'Store or Rotate Encrypted Connector Credentials', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/secrets/{secretKey}': {
+        delete: { summary: 'Revoke Single Encrypted Credential Key', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'secretKey', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/dependencies': {
+        get: { summary: 'Inspect Where Used Dependencies for Connector', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/connectors/{id}/logs': {
+        get: { summary: 'Fetch Redacted Connector Execution Logs (Admin)', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'status', in: 'query', schema: { type: 'string', enum: ['SUCCESS', 'ERROR'] } }], responses: okResp },
       },
       '/api/nexus-proxy/execute': {
-        post: { summary: 'Execute External Call via Nexus Proxy', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Execute Authenticated External Call via Aurora Server Proxy', tags: ['Automation & Governance'], responses: okResp },
+      },
+      '/api/webhooks': {
+        get: { summary: 'List Outbound Webhook Subscriptions', tags: ['Automation & Governance'], responses: okResp },
+        post: { summary: 'Create Outbound Webhook Subscription (HMAC-SHA256)', tags: ['Automation & Governance'], responses: createdResp },
+      },
+      '/api/webhooks/{id}': {
+        put: { summary: 'Update Outbound Webhook Subscription', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        delete: { summary: 'Delete Outbound Webhook Subscription', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/webhooks/{id}/rotate-secret': {
+        post: { summary: 'Rotate HMAC-SHA256 Webhook Signing Secret', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/webhooks/{id}/test': {
+        post: { summary: 'Send Live Signed Test Webhook Event', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/webhooks/{id}/deliveries': {
+        get: { summary: 'List Outbound Webhook Delivery Logs', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/webhooks/{id}/deliveries/{logId}/replay': {
+        post: { summary: 'Replay Failed or Previous Webhook Delivery', tags: ['Automation & Governance'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'logId', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
       },
       '/api/audit/feed': {
         get: { summary: 'Tenant Activity Feed', tags: ['Automation & Governance'], responses: okResp },
@@ -560,11 +718,68 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/digital-twin/config': {
         get: { summary: 'Get Digital Twin Configuration', tags: ['AI & Security'], responses: okResp },
       },
+      '/api/permissions/catalog': {
+        get: { summary: 'Get Authoritative Capabilities, AI Features & SoD Rules Catalog', tags: ['AI & Security'], responses: okResp },
+      },
       '/api/permissions/groups': {
-        get: { summary: 'List RBAC Permission Groups', tags: ['AI & Security'], responses: okResp },
+        get: { summary: 'List Roles (RBAC Permission Groups)', tags: ['AI & Security'], responses: okResp },
+        post: { summary: 'Create a Role', tags: ['AI & Security'], responses: createdResp },
+      },
+      '/api/permissions/groups/{id}': {
+        get: { summary: 'Get a Role by ID', tags: ['AI & Security'], responses: okResp },
+        patch: { summary: 'Update a Role and its policies', tags: ['AI & Security'], responses: okResp },
+        delete: { summary: 'Delete a Role', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/{id}/clone': {
+        post: { summary: 'Clone a Role as a DRAFT copy', tags: ['AI & Security'], responses: createdResp },
+      },
+      '/api/permissions/groups/{id}/export': {
+        get: { summary: 'Export Role Policy Bundle (JSON)', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/import': {
+        post: { summary: 'Import Role Policy Bundle (JSON)', tags: ['AI & Security'], responses: createdResp },
+      },
+      '/api/permissions/groups/{id}/dependencies': {
+        get: { summary: 'Inspect Role Dependencies (Members, Child Roles, Modules, KPIs, Portals)', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/{id}/simulate': {
+        post: { summary: 'Simulate Effective Role Permissions', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/{id}/members': {
+        get: { summary: 'List Members Assigned to a Role', tags: ['AI & Security'], responses: okResp },
+        post: { summary: 'Assign Member, Team, or Position to a Role (with optional JIT expiration & scope)', tags: ['AI & Security'], responses: okResp },
+        put: { summary: 'Bulk Replace Role Membership List (HRIS/IdP Sync)', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/{id}/members/{memberId}': {
+        delete: { summary: 'Remove Member from a Role', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/groups/{id}/audit': {
+        get: { summary: 'Get Role Audit History', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/simulate-member/{memberId}': {
+        post: { summary: 'Simulate Combined Effective Permissions for a Member', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/check': {
+        post: { summary: 'Policy Decision Point (PDP) Permission Check', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/permissions/who-can': {
+        post: { summary: 'Reverse Lookup: Who Can Perform Action / Capability', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/members/{id}/effective-permissions': {
+        get: { summary: 'Get Effective Permissions for a Workforce Member', tags: ['AI & Security'], responses: okResp },
       },
       '/api/sso/config': {
         get: { summary: 'Get Enterprise SSO Configuration', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/sso/group-mappings': {
+        get: { summary: 'List IdP Group-to-Role Mappings', tags: ['AI & Security'], responses: okResp },
+        post: { summary: 'Save IdP Group-to-Role Mappings', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/sso/scim/v2/Groups': {
+        get: { summary: 'SCIM 2.0 Role/Group Directory Listing', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/sso/callback/sync-groups': {
+        post: { summary: 'Sync Member Roles from IdP Group Claims (SAML/OIDC)', tags: ['AI & Security'], responses: okResp },
       },
     };
 

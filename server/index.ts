@@ -37,6 +37,7 @@ import tenantRoutes from './routes/tenantRoutes';
 import architectRoutes from './routes/architectRoutes';
 import connectorRoutes from './routes/connectorRoutes';
 import nexusProxyRoutes from './routes/nexusProxyRoutes';
+import webhookRoutes from './routes/webhookRoutes';
 import automationRoutes from './routes/automationRoutes';
 import pricingCatalogRoutes from './routes/pricingCatalogRoutes';
 import queryExplorerRoutes from './routes/queryExplorerRoutes';
@@ -80,6 +81,8 @@ import schedulingRoutes from './routes/schedulingRoutes';
 import calculationRoutes from './routes/calculationRoutes';
 import serviceDeskRoutes from './routes/serviceDeskRoutes';
 import testingRoutes from './routes/testingRoutes';
+import studioLifecycleRoutes from './routes/studioLifecycleRoutes';
+import apiKeyRoutes from './routes/apiKeyRoutes';
 
 
 
@@ -257,6 +260,7 @@ app.use('/api/tenants', tenantRoutes);
 app.use('/api/architect', authenticate, requireTenantAccess, architectRoutes);
 app.use('/api/connectors', authenticate, requireTenantAccess, connectorRoutes);
 app.use('/api/nexus-proxy', authenticate, requireTenantAccess, nexusProxyRoutes);
+app.use('/api/webhooks', authenticate, requireTenantAccess, webhookRoutes);
 app.use('/api/automations', authenticate, requireTenantAccess, automationRoutes);
 app.use('/api/pricing-catalog', authenticate, requireTenantAccess, pricingCatalogRoutes);
 app.use('/api/query-explorer', authenticate, requireTenantAccess, queryExplorerRoutes);
@@ -268,6 +272,7 @@ app.use('/api/digital-twin', authenticate, requireTenantAccess, digitalTwinRoute
 app.use('/api/sites', authenticate, requireTenantAccess, siteRoutes);
 app.use('/api/forms', authenticate, requireTenantAccess, formRoutes);
 app.use('/api/workflows', authenticate, requireTenantAccess, workflowRoutes);
+app.use('/api/api-keys', authenticate, requireTenantAccess, apiKeyRoutes);
 app.use('/api/validations', authenticate, requireTenantAccess, validationRoutes);
 app.use('/api/solutions', authenticate, requireTenantAccess, solutionRoutes);
 app.use('/api/queues', authenticate, requireTenantAccess, queueRoutes);
@@ -288,6 +293,7 @@ app.use('/api/scheduling', authenticate, requireTenantAccess, schedulingRoutes);
 app.use('/api/calculations', authenticate, requireTenantAccess, calculationRoutes);
 app.use('/api/service-desk', authenticate, requireTenantAccess, serviceDeskRoutes);
 app.use('/api/testing', authenticate, requireTenantAccess, testingRoutes);
+app.use('/api/studio-lifecycle', authenticate, requireTenantAccess, studioLifecycleRoutes);
 
 // Commerce & Financial Suite Routes
 app.use('/api/finance', authenticate, requireTenantAccess, financeRoutes);

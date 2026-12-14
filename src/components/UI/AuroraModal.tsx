@@ -8,6 +8,9 @@ import { cn } from '../../lib/utils';
 const openModalStack: string[] = [];
 let savedBodyOverflow: string | null = null;
 
+/** Returns true when at least one AuroraModal is currently mounted and open */
+export const hasOpenAuroraModal = (): boolean => openModalStack.length > 0;
+
 export const AURORA_MODAL_CANCEL_BTN =
   'px-4 h-9 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-xl font-semibold text-xs text-zinc-700 dark:text-zinc-200 transition-all cursor-pointer shadow-2xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5';
 
@@ -181,6 +184,7 @@ export const AuroraModal: React.FC<AuroraModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && openModalStack[openModalStack.length - 1] === modalId) {
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onCloseRef.current();
       }
     };

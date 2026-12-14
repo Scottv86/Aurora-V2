@@ -3,7 +3,7 @@ import { API_BASE_URL } from '../config';
 export interface SoftDeleteOptions {
   tenantId: string;
   token?: string;
-  itemType: 'MODULE' | 'FORM' | 'WORKFLOW' | 'VALIDATION' | 'AUTOMATION' | 'CONNECTOR' | 'SOLUTION' | 'SITE' | 'PAGE' | 'GLOBAL_LIST' | 'REPORT' | 'DOCUMENT_TEMPLATE' | string;
+  itemType: 'MODULE' | 'FORM' | 'WORKFLOW' | 'VALIDATION' | 'AUTOMATION' | 'CONNECTOR' | 'SOLUTION' | 'SITE' | 'PAGE' | 'GLOBAL_LIST' | 'REPORT' | 'DOCUMENT_TEMPLATE' | 'QUEUE' | string;
   itemId: string;
   title: string;
   subtitle?: string;

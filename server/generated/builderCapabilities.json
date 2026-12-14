@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T23:30:30.105Z",
+  "generatedAt": "2026-12-14T12:18:57.527Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
@@ -7,7 +7,9 @@
     "src/lib/validationEngine.ts",
     "server/services/automationEngine.ts",
     "server/workflow/actions/core.ts",
-    "server/services/formulaService.ts"
+    "server/services/formulaService.ts",
+    "src/types/roles.ts",
+    "server/lib/aiPermissions.ts"
   ],
   "builders": {
     "MODULE": {
@@ -258,6 +260,8 @@
         "DECISION",
         "ACTION",
         "DELAY",
+        "APPROVAL",
+        "CODE_TRANSFORM",
         "START",
         "END",
         "ZONE"
@@ -278,6 +282,10 @@
         "source": "string",
         "target": "string",
         "condition": "string",
+        "conditionMode": "'visual' | 'expression'",
+        "conditionRules": "WorkflowConditionRule[]",
+        "conditionCombinator": "'AND' | 'OR'",
+        "validationRulesetId": "string",
         "label": "string",
         "isPrimary": "boolean",
         "actionButtonLabel": "string",
@@ -317,7 +325,12 @@
         "CREATE_NOTE",
         "PIN_RECORD_NOTE",
         "ALLOCATE_SERVICE_DESK_SESSION",
-        "SEND_SERVICE_DESK_MESSAGE"
+        "SEND_SERVICE_DESK_MESSAGE",
+        "CALL_CONNECTOR",
+        "ROUTE_TO_QUEUE",
+        "REQUEST_APPROVAL",
+        "START_WORKFLOW",
+        "TRANSITION_WORKFLOW"
       ]
     },
     "FORM": {
@@ -408,11 +421,18 @@
       "ruleProperties": {
         "id": "string",
         "name": "string",
-        "mode": "'visual' | 'expression'",
+        "description": "string",
+        "mode": "'visual' | 'expression' | 'decision_table'",
         "conditionTree": "ValidationConditionNode",
+        "decisionTable": "DecisionTableConfig",
         "expression": "string",
         "errorMessage": "string",
         "isActive": "boolean",
+        "status": "'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'",
+        "priority": "number",
+        "stopOnFirstError": "boolean",
+        "effectiveFrom": "string | null",
+        "effectiveTo": "string | null",
         "severity": "'error' | 'warning' | 'info'",
         "enforcement": "'block' | 'confirm' | 'allow'",
         "showBanner": "boolean",
@@ -420,9 +440,19 @@
         "showToast": "boolean",
         "bypassMode": "'none' | 'confirm'",
         "targetFieldIds": "string[]",
-        "triggerOn": "'always' | 'create' | 'update'",
+        "triggers": "Array<'create' | 'update' | 'status_change' | 'delete'>",
+        "triggerOn": "'always' | 'create' | 'update' | 'delete' | 'status_change' | 'on_demand'",
+        "targetStatus": "string",
+        "sweepSchedule": "'off' | 'daily' | 'weekly' | 'monthly'",
+        "ruleType": "RuleArchetype",
+        "functionSignature": "RuleFunctionSignature",
         "exemptRoles": "string[]",
-        "testCases": "ValidationTestCase[]"
+        "testCases": "ValidationTestCase[]",
+        "onPassActions": "RuleOutcomeAction[]",
+        "onFailActions": "RuleOutcomeAction[]",
+        "passOutputs": "Record<string, any>",
+        "failOutputs": "Record<string, any>",
+        "requireBypassReason": "boolean"
       },
       "operators": [
         "equals",
@@ -447,7 +477,10 @@
         "is_true",
         "is_false",
         "is_one_of",
-        "is_not_one_of"
+        "is_not_one_of",
+        "in_global_list",
+        "not_in_global_list",
+        "is_unique"
       ]
     },
     "AUTOMATION": {
@@ -478,11 +511,87 @@
         "PIN_RECORD_NOTE",
         "ALLOCATE_SERVICE_DESK_SESSION",
         "SEND_SERVICE_DESK_MESSAGE",
+        "CALL_CONNECTOR",
+        "ROUTE_TO_QUEUE",
+        "REQUEST_APPROVAL",
+        "START_WORKFLOW",
+        "TRANSITION_WORKFLOW",
         "RUN_SAVED_QUERY",
+        "EVALUATE_RULE",
         "IF_CONDITION",
         "SWITCH_CASE",
         "LOOP_FOREACH",
         "DELAY"
+      ]
+    },
+    "PERMISSION": {
+      "rolePolicyProperties": {
+        "id": "string",
+        "tenantId": "string",
+        "name": "string",
+        "slug": "string | null",
+        "description": "string | null",
+        "type": "RoleType",
+        "status": "RoleStatus",
+        "color": "string | null",
+        "capabilities": "string[]",
+        "modulePolicies": "Record<string, ModulePolicy>",
+        "workflowPolicies": "WorkflowPolicy",
+        "aiPolicies": "Record<string, AIPolicyDecision>",
+        "parentGroupId": "string | null",
+        "parentGroup": "{ id: string; name: string; color?: string | null } | null",
+        "solutionId": "string | null",
+        "memberCount": "number",
+        "createdAt": "string",
+        "updatedAt": "string"
+      },
+      "modulePolicyProperties": {
+        "access": "boolean",
+        "create": "boolean",
+        "read": "boolean",
+        "update": "boolean",
+        "delete": "boolean",
+        "export": "boolean",
+        "rowScope": "RowScope",
+        "fields": "Record<string, FieldPolicyConfig>"
+      },
+      "workflowPolicyProperties": {
+        "allowedQueueIds": "string[]",
+        "allowedWorkflowIds": "string[]",
+        "allowedTransitions": "Record<string, string[]>",
+        "allowedConnectorIds": "string[]",
+        "canApprove": "boolean",
+        "maxApprovalAmount": "number | null",
+        "assignmentPolicies": "Record<string, AssignmentScopeMeta>"
+      },
+      "aiFeatureKeys": [
+        "ai:antigravity_agent",
+        "ai:subagent_delegation",
+        "ai:scheduled_tasks",
+        "ai:agent_builder",
+        "ai:solution_builder",
+        "ai:form_builder",
+        "ai:page_builder",
+        "ai:connector_architect",
+        "ai:report_generator",
+        "ai:formula_assistant",
+        "ai:record_summary",
+        "ai:document_template",
+        "ai:workforce_onboarding",
+        "ai:digital_twin",
+        "ai:workflow_actions",
+        "ai:smart_inbox",
+        "ai:vector_embeddings",
+        "ai:public_portal_chat",
+        "ai:document_ocr",
+        "ai:document_copilot",
+        "ai:document_magic_populate",
+        "ai:document_classification_pii",
+        "ai:brand_kit_generator",
+        "ai:document_record_converter",
+        "ai:document_redaction",
+        "ai:document_version_diff",
+        "ai:document_obligation_extractor"
       ]
     }
   }

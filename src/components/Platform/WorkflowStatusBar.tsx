@@ -201,17 +201,28 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
   const resolution = resolveRecordNextStep(effectiveRecord, workflow, allFields);
   const slaStatus = resolveRecordSlaStatus(effectiveRecord);
 
+  // Rich Tooltip / Hover Inspector State for Stages (all hooks declared before conditional return)
+  const [hoveredStage, setHoveredStage] = useState<{
+    stage: ProcessStage;
+    coords: { top: number; left: number };
+  } | null>(null);
+
+  // Fork Branch Dropdown State
+  const [openForkStepId, setOpenForkStepId] = useState<string | null>(null);
+  const [forkMenuCoords, setForkMenuCoords] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!openForkStepId) return;
+    const handleOutside = () => setOpenForkStepId(null);
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [openForkStepId]);
+
   if (!resolution.hasWorkflow) {
     return null;
   }
 
   const { isStarted, isCompleted, currentStageName, steps } = resolution;
-
-  // Rich Tooltip / Hover Inspector State for Stages
-  const [hoveredStage, setHoveredStage] = useState<{
-    stage: ProcessStage;
-    coords: { top: number; left: number };
-  } | null>(null);
 
   const handleStageMouseEnter = (e: React.MouseEvent<HTMLElement>, stage: ProcessStage) => {
     if (openSubstepsStageId) return; // Don't show tooltip if popover is open
@@ -232,10 +243,6 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
     setHoveredStage(null);
   };
 
-  // Fork Branch Dropdown State
-  const [openForkStepId, setOpenForkStepId] = useState<string | null>(null);
-  const [forkMenuCoords, setForkMenuCoords] = useState<{ top: number; left: number } | null>(null);
-
   const handleToggleForkMenu = (e: React.MouseEvent<HTMLElement>, stepId: string) => {
     e.stopPropagation();
     setHoveredStage(null);
@@ -251,13 +258,6 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
     });
     setOpenForkStepId(stepId);
   };
-
-  useEffect(() => {
-    if (!openForkStepId) return;
-    const handleOutside = () => setOpenForkStepId(null);
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [openForkStepId]);
 
   // Toggle Substeps Dropdown Popover
   const handleToggleSubstepsMenu = (e: React.MouseEvent<HTMLElement>, stageId: string) => {
@@ -417,7 +417,7 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
           title={stage.description || `Current Stage: ${stage.name}`}
         >
           <motion.div
-            layoutId="activeWorkflowStagePill"
+            layoutId={`activeWorkflowStagePill-${record?.id || 'default'}`}
             className="absolute inset-0 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 rounded-md -z-10 shadow-xs"
             transition={{ type: "spring", stiffness: 450, damping: 32 }}
           />
@@ -593,7 +593,7 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
           title={`Active Branch: ${currentForkStage.name} (Click to switch branch)`}
         >
           <motion.div
-            layoutId="activeWorkflowStagePill"
+            layoutId={`activeWorkflowStagePill-${record?.id || 'default'}`}
             className="absolute inset-0 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 rounded-md -z-10 shadow-xs"
             transition={{ type: "spring", stiffness: 450, damping: 32 }}
           />
@@ -1046,11 +1046,11 @@ export const WorkflowStatusBar: React.FC<WorkflowStatusBarProps> = ({
             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px]">
               {stageSummary.isSatisfied ? (
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                  <Check size={12} strokeWidth={2.5} /> All required subtasks satisfied
+                  <Check size={12} strokeWidth={2.5} /> All required checklist items completed
                 </span>
               ) : (
                 <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
-                  <AlertCircle size={12} /> {stageSummary.requiredRemaining} required item remaining
+                  <AlertCircle size={12} /> {stageSummary.requiredRemaining} required {stageSummary.requiredRemaining === 1 ? 'item' : 'items'} remaining
                 </span>
               )}
             </div>

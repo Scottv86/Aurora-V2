@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { API_BASE_URL } from '../../config';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -8,6 +9,8 @@ import {
 } from '../../components/UI/AuroraModal';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
+import { StudioLifecycleToolbar } from '../../components/Builders/Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { motion } from 'motion/react';
 import { 
   ArrowLeft, 
@@ -90,6 +93,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { Modal } from '../../components/UI/TabsAndModal';
 import { toast } from 'sonner';
 import { ComponentPickerModal } from '../../components/Builders/Common/ComponentPickerModal';
+import { StudioDeviceFrame } from '../../components/Builders/Common/StudioDeviceFrame';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
 import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
@@ -613,11 +617,12 @@ export const SiteBuilderPage: React.FC = () => {
         }
 
         // Fetch Workspace Modules for Form Embedding
-
         try {
-          const apiBaseUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:3001/api' : '/api';
-          const tenantId = localStorage.getItem('aurora_tenant_id') || 'tenant-aurora-core';
-          const modRes = await fetch(`${apiBaseUrl}/data/modules`, { headers: { 'x-tenant-id': tenantId } });
+          const tId = (tenant as any)?.id || localStorage.getItem('aurora_tenant_id') || 'tenant-aurora-core';
+          const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+          const modHeaders: Record<string, string> = { 'x-tenant-id': tId };
+          if (token) modHeaders['Authorization'] = `Bearer ${token}`;
+          const modRes = await fetch(`${API_BASE_URL}/api/data/modules`, { headers: modHeaders });
           if (modRes.ok) {
             const mods = await modRes.json();
             setAvailableModules(mods.map((m: any) => ({ id: m.id, name: m.name, type: m.type })));
@@ -686,6 +691,29 @@ export const SiteBuilderPage: React.FC = () => {
   };
 
   const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performExitSite);
+
+  const handleSaveRef = useRef<(() => Promise<void>) | null>(null);
+
+  const siteLifecycle = useStudioLifecycle({
+    studioType: 'site',
+    artifactId: site?.id && site.id !== 'new' ? site.id : null,
+    artifactName: site?.name || headerTitle || 'Untitled Site',
+    isDirty,
+    getSnapshot: () => ({
+      name: site?.name,
+      headerTitle,
+      accentColor,
+      pages,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (Array.isArray(snap.pages)) setPages(snap.pages);
+      setIsDirty(true);
+    },
+    onPersistDraft: async () => {
+      await handleSaveRef.current?.();
+    },
+  });
 
   const requestExitSite = () => {
     if (isDirty) {
@@ -1352,14 +1380,6 @@ export const SiteBuilderPage: React.FC = () => {
     }
   };
 
-  // Preview viewport width classes
-  const viewportWidthClass = {
-    desktop: 'w-full max-w-5xl rounded-2xl',
-    tablet: 'w-[768px] max-w-full rounded-2xl',
-    mobile: 'w-[375px] max-w-full rounded-[40px] border-4 border-zinc-700 shadow-2xl',
-    mobile_android: 'w-[360px] max-w-full rounded-[28px] border-4 border-emerald-900/60 shadow-2xl'
-  }[viewport];
-
   const sampleArticles = [
     { title: 'Getting Started & Account Setup Guide', cat: 'Onboarding' },
     { title: 'API Authentication & Webhook Payload Specs', cat: 'Engineering' },
@@ -1369,6 +1389,8 @@ export const SiteBuilderPage: React.FC = () => {
   // Root & Nested Pages Helper
   const rootPages = pages.filter(p => !p.parentId);
   const getChildPages = (parentId: string) => pages.filter(p => p.parentId === parentId);
+
+  handleSaveRef.current = handleSave;
 
   return (
     <BuilderOverlayShell
@@ -1466,6 +1488,8 @@ export const SiteBuilderPage: React.FC = () => {
             hasChanges={isDirty}
             isSaving={saving}
           />
+
+          <StudioLifecycleToolbar lifecycle={siteLifecycle} />
 
           <button
             onClick={() => window.open(`/public/portal/${site.id}`, '_blank')}
@@ -2924,6 +2948,16 @@ export const SiteBuilderPage: React.FC = () => {
         >
 
           {/* Viewport Frame Container */}
+          <StudioDeviceFrame
+            viewport={viewport === 'mobile_android' ? 'mobile' : viewport}
+            mode="canvas"
+            desktopClassName="max-w-5xl"
+            className="space-y-3 shrink-0"
+            style={{
+              transform: canvasZoom !== 100 ? `scale(${canvasZoom / 100})` : undefined,
+              transformOrigin: 'top center',
+            }}
+          >
           <div 
             onClick={(e) => {
               if (e.target === e.currentTarget) {
@@ -2932,10 +2966,8 @@ export const SiteBuilderPage: React.FC = () => {
             }}
             style={{ 
               fontFamily: getThemeFontFamilyCss(),
-              transform: canvasZoom !== 100 ? `scale(${canvasZoom / 100})` : undefined,
-              transformOrigin: 'top center'
             }}
-            className={`transition-all duration-300 shadow-2xl border ${getThemeBgClass()} ${getThemeFontClass()} overflow-hidden ${viewportWidthClass} h-[calc(100vh-6.5rem)] min-h-[500px] shrink-0 ${
+            className={`transition-all duration-300 shadow-2xl border ${getThemeBgClass()} ${getThemeFontClass()} overflow-hidden w-full rounded-2xl h-[calc(100vh-6.5rem)] min-h-[500px] shrink-0 ${
               (headerLayout === 'sidebar_left' || headerLayout === 'sidebar_right') && viewport === 'desktop'
                 ? headerLayout === 'sidebar_left' 
                   ? 'flex flex-row' 
@@ -4494,6 +4526,7 @@ export const SiteBuilderPage: React.FC = () => {
             </footer>
           </div>
         </div>
+        </StudioDeviceFrame>
 
         </main>
 

@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { Button } from '../../../components/UI/Primitives';
 import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
 import { BuilderTopBar } from '../../../components/Builders/Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+import { StudioArtifactDetailsModal } from '../../../components/Builders/Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer, StudioAIContextPayload } from '../../../components/Builders/Common/StudioAICopilotDrawer';
 import { DependencyDrawer } from '../../../components/Builders/Common/DependencyDrawer';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../../components/Builders/Common/BuilderLibraryCard';
@@ -1690,6 +1692,21 @@ export const GlobalListsSettings: React.FC<GlobalListsSettingsProps> = ({
     return String(value);
   };
 
+  const listLifecycle = useStudioLifecycle({
+    studioType: 'list',
+    artifactId: selectedListId || null,
+    artifactName: draftList?.name || 'Untitled List',
+    isDirty,
+    readOnly: draftMode || !canManageLists,
+    getSnapshot: () => draftList,
+    onApplySnapshot: (snap: any) => {
+      if (snap) setDraftList(snap);
+    },
+    onPersistDraft: async () => {
+      await handleSaveList();
+    },
+  });
+
   // Full Screen / Embedded Lists Studio
   if (selectedListId) {
     const studioContent = (
@@ -1699,35 +1716,52 @@ export const GlobalListsSettings: React.FC<GlobalListsSettingsProps> = ({
           compact={draftMode}
           builderName={draftMode ? '' : 'Lists Studio'}
           builderIcon={ListTodo}
+          lifecycle={draftMode ? undefined : listLifecycle}
           titleNode={
             <div className="relative flex items-center gap-1 min-w-0" ref={listSwitcherRef}>
-              {isEditingMetadata && canManageLists ? (
-                <input
-                  autoFocus
-                  value={metadataForm.name}
-                  onChange={(e) => setMetadataForm({ ...metadataForm, name: e.target.value })}
-                  onBlur={handleUpdateMetadata}
-                  onKeyDown={(e) => e.key === 'Enter' && handleUpdateMetadata()}
-                  className="text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 border-b-2 border-indigo-500 text-zinc-900 dark:text-zinc-100 outline-none px-1.5 py-0.5 rounded"
-                  placeholder="List Name"
-                />
-              ) : (
-                <div
-                  onClick={() => canManageLists && setIsEditingMetadata(true)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-1.5 py-0.5 -mx-1.5 rounded-md transition-colors group/title min-w-0",
-                    canManageLists ? "cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800" : "cursor-default"
-                  )}
-                  title={canManageLists ? "Click to rename list" : undefined}
-                >
-                  <span className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight truncate max-w-[180px] sm:max-w-[240px]">
-                    {draftList?.name || 'Untitled List'}
-                  </span>
-                  {canManageLists && (
-                    <Edit2 size={12} className="text-zinc-400 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                  )}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => canManageLists && setIsEditingMetadata(true)}
+                disabled={!canManageLists}
+                className={cn(
+                  "group/title inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent transition-colors min-w-0 max-w-[200px] sm:max-w-[260px]",
+                  canManageLists
+                    ? "cursor-pointer hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80"
+                    : "cursor-default"
+                )}
+                title={
+                  canManageLists
+                    ? draftList?.description?.trim()
+                      ? `${draftList?.name || 'Untitled List'} — ${draftList.description.trim()} (Click to edit details)`
+                      : 'Click to edit list name & description'
+                    : draftList?.description || undefined
+                }
+              >
+                <span className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
+                  {draftList?.name || 'Untitled List'}
+                </span>
+                {canManageLists && (
+                  <Edit2 size={12} className="text-zinc-400 opacity-50 group-hover/title:opacity-100 group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-all shrink-0" />
+                )}
+              </button>
+
+              <StudioArtifactDetailsModal
+                isOpen={isEditingMetadata && canManageLists}
+                mode="edit"
+                artifactType="List"
+                icon={ListTodo}
+                name={draftList?.name || metadataForm.name || ''}
+                description={draftList?.description || metadataForm.description || ''}
+                onConfirm={({ name: nextName, description: nextDesc }) => {
+                  setMetadataForm({ name: nextName, description: nextDesc });
+                  setDraftList((prev) =>
+                    prev ? { ...prev, name: nextName, description: nextDesc } : null
+                  );
+                  setIsDirty(true);
+                  setIsEditingMetadata(false);
+                }}
+                onCancel={() => setIsEditingMetadata(false)}
+              />
 
               {!draftMode && lists.length > 1 && (
                 <>

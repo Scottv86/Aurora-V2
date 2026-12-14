@@ -37,6 +37,34 @@ router.get('/sites/:id', async (req, res) => {
     }
 
     const brandingObj = (site.branding && typeof site.branding === 'object') ? (site.branding as any) : {};
+
+    // Resolve active PORTAL Role policy governing this Site (if configured or present for tenant)
+    let portalPolicy: any = undefined;
+    try {
+      const configuredRoleId = brandingObj.authConfig?.portalRoleId || (site as any).config?.portalRoleId;
+      const portalRole = configuredRoleId
+        ? await globalPrisma.permissionGroup.findFirst({
+            where: { id: configuredRoleId, tenantId: site.tenantId, status: 'ACTIVE' },
+            select: { id: true, name: true, modulePolicies: true, aiPolicies: true },
+          })
+        : await globalPrisma.permissionGroup.findFirst({
+            where: { tenantId: site.tenantId, type: 'PORTAL', status: 'ACTIVE' },
+            select: { id: true, name: true, modulePolicies: true, aiPolicies: true },
+            orderBy: { updatedAt: 'desc' },
+          });
+      if (portalRole) {
+        const aiPols = (portalRole.aiPolicies && typeof portalRole.aiPolicies === 'object' ? portalRole.aiPolicies : {}) as Record<string, string>;
+        portalPolicy = {
+          roleId: portalRole.id,
+          roleName: portalRole.name,
+          modulePolicies: portalRole.modulePolicies || {},
+          portalChatAllowed: aiPols['ai:public_portal_chat'] !== 'DENY',
+        };
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+
     res.json({
       ...site,
       chatConfig: brandingObj.chatConfig || undefined,
@@ -45,7 +73,8 @@ router.get('/sites/:id', async (req, res) => {
       customCode: brandingObj.customCode || undefined,
       localizationConfig: brandingObj.localizationConfig || undefined,
       authConfig: brandingObj.authConfig || undefined,
-      appExportConfig: brandingObj.appExportConfig || undefined
+      appExportConfig: brandingObj.appExportConfig || undefined,
+      portalPolicy,
     });
   } catch (err: any) {
     console.error('[PublicAPI] GET /sites/:id Error:', err);
@@ -144,7 +173,7 @@ router.post('/submissions', async (req, res) => {
       });
     }
 
-    const recordData = {
+    const recordData: Record<string, any> = {
       submitted_by: fullName,
       email: email,
       description: description,
@@ -154,6 +183,30 @@ router.post('/submissions', async (req, res) => {
       ...(screeningResult.reasons.length > 0 ? { _sanitizationFlags: screeningResult.reasons } : {}),
       ...otherData
     };
+
+    // Enforce active PORTAL role policy on target module (CRUD create + hidden/readonly field stripping)
+    try {
+      const portalRole = await globalPrisma.permissionGroup.findFirst({
+        where: { tenantId: tenant.id, type: 'PORTAL', status: 'ACTIVE' },
+        select: { modulePolicies: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+      const modPolicy = (portalRole?.modulePolicies as any)?.[targetModule.id];
+      if (modPolicy) {
+        if (modPolicy.access === false || modPolicy.create === false) {
+          return res.status(403).json({ error: 'Submissions to this module are currently disabled by Portal role policy.' });
+        }
+        if (modPolicy.fields && typeof modPolicy.fields === 'object') {
+          for (const [fId, fCfg] of Object.entries<any>(modPolicy.fields)) {
+            if (fCfg?.visibility === 'hidden' || fCfg?.visibility === 'readonly') {
+              delete recordData[fId];
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal fallback
+    }
 
     // Calculate SLA if configured in module settings
     let slaDeadline = undefined;
@@ -170,6 +223,35 @@ router.post('/submissions', async (req, res) => {
         slaDeadline
       }
     });
+
+    // Initialize & evaluate module workflow for public portal submissions
+    (async () => {
+      try {
+        const { WorkflowEngine } = await import('../services/workflowEngine');
+        const standaloneWf = await globalPrisma.workflow.findFirst({
+          where: { tenantId: tenant.id, moduleId: targetModule.id, status: 'PUBLISHED' },
+          orderBy: { updatedAt: 'desc' }
+        });
+        const wfDef = standaloneWf
+          ? { id: standaloneWf.id, name: standaloneWf.name, nodes: (standaloneWf.nodes as any[]) || [], edges: (standaloneWf.edges as any[]) || [] }
+          : (targetConfig.workflow || (Array.isArray(targetConfig.workflows) ? targetConfig.workflows[0] : null));
+        if (wfDef && Array.isArray(wfDef.nodes) && wfDef.nodes.length > 0) {
+          const evaluated = await WorkflowEngine.evaluate(
+            { id: record.id, tenantId: tenant.id, moduleId: targetModule.id, status: record.status, ...recordData },
+            wfDef,
+            undefined,
+            (targetModule.layout as any[]) || []
+          );
+          const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+          await globalPrisma.record.update({
+            where: { id: record.id },
+            data: { workflowState: evaluated as any, ...(finalNode?.name ? { status: finalNode.name } : {}) }
+          });
+        }
+      } catch (wfErr) {
+        console.error('[PublicAPI] Workflow evaluation error on portal submit:', wfErr);
+      }
+    })();
 
     const { AutomationEngine } = await import('../services/automationEngine');
     AutomationEngine.handleEvent({
@@ -809,6 +891,36 @@ router.post('/forms/:formId/submit', async (req, res) => {
       }
     });
 
+    // Initialize & evaluate module workflow for public form submissions
+    (async () => {
+      try {
+        const { WorkflowEngine } = await import('../services/workflowEngine');
+        const standaloneWf = await globalPrisma.workflow.findFirst({
+          where: { tenantId, moduleId: targetModuleId, status: 'PUBLISHED' },
+          orderBy: { updatedAt: 'desc' }
+        });
+        const modCfg = ((moduleData?.config as any) || {});
+        const wfDef = standaloneWf
+          ? { id: standaloneWf.id, name: standaloneWf.name, nodes: (standaloneWf.nodes as any[]) || [], edges: (standaloneWf.edges as any[]) || [] }
+          : (modCfg.workflow || (Array.isArray(modCfg.workflows) ? modCfg.workflows[0] : null));
+        if (wfDef && Array.isArray(wfDef.nodes) && wfDef.nodes.length > 0) {
+          const evaluated = await WorkflowEngine.evaluate(
+            { id: record.id, tenantId, moduleId: targetModuleId, status: record.status, ...submissionData },
+            wfDef,
+            undefined,
+            (moduleData?.layout as any[]) || []
+          );
+          const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+          await globalPrisma.record.update({
+            where: { id: record.id },
+            data: { workflowState: evaluated as any, ...(finalNode?.name ? { status: finalNode.name } : {}) }
+          });
+        }
+      } catch (wfErr) {
+        console.error('[PublicAPI] Workflow evaluation error on form submit:', wfErr);
+      }
+    })();
+
     const { AutomationEngine } = await import('../services/automationEngine');
     AutomationEngine.handleEvent({
       type: 'FORM_SUBMITTED',
@@ -947,6 +1059,65 @@ router.get('/forms/:formId/drafts/:token', async (req, res) => {
 });
 
 
+router.post('/webhooks/workflows/:workflowId', async (req, res) => {
+  const { workflowId } = req.params;
+  const payload = req.body || {};
+
+  try {
+    const wf = await (globalPrisma.workflow as any).findUnique({
+      where: { id: workflowId }
+    });
+    if (!wf || wf.status !== 'PUBLISHED') {
+      return res.status(404).json({ error: 'Published workflow not found' });
+    }
+
+    if (wf.webhookSecret) {
+      const incomingSig = (req.headers['x-aurora-signature'] || req.headers['x-webhook-secret'] || '') as string;
+      const rawPayload = JSON.stringify(payload);
+      const expectedHmac = crypto.createHmac('sha256', wf.webhookSecret).update(rawPayload).digest('hex');
+      const cleanedSig = incomingSig.replace(/^sha256=/i, '').trim();
+      const valid = Boolean(cleanedSig) && (cleanedSig === wf.webhookSecret || cleanedSig === expectedHmac);
+      if (!valid) {
+        return res.status(401).json({ error: 'Unauthorized: Invalid or missing webhook signature' });
+      }
+    }
+
+    const { WorkflowEngine } = await import('../services/workflowEngine');
+    const wfDef = { id: wf.id, name: wf.name, nodes: (wf.nodes as any[]) || [], edges: (wf.edges as any[]) || [] };
+    const evaluated = await WorkflowEngine.evaluate({ ...payload, tenantId: wf.tenantId, moduleId: wf.moduleId || undefined }, wfDef);
+    const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+    const runStatus = evaluated.status || (finalNode?.type === 'END' ? 'COMPLETED' : 'RUNNING');
+
+    const run = await (globalPrisma as any).workflowRun.create({
+      data: {
+        workflowId: wf.id,
+        tenantId: wf.tenantId,
+        workflowVersion: wf.version || 1,
+        moduleId: wf.moduleId || null,
+        status: runStatus,
+        triggerSource: 'WEBHOOK',
+        currentNodeId: evaluated.currentNodeId,
+        activeNodeIds: (evaluated.activeNodeIds || [evaluated.currentNodeId]) as any,
+        inputData: payload as any,
+        stepLogs: evaluated.history as any,
+        stepOutputs: (evaluated.stepOutputs || {}) as any,
+        completedAt: runStatus === 'COMPLETED' ? new Date() : null
+      }
+    }).catch(() => null);
+
+    res.status(202).json({
+      success: true,
+      workflowId: wf.id,
+      runId: run?.id || null,
+      status: runStatus,
+      currentNodeId: evaluated.currentNodeId
+    });
+  } catch (err: any) {
+    console.error('[PublicRoutes] Workflow webhook trigger error:', err);
+    res.status(500).json({ error: 'Failed to trigger workflow via webhook' });
+  }
+});
+
 router.post('/webhooks/:automationId', async (req, res) => {
   const { automationId } = req.params;
   const payload = req.body || {};
@@ -967,19 +1138,22 @@ router.post('/webhooks/:automationId', async (req, res) => {
       return res.status(400).json({ error: 'Automation is not configured for webhook triggers' });
     }
 
-    // Verify secret / HMAC signature if configured
+    // Verify secret / HMAC signature using timing-safe comparison (headers only, no query params)
     const expectedSecret = (webhookTrigger as any).secret || (webhookTrigger as any).config?.secret;
     if (expectedSecret) {
-      const incomingSecret = (req.headers['x-aurora-signature'] || req.headers['x-webhook-secret'] || req.query.secret || req.query.token) as string;
+      const incomingSecret = (req.headers['x-aurora-signature'] || req.headers['x-webhook-secret'] || '') as string;
       if (!incomingSecret) {
-        return res.status(401).json({ error: 'Unauthorized: Missing webhook secret or signature header' });
+        return res.status(401).json({ error: 'Unauthorized: Missing webhook signature header' });
       }
 
       const rawPayload = JSON.stringify(payload);
-      const computedHmac = crypto.createHmac('sha256', expectedSecret).update(rawPayload).digest('hex');
-      const isValid = incomingSecret === expectedSecret || incomingSecret === computedHmac;
+      const { verifyWebhookSignature } = await import('../lib/workflowSecurity');
+      const providedBuf = Buffer.from(incomingSecret.trim());
+      const expectedBuf = Buffer.from(String(expectedSecret));
+      const directMatch = providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+      const hmacMatch = verifyWebhookSignature(rawPayload, String(expectedSecret), incomingSecret);
 
-      if (!isValid) {
+      if (!directMatch && !hmacMatch) {
         return res.status(403).json({ error: 'Forbidden: Invalid webhook secret or signature' });
       }
     }
@@ -988,13 +1162,14 @@ router.post('/webhooks/:automationId', async (req, res) => {
     const screeningResult = SecurityScreeningService.screenPayload(payload);
 
     if (!screeningResult.isClean) {
-      // Quarantine it!
-      await globalPrisma.quarantineRecord.create({
+      const { redactSensitivePayload } = await import('../lib/workflowSecurity');
+      await (globalPrisma.quarantineRecord as any).create({
         data: {
           tenantId: automation.tenantId,
+          automationId: automation.id,
           sourceChannel: 'Webhook',
           sourceName: automation.name,
-          payload: payload || {},
+          payload: redactSensitivePayload(payload || {}),
           reasons: screeningResult.reasons,
           status: 'QUARANTINED'
         }
@@ -1012,7 +1187,9 @@ router.post('/webhooks/:automationId', async (req, res) => {
     }
 
     const { AutomationEngine } = await import('../services/automationEngine');
-    AutomationEngine.runPipeline(automation, null, cleanPayload, 'INBOUND_WEBHOOK', globalPrisma).catch(err => {
+    const { getScopedPrisma } = await import('../lib/prisma');
+    const scopedDb = getScopedPrisma(automation.tenantId, 'system', true);
+    AutomationEngine.runPipeline(automation, null, cleanPayload, 'INBOUND_WEBHOOK', scopedDb).catch(err => {
       console.error('[WebhookAPI] Pipeline failed:', err);
     });
 

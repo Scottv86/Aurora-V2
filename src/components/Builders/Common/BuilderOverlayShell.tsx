@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { LucideIcon } from 'lucide-react';
 import { BuilderLoader } from './BuilderLoader';
+import { hasOpenAuroraModal } from '../../UI/AuroraModal';
 import { cn } from '../../../lib/utils';
 
 export interface BuilderOverlayShellProps {
@@ -119,6 +120,7 @@ export const BuilderOverlayShell: React.FC<BuilderOverlayShellProps> = ({
     if (!isOpen || !onEscape) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (hasOpenAuroraModal()) return;
         onEscape();
       }
     };

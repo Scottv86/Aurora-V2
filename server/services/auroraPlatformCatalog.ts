@@ -19,9 +19,9 @@ Do NOT build duplicate custom tables when one of these built-in Platform Core mo
 8. Point of Sale & Terminals (id: "pos"): Register terminals, barcode checkout, split tenders, and cash drawer sessions.
 9. Global Lists (id: "global-lists"): Enterprise lookup tables and shared picklists with SCD Type 2 versioning.
 10. Workforce Management (id: "workforce-management"): Workspace staff members, teams, positions (org hierarchy), skills, certifications, and RBAC seats (including synthetic AI Agent seats).
-11. Integration Management (id: "integration-management"): Third-party connectors (Xero, Stripe, Slack, REST APIs, webhooks) and field mappings.
+11. Integrations Studio (id: "integration-management"): Declarative REST connectors, OpenAPI 3.x & cURL import, structured auth (Bearer, API Key, Basic, OAuth 2.0 Client Credentials) with AES-256-GCM encrypted credentials, automatic retries & SSRF guard, SemVer versioning, Module field mappings, CALL_CONNECTOR Automation/Workflow actions, Where Used dependency tracking, redacted activity logs, and HMAC-SHA256 Outbound Webhooks with delivery replay.
 12. Sites (id: "sites"): External portals, citizen portals, public intake pages, and embedded Service Desk chat.
-13. Automation Management (id: "automation-management"): Event/status/CRON/SLA-triggered multi-step automation pipelines.
+13. Automations Studio (id: "automation-management"): Event, status, CRON, SLA, KPI threshold breach, Global List, Service Desk, and HMAC-verified inbound webhook pipelines sharing the unified 30+ Action Library with Workflow Studio, featuring Rules Studio precondition guards, per-step retries/backoff & dead-letter queue (DLQ), webhook quarantine review/release, server-side Dry-Run simulator, run replay, version snapshots, and scoped Developer APIs.
 14. Content / Document Generation (id: "document-generation"): Reusable document, email, letter, and certificate merge templates.
 15. Report Management (id: "report-management"): BI visual charts, multi-table joins, slicers, and calculated report fields.
 16. API Management (id: "api-management"): Programmatic API keys, endpoints, and developer access logs.
@@ -53,7 +53,7 @@ Do NOT build duplicate custom tables when one of these built-in Platform Core mo
 
 === ENTERPRISE PII & GOVERNANCE DEFAULTS ===
 - Any field containing DOB, Tax ID / TFN / SSN, Medicare / Passport, Bank Account / Credit Card, Medical Info, Salary, or Internal Profit Margin MUST have "visibility": "masked" or "hidden" on non-admin and Portal Roles (type: "PERMISSION").
-- Any workflow involving financial payouts, refunds, discounts > 15%, or regulatory sign-off MUST include a DECISION/APPROVAL stage paired with a Manager Role having "workflowPolicies": { "canApprove": true, "maxApprovalAmount": <threshold> }.
+- Any workflow involving financial payouts, refunds, discounts > 15%, or regulatory sign-off MUST include a first-class APPROVAL node (with approverRole, quorumRequired, slaHours, and escalationTiers) paired with a Manager Role having "workflowPolicies": { "canApprove": true, "maxApprovalAmount": <threshold> }.
 
 ${AURORA_BUILDER_SCHEMA_REFERENCE}
 `;

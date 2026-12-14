@@ -58,7 +58,17 @@ CREATE POLICY tenant_isolation_forms ON "forms"
     FOR ALL USING (is_global = true OR tenant_id IS NULL OR has_tenant_access(tenant_id));
 
 CREATE POLICY tenant_isolation_workflows ON "workflows"
-    FOR ALL USING (is_global = true OR tenant_id IS NULL OR has_tenant_access(tenant_id));
+    FOR ALL USING (has_tenant_access(tenant_id));
+
+ALTER TABLE IF EXISTS "workflow_runs" ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_workflow_runs ON "workflow_runs";
+CREATE POLICY tenant_isolation_workflow_runs ON "workflow_runs"
+    FOR ALL USING (has_tenant_access(tenant_id));
+
+ALTER TABLE IF EXISTS "tenant_api_keys" ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_tenant_api_keys ON "tenant_api_keys";
+CREATE POLICY tenant_isolation_tenant_api_keys ON "tenant_api_keys"
+    FOR ALL USING (has_tenant_access(tenant_id));
 
 CREATE POLICY tenant_isolation_connector_mappings ON "connector_mappings"
     FOR ALL USING (has_tenant_access(tenant_id));

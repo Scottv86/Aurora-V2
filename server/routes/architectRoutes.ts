@@ -104,27 +104,33 @@ Ensure all fields follow the 12-column grid rules and do not overlap.
 });
 
 const FORGE_PROMPT = `
-You are the "Nexus Forge", an AI that builds API Connectors for the Aurora platform.
-Your task is to generate a connector configuration based on a user's description.
+You are Aurora's Integration Architect.
+Your task is to generate a safe, declarative HTTP REST Connector configuration based on a user's description.
+NEVER generate arbitrary JavaScript or edgeFunctionLogic.
 
 A Connector consists of:
-1. Metadata: Name, Icon (from Lucide-react name, e.g., "Globe"), Category.
-2. IO Schema: 
-   - Inputs: Array of { name: string, type: string, label: string, placeholder: string, required: boolean }.
-   - Outputs: Array of { name: string, type: string, label: string, items?: Array<{ name: string, type: string, label: string }> }.
-     - Use type "array" for collections (lists of items), and provide the nested schema under "items".
-3. Edge Function Logic: A Deno-compatible Javascript function that handles the API request. 
-   - It receives 'params' (inputs) and 'secrets' (API keys/tokens).
-   - Use standard fetch for API calls.
-   - It must return a JSON response.
+1. Metadata: name, icon (Lucide icon name, e.g., "Globe"), category, description.
+2. config: {
+   "url": string (HTTPS endpoint URL with {{param}} placeholders),
+   "method": "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+   "auth": { "type": "none" | "bearer" | "apikey" | "basic" | "oauth2_client_credentials", "headerName"?: string },
+   "headers": Record<string, string>,
+   "retryPolicy": { "maxRetries": 2, "timeoutMs": 15000 },
+   "version": "1.0.0"
+}
+3. ioSchema:
+   - config: Array of { name: string, type: "text"|"password", label: string, description: string }
+   - inputs: Array of { name: string, type: string, label: string, placeholder: string, required: boolean }
+   - outputs: Array of { name: string, type: string, label: string, items?: Array<{ name: string, type: string, label: string }> }
 
 Return ONLY a valid JSON object:
 {
   "name": string,
   "icon": string,
   "category": string,
-  "ioSchema": { "inputs": [...], "outputs": [...] },
-  "edgeFunctionLogic": string
+  "description": string,
+  "config": { ... },
+  "ioSchema": { "config": [...], "inputs": [...], "outputs": [...] }
 }
 `;
 

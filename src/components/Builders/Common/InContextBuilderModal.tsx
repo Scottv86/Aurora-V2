@@ -3,8 +3,9 @@ import { ChevronDown, Check, Lock, ExternalLink, LucideIcon } from 'lucide-react
 
 import { StandaloneBuilderContext } from '../../../types/platform';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
-import { BuilderTopBar } from './BuilderTopBar';
+import { BuilderTopBar, BuilderTopBarArtifactDetails } from './BuilderTopBar';
 import { BuilderOverlayShell } from './BuilderOverlayShell';
+import { hasOpenAuroraModal } from '../../UI/AuroraModal';
 import { cn } from '../../../lib/utils';
 
 export interface SiblingSwitcherItem {
@@ -34,6 +35,8 @@ export interface InContextBuilderModalProps {
   siblings?: SiblingSwitcherItem[];
   activeSiblingId?: string;
   onSelectSibling?: (id: string) => void;
+  /** Unified clickable title chip + StudioArtifactDetailsModal in the top breadcrumb */
+  artifactDetails?: BuilderTopBarArtifactDetails;
   /** Shows the Extension-Only Platform Core protection banner */
   isCoreExtensionOnly?: boolean;
   coreGlobalRoute?: string;
@@ -58,6 +61,7 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   siblings = [],
   activeSiblingId,
   onSelectSibling,
+  artifactDetails,
   isCoreExtensionOnly = false,
   onOpenCoreGlobal,
 }) => {
@@ -98,6 +102,7 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !showUnsavedModal) {
+        if (hasOpenAuroraModal()) return;
         if (isSiblingMenuOpen) setIsSiblingMenuOpen(false);
         else handleAttemptClose();
       }
@@ -155,8 +160,55 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
           onSave={onSave}
           isSaving={isSaving}
           onClose={handleAttemptClose}
+          artifactDetails={artifactDetails}
+          leftExtra={
+            artifactDetails && hasSiblings ? (
+              <div className="relative min-w-0" ref={siblingMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsSiblingMenuOpen((v) => !v)}
+                  className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                  title="Switch between sibling components"
+                >
+                  <ChevronDown size={13} className={cn('transition-transform', isSiblingMenuOpen && 'rotate-180')} />
+                </button>
+
+                {isSiblingMenuOpen && (
+                  <div className="absolute left-0 mt-1.5 w-64 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl py-1.5 z-50">
+                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Switch {subtitle || artifactDetails.artifactType || 'Component'} ({siblings.length})
+                    </div>
+                    <div className="max-h-60 overflow-y-auto py-0.5">
+                      {siblings.map((sib) => {
+                        const isActive = sib.id === activeSiblingId;
+                        return (
+                          <button
+                            key={sib.id}
+                            type="button"
+                            onClick={() => {
+                              setIsSiblingMenuOpen(false);
+                              if (!isActive) onSelectSibling?.(sib.id);
+                            }}
+                            className={cn(
+                              'w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer',
+                              isActive
+                                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-semibold'
+                                : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                            )}
+                          >
+                            <span className="truncate">{sib.name}</span>
+                            {isActive && <Check size={13} className="shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : undefined
+          }
           titleNode={
-            hasSiblings ? (
+            artifactDetails ? undefined : hasSiblings ? (
               <div className="relative min-w-0" ref={siblingMenuRef}>
                 <button
                   type="button"

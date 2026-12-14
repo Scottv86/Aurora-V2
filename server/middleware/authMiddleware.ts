@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '../lib/supabaseAdmin';
 import { globalPrisma } from '../lib/prisma';
 import { resolveEffectivePolicies, EffectivePolicies } from '../lib/permissions';
+import { hashApiKey } from '../lib/workflowSecurity';
 
 // Short-lived in-memory auth cache (60s TTL) to eliminate redundant GoTrue + 3-table Prisma lookups per HTTP request
 const AUTH_CACHE_TTL_MS = 60_000;
@@ -36,6 +37,9 @@ export interface AuthRequest extends Request {
     permissionGroupIds?: string[];
     effectivePolicies?: EffectivePolicies;
     avatarUrl?: string;
+    isApiKey?: boolean;
+    apiKeyId?: string;
+    apiKeyScopes?: string[];
   };
 }
 
@@ -102,7 +106,55 @@ export async function provisionIsolatedUserWorkspace(userId: string, email: stri
  */
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split('Bearer ')[1]?.trim() : '';
+  const apiKeyHeader = typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'].trim() : '';
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split('Bearer ')[1]?.trim() : '';
+
+  // Support tenant-scoped Developer API Keys via `x-api-key` or `Authorization: Bearer aurora_sk_...`
+  const rawApiKey = apiKeyHeader || (bearerToken.startsWith('aurora_sk_') ? bearerToken : '');
+  if (rawApiKey) {
+    try {
+      const keyHash = hashApiKey(rawApiKey);
+      const apiKey = await (globalPrisma as any).tenantApiKey.findUnique({
+        where: { keyHash }
+      });
+
+      if (!apiKey || apiKey.revokedAt || (apiKey.expiresAt && new Date(apiKey.expiresAt) < new Date())) {
+        return res.status(401).json({ error: 'Unauthorized: Invalid, revoked, or expired API key' });
+      }
+
+      // Bind tenant header automatically if omitted so developer callers don't have to repeat it
+      if (!req.headers['x-tenant-id']) {
+        req.headers['x-tenant-id'] = apiKey.tenantId;
+      }
+
+      req.user = {
+        id: `apikey:${apiKey.id}`,
+        uid: `apikey:${apiKey.id}`,
+        email: `apikey+${apiKey.keyPrefix}@aurora.local`,
+        name: `API Key: ${apiKey.name}`,
+        isSuperAdmin: false,
+        tenantIds: [apiKey.tenantId],
+        role: 'api_key',
+        roleId: 'api_key',
+        isApiKey: true,
+        apiKeyId: apiKey.id,
+        apiKeyScopes: Array.isArray(apiKey.scopes) ? apiKey.scopes : []
+      };
+
+      // Non-blocking lastUsedAt heartbeat
+      (globalPrisma as any).tenantApiKey.update({
+        where: { id: apiKey.id },
+        data: { lastUsedAt: new Date() }
+      }).catch(() => {});
+
+      return next();
+    } catch (keyErr: any) {
+      console.error('[Auth Middleware] API Key verification error:', keyErr.message || keyErr);
+      return res.status(401).json({ error: 'Unauthorized: API key verification failed' });
+    }
+  }
+
+  const token = bearerToken;
 
   if (!token || token === 'undefined' || token === 'null') {
     return res.status(401).json({ error: 'Unauthorized: Missing or invalid token' });
@@ -232,7 +284,9 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     let effectivePolicies: EffectivePolicies | undefined;
     if (groupIds.length > 0 && membership?.tenantId) {
       try {
-        effectivePolicies = await resolveEffectivePolicies(groupIds, membership.tenantId);
+        effectivePolicies = await resolveEffectivePolicies(groupIds, membership.tenantId, {
+          memberId: membership.id,
+        });
       } catch (polErr) {
         // Non-fatal fallback if policy columns are unavailable
       }

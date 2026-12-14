@@ -83,6 +83,7 @@ const ValidationsLibraryPage = lazy(() => import('./pages/Settings/ValidationsLi
 const QueuesLibraryPage = lazy(() => import('./pages/Settings/QueuesLibraryPage').then(m => ({ default: m.QueuesLibraryPage })));
 const RolesLibraryPage = lazy(() => import('./pages/Settings/RolesLibraryPage').then(m => ({ default: m.RolesLibraryPage })));
 const RoleBuilderStudio = lazy(() => import('./components/Builders/RoleBuilder/RoleBuilderStudio').then(m => ({ default: m.RoleBuilderStudio })));
+import { StudioAccessGuard } from './components/Builders/Common/StudioAccessGuard';
 const QueriesLibraryPage = lazy(() => import('./pages/Settings/QueriesLibraryPage').then(m => ({ default: m.QueriesLibraryPage })));
 const SearchesLibraryPage = lazy(() => import('./pages/Settings/SearchesLibraryPage').then(m => ({ default: m.SearchesLibraryPage })));
 const KpiLibraryPage = lazy(() => import('./pages/Settings/KpiLibraryPage').then(m => ({ default: m.KpiLibraryPage })));
@@ -343,7 +344,7 @@ const App = () => {
                 <Route path="catalog" element={<Navigate to="/workspace/settings/modules" replace />} />
                 <Route path="documents" element={<Navigate to="/workspace/settings/content" replace />} />
                 <Route path="content" element={<Navigate to="/workspace/platform/content" replace />} />
-                <Route path="workflows" element={<Navigate to="/workspace/settings/automations" replace />} />
+                <Route path="workflows" element={<Navigate to="/workspace/settings/platform-modules/workflows-library" replace />} />
                 <Route path="automations" element={<Navigate to="/workspace/settings/automations" replace />} />
                 <Route path="reports" element={<Navigate to="/workspace/settings/reports" replace />} />
                 <Route path="platform/entities" element={<Navigate to="/workspace/apps/directory" replace />} />
@@ -372,7 +373,7 @@ const App = () => {
                 <Route path="platform/sites/:siteId/portal" element={<NavigateWithParams to="/public/portal/:siteId" replace />} />
 
 
-                <Route path="platform/automations" element={<AutomationsPage />} />
+                <Route path="platform/automations" element={<StudioAccessGuard studioName="Automations Studio"><AutomationsPage /></StudioAccessGuard>} />
                 <Route path="platform/content" element={<DocumentAutomation />} />
                 <Route path="platform/templates" element={<Navigate to="/workspace/platform/content" replace />} />
                 <Route path="platform/reports" element={<ReportManagementSettings />} />
@@ -466,8 +467,8 @@ const App = () => {
                  <Route path="builder/brand/:brandId" element={<BrandStudioPage />} />
                  <Route path="builder/agent" element={<AgentBuilderStudio />} />
                  <Route path="builder/agent/:id" element={<AgentBuilderStudio />} />
-                 <Route path="builder/role/new" element={<RoleBuilderStudio />} />
-                 <Route path="builder/role/:id" element={<RoleBuilderStudio />} />
+                 <Route path="builder/role/new" element={<StudioAccessGuard studioName="Role Studio"><RoleBuilderStudio /></StudioAccessGuard>} />
+                 <Route path="builder/role/:id" element={<StudioAccessGuard studioName="Role Studio"><RoleBuilderStudio /></StudioAccessGuard>} />
                  <Route path="agent-builder" element={<AgentBuilderStudio />} />
 
 
@@ -501,11 +502,11 @@ const App = () => {
                    <Route path="integration-management" element={<ConnectorsPage />} />
                    <Route path="integration-management/:id" element={<ConnectorsPage />} />
                    <Route path="sites" element={<SitesPage />} />
-                   <Route path="automation-management" element={<AutomationsPage />} />
+                   <Route path="automation-management" element={<StudioAccessGuard studioName="Automations Studio"><AutomationsPage /></StudioAccessGuard>} />
                    <Route path="forms-library" element={<FormsLibraryPage />} />
                    <Route path="workflows-library" element={<WorkflowsLibraryPage />} />
                    <Route path="validations-library" element={<ValidationsLibraryPage />} />
-                   <Route path="roles-library" element={<RolesLibraryPage />} />
+                   <Route path="roles-library" element={<StudioAccessGuard studioName="Roles Library"><RolesLibraryPage /></StudioAccessGuard>} />
                    <Route path="document-generation" element={<DocumentAutomation />} />
 
                    <Route path="report-management" element={<ReportManagementSettings />} />

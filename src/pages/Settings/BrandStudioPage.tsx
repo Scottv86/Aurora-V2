@@ -63,6 +63,11 @@ import {
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../components/UI/AuroraModal';
 import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../../components/Builders/Common/StudioArtifactDetailsModal';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
@@ -80,6 +85,7 @@ import { LogoStudioModal } from '../../components/Modals/LogoStudioModal';
 import { BrandExportModal } from '../../components/Modals/BrandExportModal';
 import { CanvasZoomControl, ZOOM_PRESETS } from '../../components/Builder/CanvasZoomControl';
 import { StudioAICopilotDrawer } from '../../components/Builders/Common/StudioAICopilotDrawer';
+import { StudioDeviceFrame } from '../../components/Builders/Common/StudioDeviceFrame';
 import { getSharedSocket } from '../../lib/socketClient';
 import { cn } from '../../lib/utils';
 import { toast } from 'sonner';
@@ -805,30 +811,41 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
     }
   };
 
-  const handleSave = async (): Promise<boolean> => {
+  const brandDetailsGuard = useArtifactDetailsGuard('Brand', brand?.name || '');
+
+  const handleSave = async (override?: StudioArtifactDetailsValues): Promise<boolean> => {
     if (!brand || !canManageBrands) return false;
-    if (!brand.name.trim()) {
+    if (!override) {
+      const ok = brandDetailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return false;
+    }
+    const brandToSave = override
+      ? { ...brand, name: override.name, description: override.description }
+      : brand;
+    if (!brandToSave.name.trim()) {
       toast.error('Please enter a brand name before saving.');
       return false;
     }
 
     if (draftMode && onSaveDraft) {
-      onSaveDraft(brand.name.trim(), brand);
-      savedSnapshotRef.current = JSON.stringify(brand);
+      onSaveDraft(brandToSave.name.trim(), brandToSave);
+      savedSnapshotRef.current = JSON.stringify(brandToSave);
       return true;
     }
 
     setIsSaving(true);
     try {
       if (isNewBrand) {
-        const created = await createBrandKit(brand);
+        const created = await createBrandKit(brandToSave);
         const normalized = normalizeBrandDraft(created, tenant?.id);
         setBrand(normalized);
         savedSnapshotRef.current = JSON.stringify(normalized);
         hydratedKeyRef.current = normalized.id;
         navigate(`/workspace/settings/builder/brand/${created.id}`, { replace: true });
       } else {
-        const updated = await updateBrandKit(brand.id, brand);
+        const updated = await updateBrandKit(brandToSave.id, brandToSave);
         const normalized = normalizeBrandDraft(updated, tenant?.id);
         setBrand(normalized);
         savedSnapshotRef.current = JSON.stringify(normalized);
@@ -1002,6 +1019,22 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
       triggerExit(performBack);
     }
   };
+
+  // Must run unconditionally before any early return to satisfy React Rules of Hooks
+  const lifecycle = useStudioLifecycle({
+    studioType: 'brand',
+    artifactId: brand?.id || brandId || null,
+    artifactName: brand?.name || 'Untitled Brand',
+    isDirty,
+    readOnly: draftMode || !canManageBrands,
+    getSnapshot: () => brand,
+    onApplySnapshot: (snap: any) => {
+      if (snap) setBrand(snap);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+  });
 
   if ((!draftMode && kitsLoading) || !brand) {
     if (draftMode) {
@@ -1306,6 +1339,7 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Brand Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center border border-zinc-200 dark:border-zinc-700 shadow-xs shrink-0"
@@ -1314,19 +1348,26 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
             <Palette className="w-3.5 h-3.5 text-white" />
           </div>
         }
-        titleNode={
-          <div className="relative flex items-center gap-0.5 min-w-0" ref={brandSwitcherRef}>
-            <input
-              type="text"
-              value={brand.name}
-              disabled={!canManageBrands}
-              onChange={(e) => setBrand({ ...brand, name: e.target.value })}
-              placeholder="Untitled Brand"
-              aria-label="Brand name"
-              className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/40 rounded-md px-1.5 py-0.5 transition-all min-w-[100px] max-w-[180px] xl:max-w-[230px] truncate disabled:opacity-80"
-            />
+        artifactDetails={{
+          artifactType: 'Brand',
+          name: brand.name || '',
+          description: brand.description || '',
+          placeholder: 'Untitled Brand',
+          readOnly: !canManageBrands,
+          promptOnLaunch: isNewBrand && !draftMode,
+          onCancelCreate: () => triggerExit(performBack),
+          onUpdate: ({ name: nextName, description: nextDesc }) =>
+            setBrand({ ...brand, name: nextName, description: nextDesc }),
+          externalOpen: brandDetailsGuard.isGuardOpen,
+          externalPromptMessage: brandDetailsGuard.guardPromptMessage,
+          onExternalConfirm: brandDetailsGuard.handleGuardConfirm,
+          onExternalClose: brandDetailsGuard.handleGuardClose,
+        }}
+        isDirty={isDirty && canManageBrands}
+        leftExtra={
+          <div className="flex items-center gap-1.5 shrink-0">
             {!draftMode && brandKits.length > 1 && (
-              <>
+              <div className="relative" ref={brandSwitcherRef}>
                 <button
                   type="button"
                   onClick={() => setIsBrandSwitcherOpen((v) => !v)}
@@ -1376,13 +1417,8 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
                     </div>
                   </div>
                 )}
-              </>
+              </div>
             )}
-          </div>
-        }
-        isDirty={isDirty && canManageBrands}
-        leftExtra={
-          <div className="flex items-center gap-1.5 shrink-0">
             {brand.isDefault && !draftMode && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">
                 <Star className="w-3 h-3 fill-current" /> Default
@@ -1446,7 +1482,7 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
             </button>
           </>
         }
-        onSave={canManageBrands ? handleSave : undefined}
+        onSave={canManageBrands ? () => handleSave() : undefined}
         isSaving={isSaving}
         onClose={draftMode ? undefined : requestExit}
       />
@@ -1739,13 +1775,18 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
             >
               {/* 1. PORTAL PREVIEW */}
               {activeCanvas === 'portal' && (
+                <StudioDeviceFrame
+                  viewport={viewportMode === 'compact' ? 'mobile' : 'desktop'}
+                  mode="preview"
+                  desktopClassName="max-w-3xl"
+                  className="space-y-3"
+                >
                 <motion.div
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={cn(
                     'w-full overflow-hidden transition-all',
-                    elevationClass,
-                    viewportMode === 'compact' ? 'max-w-sm' : 'max-w-3xl'
+                    elevationClass
                   )}
                   style={{
                     fontFamily: typography.bodyFont || 'sans-serif',
@@ -1954,6 +1995,7 @@ export const BrandStudioPage: React.FC<BrandStudioPageProps> = ({
                     ))}
                   </div>
                 </motion.div>
+                </StudioDeviceFrame>
               )}
 
               {/* 1B. PUBLIC FORM PREVIEW */}

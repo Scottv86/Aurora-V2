@@ -212,7 +212,7 @@ export const SOLUTION_COMPONENT_CATALOG: SolutionComponentMeta[] = [
     type: 'WORKFLOW',
     label: 'Workflows',
     singularLabel: 'Workflow',
-    description: 'Visual lifecycle states, approvals, and process graphs',
+    description: 'Step-by-step stages, approval gates with SLAs, visual rules, and automated actions',
     column: 'PROCESS_AI',
     icon: GitBranch,
     builderRoute: '/workspace/settings/platform-modules/workflows-library',

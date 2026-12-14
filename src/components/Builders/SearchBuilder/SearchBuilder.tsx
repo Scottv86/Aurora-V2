@@ -37,7 +37,12 @@ import { extractWorkflowStatusesFromModules } from '../../../utils/workflowStatu
 import { SearchRenderer } from '../../Search/SearchRenderer';
 import { Modal } from '../../UI/TabsAndModal';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../Common/StudioArtifactDetailsModal';
 import {
   StudioAICopilotDrawer,
   StudioAIContextPayload,
@@ -905,9 +910,19 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     onDirtyChange?.(dirty);
   }, [serializedSearchState]);
 
+  const detailsGuard = useArtifactDetailsGuard('Search', name);
+
   // Save handler
-  const handleSave = async () => {
-    if (!name.trim()) {
+  const handleSave = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
+    if (!effectiveName) {
       toast.error('Please enter a name for this search.');
       return;
     }
@@ -940,8 +955,8 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     const payload: Partial<SavedSearchEntity> = {
       id: searchId || undefined,
       tenantId,
-      name: name.trim(),
-      description: description.trim(),
+      name: effectiveName,
+      description: effectiveDescription,
       category,
       isSearchEnabled: true,
       scopeType,
@@ -1070,24 +1085,56 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     else triggerExit(onClose);
   };
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'search',
+    artifactId: initialSearch?.id || null,
+    artifactName: name || 'Untitled Search',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({
+      name,
+      description,
+      targetModuleIds,
+      columnsConfig,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (Array.isArray(snap.targetModuleIds)) setTargetModuleIds(snap.targetModuleIds);
+      if (Array.isArray(snap.columnsConfig)) setColumnsConfig(snap.columnsConfig);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+  });
+
   const studioContent = (
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans">
       {/* Unified 48px Google-Style Top Bar (Module Studio Exemplar) */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Search Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIcon={draftMode ? undefined : Search}
         isDirty={isDirty}
         onClose={draftMode ? undefined : requestClose}
-        titleNode={
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Untitled Search"
-            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[220px] truncate"
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Search',
+          name,
+          description,
+          placeholder: 'Untitled Search',
+          promptOnLaunch: !initialSearch?.id && !draftMode,
+          onCancelCreate: () => triggerExit(onClose),
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           !draftMode && (
             <button
@@ -1233,7 +1280,7 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
             </div>
           </div>
         }
-        onSave={handleSave}
+        onSave={() => handleSave()}
         saveTitle="Save search (Ctrl+S)"
         isSaving={isSaving}
       />

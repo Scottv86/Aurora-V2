@@ -5,6 +5,7 @@ import { usePositions } from '../../hooks/usePositions';
 import { useGlobalLists } from '../../hooks/useGlobalList';
 import { API_BASE_URL } from '../../config';
 import { RuleGuardPicker } from './RuleGuardPicker';
+import { ConnectorActionConfigForm } from '../Builders/ConnectorBuilder/ConnectorActionConfigForm';
 import { 
   Zap, Plus, Trash2, CheckCircle2, XCircle, 
   ChevronDown, ChevronUp, RefreshCw,
@@ -24,11 +25,9 @@ import {
   normalizeActionType,
   resolveActionDefinition,
 } from '../../lib/actionLibrary';
-
-interface AutomationsTabProps {
-  moduleId: string | undefined;
-  fields?: any[];
-}
+import { SharedActionConfigPanel } from '../Builders/Common/SharedActionConfigPanel';
+import { BuilderSaveButton } from '../Builders/Common/BuilderSaveButton';
+import { useActionPickerData } from '../../hooks/useActionPickerData';
 
 interface VisualConditionRow {
   id: string;
@@ -731,6 +730,8 @@ const TRIGGER_CATALOG = [
   { id: 'LIST_ROW_RETIRED', label: 'List Row Retired / Hidden', category: 'Lists & Reference Data', desc: 'When a row is retired or hidden from active selections' },
   { id: 'LIST_REPLACEMENT_SCHEDULED', label: 'List Replacement Scheduled', category: 'Lists & Reference Data', desc: 'When a future effective-dated replacement is scheduled for a list row' },
   { id: 'LIST_CONNECTOR_SYNCED', label: 'List Synced from Connector', category: 'Lists & Reference Data', desc: 'When a connector-bound list completes syncing external data' },
+  { id: 'KPI_THRESHOLD_BREACH', label: 'Metric Threshold Breached', category: 'Metrics & Governance', desc: 'When a KPI crosses its warning or critical threshold' },
+  { id: 'INBOUND_WEBHOOK', label: 'Inbound Webhook', category: 'Manual & API', desc: 'Triggered by an external HTTP POST with HMAC-SHA256 signature' },
 ];
 
 const ACTION_CATALOG = getActionsForScope('automation');
@@ -748,6 +749,9 @@ interface AutomationsTabProps {
   onSaveRule?: (rule: any) => Promise<void>;
   isSaving?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  draftMode?: boolean;
+  onToggleAICopilot?: () => void;
+  isAICopilotOpen?: boolean;
 }
 
 export const AutomationsTab: React.FC<AutomationsTabProps> = ({
@@ -761,8 +765,20 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
   initialSelectedRuleId,
   onSaveRule,
   isSaving = false,
-  onDirtyChange
+  onDirtyChange,
+  draftMode = false,
+  onToggleAICopilot,
+  isAICopilotOpen = false
 }) => {
+  const actionPickerData = useActionPickerData();
+  const [simResult, setSimResult] = useState<any | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simInputJson, setSimInputJson] = useState('{\n  "status": "New",\n  "priority": "High",\n  "amount": 5000\n}');
+  const [quarantineItems, setQuarantineItems] = useState<any[]>([]);
+  const [queueJobs, setQueueJobs] = useState<any[]>([]);
+  const [loadingDlq, setLoadingDlq] = useState(false);
+  const [editingQuarantineId, setEditingQuarantineId] = useState<string | null>(null);
+  const [editingQuarantinePayload, setEditingQuarantinePayload] = useState<string>('');
   const { tenant, modules: customModules = [], members = [], teams = [] } = usePlatform();
   const modules = useMemo(() => {
     const existingIds = new Set((customModules || []).map((m: any) => m.id));
@@ -802,31 +818,8 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
   const [loadingRuns, setLoadingRuns] = useState(false);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
-  // Available AI Agents for invocation
-  const [agentsList, setAgentsList] = useState<any[]>([]);
-  useEffect(() => {
-    const fetchAgents = async () => {
-      try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        const res = await fetch(`${API_BASE_URL}/api/agents`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'x-tenant-id': tenant?.id || 'default'
-          }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setAgentsList(Array.isArray(data) ? data : []);
-        }
-      } catch {
-        setAgentsList([
-          { id: 'agent-triage', name: 'Intake Triage Copilot', roleTitle: 'Triage Specialist' },
-          { id: 'agent-compliance', name: 'Document Compliance Auditor', roleTitle: 'Auditor' }
-        ]);
-      }
-    };
-    fetchAgents();
-  }, [session?.access_token, tenant?.id]);
+  // Available AI Agents for invocation (hydrated from shared registry)
+  const agentsList = actionPickerData.agents || [];
 
   // Form states for rule editing
   // Derived active rule object
@@ -856,7 +849,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [isAdvancedCondition, setIsAdvancedCondition] = useState(false);
-  const [rightSidebarTab, setRightSidebarTab] = useState<'properties' | 'runs'>('properties');
+  const [rightSidebarTab, setRightSidebarTab] = useState<'properties' | 'dryrun' | 'runs' | 'dlq'>('properties');
   const [searchQuery, setSearchQuery] = useState('');
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
@@ -1027,6 +1020,25 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
         type: newType,
         listId: 'ANY'
       });
+    } else if (
+      newType === 'SERVICE_DESK_SESSION_STARTED' ||
+      newType === 'SERVICE_DESK_ALLOCATED' ||
+      newType === 'SERVICE_DESK_ESCALATED' ||
+      newType === 'SERVICE_DESK_RESOLVED'
+    ) {
+      triggersPayload.push({
+        type: newType
+      });
+    } else if (newType === 'KPI_THRESHOLD_BREACH') {
+      triggersPayload.push({
+        type: 'KPI_THRESHOLD_BREACH',
+        kpiId: ''
+      });
+    } else if (newType === 'INBOUND_WEBHOOK') {
+      triggersPayload.push({
+        type: 'INBOUND_WEBHOOK',
+        secret: ''
+      });
     }
     handleUpdateRuleProperty({ triggers: triggersPayload });
   };
@@ -1052,11 +1064,12 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
   // Selection initialization effect (load runs and advanced condition toggle)
   useEffect(() => {
     if (selectedRule) {
-      if (selectedRule.id && !String(selectedRule.id).startsWith('temp-')) {
+      if (!draftMode && selectedRule.id && !String(selectedRule.id).startsWith('temp-')) {
         viewRuns(selectedRule);
       } else {
         setRuns([]);
       }
+      setSimResult(null);
       
       const inputsPayload = selectedRule.inputs || {};
       if (inputsPayload.visualConditions && Array.isArray(inputsPayload.visualConditions)) {
@@ -1175,13 +1188,15 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
 
   // handleSaveRule removed, changes are bound reactively
 
+  const getAuthToken = () => session?.access_token || (import.meta as any).env.VITE_DEV_TOKEN || '';
+
   const viewRuns = async (rule: any) => {
-    if (!rule || rule.id === 'new') return;
+    if (draftMode || !rule || rule.id === 'new' || String(rule.id).startsWith('temp-')) return;
     setLoadingRuns(true);
     setRuns([]);
     setExpandedRunId(null);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE_URL}/api/automations/${rule.id}/runs`, {
         headers: {
           'x-tenant-id': tenant.id || '',
@@ -1190,7 +1205,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
       });
       if (res.ok) {
         const data = await res.json();
-        setRuns(data);
+        setRuns(Array.isArray(data) ? data : []);
       }
     } catch (err) {
       console.error(err);
@@ -1200,19 +1215,174 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
     }
   };
 
+  const handleDryRun = async () => {
+    if (!selectedRule) return;
+    let parsedInput: Record<string, any> = {};
+    try {
+      parsedInput = simInputJson.trim() ? JSON.parse(simInputJson) : {};
+    } catch {
+      toast.error('Sample input must be valid JSON.');
+      return;
+    }
+    setIsSimulating(true);
+    setSimResult(null);
+    try {
+      const token = getAuthToken();
+      const targetId = selectedRule.id && !String(selectedRule.id).startsWith('temp-') ? selectedRule.id : 'draft';
+      const res = await fetch(`${API_BASE_URL}/api/automations/${targetId}/simulate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          input: parsedInput,
+          automation: selectedRule
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Dry-run simulation failed');
+      setSimResult(data);
+      toast.success('Dry-run completed (no live data modified)');
+    } catch (err: any) {
+      toast.error(err?.message || 'Dry-run failed');
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
+  const handleReplayRun = async (runId: string) => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE_URL}/api/automations/runs/${runId}/replay`, {
+        method: 'POST',
+        headers: {
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to replay run');
+      toast.success('Run replayed');
+      if (selectedRule) setTimeout(() => viewRuns(selectedRule), 400);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to replay run');
+    }
+  };
+
+  const fetchDlq = async () => {
+    if (draftMode) return;
+    setLoadingDlq(true);
+    try {
+      const token = getAuthToken();
+      const headers = {
+        'x-tenant-id': tenant.id || '',
+        'Authorization': `Bearer ${token}`
+      };
+      const [qRes, jRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/automations/quarantine`, { headers }),
+        fetch(`${API_BASE_URL}/api/automations/queue`, { headers })
+      ]);
+      if (qRes.ok) {
+        const qData = await qRes.json();
+        setQuarantineItems(Array.isArray(qData) ? qData : []);
+      }
+      if (jRes.ok) {
+        const jData = await jRes.json();
+        setQueueJobs(Array.isArray(jData) ? jData : []);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load dead-letter queue');
+    } finally {
+      setLoadingDlq(false);
+    }
+  };
+
+  const handleReleaseQuarantine = async (itemId: string) => {
+    try {
+      let editedPayload: any = undefined;
+      if (editingQuarantineId === itemId && editingQuarantinePayload.trim()) {
+        try {
+          editedPayload = JSON.parse(editingQuarantinePayload);
+        } catch {
+          toast.error('Edited payload must be valid JSON.');
+          return;
+        }
+      }
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE_URL}/api/automations/quarantine/${itemId}/release`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(editedPayload !== undefined ? { payload: editedPayload } : {})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to release quarantined item');
+      toast.success('Quarantined item released and executed');
+      setEditingQuarantineId(null);
+      setEditingQuarantinePayload('');
+      fetchDlq();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to release quarantined item');
+    }
+  };
+
+  const handleRejectQuarantine = async (itemId: string) => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE_URL}/api/automations/quarantine/${itemId}/reject`, {
+        method: 'POST',
+        headers: {
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to reject quarantined item');
+      toast.success('Quarantined item rejected');
+      fetchDlq();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to reject item');
+    }
+  };
+
+  const handleReplayQueueJob = async (jobId: string) => {
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE_URL}/api/automations/queue/${jobId}/replay`, {
+        method: 'POST',
+        headers: {
+          'x-tenant-id': tenant.id || '',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to replay job');
+      toast.success('Job queued for retry');
+      fetchDlq();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to replay job');
+    }
+  };
+
   const handleTestRun = async () => {
     if (!selectedRule) return;
-    if (String(selectedRule.id).startsWith('temp-')) {
-      toast.info('Save the module first before running a test execution.');
+    if (draftMode || String(selectedRule.id).startsWith('temp-')) {
+      toast.info('Save this automation before running a live test, or use Dry Run to simulate safely.');
       return;
     }
     if (!selectedRule.isActive) {
-      toast.info('Enable this automation before running a test.');
+      toast.info('Enable this automation before running a live test.');
       return;
     }
     setIsTestingRun(true);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || '';
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE_URL}/api/automations/${selectedRule.id}/trigger`, {
         method: 'POST',
         headers: {
@@ -1226,7 +1396,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to trigger test run');
       }
-      toast.success('Test run triggered');
+      toast.success('Live test run triggered');
       setRightSidebarCollapsed(false);
       setRightSidebarTab('runs');
       setTimeout(() => viewRuns(selectedRule), 500);
@@ -1450,26 +1620,41 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                   <Plus size={13} />
                   <span>Add Action</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleTestRun}
-                  disabled={isTestingRun}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer"
-                  title="Trigger a test run"
-                >
-                  <Play size={12} className="text-indigo-500" />
-                  <span>{isTestingRun ? 'Running...' : 'Test Run'}</span>
-                </button>
-                {onSaveRule && selectedRule && (
+                {!draftMode && (
                   <button
                     type="button"
-                    onClick={() => onSaveRule(selectedRule)}
-                    disabled={isSaving}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                    onClick={handleTestRun}
+                    disabled={isTestingRun}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer"
+                    title="Execute a live test run of this automation"
                   >
-                    <CheckCircle2 size={12} />
-                    <span>{isSaving ? 'Saving...' : 'Save'}</span>
+                    <Play size={12} className="text-indigo-500" />
+                    <span>{isTestingRun ? 'Running...' : 'Live Run'}</span>
                   </button>
+                )}
+                {onToggleAICopilot && (
+                  <button
+                    type="button"
+                    onClick={onToggleAICopilot}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+                      isAICopilotOpen
+                        ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                        : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    )}
+                    title="Open Aurora AI Copilot"
+                  >
+                    <Sparkles size={13} className="text-indigo-500" />
+                    <span>AI</span>
+                  </button>
+                )}
+                {onSaveRule && selectedRule && (
+                  <BuilderSaveButton
+                    onClick={() => onSaveRule(selectedRule)}
+                    isSaving={isSaving}
+                    hasChanges
+                    title="Save Automation"
+                  />
                 )}
                 {rightSidebarCollapsed && (
                   <button
@@ -1649,1179 +1834,159 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                           className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
                         />
                       </div>
-                                           {/* Create Record Form */}
-                      {action.type === 'CREATE_RECORD' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Target Module</label>
-                            <select 
-                              value={action.config.targetModuleId || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetModuleId = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="">Select a Module...</option>
-                              {modules?.map((m) => (
-                                <option key={m.id} value={m.id}>{m.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                          
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between mb-1">
-                              <div>
-                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Set Field Values</label>
-                                <p className="text-[8px] text-zinc-400">Specify what information should be filled into the record.</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFieldsEditorModes(prev => ({
-                                    ...prev,
-                                    [idx]: prev[idx] === 'json' ? 'visual' : 'json'
-                                  }));
-                                }}
-                                className={cn(
-                                  "p-1 rounded text-zinc-400 hover:text-indigo-500 hover:bg-indigo-500/5 transition-all text-[8px] font-bold flex items-center gap-1 border border-zinc-200 dark:border-zinc-800 cursor-pointer",
-                                  fieldsEditorModes[idx] === 'json' && "text-indigo-500 border-indigo-500/20 bg-indigo-500/5"
-                                )}
-                                title="Toggle JSON Editor"
-                              >
-                                <Code size={9} />
-                                {fieldsEditorModes[idx] === 'json' ? 'Visual Builder' : 'Developer Syntax'}
-                              </button>
-                            </div>
-
-                            {fieldsEditorModes[idx] === 'json' ? (
-                              <textarea 
-                                value={action.config.fields_raw_text !== undefined ? action.config.fields_raw_text : JSON.stringify(action.config.fields || {}, null, 2)}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.fields_raw_text = e.target.value;
-                                  try {
-                                    updated[idx].config.fields = JSON.parse(e.target.value);
-                                  } catch (err) {
-                                    // Parse failed, don't update structured fields yet
-                                  }
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-[9px] text-zinc-900 dark:text-white h-28 focus:outline-none focus:border-indigo-500/50"
-                                placeholder={`{\n  "fieldName": "{{ trigger.record.sourceField }}",\n  "status": "Active"\n}`}
-                              />
-                            ) : (
-                              <VisualFieldsMapper
-                                fieldsObj={action.config.fields || {}}
-                                onChange={(updatedFields) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.fields = updatedFields;
-                                  // Clean raw text cache
-                                  delete updated[idx].config.fields_raw_text;
-                                  setActions(updated);
-                                }}
-                                targetModuleId={action.config.targetModuleId}
-                                triggerModuleId={moduleId}
-                                actionIdx={idx}
-                                triggerFields={fields}
-                                modules={modules || []}
-                                actions={actions}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Set Assignee Form */}
-                      {action.type === 'SET_ASSIGNEE' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Target Record Type</label>
-                            <select 
-                              value={action.config.targetType || 'TRIGGERING'}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetType = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="TRIGGERING">Triggering Record</option>
-                              <option value="SPECIFIC">Specific Record ID Reference</option>
-                            </select>
-                          </div>
-                          {action.config.targetType === 'SPECIFIC' && (
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Record ID Reference</label>
-                              <input 
-                                type="text"
-                                value={action.config.recordId || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.recordId = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. {{ steps.0.output.id }}"
-                              />
-                            </div>
-                          )}
-                          
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Assignment Type</label>
-                              <select
-                                value={action.config.assignmentType || 'USER'}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  const updated = [...actions];
-                                  updated[idx].config.assignmentType = val;
-                                  // Clear other values when changing type
-                                  if (val === 'USER') {
-                                    updated[idx].config.teamId = '';
-                                    updated[idx].config.positionId = '';
-                                  } else if (val === 'TEAM') {
-                                    updated[idx].config.assigneeId = '';
-                                    updated[idx].config.positionId = '';
-                                    updated[idx].config.strategy = 'ROUND_ROBIN';
-                                  } else if (val === 'POSITION') {
-                                    updated[idx].config.assigneeId = '';
-                                    updated[idx].config.teamId = '';
-                                    updated[idx].config.strategy = 'ROUND_ROBIN';
-                                  }
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer focus:outline-none"
-                              >
-                                <option value="USER">Specific User</option>
-                                <option value="TEAM">Team (Workforce)</option>
-                                <option value="POSITION">Position (Role)</option>
-                              </select>
-                            </div>
-
-                            {(!action.config.assignmentType || action.config.assignmentType === 'USER') ? (
-                              <div className="space-y-1">
-                                <label className="text-[10px] font-bold text-zinc-400">Assign To User</label>
-                                <AssigneeSelect
-                                  value={action.config.assigneeId || ''}
-                                  onChange={(val) => {
-                                    const updated = [...actions];
-                                    updated[idx].config.assigneeId = val;
-                                    setActions(updated);
-                                  }}
-                                  members={members}
-                                />
-                              </div>
-                            ) : action.config.assignmentType === 'TEAM' ? (
-                              <div className="space-y-1">
-                                <label className="text-[10px] font-bold text-zinc-400">Select Team</label>
-                                <select
-                                  value={action.config.teamId || ''}
-                                  onChange={(e) => {
-                                    const updated = [...actions];
-                                    updated[idx].config.teamId = e.target.value;
-                                    setActions(updated);
-                                  }}
-                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer focus:outline-none"
-                                >
-                                  <option value="">Select Team...</option>
-                                  {teams?.map((t: any) => (
-                                    <option key={t.id} value={t.id}>{t.name}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                <label className="text-[10px] font-bold text-zinc-400">Select Position</label>
-                                <select
-                                  value={action.config.positionId || ''}
-                                  onChange={(e) => {
-                                    const updated = [...actions];
-                                    updated[idx].config.positionId = e.target.value;
-                                    setActions(updated);
-                                  }}
-                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer focus:outline-none"
-                                >
-                                  <option value="">Select Position...</option>
-                                  {positions?.map((p: any) => (
-                                    <option key={p.id} value={p.id}>{p.title}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            )}
-                          </div>
-
-                          {(action.config.assignmentType === 'TEAM' || action.config.assignmentType === 'POSITION') && (
-                            <div className="bg-zinc-900/10 dark:bg-zinc-950/20 border border-zinc-200/20 dark:border-zinc-900/40 p-2.5 rounded-xl text-[9px] text-zinc-500 flex items-center gap-2">
-                              <Sparkles size={11} className="text-indigo-400 shrink-0" />
-                              <span>
-                                <strong>Round-Robin Auto-balancing:</strong> The system will assign new records to the active member who was assigned a record least recently.
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Update Record Form */}
-                      {normalizeActionType(action.type) === 'UPDATE_RECORD' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Target Record Type</label>
-                            <select 
-                              value={action.config.targetType || 'TRIGGERING'}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetType = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="TRIGGERING">Triggering Record</option>
-                              <option value="SPECIFIC">Specific Record ID Reference</option>
-                            </select>
-                          </div>
-                          {action.config.targetType === 'SPECIFIC' && (
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Record ID Reference</label>
-                              <input 
-                                type="text"
-                                value={action.config.recordId || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.recordId = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. {{ steps.0.output.id }}"
-                              />
-                            </div>
-                          )}
-                          
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between mb-1">
-                              <div>
-                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Set Field Values</label>
-                                <p className="text-[8px] text-zinc-400">Specify what fields to update on the record.</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFieldsEditorModes(prev => ({
-                                    ...prev,
-                                    [idx]: prev[idx] === 'json' ? 'visual' : 'json'
-                                  }));
-                                }}
-                                className={cn(
-                                  "p-1 rounded text-zinc-400 hover:text-indigo-500 hover:bg-indigo-500/5 transition-all text-[8px] font-bold flex items-center gap-1 border border-zinc-200 dark:border-zinc-800 cursor-pointer",
-                                  fieldsEditorModes[idx] === 'json' && "text-indigo-500 border-indigo-500/20 bg-indigo-500/5"
-                                )}
-                                title="Toggle JSON Editor"
-                              >
-                                <Code size={9} />
-                                {fieldsEditorModes[idx] === 'json' ? 'Visual Builder' : 'Developer Syntax'}
-                              </button>
-                            </div>
-
-                            {fieldsEditorModes[idx] === 'json' ? (
-                              <textarea 
-                                value={action.config.fields_raw_text !== undefined ? action.config.fields_raw_text : JSON.stringify(action.config.fields || {}, null, 2)}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.fields_raw_text = e.target.value;
-                                  try {
-                                    updated[idx].config.fields = JSON.parse(e.target.value);
-                                  } catch (err) {
-                                    // Parse failed, don't update structured fields yet
-                                  }
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-[9px] text-zinc-900 dark:text-white h-28 focus:outline-none focus:border-indigo-500/50"
-                                placeholder={`{\n  "status": "Paid"\n}`}
-                              />
-                            ) : (
-                              <VisualFieldsMapper
-                                fieldsObj={action.config.fields || {}}
-                                onChange={(updatedFields) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.fields = updatedFields;
-                                  // Clean raw text cache
-                                  delete updated[idx].config.fields_raw_text;
-                                  setActions(updated);
-                                }}
-                                targetModuleId={action.config.targetType === 'TRIGGERING' ? (moduleId || undefined) : undefined}
-                                triggerModuleId={moduleId}
-                                actionIdx={idx}
-                                triggerFields={fields}
-                                modules={modules || []}
-                                actions={actions}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Get Record Form */}
-                      {action.type === 'GET_RECORD' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Fetch Module Source</label>
-                            <select 
-                              value={action.config.targetModuleId || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetModuleId = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="">Select Module...</option>
-                              {modules?.map((m) => (
-                                <option key={m.id} value={m.id}>{m.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Query Field Key</label>
-                              <input 
-                                type="text"
-                                value={action.config.queryField || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.queryField = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. email"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Query Match Value</label>
-                              <input 
-                                type="text"
-                                value={action.config.queryValue || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.queryValue = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. {{ trigger.record.applicantEmail }}"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Delay Form */}
-                      {action.type === 'DELAY' && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400">Delay Duration (Seconds)</label>
-                          <input 
-                            type="number"
-                            value={action.config.delaySeconds || ''}
-                            onChange={(e) => {
-                              const updated = [...actions];
-                              updated[idx].config.delaySeconds = e.target.value;
-                              setActions(updated);
-                            }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                            placeholder="e.g. 5"
-                          />
-                        </div>
-                      )}
-
-                      {/* Gemini Prompt Form */}
-                      {action.type === 'GEMINI_PROMPT' && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400">Prompt Template</label>
-                          <textarea 
-                            value={action.config.prompt || ''}
-                            onChange={(e) => {
-                              const updated = [...actions];
-                              updated[idx].config.prompt = e.target.value;
-                              setActions(updated);
-                            }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white h-24 focus:outline-none focus:border-indigo-500/50"
-                            placeholder="Analyze: {{ trigger.record.description }}"
-                          />
-                        </div>
-                      )}
-
-                      {/* Generate PDF Form */}
-                      {normalizeActionType(action.type) === 'GENERATE_PDF' && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400">PDF Template Identifier</label>
-                          <input 
-                            type="text"
-                            value={action.config.template || ''}
-                            onChange={(e) => {
-                              const updated = [...actions];
-                              updated[idx].config.template = e.target.value;
-                              setActions(updated);
-                            }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                            placeholder="e.g. Invoice Template"
-                          />
-                        </div>
-                      )}
-
-                      {/* Google Sheets Sync Form */}
-                      {action.type === 'GOOGLE_SHEETS_SYNC' && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400">Google Sheet ID</label>
-                          <input 
-                            type="text"
-                            value={action.config.sheetId || ''}
-                            onChange={(e) => {
-                              const updated = [...actions];
-                              updated[idx].config.sheetId = e.target.value;
-                              setActions(updated);
-                            }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                            placeholder="e.g. 1a2b3c4d5e6f"
-                          />
-                        </div>
-                      )}
-
-                      {/* Stripe Payment Link Form */}
-                      {action.type === 'STRIPE_PAYMENT_LINK' && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-zinc-400">Charge Amount (in Cents)</label>
-                          <input 
-                            type="number"
-                            value={action.config.amount || ''}
-                            onChange={(e) => {
-                              const updated = [...actions];
-                              updated[idx].config.amount = parseInt(e.target.value, 10) || 0;
-                              setActions(updated);
-                            }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                            placeholder="e.g. 1000 for $10.00"
-                          />
-                        </div>
-                      )}
-
-                      {/* Route To Module Form */}
-                      {action.type === 'ROUTE_TO_MODULE' && (
-                        <div className="space-y-3 text-left">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Destination Module</label>
-                            <select 
-                              value={action.config.targetModuleId || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetModuleId = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="">Select Target Module...</option>
-                              {modules?.filter((m: any) => m.id !== moduleId).map((m: any) => (
-                                <option key={m.id} value={m.id}>{m.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Fields Mapping Template (JSON)</label>
-                            <textarea 
-                              value={typeof action.config.fieldMapping === 'object' ? JSON.stringify(action.config.fieldMapping, null, 2) : action.config.fieldMapping || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                try {
-                                  updated[idx].config.fieldMapping = JSON.parse(e.target.value);
-                                } catch {
-                                  updated[idx].config.fieldMapping = e.target.value;
-                                }
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 font-mono text-[10px] text-zinc-900 dark:text-white h-24 focus:outline-none"
-                              placeholder='{\n  "target_field": "{{ trigger.record.source_field }}"\n}'
-                            />
-                          </div>
-                          <label className="flex items-center gap-2 cursor-pointer text-[10px] text-zinc-400 font-bold select-none pt-1">
-                            <input 
-                              type="checkbox"
-                              checked={action.config.archiveSource !== false}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.archiveSource = e.target.checked;
-                                setActions(updated);
-                              }}
-                              className="rounded border-zinc-300 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-indigo-600"
-                            />
-                            Archive source Intake record automatically upon routing
-                          </label>
-                        </div>
-                      )}
-
-                      {/* Create Reminder Form */}
-                      {action.type === 'CREATE_REMINDER' && (
-                        <div className="space-y-3 text-left">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Reminder Title / Task</label>
-                            <input 
-                              type="text"
-                              value={action.config.title || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.title = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. Follow up on proposal with {{clientName}}"
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Due Date / Relative Offset</label>
-                              <input 
-                                type="text"
-                                value={action.config.dueOffset || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.dueOffset = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="+3 days at 09:00"
-                              />
-                              <p className="text-[8px] text-zinc-400">e.g. +1 day, +3 days at 09:00, +2 hours, or tomorrow</p>
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Priority Level</label>
-                              <select 
-                                value={action.config.priority || 'MEDIUM'}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.priority = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                              >
-                                <option value="LOW">Low</option>
-                                <option value="MEDIUM">Medium</option>
-                                <option value="HIGH">High</option>
-                                <option value="URGENT">Urgent</option>
-                              </select>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Assigned To (Member ID or Token)</label>
-                            <input 
-                              type="text"
-                              value={action.config.assignedTo || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.assignedTo = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. {{ownerId}}, {{assignedToId}}, or leave blank for record creator"
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Additional Instructions / Context</label>
-                            <textarea 
-                              value={action.config.description || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.description = e.target.value;
-                                setActions(updated);
-                              }}
-                              rows={2}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="Optional context for the assignee..."
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Complete Reminder Form */}
-                      {action.type === 'COMPLETE_REMINDER' && (
-                        <div className="space-y-3 text-left">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Match Mode</label>
-                            <select 
-                              value={action.config.match || 'ALL_ON_RECORD'}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.match = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="ALL_ON_RECORD">Complete All Open Reminders on Record</option>
-                              <option value="BY_TITLE">Complete Reminders Matching Title</option>
-                            </select>
-                          </div>
-
-                          {action.config.match === 'BY_TITLE' && (
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Title Contains</label>
-                              <input 
-                                type="text"
-                                value={action.config.titleContains || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.titleContains = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. Follow up on payment"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Create Note Form */}
-                      {action.type === 'CREATE_NOTE' && (
-                        <div className="space-y-3 text-left">
-                          <div className="grid grid-cols-3 gap-3">
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Note Title (Optional)</label>
-                              <input 
-                                type="text"
-                                value={action.config.title || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.title = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                                placeholder="e.g. Automated Triage Note"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Badge Color</label>
-                              <select 
-                                value={action.config.color || 'zinc'}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.color = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                              >
-                                <option value="zinc">Zinc (Neutral)</option>
-                                <option value="yellow">Yellow (Attention)</option>
-                                <option value="blue">Blue (Info)</option>
-                                <option value="emerald">Emerald (Success)</option>
-                                <option value="purple">Purple (Special)</option>
-                                <option value="rose">Rose (Urgent)</option>
-                                <option value="amber">Amber (Warning)</option>
-                              </select>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Note Body (Supports Markdown & Tokens)</label>
-                            <textarea 
-                              value={action.config.body || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.body = e.target.value;
-                                setActions(updated);
-                              }}
-                              rows={3}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50 font-mono"
-                              placeholder="e.g. Stage updated to **{{status}}** by {{updatedBy}}."
-                            />
-                          </div>
-
-                          <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-700 dark:text-zinc-300">
-                            <input 
-                              type="checkbox"
-                              checked={Boolean(action.config.isPinned)}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.isPinned = e.target.checked;
-                                setActions(updated);
-                              }}
-                              className="rounded border-zinc-700 text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <span>Pin this note to the top of the record view</span>
-                          </label>
-                        </div>
-                      )}
-
-                      {/* Pin Record Note Form */}
-                      {action.type === 'PIN_RECORD_NOTE' && (
-                        <div className="space-y-3 text-left">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Banner Alert Title</label>
-                            <input 
-                              type="text"
-                              value={action.config.title || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.title = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. High Priority Customer Alert"
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Banner Notice Content</label>
-                            <textarea 
-                              value={action.config.body || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.body = e.target.value;
-                                setActions(updated);
-                              }}
-                              rows={2}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. Requires executive sign-off before discount approval."
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Alert Color</label>
-                            <select 
-                              value={action.config.color || 'amber'}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.color = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white cursor-pointer"
-                            >
-                              <option value="amber">Amber (Warning)</option>
-                              <option value="rose">Rose (Urgent / Danger)</option>
-                              <option value="indigo">Indigo (Information)</option>
-                            </select>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* If Condition Form */}
-                      {action.type === 'IF_CONDITION' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">JavaScript Condition</label>
-                            <input 
-                              type="text"
-                              value={action.config.condition || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.condition = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. score > 80"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Nested Steps Config (JSON)</label>
-                            <textarea 
-                              value={JSON.stringify({ thenSteps: action.config.thenSteps || [], elseSteps: action.config.elseSteps || [] }, null, 2)}
-                              onChange={(e) => {
-                                try {
-                                  const parsed = JSON.parse(e.target.value);
-                                  const updated = [...actions];
-                                  updated[idx].config.thenSteps = parsed.thenSteps || [];
-                                  updated[idx].config.elseSteps = parsed.elseSteps || [];
-                                  setActions(updated);
-                                } catch (err) {}
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-[9px] text-zinc-900 dark:text-white h-36 focus:outline-none focus:border-indigo-500/50"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Switch Case Form */}
-                      {action.type === 'SWITCH_CASE' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Switch Variable/Value</label>
-                            <input 
-                              type="text"
-                              value={action.config.switchValue || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.switchValue = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. {{ trigger.record.status }}"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Cases and Nested Steps (JSON)</label>
-                            <textarea 
-                              value={JSON.stringify({ cases: action.config.cases || {}, defaultSteps: action.config.defaultSteps || [] }, null, 2)}
-                              onChange={(e) => {
-                                try {
-                                  const parsed = JSON.parse(e.target.value);
-                                  const updated = [...actions];
-                                  updated[idx].config.cases = parsed.cases || {};
-                                  updated[idx].config.defaultSteps = parsed.defaultSteps || [];
-                                  setActions(updated);
-                                } catch (err) {}
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-[9px] text-zinc-900 dark:text-white h-36 focus:outline-none focus:border-indigo-500/50"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Loop For Each Form */}
-                      {action.type === 'LOOP_FOREACH' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Array Path Reference</label>
-                            <input 
-                              type="text"
-                              value={action.config.arrayPath || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.arrayPath = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. trigger.record.items"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Loop Steps Config (JSON)</label>
-                            <textarea 
-                              value={JSON.stringify({ loopSteps: action.config.loopSteps || [] }, null, 2)}
-                              onChange={(e) => {
-                                try {
-                                  const parsed = JSON.parse(e.target.value);
-                                  const updated = [...actions];
-                                  updated[idx].config.loopSteps = parsed.loopSteps || [];
-                                  setActions(updated);
-                                } catch (err) {}
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 font-mono text-[9px] text-zinc-900 dark:text-white h-36 focus:outline-none focus:border-indigo-500/50"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Send Email Form */}
-                      {normalizeActionType(action.type) === 'SEND_EMAIL' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Recipient Email (To)</label>
-                            <input 
-                              type="text"
-                              value={action.config.to || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.to = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. {{ trigger.record.email }}"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Subject</label>
-                            <input 
-                              type="text"
-                              value={action.config.subject || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.subject = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. Receipt for Application {{ trigger.record.id }}"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Body</label>
-                            <textarea 
-                              value={action.config.body || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.body = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-24 focus:outline-none focus:border-indigo-500/50"
-                              placeholder="Hi {{ trigger.record.firstName }},\n\nYour application has been received."
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Send Internal Ping Form */}
-                      {normalizeActionType(action.type) === 'SEND_INTERNAL_PING' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Notification Channel</label>
-                            <input 
-                              type="text"
-                              value={action.config.channel || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.channel = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. billing-alerts"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Ping Message</label>
-                            <textarea 
-                              value={action.config.message || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.message = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-16 focus:outline-none focus:border-indigo-500/50"
-                              placeholder="High value application received: {{ trigger.record.id }} amount: {{ trigger.record.amount }}"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Slack / Channel Alert Form */}
-                      {action.type === 'SLACK' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Slack / Workspace Channel</label>
-                            <input
-                              type="text"
-                              value={action.config.channel || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.channel = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="#general"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Message Template</label>
-                            <textarea
-                              value={action.config.message || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.message = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-16 focus:outline-none focus:border-indigo-500/50"
-                              placeholder="New update on {{ trigger.record.id }}"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* AI Summarize Form */}
-                      {action.type === 'AI_SUMMARIZE' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Source Field (Optional)</label>
-                            <input
-                              type="text"
-                              value={action.config.sourceField || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.sourceField = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="Leave blank to summarize entire record"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Target Field (Optional)</label>
-                            <input
-                              type="text"
-                              value={action.config.targetField || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.targetField = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="e.g. ai_summary"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Invoke AI Agent Form */}
-                      {normalizeActionType(action.type) === 'AI_AGENT' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Select Digital Coworker</label>
-                            <select
-                              value={action.config.agentId || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.agentId = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                            >
-                              <option value="">-- Choose an Agent --</option>
-                              {agentsList.map(ag => (
-                                <option key={ag.id} value={ag.id}>
-                                  {ag.name} {ag.role ? `(${ag.role})` : ''}
-                                </option>
-                              ))}
-                              {agentsList.length === 0 && (
-                                <option value="default_agent">General Platform Assistant</option>
-                              )}
-                            </select>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Prompt / Task Directives</label>
-                            <textarea 
-                              value={action.config.promptTemplate || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.promptTemplate = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-20 focus:outline-none focus:border-indigo-500/50 font-mono"
-                              placeholder="Review record {{record.title}} and draft a compliance summary..."
-                            />
-                            <p className="text-[9px] text-zinc-400">Supports variable injection like `{'{{record.field}}'}` or `{'{{trigger.id}}'}`.</p>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Result Output Variable</label>
-                            <input 
-                              type="text"
-                              value={action.config.outputVariable || 'agent_result'}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.outputVariable = e.target.value;
-                                setActions(updated);
-                              }}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500/50"
-                              placeholder="agent_result"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Allocate Service Desk Session Form */}
-                      {action.type === 'ALLOCATE_SERVICE_DESK_SESSION' && (
-                        <div className="space-y-3">
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Owner Type</label>
-                              <select
-                                value={action.config.ownerType || 'AI_AGENT'}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.ownerType = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white"
-                              >
-                                <option value="AI_AGENT">AI Agent (Agent Studio)</option>
-                                <option value="HUMAN">Human Operator</option>
-                              </select>
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold text-zinc-400">Target Owner / Agent ID</label>
-                              <input
-                                type="text"
-                                value={action.config.ownerId || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.ownerId = e.target.value;
-                                  setActions(updated);
-                                }}
-                                placeholder="Agent or Member ID"
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Send Service Desk Message Form */}
-                      {action.type === 'SEND_SERVICE_DESK_MESSAGE' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-zinc-400">Message Content</label>
-                            <textarea
-                              value={action.config.message || ''}
-                              onChange={(e) => {
-                                const updated = [...actions];
-                                updated[idx].config.message = e.target.value;
-                                setActions(updated);
-                              }}
-                              placeholder="Hello {{ trigger.record.visitorName }}, your specialist has been notified..."
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white h-20"
-                            />
-                          </div>
-                        </div>
-                      )}
-                      {/* Outbound Webhook Form */}
-                      {action.type === 'WEBHOOK' && (
-                        <div className="space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-zinc-500">Method</label>
-                              <select
-                                value={action.config.method || 'POST'}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.method = e.target.value;
-                                  setActions(updated);
-                                }}
-                                className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-white"
-                              >
-                                <option value="POST">POST</option>
-                                <option value="PUT">PUT</option>
-                                <option value="PATCH">PATCH</option>
-                                <option value="GET">GET</option>
-                              </select>
-                            </div>
-                            <div className="sm:col-span-3 space-y-1">
-                              <label className="text-[11px] font-medium text-zinc-500">Endpoint URL</label>
-                              <input
-                                type="url"
-                                value={action.config.url || ''}
-                                onChange={(e) => {
-                                  const updated = [...actions];
-                                  updated[idx].config.url = e.target.value;
-                                  setActions(updated);
-                                }}
-                                placeholder="https://api.example.com/webhook"
-                                className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono text-zinc-900 dark:text-white"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Step Error Policy */}
-                      <div className="pt-2.5 mt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-zinc-500">On step failure</span>
-                        <select
-                          value={action.onError || 'stop'}
-                          onChange={(e) => {
+                                           {/* Shared Action Config Panel (Single Source of Truth with Workflow Studio) */}
+                      {!['IF_CONDITION', 'SWITCH_CASE', 'LOOP_FOREACH', 'DELAY'].includes(action.type) && (
+                        <SharedActionConfigPanel
+                          actionType={action.type}
+                          config={action.config || {}}
+                          onChange={(patch) => {
                             const updated = [...actions];
-                            updated[idx] = { ...updated[idx], onError: e.target.value };
+                            updated[idx] = {
+                              ...updated[idx],
+                              config: { ...(updated[idx].config || {}), ...patch },
+                            };
                             setActions(updated);
+                            onDirtyChange?.(true);
                           }}
-                          className="h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                        >
-                          <option value="stop">Stop automation</option>
-                          <option value="continue">Continue to next step</option>
-                        </select>
+                          flatFields={fields}
+                          pickerData={actionPickerData}
+                          scope="automation"
+                        />
+                      )}
+
+                      {action.type === 'IF_CONDITION' && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">Condition Expression</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. amount > 5000 && priority == 'High'"
+                            value={action.config?.condition || ''}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = { ...updated[idx], config: { ...(updated[idx].config || {}), condition: e.target.value } };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono text-zinc-900 dark:text-white"
+                          />
+                          <p className="text-[11px] text-zinc-500">Evaluates against record fields, prior step outputs, KPIs, and rule outputs.</p>
+                        </div>
+                      )}
+
+                      {action.type === 'SWITCH_CASE' && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">Value to Match</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. {{trigger.record.category}}"
+                            value={action.config?.switchValue || ''}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = { ...updated[idx], config: { ...(updated[idx].config || {}), switchValue: e.target.value } };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono text-zinc-900 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      {action.type === 'LOOP_FOREACH' && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">List / Array Path (max 100 items)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. steps.0.output.rows"
+                            value={action.config?.arrayPath || ''}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = { ...updated[idx], config: { ...(updated[idx].config || {}), arrayPath: e.target.value } };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono text-zinc-900 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      {action.type === 'DELAY' && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 block">Pause Duration (seconds, max 30s inline)</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={action.config?.delaySeconds ?? 5}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = { ...updated[idx], config: { ...(updated[idx].config || {}), delaySeconds: Math.min(30, Math.max(1, Number(e.target.value) || 1)) } };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      {/* Step Reliability: Error Policy, Retries & Idempotency */}
+                      <div className="pt-3 mt-2 border-t border-zinc-200/70 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-zinc-500 block">On step failure</label>
+                          <select
+                            value={action.onError || 'stop'}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = { ...updated[idx], onError: e.target.value };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                          >
+                            <option value="stop">Stop automation</option>
+                            <option value="continue">Continue to next step</option>
+                            <option value="dead_letter">Send to Dead-Letter Queue</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Auto-retries (backoff)</label>
+                          <select
+                            value={action.config?.maxRetries ?? 0}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = {
+                                ...updated[idx],
+                                config: { ...(updated[idx].config || {}), maxRetries: Number(e.target.value) }
+                              };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                          >
+                            <option value={0}>No retries</option>
+                            <option value={1}>1 retry</option>
+                            <option value={2}>2 retries</option>
+                            <option value={3}>3 retries (recommended)</option>
+                            <option value={5}>5 retries</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Idempotency Key (optional)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. {{trigger.record.id}}"
+                            value={action.config?.idempotencyKey || ''}
+                            onChange={(e) => {
+                              const updated = [...actions];
+                              updated[idx] = {
+                                ...updated[idx],
+                                config: { ...(updated[idx].config || {}), idempotencyKey: e.target.value }
+                              };
+                              setActions(updated);
+                              onDirtyChange?.(true);
+                            }}
+                            className="w-full h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-md px-2 text-[11px] font-mono text-zinc-700 dark:text-zinc-300"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2860,13 +2025,14 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
               title="Drag to resize properties panel"
             />
             
-            {/* Aligned h-11 Header Settings vs Runs History Tabs */}
-            <div className="h-11 px-2.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 shrink-0">
-              <div className="flex-1 grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
+            {/* Aligned h-11 Header: Settings | Dry Run | Runs | DLQ */}
+            <div className="h-11 px-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1 shrink-0">
+              <div className={cn("flex-1 grid gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg", draftMode ? "grid-cols-2" : "grid-cols-4")}>
                 <button
+                  type="button"
                   onClick={() => setRightSidebarTab('properties')}
                   className={cn(
-                    "py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
+                    "py-1 px-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate",
                     rightSidebarTab === 'properties'
                       ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
                       : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
@@ -2875,20 +2041,51 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                   Settings
                 </button>
                 <button
-                  onClick={() => {
-                    setRightSidebarTab('runs');
-                    viewRuns(selectedRule);
-                  }}
+                  type="button"
+                  onClick={() => setRightSidebarTab('dryrun')}
                   className={cn(
-                    "py-1 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5",
-                    rightSidebarTab === 'runs'
+                    "py-1 px-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate",
+                    rightSidebarTab === 'dryrun'
                       ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
                       : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
                   )}
                 >
-                  <Clock size={12} />
-                  Runs
+                  Dry Run
                 </button>
+                {!draftMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRightSidebarTab('runs');
+                        viewRuns(selectedRule);
+                      }}
+                      className={cn(
+                        "py-1 px-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate",
+                        rightSidebarTab === 'runs'
+                          ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                      )}
+                    >
+                      Runs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRightSidebarTab('dlq');
+                        fetchDlq();
+                      }}
+                      className={cn(
+                        "py-1 px-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate",
+                        rightSidebarTab === 'dlq'
+                          ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                      )}
+                    >
+                      DLQ
+                    </button>
+                  </>
+                )}
               </div>
               <button
                 type="button"
@@ -2932,13 +2129,19 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                     </div>
                     {mode === 'global' && (
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-zinc-500">Target Module</label>
+                        <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">Target Module</label>
                         <select
                           value={selectedRule?.moduleId || ''}
-                          onChange={(e) => handleUpdateRuleProperty({ moduleId: e.target.value || null })}
-                          className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                          onChange={(e) => {
+                            const nextModId = e.target.value || null;
+                            const nextTriggers = Array.isArray(selectedRule?.triggers) && selectedRule.triggers.length > 0
+                              ? [{ ...selectedRule.triggers[0], moduleId: nextModId }, ...selectedRule.triggers.slice(1)]
+                              : selectedRule?.triggers;
+                            handleUpdateRuleProperty({ moduleId: nextModId, ...(nextTriggers ? { triggers: nextTriggers } : {}) });
+                          }}
+                          className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
-                          <option value="">Global (Tenant-wide)</option>
+                          <option value="">Global (Workspace-wide)</option>
                           {modules.map((m: any) => (
                             <option key={m.id} value={m.id}>{m.name}</option>
                           ))}
@@ -2946,11 +2149,13 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                       </div>
                     )}
                     <div className="flex items-center justify-between pt-1">
-                      <label className="text-[10px] font-bold text-zinc-500 cursor-pointer select-none" htmlFor="activeToggle">Enabled</label>
+                      <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer select-none" htmlFor="activeToggle">Enabled</label>
                       <button
                         id="activeToggle"
                         type="button"
-                        onClick={(e) => handleToggleActive(selectedRuleId === 'new' ? { isActive } : selectedRule, e)}
+                        onClick={(e) => {
+                          if (selectedRule) handleToggleActive(selectedRule, e);
+                        }}
                         className="text-zinc-400 hover:text-zinc-600 transition-colors"
                       >
                         {isActive ? (
@@ -2966,14 +2171,117 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                 {/* Trigger configuration details */}
                 {selectedRule && (
                   <div className="space-y-3">
-                    <h4 className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest px-1">Trigger Config</h4>
-                    <div className="space-y-3 bg-zinc-50/35 dark:bg-zinc-900/10 p-4 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl">
+                    <h4 className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 px-1">Trigger Settings</h4>
+                    <div className="space-y-3 bg-zinc-50/40 dark:bg-zinc-900/20 p-3.5 border border-zinc-200 dark:border-zinc-800/80 rounded-xl">
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-zinc-500 dark:text-zinc-500">Trigger Type</label>
-                        <div className="text-xs font-bold text-indigo-655 dark:text-indigo-400 capitalize bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-lg max-w-max">
-                          {triggerType.replace(/_/g, ' ')}
+                        <label className="text-[11px] font-medium text-zinc-500">When</label>
+                        <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 px-2.5 py-1 rounded-lg max-w-max">
+                          {TRIGGER_CATALOG.find((t) => t.id === triggerType)?.label || triggerType.replace(/_/g, ' ')}
                         </div>
                       </div>
+
+                      {triggerType === 'STATUS_CHANGED' && (
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-zinc-500 block">From Stage (optional)</label>
+                            <input
+                              type="text"
+                              placeholder="Any stage"
+                              value={triggerConfig?.fromStatus || ''}
+                              onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'STATUS_CHANGED', fromStatus: e.target.value }] })}
+                              className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-zinc-500 block">To Stage</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Approved"
+                              value={triggerConfig?.toStatus || ''}
+                              onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'STATUS_CHANGED', toStatus: e.target.value }] })}
+                              className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {triggerType === 'SLA_AGE' && (
+                        <div className="space-y-1 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Age Threshold (hours)</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={triggerConfig?.ageLimitHours ?? 24}
+                            onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'SLA_AGE', ageLimitHours: Math.max(1, Number(e.target.value) || 24) }] })}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs"
+                          />
+                        </div>
+                      )}
+
+                      {triggerType === 'FORM_SUBMITTED' && (
+                        <div className="space-y-1 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Target Form</label>
+                          <select
+                            value={triggerConfig?.formId || ''}
+                            onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'FORM_SUBMITTED', formId: e.target.value }] })}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs"
+                          >
+                            <option value="">Any Form</option>
+                            {(actionPickerData.forms || []).map((f: any) => (
+                              <option key={f.id} value={f.id}>{f.name || f.title}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {triggerType === 'KPI_THRESHOLD_BREACH' && (
+                        <div className="space-y-1 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Monitored Metric (KPI)</label>
+                          <select
+                            value={triggerConfig?.kpiId || ''}
+                            onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'KPI_THRESHOLD_BREACH', kpiId: e.target.value }] })}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs"
+                          >
+                            <option value="">Choose a Metric...</option>
+                            {(actionPickerData.kpis || []).map((k: any) => (
+                              <option key={k.id} value={k.id}>{k.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {triggerType === 'RELATION_LINKED' && (
+                        <div className="space-y-1 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Related Module</label>
+                          <select
+                            value={triggerConfig?.linkedModuleId || ''}
+                            onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'RELATION_LINKED', linkedModuleId: e.target.value }] })}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs"
+                          >
+                            <option value="">Any Module</option>
+                            {modules.map((m: any) => (
+                              <option key={m.id} value={m.id}>{m.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {triggerType === 'INBOUND_WEBHOOK' && (
+                        <div className="space-y-1.5 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">Webhook Endpoint</label>
+                          <code className="block px-2 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-950 text-[10px] font-mono text-zinc-700 dark:text-zinc-300 break-all">
+                            POST {API_BASE_URL}/api/public/webhooks/{selectedRule?.id || '<id>'}
+                          </code>
+                          <label className="text-[11px] font-medium text-zinc-500 block pt-1">HMAC Signing Secret</label>
+                          <input
+                            type="password"
+                            placeholder="Enter signing secret (sent via x-aurora-signature)"
+                            value={triggerConfig?.secret || ''}
+                            onChange={(e) => handleUpdateRuleProperty({ triggers: [{ ...triggerConfig, type: 'INBOUND_WEBHOOK', secret: e.target.value }] })}
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono"
+                          />
+                        </div>
+                      )}
 
                       {triggerType.startsWith('LIST_') && (
                         <div className="space-y-1.5 pt-1.5 border-t border-dashed border-zinc-200 dark:border-zinc-800">
@@ -3252,17 +2560,92 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                   </ul>
                 </div>
               </div>
-            ) : (
+            ) : rightSidebarTab === 'dryrun' ? (
+              /* Safe Server-Side Dry-Run Simulator */
+              <div className="flex-grow flex flex-col gap-3 min-h-0">
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  <strong>Dry-Run Simulator:</strong> Tests preconditions and every action step safely without writing to records, sending emails, or calling external webhooks.
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Sample Record / Input JSON</label>
+                  <textarea
+                    value={simInputJson}
+                    onChange={(e) => setSimInputJson(e.target.value)}
+                    rows={5}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2.5 font-mono text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                    placeholder='{"status": "New", "amount": 5000}'
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDryRun}
+                  disabled={isSimulating}
+                  className="w-full h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  {isSimulating ? <RefreshCw size={13} className="animate-spin" /> : <Play size={13} />}
+                  <span>{isSimulating ? 'Simulating...' : 'Run Dry-Run Simulation'}</span>
+                </button>
+
+                {simResult && (
+                  <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar pt-1">
+                    <div className={cn(
+                      "p-2.5 rounded-xl border text-xs flex items-center justify-between",
+                      simResult.status === 'SUCCESS'
+                        ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                        : simResult.status === 'SKIPPED'
+                        ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300"
+                        : "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300"
+                    )}>
+                      <span className="font-semibold">[DRY RUN] {simResult.status || 'COMPLETED'}</span>
+                      {typeof simResult.durationMs === 'number' && (
+                        <span className="text-[10px] font-mono">{simResult.durationMs}ms</span>
+                      )}
+                    </div>
+                    {simResult.reason && (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 px-1">{simResult.reason}</p>
+                    )}
+                    <div className="space-y-1.5">
+                      {((simResult.stepLogs as any[]) || []).map((step, sIdx) => {
+                        const def = resolveActionDefinition(step.actionType);
+                        return (
+                          <div key={sIdx} className="p-2.5 bg-zinc-50/70 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-zinc-800 dark:text-zinc-200">{sIdx + 1}. {def?.label || step.actionType}</span>
+                              <span className={cn(
+                                "text-[10px] font-semibold uppercase",
+                                ['SUCCESS', 'SIMULATED', 'PASSED', 'SIMULATED_WRITE'].includes(String(step.status || '').toUpperCase())
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                : ['SKIPPED', 'WAITING'].includes(String(step.status || '').toUpperCase())
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-red-600 dark:text-red-400'
+                              )}>{step.status}</span>
+                            </div>
+                            {step.output && (
+                              <pre className="p-1.5 bg-white dark:bg-zinc-950 rounded-lg text-[10px] font-mono text-zinc-600 dark:text-zinc-300 max-h-24 overflow-y-auto whitespace-pre-wrap break-all">
+                                {JSON.stringify(step.output, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : rightSidebarTab === 'runs' ? (
               /* Diagnostic Runs Log list */
               <div className="flex-grow flex flex-col gap-4 min-h-0">
                 <div className="flex items-center justify-between flex-shrink-0">
-                  <h4 className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">Runs Audit Logs</h4>
+                  <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Execution History</h4>
                   <button 
+                    type="button"
                     onClick={() => viewRuns(selectedRule)}
                     className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                     title="Refresh logs"
                   >
-                    <RefreshCw size={11} className={loadingRuns ? 'animate-spin' : ''} />
+                    <RefreshCw size={12} className={loadingRuns ? 'animate-spin' : ''} />
                   </button>
                 </div>
 
@@ -3270,75 +2653,243 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                   {loadingRuns ? (
                     <div className="py-10 flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="animate-spin text-indigo-500 w-4 h-4" />
-                      <span className="text-[10px] text-zinc-400">Loading runs...</span>
+                      <span className="text-xs text-zinc-400">Loading runs...</span>
                     </div>
                   ) : runs.length === 0 ? (
-                    <p className="text-[10.5px] text-zinc-400 italic text-center py-8">No execution history found.</p>
+                    <p className="text-xs text-zinc-400 italic text-center py-8">No execution history yet.</p>
                   ) : (
-                    runs.map((run) => (
-                      <div 
-                        key={run.id}
-                        className="bg-zinc-50/20 dark:bg-zinc-900/10 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden"
-                      >
+                    runs.map((run) => {
+                      const st = String(run.status || '').toUpperCase();
+                      const isSuccess = st === 'SUCCESS' || st === 'COMPLETED';
+                      const isPending = st === 'RUNNING' || st === 'PENDING' || st === 'SKIPPED';
+                      return (
                         <div 
-                          onClick={() => setExpandedRunId(expandedRunId === run.id ? null : run.id)}
-                          className="p-3 flex items-center justify-between cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 select-none"
+                          key={run.id}
+                          className="bg-zinc-50/20 dark:bg-zinc-900/10 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {run.status === 'SUCCESS' ? (
-                              <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                            ) : (
-                              <XCircle size={12} className="text-red-500 shrink-0" />
-                            )}
-                            <span className="text-[9.5px] font-bold text-zinc-700 dark:text-zinc-300 truncate">
-                              ID: {run.id.substring(0, 8)}...
-                            </span>
-                          </div>
-                          
-                          <div className="flex items-center gap-2 shrink-0">
-                            {run.completedAt && (
-                              <span className="text-[8px] text-zinc-400 font-mono">
-                                {Math.max(0, new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime())}ms
+                          <div 
+                            onClick={() => setExpandedRunId(expandedRunId === run.id ? null : run.id)}
+                            className="p-3 flex items-center justify-between cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 select-none"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              {isSuccess ? (
+                                <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                              ) : isPending ? (
+                                <Clock size={13} className="text-amber-500 shrink-0" />
+                              ) : (
+                                <XCircle size={13} className="text-red-500 shrink-0" />
+                              )}
+                              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200 truncate">
+                                {run.id.substring(0, 8)} · {st}
                               </span>
-                            )}
-                            {expandedRunId === run.id ? <ChevronUp size={12} className="text-zinc-400" /> : <ChevronDown size={12} className="text-zinc-400" />}
-                          </div>
-                        </div>
-
-                        {expandedRunId === run.id && (
-                          <div className="px-3 pb-3 pt-1 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-950/20 space-y-3">
-                            <p className="text-[8px] text-zinc-400 leading-normal">
-                              Triggered: {run.triggerSource} | {new Date(run.startedAt).toLocaleTimeString()}
-                            </p>
+                            </div>
                             
-                            {run.errorMessage && (
-                              <div className="p-2 bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 rounded-lg text-[8px] font-mono leading-normal break-all">
-                                {run.errorMessage}
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                              {((run.stepLogs as any[]) || []).map((step, sIdx) => (
-                                <div key={sIdx} className="p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg flex flex-col gap-1">
-                                  <div className="flex items-center justify-between text-[9px]">
-                                    <span className="font-bold text-zinc-700 dark:text-zinc-300">{sIdx + 1}. {step.actionType}</span>
-                                    <span className={cn(
-                                      "font-semibold uppercase tracking-tighter text-[7.5px]",
-                                      step.status === 'SUCCESS' ? 'text-emerald-500' : 'text-red-500'
-                                    )}>{step.status}</span>
-                                  </div>
-                                  {step.output && (
-                                    <pre className="p-1 bg-zinc-50 dark:bg-zinc-950 rounded text-[7.5px] font-mono text-zinc-500 max-h-16 overflow-y-auto">
-                                      {JSON.stringify(step.output)}
-                                    </pre>
-                                  )}
-                                </div>
-                              ))}
+                            <div className="flex items-center gap-2 shrink-0">
+                              {run.completedAt && (
+                                <span className="text-[10px] text-zinc-400 font-mono">
+                                  {Math.max(0, new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime())}ms
+                                </span>
+                              )}
+                              {expandedRunId === run.id ? <ChevronUp size={13} className="text-zinc-400" /> : <ChevronDown size={13} className="text-zinc-400" />}
                             </div>
                           </div>
+
+                          {expandedRunId === run.id && (
+                            <div className="px-3 pb-3 pt-2 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-950/20 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[10px] text-zinc-500">
+                                  {run.triggerSource || 'EVENT'} · {new Date(run.startedAt).toLocaleTimeString()}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReplayRun(run.id)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
+                                >
+                                  <RefreshCw size={10} />
+                                  Replay
+                                </button>
+                              </div>
+                              
+                              {run.errorMessage && (
+                                <div className="p-2 bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 rounded-lg text-[10px] font-mono leading-normal break-all">
+                                  {run.errorMessage}
+                                </div>
+                              )}
+
+                              <div className="space-y-1.5">
+                                {((run.stepLogs as any[]) || []).map((step, sIdx) => {
+                                  const def = resolveActionDefinition(step.actionType);
+                                  const stepSt = String(step.status || '').toUpperCase();
+                                  return (
+                                    <div key={sIdx} className="p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg flex flex-col gap-1">
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="font-medium text-zinc-700 dark:text-zinc-200">{sIdx + 1}. {def?.label || step.actionType}</span>
+                                        <span className={cn(
+                                          "font-semibold uppercase text-[9px]",
+                                          stepSt === 'SUCCESS' ? 'text-emerald-600 dark:text-emerald-400'
+                                          : stepSt === 'SKIPPED' ? 'text-amber-600 dark:text-amber-400'
+                                          : 'text-red-600 dark:text-red-400'
+                                        )}>{stepSt}</span>
+                                      </div>
+                                      {step.output && (
+                                        <pre className="p-1.5 bg-zinc-50 dark:bg-zinc-950 rounded text-[9.5px] font-mono text-zinc-500 max-h-20 overflow-y-auto whitespace-pre-wrap break-all">
+                                          {JSON.stringify(step.output)}
+                                        </pre>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Quarantine & Dead-Letter Queue Tab */
+              <div className="flex-grow flex flex-col gap-4 min-h-0">
+                <div className="flex items-center justify-between flex-shrink-0">
+                  <h4 className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Quarantine & Dead-Letter Queue</h4>
+                  <button
+                    type="button"
+                    onClick={fetchDlq}
+                    className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                    title="Refresh queue"
+                  >
+                    <RefreshCw size={12} className={loadingDlq ? 'animate-spin' : ''} />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto space-y-4 pr-1 custom-scrollbar">
+                  {loadingDlq ? (
+                    <div className="py-10 flex flex-col items-center justify-center gap-2">
+                      <RefreshCw className="animate-spin text-indigo-500 w-4 h-4" />
+                      <span className="text-xs text-zinc-400">Loading queue...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                          Quarantined Webhooks ({quarantineItems.length})
+                        </div>
+                        {quarantineItems.length === 0 ? (
+                          <p className="text-[11px] text-zinc-400 italic py-2">No quarantined payloads.</p>
+                        ) : (
+                          quarantineItems.map((item) => {
+                            const isEditing = editingQuarantineId === item.id;
+                            const isActionable = item.status === 'QUARANTINED' || item.status === 'PENDING';
+                            const reasonText = Array.isArray(item.reasons) && item.reasons.length > 0
+                              ? item.reasons.join('; ')
+                              : (item.reason || '');
+                            return (
+                              <div key={item.id} className="p-2.5 bg-zinc-50/60 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
+                                <div className="flex items-center justify-between text-[11px] gap-2">
+                                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                                    {item.sourceName || item.sourceChannel || 'Webhook'}
+                                  </span>
+                                  <span className={cn(
+                                    "text-[10px] font-semibold uppercase shrink-0",
+                                    item.status === 'RELEASED' ? 'text-emerald-600 dark:text-emerald-400'
+                                    : item.status === 'REJECTED' ? 'text-zinc-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                  )}>{item.status}</span>
+                                </div>
+                                {reasonText && (
+                                  <p className="text-[10px] text-red-600 dark:text-red-400 break-words">{reasonText}</p>
+                                )}
+                                {isEditing ? (
+                                  <textarea
+                                    value={editingQuarantinePayload}
+                                    onChange={(e) => setEditingQuarantinePayload(e.target.value)}
+                                    rows={4}
+                                    className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2 font-mono text-[10px]"
+                                  />
+                                ) : (
+                                  <pre className="p-1.5 bg-white dark:bg-zinc-950 rounded-lg text-[9.5px] font-mono text-zinc-500 max-h-20 overflow-y-auto whitespace-pre-wrap break-all">
+                                    {JSON.stringify(item.payload, null, 2)}
+                                  </pre>
+                                )}
+                                {isActionable && (
+                                  <div className="flex items-center gap-1.5 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isEditing) {
+                                          setEditingQuarantineId(null);
+                                          setEditingQuarantinePayload('');
+                                        } else {
+                                          setEditingQuarantineId(item.id);
+                                          setEditingQuarantinePayload(JSON.stringify(item.payload || {}, null, 2));
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded-md text-[10px] font-medium border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                                    >
+                                      {isEditing ? 'Cancel Edit' : 'Edit JSON'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReleaseQuarantine(item.id)}
+                                      className="px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                    >
+                                      Release
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRejectQuarantine(item.id)}
+                                      className="px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 cursor-pointer"
+                                    >
+                                      Reject
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
                         )}
                       </div>
-                    ))
+
+                      <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                        <div className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                          Durable / Dead-Letter Jobs ({queueJobs.length})
+                        </div>
+                        {queueJobs.length === 0 ? (
+                          <p className="text-[11px] text-zinc-400 italic py-2">No queued or dead-letter jobs.</p>
+                        ) : (
+                          queueJobs.map((job) => (
+                            <div key={job.id} className="p-2.5 bg-zinc-50/60 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px] gap-2">
+                                <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                                  {job.name || job.actionType || 'Scheduled Job'}
+                                </span>
+                                <span className={cn(
+                                  "text-[10px] font-semibold uppercase shrink-0",
+                                  job.status === 'COMPLETED' ? 'text-emerald-600' : job.status === 'DEAD_LETTER' || job.status === 'FAILED' ? 'text-red-600' : 'text-amber-600'
+                                )}>{job.status}</span>
+                              </div>
+                              {job.lastError && (
+                                <p className="text-[10px] text-red-600 dark:text-red-400 break-words">{job.lastError}</p>
+                              )}
+                              <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                                <span>Retries: {job.retryCount ?? 0}/{job.maxRetries ?? 3}</span>
+                                {job.status !== 'COMPLETED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReplayQueueJob(job.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 cursor-pointer"
+                                  >
+                                    <RefreshCw size={10} />
+                                    Replay
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
               </div>

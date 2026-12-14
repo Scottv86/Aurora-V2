@@ -148,6 +148,23 @@ export async function executeRuleOutcomeActions(params: {
             // Non-blocking
           }
         })();
+      } else if ((action.type === 'start_workflow' || action.type === 'transition_workflow') && db?.workflow) {
+        (async () => {
+          try {
+            const { resolveAction } = await import('../workflow/actions/core');
+            const actKey = action.type === 'start_workflow' ? 'START_WORKFLOW' : 'TRANSITION_WORKFLOW';
+            const handler = resolveAction(actKey);
+            if (handler) {
+              await handler.execute(
+                { id: recordId, tenantId, data: mutatedData },
+                { workflowId: action.workflowId, targetStage: action.targetStage, targetNodeId: action.targetNodeId },
+                { tenantId, db }
+              );
+            }
+          } catch {
+            // Non-blocking
+          }
+        })();
       }
     }
   }

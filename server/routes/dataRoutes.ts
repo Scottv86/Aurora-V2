@@ -658,6 +658,10 @@ router.get('/records', async (req: TenantRequest, res) => {
       if (targetModule && !isUserAuthorizedForModuleAction((req as any).user, targetModule, 'read')) {
         return res.status(403).json({ error: 'Access denied: You do not have permission to view records in this module' });
       }
+      const isExportReq = req.query.export === 'true' || req.query.format === 'csv' || req.query.format === 'xlsx';
+      if (isExportReq && targetModule && !isUserAuthorizedForModuleAction((req as any).user, targetModule, 'export')) {
+        return res.status(403).json({ error: 'Access denied: Your role does not have permission to export records from this module' });
+      }
       resolvedModId = targetModule ? targetModule.id : (moduleId as string);
       whereClause.moduleId = resolvedModId;
       Object.assign(whereClause, buildRowScopeWhere((req as any).user, resolvedModId));
@@ -1809,11 +1813,85 @@ router.put('/records/:id', async (req: TenantRequest, res) => {
           }
 
           if (effectiveTransitionTo) {
+            // Enforce Role Studio workflow & transition policies for non-admins
+            const wfPolicy = (req as any).user?.effectivePolicies?.workflowPolicies;
+            const rawRole = String((req as any).user?.role || (req as any).user?.roleId || '').toLowerCase();
+            const isAdminWf = Boolean((req as any).user?.isSuperAdmin || rawRole.includes('admin') || rawRole.includes('owner'));
+            if (!isAdminWf && wfPolicy) {
+              if (Array.isArray(wfPolicy.allowedWorkflowIds) && wfPolicy.allowedWorkflowIds.length > 0 && workflow?.id) {
+                if (!wfPolicy.allowedWorkflowIds.includes(workflow.id)) {
+                  return res.status(403).json({ error: 'Forbidden: Your role is not authorized to transition records in this workflow.' });
+                }
+              }
+              const allowedForWf = workflow?.id ? wfPolicy.allowedTransitions?.[workflow.id] : undefined;
+              if (Array.isArray(allowedForWf) && allowedForWf.length > 0) {
+                const targetNodeCheck = workflow.nodes.find((n: any) => n.id === effectiveTransitionTo || n.name?.toLowerCase() === effectiveTransitionTo.toLowerCase());
+                const matchesAllowed = allowedForWf.some((t: string) => t === effectiveTransitionTo || t === targetNodeCheck?.id || t.toLowerCase() === (targetNodeCheck?.name || '').toLowerCase());
+                if (!matchesAllowed) {
+                  return res.status(403).json({ error: 'Forbidden: Your role is not authorized to perform this workflow stage transition.' });
+                }
+              }
+            }
+
             const targetNode = workflow.nodes.find((n: any) => n.id === effectiveTransitionTo || n.name?.toLowerCase() === effectiveTransitionTo.toLowerCase());
             if (targetNode) {
               const currentWorkflowState = (existing.workflowState as any) || { history: [] };
               const overrideReason = req.body.overrideReason || req.body._overrideReason;
               const bypassedSubsteps = req.body.bypassedSubstepIds || req.body._bypassedSubstepIds;
+
+              // Enforce edge Rules Studio guard & requiredFieldIds on manual transitions
+              const currentStageId = currentWorkflowState.currentNodeId;
+              const matchingEdge = (workflow.edges || []).find(
+                (e: any) => e.source === currentStageId && e.target === targetNode.id
+              );
+              const candidateRecordData = {
+                ...((existing.data as Record<string, any>) || {}),
+                ...(data || {}),
+                status: targetNode.name || status || existing.status
+              };
+
+              if (matchingEdge?.requiredFieldIds && Array.isArray(matchingEdge.requiredFieldIds) && matchingEdge.requiredFieldIds.length > 0) {
+                const missingFields = matchingEdge.requiredFieldIds.filter((fid: string) => {
+                  const v = candidateRecordData[fid];
+                  return v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+                });
+                if (missingFields.length > 0) {
+                  return res.status(400).json({
+                    error: `Required fields must be completed before moving to "${targetNode.name}": ${missingFields.join(', ')}`,
+                    missingFields
+                  });
+                }
+              }
+
+              if (matchingEdge?.validationRulesetId) {
+                const guardResult = await WorkflowEngine.evaluateRuleGuard(
+                  db,
+                  tenantId,
+                  matchingEdge.validationRulesetId,
+                  { ...existing, data: candidateRecordData },
+                  (existing.module?.layout as any[]) || []
+                );
+                if (!guardResult.passed) {
+                  return res.status(400).json({
+                    error: guardResult.errorMessage || `Transition to "${targetNode.name}" was blocked by a workflow rule guard.`
+                  });
+                }
+              }
+
+              // Gate substep overrides: non-admins may only bypass substeps with allowOverride === true
+              if (Array.isArray(bypassedSubsteps) && bypassedSubsteps.length > 0 && !isAdminWf) {
+                const currentStageNode = workflow.nodes.find((n: any) => n.id === currentStageId);
+                const substepsList = Array.isArray(currentStageNode?.substeps) ? currentStageNode.substeps : [];
+                const disallowed = bypassedSubsteps.filter((sid: string) => {
+                  const sub = substepsList.find((s: any) => s.id === sid);
+                  return sub && sub.required && !sub.allowOverride;
+                });
+                if (disallowed.length > 0) {
+                  return res.status(403).json({
+                    error: 'Forbidden: One or more required checklist items cannot be overridden by your role.'
+                  });
+                }
+              }
 
               const transitionHistoryItem: any = {
                 nodeId: targetNode.id,
@@ -2419,11 +2497,85 @@ router.patch('/records/:id', async (req: TenantRequest, res) => {
           }
 
           if (effectiveTransitionTo) {
+            // Enforce Role Studio workflow & transition policies for non-admins
+            const wfPolicy = (req as any).user?.effectivePolicies?.workflowPolicies;
+            const rawRole = String((req as any).user?.role || (req as any).user?.roleId || '').toLowerCase();
+            const isAdminWf = Boolean((req as any).user?.isSuperAdmin || rawRole.includes('admin') || rawRole.includes('owner'));
+            if (!isAdminWf && wfPolicy) {
+              if (Array.isArray(wfPolicy.allowedWorkflowIds) && wfPolicy.allowedWorkflowIds.length > 0 && workflow?.id) {
+                if (!wfPolicy.allowedWorkflowIds.includes(workflow.id)) {
+                  return res.status(403).json({ error: 'Forbidden: Your role is not authorized to transition records in this workflow.' });
+                }
+              }
+              const allowedForWf = workflow?.id ? wfPolicy.allowedTransitions?.[workflow.id] : undefined;
+              if (Array.isArray(allowedForWf) && allowedForWf.length > 0) {
+                const targetNodeCheck = workflow.nodes.find((n: any) => n.id === effectiveTransitionTo || n.name?.toLowerCase() === effectiveTransitionTo.toLowerCase());
+                const matchesAllowed = allowedForWf.some((t: string) => t === effectiveTransitionTo || t === targetNodeCheck?.id || t.toLowerCase() === (targetNodeCheck?.name || '').toLowerCase());
+                if (!matchesAllowed) {
+                  return res.status(403).json({ error: 'Forbidden: Your role is not authorized to perform this workflow stage transition.' });
+                }
+              }
+            }
+
             const targetNode = workflow.nodes.find((n: any) => n.id === effectiveTransitionTo || n.name?.toLowerCase() === effectiveTransitionTo.toLowerCase());
             if (targetNode) {
               const currentWorkflowState = (existing.workflowState as any) || { history: [] };
               const overrideReason = req.body.overrideReason || req.body._overrideReason;
               const bypassedSubsteps = req.body.bypassedSubstepIds || req.body._bypassedSubstepIds;
+
+              // Enforce edge Rules Studio guard & requiredFieldIds on manual transitions
+              const currentStageId = currentWorkflowState.currentNodeId;
+              const matchingEdge = (workflow.edges || []).find(
+                (e: any) => e.source === currentStageId && e.target === targetNode.id
+              );
+              const candidateRecordData = {
+                ...((existing.data as Record<string, any>) || {}),
+                ...(data || {}),
+                status: targetNode.name || status || existing.status
+              };
+
+              if (matchingEdge?.requiredFieldIds && Array.isArray(matchingEdge.requiredFieldIds) && matchingEdge.requiredFieldIds.length > 0) {
+                const missingFields = matchingEdge.requiredFieldIds.filter((fid: string) => {
+                  const v = candidateRecordData[fid];
+                  return v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+                });
+                if (missingFields.length > 0) {
+                  return res.status(400).json({
+                    error: `Required fields must be completed before moving to "${targetNode.name}": ${missingFields.join(', ')}`,
+                    missingFields
+                  });
+                }
+              }
+
+              if (matchingEdge?.validationRulesetId) {
+                const guardResult = await WorkflowEngine.evaluateRuleGuard(
+                  db,
+                  tenantId,
+                  matchingEdge.validationRulesetId,
+                  { ...existing, data: candidateRecordData },
+                  (existing.module?.layout as any[]) || []
+                );
+                if (!guardResult.passed) {
+                  return res.status(400).json({
+                    error: guardResult.errorMessage || `Transition to "${targetNode.name}" was blocked by a workflow rule guard.`
+                  });
+                }
+              }
+
+              // Gate substep overrides: non-admins may only bypass substeps with allowOverride === true
+              if (Array.isArray(bypassedSubsteps) && bypassedSubsteps.length > 0 && !isAdminWf) {
+                const currentStageNode = workflow.nodes.find((n: any) => n.id === currentStageId);
+                const substepsList = Array.isArray(currentStageNode?.substeps) ? currentStageNode.substeps : [];
+                const disallowed = bypassedSubsteps.filter((sid: string) => {
+                  const sub = substepsList.find((s: any) => s.id === sid);
+                  return sub && sub.required && !sub.allowOverride;
+                });
+                if (disallowed.length > 0) {
+                  return res.status(403).json({
+                    error: 'Forbidden: One or more required checklist items cannot be overridden by your role.'
+                  });
+                }
+              }
 
               const transitionHistoryItem: any = {
                 nodeId: targetNode.id,

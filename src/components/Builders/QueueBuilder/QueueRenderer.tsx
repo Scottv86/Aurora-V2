@@ -543,12 +543,25 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
   const filteredRecords = useMemo(() => {
     if (!Array.isArray(rawRecords)) return [];
 
+    const includeRouted = activeQueue?.includeRoutedRecords !== false;
+    const slaMinutes = Number(activeQueue?.queueConfig?.slaMinutes) || 0;
+    const slaWarnPct = Number(activeQueue?.queueConfig?.slaWarningPercent) || 75;
+
     let result = rawRecords.filter((record: any) => {
-      // 1. Evaluate queue conditions
-      if (activeQueue?.queueConfig?.conditions) {
+      const isExplicitlyRouted =
+        includeRouted &&
+        activeQueue &&
+        (record.data?.queueId === activeQueue.id ||
+          (activeQueue.slug && record.data?.queueId === activeQueue.slug));
+
+      // 1. Evaluate queue conditions (unless explicitly routed via ROUTE_TO_QUEUE)
+      if (!isExplicitlyRouted && activeQueue?.queueConfig?.conditions) {
         const cond = activeQueue.queueConfig.conditions;
-        const matches = checkCondition(cond, record, visibilityContext);
-        if (!matches) return false;
+        const hasRules = Array.isArray(cond) ? cond.length > 0 : Array.isArray(cond.rules) && cond.rules.length > 0;
+        if (hasRules) {
+          const matches = checkCondition(cond, record, visibilityContext);
+          if (!matches) return false;
+        }
       }
 
       // 2. Client-side search query
@@ -559,7 +572,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
         const priority = record.priority || record.data?.priority || '';
         const modName = getRecordModuleName(record);
 
-        const matchesSearch = 
+        const matchesSearch =
           String(title).toLowerCase().includes(query) ||
           String(status).toLowerCase().includes(query) ||
           String(priority).toLowerCase().includes(query) ||
@@ -570,6 +583,42 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       }
 
       return true;
+    }).map((record: any) => {
+      if (slaMinutes <= 0) return record;
+      const st = String(record.status || record.data?.status || '').toLowerCase();
+      const isTerminal = ['completed', 'closed', 'resolved', 'done', 'cancelled'].includes(st);
+      const startIso = record.data?.routedToQueueAt || record.createdAt;
+      const elapsed = Math.max(0, Math.round((Date.now() - (startIso ? new Date(startIso).getTime() : Date.now())) / 60000));
+      const remaining = slaMinutes - elapsed;
+      const slaStatus = isTerminal
+        ? 'completed'
+        : remaining <= 0
+          ? 'breached'
+          : elapsed >= slaMinutes * (slaWarnPct / 100)
+            ? 'at_risk'
+            : 'on_track';
+      return { ...record, _sla: { slaStatus, slaElapsedMinutes: elapsed, slaRemainingMinutes: remaining } };
+    });
+
+    // 3. Apply configured defaultSort
+    const sortKey = activeQueue?.queueConfig?.defaultSort?.key || 'createdAt';
+    const sortDir = activeQueue?.queueConfig?.defaultSort?.direction === 'asc' ? 1 : -1;
+    const priorityRank: Record<string, number> = { critical: 5, urgent: 4, high: 3, medium: 2, normal: 2, low: 1 };
+
+    result = [...result].sort((a: any, b: any) => {
+      const vA = getFieldValue(a, sortKey) ?? a[sortKey] ?? a.data?.[sortKey];
+      const vB = getFieldValue(b, sortKey) ?? b[sortKey] ?? b.data?.[sortKey];
+      if (sortKey === 'priority') {
+        const pA = priorityRank[String(vA || '').toLowerCase()] || 0;
+        const pB = priorityRank[String(vB || '').toLowerCase()] || 0;
+        if (pA !== pB) return (pA - pB) * sortDir;
+      }
+      if (sortKey === 'createdAt' || sortKey === 'updatedAt') {
+        const tA = vA ? new Date(vA).getTime() : 0;
+        const tB = vB ? new Date(vB).getTime() : 0;
+        return (tA - tB) * sortDir;
+      }
+      return String(vA || '').localeCompare(String(vB || '')) * sortDir;
     });
 
     return result;
@@ -593,9 +642,13 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selection.selectedCount, selection.clearSelection]);
 
-  // Inline Assignee Claim/Update mutation
+  // Inline Assignee Claim/Update mutation (blocked in readOnly preview mode)
   const updateMutation = useMutation({
     mutationFn: async ({ recordId, moduleId, assigneeId }: { recordId: string; moduleId: string; assigneeId: string | null }) => {
+      if (readOnly) {
+        toast.info('Preview mode — live records are not modified');
+        return null;
+      }
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       const res = await fetch(`${DATA_API_URL}/records/${recordId}`, {
         method: 'PATCH',
@@ -609,7 +662,8 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       if (!res.ok) throw new Error('Failed to update assignee');
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (readOnly || !data) return;
       queryClient.invalidateQueries({ queryKey: ['queue-renderer-records'] });
       queryClient.invalidateQueries({ queryKey: ['records'] });
       toast.success('Assignee updated');
@@ -619,9 +673,13 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     }
   });
 
-  // Bulk records mutation
+  // Bulk records mutation (blocked in readOnly preview mode)
   const bulkUpdateMutation = useMutation({
     mutationFn: async ({ records, patchData }: { records: any[]; patchData: any }) => {
+      if (readOnly) {
+        toast.info('Preview mode — live records are not modified');
+        return;
+      }
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       await Promise.all(records.map(async (r) => {
         const mId = r.moduleId || activeQueue?.moduleId || (activeQueue?.moduleIds && activeQueue.moduleIds[0]);
@@ -637,6 +695,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       }));
     },
     onSuccess: () => {
+      if (readOnly) return;
       queryClient.invalidateQueries({ queryKey: ['queue-renderer-records'] });
       queryClient.invalidateQueries({ queryKey: ['records'] });
       toast.success('Updated selected records');
@@ -712,9 +771,13 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     });
   };
 
-  // Single delete mutation
+  // Single delete mutation (blocked in readOnly preview mode)
   const singleDeleteMutation = useMutation({
     mutationFn: async (record: any) => {
+      if (readOnly) {
+        toast.info('Preview mode — live records cannot be deleted');
+        return null;
+      }
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       const mId = record.moduleId || activeQueue?.moduleId || (activeQueue?.moduleIds && activeQueue.moduleIds[0]);
       const res = await fetch(`${DATA_API_URL}/records/${record.id}?moduleId=${mId}`, {
@@ -730,7 +793,8 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       }
       return record;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (readOnly || !data) return;
       queryClient.invalidateQueries({ queryKey: ['queue-renderer-records'] });
       queryClient.invalidateQueries({ queryKey: ['records'] });
       toast.success('Record moved to Recycling Bin');
@@ -741,9 +805,13 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     }
   });
 
-  // Bulk delete mutation
+  // Bulk delete mutation (blocked in readOnly preview mode)
   const bulkDeleteMutation = useMutation({
     mutationFn: async ({ records }: { records: any[] }) => {
+      if (readOnly) {
+        toast.info('Preview mode — live records cannot be deleted');
+        return;
+      }
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       await Promise.all(records.map(async (r) => {
         const mId = r.moduleId || activeQueue?.moduleId || (activeQueue?.moduleIds && activeQueue.moduleIds[0]);
@@ -757,6 +825,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       }));
     },
     onSuccess: () => {
+      if (readOnly) return;
       queryClient.invalidateQueries({ queryKey: ['queue-renderer-records'] });
       queryClient.invalidateQueries({ queryKey: ['records'] });
       toast.success('Moved selected records to Recycling Bin');
@@ -927,11 +996,12 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     return String(v);
   };
 
+  const effectiveDensity = activeQueue?.queueConfig?.listSettings?.density || density || 'standard';
   const densityClass = useMemo(() => {
-    if (density === 'compact') return 'px-3.5 py-1.5 text-[11px] leading-normal font-medium';
-    if (density === 'spacious') return 'px-6 py-4 text-sm leading-relaxed';
+    if (effectiveDensity === 'compact') return 'px-3.5 py-1.5 text-[11px] leading-normal font-medium';
+    if (effectiveDensity === 'spacious') return 'px-6 py-4 text-sm leading-relaxed';
     return 'px-4 py-2 text-xs';
-  }, [density]);
+  }, [effectiveDensity]);
 
   // Dynamic filter fields schema for Queues
   const queueFilterFields = useMemo(() => {
@@ -1238,6 +1308,10 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
 
   // Move card between Kanban stages
   const handleMoveKanbanCard = (recordId: string, newStage: string) => {
+    if (readOnly) {
+      toast.info('Preview mode — live records are not modified');
+      return;
+    }
     const record = filteredRecords.find(r => r.id === recordId);
     if (!record) return;
 
@@ -1737,6 +1811,20 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
               moduleIdProp={effectiveSplitRecord.moduleId}
               recordIdProp={effectiveSplitRecord.id}
               initialRecordProp={effectiveSplitRecord}
+              detailLayoutTypeOverride={activeQueue?.queueConfig?.detailLayoutType}
+              previewConfig={
+                readOnly && getRecordModule(effectiveSplitRecord)
+                  ? {
+                      enabled: true,
+                      moduleOverride: getRecordModule(effectiveSplitRecord),
+                      dataSource: 'actual',
+                      records: [effectiveSplitRecord],
+                      onRecordsChange: () => {
+                        toast.info('Preview mode — live records are not modified');
+                      },
+                    }
+                  : undefined
+              }
               isEmbedded={true}
             />
           </div>
@@ -2133,7 +2221,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       pageSize={pageSize}
       onPageSizeChange={setPageSize}
       pageSizeOptions={[10, 25, 50, 100]}
-      density={density}
+      density={effectiveDensity}
       enableSelection={!readOnly}
       selectedRowIds={selection.selectedIds}
       onSelectionChange={(ids) => selection.setSelectedIds(ids)}
@@ -2235,35 +2323,114 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
   );
 
   const isKpiRibbonVisible = propShowKpis ?? (activeQueue?.queueConfig as any)?.showKpis ?? false;
+  const [isClaimingNext, setIsClaimingNext] = useState(false);
+
+  const handleClaimNext = async () => {
+    if (readOnly || isClaimingNext || !activeQueue) return;
+    setIsClaimingNext(true);
+    try {
+      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+      const isPersistedQueue = activeQueue.id && activeQueue.id !== 'temp-preview-queue' && activeQueue.id !== 'custom-queue';
+      if (isPersistedQueue && tenant?.id) {
+        const res = await fetch(`${API_BASE_URL}/api/queues/${encodeURIComponent(activeQueue.id)}/claim-next`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-tenant-id': tenant.id,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({}),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(data.error || 'Could not claim next item');
+          return;
+        }
+        if (!data.claimed) {
+          toast.info(data.message || 'No unassigned items available');
+          return;
+        }
+        queryClient.invalidateQueries({ queryKey: ['queue-renderer-records'] });
+        queryClient.invalidateQueries({ queryKey: ['records'] });
+        toast.success(`Claimed "${data.record?.data?.title || data.record?.id || 'next record'}"`);
+        return;
+      }
+
+      // Fallback for unsaved preview queues: claim highest priority unassigned item client-side
+      const myId = (platformUser as any)?.memberId || (platformUser as any)?.cuid || (platformUser as any)?.id;
+      const nextUnassigned = filteredRecords.find(
+        (r) => !r.assigneeId && !r.data?.assigneeId && !['completed', 'closed', 'resolved'].includes(String(r.status || '').toLowerCase())
+      );
+      if (!nextUnassigned || !myId) {
+        toast.info('No unassigned items available');
+        return;
+      }
+      updateMutation.mutate({
+        recordId: nextUnassigned.id,
+        moduleId: nextUnassigned.moduleId,
+        assigneeId: myId,
+      });
+    } catch {
+      toast.error('Failed to claim next item');
+    } finally {
+      setIsClaimingNext(false);
+    }
+  };
+
+  const unassignedCount = filteredRecords.filter(
+    (r) => !r.assigneeId && !r.assignee_id && !r.data?.assigneeId
+  ).length;
+  const slaBreachedCount = filteredRecords.filter((r) => r._sla?.slaStatus === 'breached').length;
+  const slaAtRiskCount = filteredRecords.filter((r) => r._sla?.slaStatus === 'at_risk').length;
 
   return (
     <div className={cn("w-full h-full flex flex-col min-h-0 relative", className)}>
       {isKpiRibbonVisible && (
         <div className="px-6 pt-4 pb-2 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Queue Total</div>
-              <div className="text-xl font-black text-zinc-900 dark:text-white mt-0.5">{filteredRecords.length}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs">
+              <div className="text-[11px] font-medium text-zinc-500">Queue Total</div>
+              <div className="text-xl font-semibold text-zinc-900 dark:text-white mt-0.5">{filteredRecords.length}</div>
             </div>
-            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">High Priority</div>
-              <div className="text-xl font-black text-rose-600 dark:text-rose-400 mt-0.5">
+            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs">
+              <div className="text-[11px] font-medium text-zinc-500">Unassigned</div>
+              <div className="text-xl font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{unassignedCount}</div>
+            </div>
+            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs">
+              <div className="text-[11px] font-medium text-zinc-500">High Priority</div>
+              <div className="text-xl font-semibold text-rose-600 dark:text-rose-400 mt-0.5">
                 {filteredRecords.filter(r => {
                   const p = (r.priority || r.data?.priority || '').toLowerCase();
-                  return p === 'high' || p === 'urgent';
+                  return p === 'high' || p === 'urgent' || p === 'critical';
                 }).length}
               </div>
             </div>
-            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">SLA Target</div>
-              <div className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
-                {activeQueue?.queueConfig?.slaMinutes ? `${Math.round(activeQueue.queueConfig.slaMinutes / 60)}h` : '24h'}
+            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs">
+              <div className="text-[11px] font-medium text-zinc-500">SLA Status</div>
+              <div className="text-sm font-semibold mt-1 flex items-center gap-2">
+                {activeQueue?.queueConfig?.slaMinutes ? (
+                  <>
+                    <span className="text-rose-600 dark:text-rose-400">{slaBreachedCount} breached</span>
+                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                    <span className="text-amber-600 dark:text-amber-400">{slaAtRiskCount} at risk</span>
+                  </>
+                ) : (
+                  <span className="text-zinc-400 font-normal">No SLA set</span>
+                )}
               </div>
             </div>
-            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Assigned</div>
-              <div className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
-                {filteredRecords.filter(r => Boolean(r.assigneeId || r.assignee_id || r.data?.assigneeId)).length}
+            <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-medium text-zinc-500">Quick Action</div>
+                <button
+                  type="button"
+                  disabled={readOnly || isClaimingNext || unassignedCount === 0}
+                  onClick={handleClaimNext}
+                  className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <LucideIcons.UserCheck size={12} />
+                  <span>{isClaimingNext ? 'Claiming...' : 'Claim Next'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2392,6 +2559,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                     recordIdProp={modalRecord.id}
                     moduleIdProp={modalRecord.moduleId}
                     initialRecordProp={modalRecord}
+                    detailLayoutTypeOverride={activeQueue?.queueConfig?.detailLayoutType}
                     onClose={() => setModalRecord(null)}
                   />
                 </div>

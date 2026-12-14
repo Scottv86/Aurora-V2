@@ -5,6 +5,7 @@ export interface QueuedJob {
   id: string;
   tenantId: string;
   automationId?: string;
+  actionType?: string;
   name: string;
   runAt: string; // ISO Date string for when the job is scheduled to execute
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'DEAD_LETTER';
@@ -24,6 +25,7 @@ export class DurableJobQueue {
   public static async enqueue(jobInput: {
     tenantId: string;
     automationId?: string;
+    actionType?: string;
     name: string;
     delayMinutes?: number;
     delayDays?: number;
@@ -32,7 +34,7 @@ export class DurableJobQueue {
     maxRetries?: number;
     idempotencyKey?: string;
   }): Promise<QueuedJob> {
-    const { tenantId, automationId, name, delayMinutes = 0, delayDays = 0, payload = {}, maxRetries = 3, idempotencyKey } = jobInput;
+    const { tenantId, automationId, actionType, name, delayMinutes = 0, delayDays = 0, payload = {}, maxRetries = 3, idempotencyKey } = jobInput;
 
     const scheduledDate = jobInput.runAt || new Date(Date.now() + (delayDays * 24 * 60 + delayMinutes) * 60 * 1000);
 
@@ -54,6 +56,7 @@ export class DurableJobQueue {
       id: `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       tenantId,
       automationId,
+      actionType,
       name,
       runAt: scheduledDate.toISOString(),
       status: 'PENDING',
@@ -108,9 +111,29 @@ export class DurableJobQueue {
             queueModified = true;
 
             try {
-              // Execute job action
               console.log(`[DurableQueue] Executing job ${job.id}: ${job.name} (Tenant: ${tenant.id})`);
-              
+              const { getScopedPrisma } = await import('../lib/prisma');
+              const scopedDb = getScopedPrisma(tenant.id, 'system', true);
+
+              if (job.payload?.automationId) {
+                const aut = await scopedDb.automation.findFirst({
+                  where: { id: String(job.payload.automationId), tenantId: tenant.id }
+                });
+                if (aut) {
+                  const { AutomationEngine } = await import('./automationEngine');
+                  await AutomationEngine.runPipeline(aut, job.payload.record || null, job.payload.inputs || {}, 'DURABLE_QUEUE', scopedDb);
+                }
+              } else if (job.actionType) {
+                const { resolveAction } = await import('../workflow/actions/core');
+                const handler = resolveAction(job.actionType);
+                if (handler) {
+                  await handler.execute(job.payload?.record || { tenantId: tenant.id }, job.payload?.config || job.payload || {}, {
+                    tenantId: tenant.id,
+                    db: scopedDb
+                  });
+                }
+              }
+
               job.status = 'COMPLETED';
               job.completedAt = new Date().toISOString();
               processedCount++;

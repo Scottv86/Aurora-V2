@@ -1,13 +1,49 @@
 import express from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
-import { globalPrisma } from '../lib/prisma';
+import { authorize, requireApiScope } from '../middleware/authorize';
 import { AutomationEngine } from '../services/automationEngine';
 import { WorkflowEngine } from '../services/workflowEngine';
+import { maskWorkflowNodeSecrets, preserveMaskedWorkflowSecrets } from '../lib/workflowSecurity';
 
 const router = express.Router();
+const MASK_MARKER = '••••••••';
+
+function maskAutomationRecord(aut: any) {
+  if (!aut) return aut;
+  const maskedTriggers = Array.isArray(aut.triggers)
+    ? aut.triggers.map((t: any) => {
+        if (!t || typeof t !== 'object') return t;
+        const next = { ...t };
+        if (next.secret) next.secret = MASK_MARKER;
+        if (next.config?.secret) next.config = { ...next.config, secret: MASK_MARKER };
+        return next;
+      })
+    : aut.triggers;
+  const maskedActions = Array.isArray(aut.actions) ? maskWorkflowNodeSecrets(aut.actions) : aut.actions;
+  return { ...aut, triggers: maskedTriggers, actions: maskedActions };
+}
+
+function preserveAutomationSecrets(incomingTriggers: any[], existingTriggers: any[]) {
+  if (!Array.isArray(incomingTriggers)) return incomingTriggers;
+  return incomingTriggers.map((t, idx) => {
+    const prev = Array.isArray(existingTriggers) ? existingTriggers[idx] : undefined;
+    if (!t || typeof t !== 'object') return t;
+    const next = { ...t };
+    if (next.secret === MASK_MARKER && prev?.secret) next.secret = prev.secret;
+    if (next.config?.secret === MASK_MARKER && prev?.config?.secret) {
+      next.config = { ...next.config, secret: prev.config.secret };
+    }
+    return next;
+  });
+}
+
+// ============================================================================
+// STATIC ROUTES (Quarantine, Durable Job Queue, Run Inspection & Replay)
+// Registered BEFORE /:id to prevent Express route shadowing
+// ============================================================================
 
 // GET all quarantined records
-router.get('/quarantine', async (req: TenantRequest, res) => {
+router.get('/quarantine', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -18,57 +54,79 @@ router.get('/quarantine', async (req: TenantRequest, res) => {
     res.json(records);
   } catch (err: any) {
     console.error('[AutomationRoutes] GET /quarantine Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to fetch quarantined records' });
+    res.status(500).json({ error: 'Failed to load quarantined records' });
   }
 });
 
 // DELETE a quarantined record
-router.delete('/quarantine/:id', async (req: TenantRequest, res) => {
-  try {
-    const db = req.db!;
-    const { id } = req.params;
-    await db.quarantineRecord.delete({
-      where: { id }
-    });
-    res.json({ success: true, message: 'Quarantined record deleted successfully' });
-  } catch (err: any) {
-    console.error('[AutomationRoutes] DELETE /quarantine/:id Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete quarantined record' });
-  }
-});
-
-// RELEASE a quarantined record to the standard queue
-router.post('/quarantine/:id/release', async (req: TenantRequest, res) => {
+router.delete('/quarantine/:id', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
     const { id } = req.params;
+    const existing = await db.quarantineRecord.findFirst({ where: { id, tenantId } });
+    if (!existing) return res.status(404).json({ error: 'Quarantined record not found' });
+    await db.quarantineRecord.delete({ where: { id: existing.id } });
+    res.json({ success: true, message: 'Quarantined record deleted' });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] DELETE /quarantine/:id Error:', err);
+    res.status(500).json({ error: 'Failed to delete quarantined record' });
+  }
+});
 
-    const qRecord = await db.quarantineRecord.findUnique({
-      where: { id }
+// REJECT a quarantined record (marks REJECTED without deleting audit trail)
+router.post('/quarantine/:id/reject', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const existing = await db.quarantineRecord.findFirst({ where: { id, tenantId } });
+    if (!existing) return res.status(404).json({ error: 'Quarantined record not found' });
+    const updated = await db.quarantineRecord.update({
+      where: { id: existing.id },
+      data: { status: 'REJECTED' }
+    });
+    res.json({ success: true, record: updated });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /quarantine/:id/reject Error:', err);
+    res.status(500).json({ error: 'Failed to reject quarantined record' });
+  }
+});
+
+// RELEASE a quarantined record (supports optional edited payload & double-release guard)
+router.post('/quarantine/:id/release', authorize('manage:settings'), requireApiScope('execute:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const editedPayload = req.body?.payload;
+
+    const qRecord: any = await db.quarantineRecord.findFirst({
+      where: { id, tenantId }
     });
 
     if (!qRecord) {
       return res.status(404).json({ error: 'Quarantined record not found' });
     }
+    if (qRecord.status === 'RELEASED') {
+      return res.status(409).json({ error: 'This quarantined item has already been released.' });
+    }
+
+    const effectivePayload = (editedPayload && typeof editedPayload === 'object' ? editedPayload : qRecord.payload) || {};
 
     if (qRecord.sourceChannel === 'Webhook') {
-      // Find the automation
-      const automation = await db.automation.findFirst({
-        where: { tenantId, name: qRecord.sourceName, isActive: true }
-      });
+      const automation = qRecord.automationId
+        ? await db.automation.findFirst({ where: { id: qRecord.automationId, tenantId, isActive: true } })
+        : await db.automation.findFirst({ where: { tenantId, name: qRecord.sourceName, isActive: true } });
 
       if (!automation) {
         return res.status(404).json({ error: 'Active target automation not found for webhook release' });
       }
 
-      // Trigger the pipeline
-      AutomationEngine.runPipeline(automation, null, (qRecord.payload as Record<string, any>) || {}, 'INBOUND_WEBHOOK', db).catch(err => {
+      AutomationEngine.runPipeline(automation, null, effectivePayload as Record<string, any>, 'QUARANTINE_RELEASE', db).catch(err => {
         console.error('[AutomationRoutes] Failed to run released pipeline:', err);
       });
     } else {
-      // Public Form source channel
-      // 1. Find the triage module for the tenant
       const triageModule = await db.module.findFirst({
         where: {
           tenantId,
@@ -170,29 +228,33 @@ router.post('/quarantine/:id/release', async (req: TenantRequest, res) => {
 
     // Update status of the quarantine record
     await db.quarantineRecord.update({
-      where: { id },
-      data: { status: 'RELEASED' }
+      where: { id: qRecord.id },
+      data: {
+        status: 'RELEASED',
+        ...(editedPayload && typeof editedPayload === 'object' ? { payload: editedPayload } : {})
+      }
     });
 
     res.json({ success: true, message: 'Record successfully released to queue' });
   } catch (err: any) {
     console.error('[AutomationRoutes] POST /quarantine/:id/release Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to release quarantined record' });
+    res.status(500).json({ error: 'Failed to release quarantined record' });
   }
 });
 
 // GET all automations for the tenant (and optionally module-specific)
-router.get('/', async (req: TenantRequest, res) => {
+router.get('/', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
   try {
-    const db = req.db || globalPrisma;
+    const db = req.db!;
     const moduleId = req.query.moduleId as string;
-    const tenantId = req.tenantId;
+    const tenantId = req.tenantId!;
 
-    const whereClause: any = tenantId ? { tenantId } : {};
+    const whereClause: any = { tenantId };
     if (moduleId) {
       try {
         const targetMod = await db.module.findFirst({
           where: {
+            tenantId,
             OR: [
               { id: moduleId },
               { name: { equals: moduleId, mode: 'insensitive' } }
@@ -220,118 +282,383 @@ router.get('/', async (req: TenantRequest, res) => {
       orderBy: { createdAt: 'desc' }
     });
 
-    res.json(automations);
+    res.json(automations.map(maskAutomationRecord));
   } catch (err: any) {
     console.error('[AutomationRoutes] GET / Error:', err);
-    res.status(500).json({ error: err.message || 'Unknown error' });
+    res.status(500).json({ error: 'Failed to load automations' });
+  }
+});
+
+// GET /queue - Fetch all queued and dead-letter jobs (registered before /:id)
+router.get('/queue', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const tenant = await db.tenant.findUnique({
+      where: { id: tenantId },
+      select: { workspaceSettings: true }
+    });
+    const wsSettings = (tenant?.workspaceSettings as any) || {};
+    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
+    res.json(queue);
+  } catch (err: any) {
+    console.error('[AutomationRoutes] GET /queue Error:', err);
+    res.status(500).json({ error: 'Failed to load job queue' });
+  }
+});
+
+// POST /queue/enqueue - Enqueue a durable delayed job (strictly bound to req.tenantId)
+router.post('/queue/enqueue', authorize('manage:settings'), requireApiScope('execute:automations'), async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const { DurableJobQueue } = await import('../services/durableJobQueue');
+    const { tenantId: _ignoredTenantId, ...safeBody } = req.body || {};
+    const job = await DurableJobQueue.enqueue({
+      ...safeBody,
+      tenantId
+    });
+    res.status(201).json(job);
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /queue/enqueue Error:', err);
+    res.status(500).json({ error: 'Failed to enqueue job' });
+  }
+});
+
+// POST /queue/:id/replay - Replay dead-letter job
+router.post('/queue/:id/replay', authorize('manage:settings'), requireApiScope('execute:automations'), async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const { id } = req.params;
+
+    const tenant = await db.tenant.findUnique({
+      where: { id: tenantId },
+      select: { workspaceSettings: true }
+    });
+    const wsSettings = (tenant?.workspaceSettings as any) || {};
+    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
+
+    const updatedQueue = queue.map((job: any) => {
+      if (job.id === id) {
+        return {
+          ...job,
+          ...(req.body?.payload ? { payload: req.body.payload } : {}),
+          status: 'PENDING',
+          retryCount: 0,
+          runAt: new Date().toISOString(),
+          lastError: undefined
+        };
+      }
+      return job;
+    });
+
+    await db.tenant.update({
+      where: { id: tenantId },
+      data: { workspaceSettings: { ...wsSettings, durableJobQueue: updatedQueue } }
+    });
+
+    res.json({ success: true, message: `Job ${id} re-enqueued for immediate execution` });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /queue/:id/replay Error:', err);
+    res.status(500).json({ error: 'Failed to replay job' });
+  }
+});
+
+// DELETE /queue/:id - Cancel/Delete queued job
+router.delete('/queue/:id', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
+  try {
+    const tenantId = req.tenantId!;
+    const db = req.db!;
+    const { id } = req.params;
+    const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { workspaceSettings: true } });
+    const wsSettings = (tenant?.workspaceSettings as any) || {};
+    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
+    const updatedQueue = queue.filter((job: any) => job.id !== id);
+    await db.tenant.update({
+      where: { id: tenantId },
+      data: { workspaceSettings: { ...wsSettings, durableJobQueue: updatedQueue } }
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] DELETE /queue/:id Error:', err);
+    res.status(500).json({ error: 'Failed to delete job' });
+  }
+});
+
+// GET /runs/:runId - Inspect single automation run
+router.get('/runs/:runId', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { runId } = req.params;
+    const run = await db.automationRun.findFirst({
+      where: { id: runId, tenantId },
+      include: { automation: { select: { id: true, name: true, version: true } } }
+    });
+    if (!run) return res.status(404).json({ error: 'Automation run not found' });
+    res.json(run);
+  } catch (err: any) {
+    console.error('[AutomationRoutes] GET /runs/:runId Error:', err);
+    res.status(500).json({ error: 'Failed to load automation run' });
+  }
+});
+
+// POST /runs/:runId/replay - Replay a historical run with optional edited inputData
+router.post('/runs/:runId/replay', authorize('manage:settings'), requireApiScope('execute:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { runId } = req.params;
+    const run = await db.automationRun.findFirst({
+      where: { id: runId, tenantId },
+      include: { automation: true }
+    });
+    if (!run || !run.automation) return res.status(404).json({ error: 'Automation run not found' });
+
+    const replayInputs = (req.body?.inputData && typeof req.body.inputData === 'object')
+      ? req.body.inputData
+      : ((run.inputData as Record<string, any>) || {});
+
+    let targetRecord: any = null;
+    if (run.targetRecordId) {
+      targetRecord = await db.record.findFirst({ where: { id: run.targetRecordId, tenantId } });
+    }
+
+    const result = await AutomationEngine.runPipeline(run.automation, targetRecord, replayInputs, 'REPLAY', db);
+    res.status(201).json({ success: true, result });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /runs/:runId/replay Error:', err);
+    res.status(500).json({ error: 'Failed to replay automation run' });
   }
 });
 
 // GET specific automation details
-router.get('/:id', async (req: TenantRequest, res) => {
+router.get('/:id', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
+    const tenantId = req.tenantId!;
     const { id } = req.params;
 
-    const automation = await db.automation.findUnique({
-      where: { id }
+    const automation = await db.automation.findFirst({
+      where: { id, tenantId }
     });
 
     if (!automation) {
       return res.status(404).json({ error: 'Automation not found' });
     }
 
-    res.json(automation);
+    res.json(maskAutomationRecord(automation));
   } catch (err: any) {
     console.error('[AutomationRoutes] GET /:id Error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to load automation' });
+  }
+});
+
+// GET /:id/impact - Destructive action impact awareness
+router.get('/:id/impact', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+
+    const automation = await db.automation.findFirst({ where: { id, tenantId } });
+    if (!automation) return res.status(404).json({ error: 'Automation not found' });
+
+    const recentRuns = await db.automationRun.count({
+      where: { automationId: id, tenantId }
+    }).catch(() => 0);
+
+    const workflows = await db.workflow.findMany({ where: { tenantId }, select: { id: true, name: true, nodes: true } }).catch(() => []);
+    const referencingWorkflows = workflows.filter((w: any) =>
+      Array.isArray(w.nodes) && w.nodes.some((n: any) => n?.config?.automationId === id)
+    );
+
+    res.json({
+      automationId: id,
+      automationName: automation.name,
+      recentRunCount: recentRuns,
+      referencingWorkflows: referencingWorkflows.map((w: any) => ({ id: w.id, name: w.name })),
+      hasLiveImpact: referencingWorkflows.length > 0 || recentRuns > 0
+    });
+  } catch (err: any) {
+    console.error('[AutomationRoutes] GET /:id/impact Error:', err);
+    res.status(500).json({ error: 'Failed to inspect automation impact' });
+  }
+});
+
+// POST /:id/simulate - Safe server-side dry-run for any automation
+router.post('/:id/simulate', requireApiScope('execute:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const { input = {}, automation: draftAutomation } = req.body || {};
+
+    let targetAutomation = draftAutomation;
+    if (!targetAutomation) {
+      targetAutomation = await db.automation.findFirst({ where: { id, tenantId } });
+    }
+    if (!targetAutomation) return res.status(404).json({ error: 'Automation not found' });
+
+    const result = await AutomationEngine.simulate(targetAutomation, input, db, tenantId);
+    res.json(result);
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /:id/simulate Error:', err);
+    res.status(500).json({ error: 'Failed to simulate automation' });
+  }
+});
+
+// POST /:id/publish - Snapshot version and publish automation
+router.post('/:id/publish', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db! as any;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const { notes } = req.body || {};
+
+    const existing = await db.automation.findFirst({ where: { id, tenantId } });
+    if (!existing) return res.status(404).json({ error: 'Automation not found' });
+
+    const nextVersion = (existing.version || 1) + 1;
+    const existingVersions = Array.isArray(existing.versions) ? existing.versions : [];
+    const snapshot = {
+      version: nextVersion,
+      triggers: existing.triggers || [],
+      conditions: existing.conditions || null,
+      actions: existing.actions || [],
+      notes: notes || `Published v${nextVersion}`,
+      publishedAt: new Date().toISOString(),
+      publishedBy: req.user?.name || req.user?.email || 'Admin'
+    };
+
+    const updated = await db.automation.update({
+      where: { id: existing.id },
+      data: {
+        status: 'PUBLISHED',
+        isActive: true,
+        version: nextVersion,
+        versions: [...existingVersions.slice(-19), snapshot]
+      }
+    });
+
+    res.json(maskAutomationRecord(updated));
+  } catch (err: any) {
+    console.error('[AutomationRoutes] POST /:id/publish Error:', err);
+    res.status(500).json({ error: 'Failed to publish automation' });
   }
 });
 
 // CREATE automation
-router.post('/', async (req: TenantRequest, res) => {
+router.post('/', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
   try {
-    const db = req.db!;
+    const db = req.db! as any;
     const tenantId = req.tenantId!;
-    const { name, description, moduleId, inputs, actions, triggers, isActive, conditions } = req.body;
+    const { name, description, moduleId, inputs, actions, triggers, isActive, conditions, slaConfig } = req.body;
 
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required' });
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Automation name is required' });
     }
 
     const automation = await db.automation.create({
       data: {
         tenantId,
-        name,
+        name: name.trim(),
         description: description || null,
         moduleId: moduleId || null,
         inputs: inputs || {},
         actions: actions || [],
         triggers: triggers || [],
-        isActive: isActive !== undefined ? isActive : true,
-        conditions: conditions || null
+        isActive: isActive !== undefined ? Boolean(isActive) : true,
+        conditions: conditions || null,
+        slaConfig: slaConfig || undefined,
+        version: 1,
+        versions: [{
+          version: 1,
+          triggers: triggers || [],
+          conditions: conditions || null,
+          actions: actions || [],
+          notes: 'Initial version',
+          publishedAt: new Date().toISOString(),
+          publishedBy: req.user?.name || req.user?.email || 'Admin'
+        }]
       }
     });
 
-    res.json(automation);
+    res.status(201).json(maskAutomationRecord(automation));
   } catch (err: any) {
     console.error('[AutomationRoutes] POST / Error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to create automation' });
   }
 });
 
 // UPDATE automation
-router.put('/:id', async (req: TenantRequest, res) => {
+router.put('/:id', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
   try {
-    const db = req.db!;
+    const db = req.db! as any;
+    const tenantId = req.tenantId!;
     const { id } = req.params;
-    const { name, description, inputs, actions, triggers, isActive, conditions } = req.body;
+    const { name, description, moduleId, inputs, actions, triggers, isActive, conditions, status, slaConfig } = req.body;
+
+    const existing = await db.automation.findFirst({ where: { id, tenantId } });
+    if (!existing) return res.status(404).json({ error: 'Automation not found' });
+
+    const mergedTriggers = triggers !== undefined
+      ? preserveAutomationSecrets(triggers, (existing.triggers as any[]) || [])
+      : existing.triggers;
+    const mergedActions = actions !== undefined
+      ? preserveMaskedWorkflowSecrets(actions, (existing.actions as any[]) || [])
+      : existing.actions;
 
     const automation = await db.automation.update({
-      where: { id },
+      where: { id: existing.id },
       data: {
-        name,
-        description,
-        inputs: inputs !== undefined ? inputs : undefined,
-        actions: actions !== undefined ? actions : undefined,
-        triggers: triggers !== undefined ? triggers : undefined,
-        isActive: isActive !== undefined ? isActive : undefined,
-        conditions: conditions !== undefined ? conditions : undefined
+        name: (name && typeof name === 'string' && name.trim()) ? name.trim() : existing.name,
+        description: description !== undefined ? description : existing.description,
+        moduleId: moduleId !== undefined ? (moduleId || null) : existing.moduleId,
+        inputs: inputs !== undefined ? inputs : existing.inputs,
+        actions: mergedActions,
+        triggers: mergedTriggers,
+        isActive: isActive !== undefined ? Boolean(isActive) : existing.isActive,
+        conditions: conditions !== undefined ? conditions : existing.conditions,
+        status: status !== undefined ? status : existing.status,
+        slaConfig: slaConfig !== undefined ? slaConfig : existing.slaConfig,
       }
     });
 
-    res.json(automation);
+    res.json(maskAutomationRecord(automation));
   } catch (err: any) {
     console.error('[AutomationRoutes] PUT /:id Error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to update automation' });
   }
 });
 
 // DELETE automation
-router.delete('/:id', async (req: TenantRequest, res) => {
+router.delete('/:id', authorize('manage:settings'), requireApiScope('write:automations'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
+    const tenantId = req.tenantId!;
     const { id } = req.params;
 
-    await db.automation.delete({
-      where: { id }
-    });
+    const existing = await db.automation.findFirst({ where: { id, tenantId } });
+    if (!existing) return res.status(404).json({ error: 'Automation not found' });
 
+    await db.automation.delete({ where: { id: existing.id } });
     res.json({ success: true });
   } catch (err: any) {
     console.error('[AutomationRoutes] DELETE /:id Error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to delete automation' });
   }
 });
 
 // GET run logs for automation
-router.get('/:id/runs', async (req: TenantRequest, res) => {
+router.get('/:id/runs', requireApiScope('read:automations'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
+    const tenantId = req.tenantId!;
     const { id } = req.params;
 
     const runs = await db.automationRun.findMany({
-      where: { automationId: id },
+      where: { automationId: id, tenantId },
       orderBy: { startedAt: 'desc' },
       take: 50 // Limit to last 50 runs for performance
     });
@@ -472,7 +799,7 @@ router.post('/run-triage', async (req: TenantRequest, res) => {
     });
   } catch (err: any) {
     console.error('[AutomationRoutes] POST /run-triage Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to process triage queue' });
+    res.status(500).json({ error: 'Failed to process triage queue' });
   }
 });
 
@@ -658,118 +985,8 @@ router.get('/runs/record/:recordId', async (req: TenantRequest, res) => {
 
     res.json(runs);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /queue - Fetch all queued and dead-letter jobs
-router.get('/queue', async (req: TenantRequest, res) => {
-  try {
-    const tenantId = req.tenantId!;
-    const db = req.db || globalPrisma;
-
-    const tenant = await db.tenant.findUnique({
-      where: { id: tenantId },
-      select: { workspaceSettings: true }
-    });
-
-    const wsSettings = (tenant?.workspaceSettings as any) || {};
-    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
-
-    res.json(queue);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// POST /queue/enqueue - Enqueue a durable delayed job
-router.post('/queue/enqueue', async (req: TenantRequest, res) => {
-  try {
-    const tenantId = req.tenantId!;
-    const { DurableJobQueue } = await import('../services/durableJobQueue');
-    const job = await DurableJobQueue.enqueue({
-      tenantId,
-      ...req.body
-    });
-    res.status(201).json(job);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// POST /queue/:id/replay - Replay dead-letter job
-router.post('/queue/:id/replay', async (req: TenantRequest, res) => {
-  try {
-    const tenantId = req.tenantId!;
-    const db = req.db || globalPrisma;
-    const { id } = req.params;
-
-    const tenant = await db.tenant.findUnique({
-      where: { id: tenantId },
-      select: { workspaceSettings: true }
-    });
-
-    const wsSettings = (tenant?.workspaceSettings as any) || {};
-    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
-
-    const updatedQueue = queue.map((job: any) => {
-      if (job.id === id) {
-        return {
-          ...job,
-          status: 'PENDING',
-          retryCount: 0,
-          runAt: new Date().toISOString(),
-          lastError: undefined
-        };
-      }
-      return job;
-    });
-
-    await db.tenant.update({
-      where: { id: tenantId },
-      data: {
-        workspaceSettings: {
-          ...wsSettings,
-          durableJobQueue: updatedQueue
-        }
-      }
-    });
-
-    res.json({ success: true, message: `Job ${id} re-enqueued for immediate execution` });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// DELETE /queue/:id - Cancel/Delete queued job
-router.delete('/queue/:id', async (req: TenantRequest, res) => {
-  try {
-    const tenantId = req.tenantId!;
-    const db = req.db || globalPrisma;
-    const { id } = req.params;
-
-    const tenant = await db.tenant.findUnique({
-      where: { id: tenantId },
-      select: { workspaceSettings: true }
-    });
-
-    const wsSettings = (tenant?.workspaceSettings as any) || {};
-    const queue = Array.isArray(wsSettings.durableJobQueue) ? wsSettings.durableJobQueue : [];
-    const updatedQueue = queue.filter((job: any) => job.id !== id);
-
-    await db.tenant.update({
-      where: { id: tenantId },
-      data: {
-        workspaceSettings: {
-          ...wsSettings,
-          durableJobQueue: updatedQueue
-        }
-      }
-    });
-
-    res.json({ success: true });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[AutomationRoutes] GET /runs/record/:recordId Error:', err);
+    res.status(500).json({ error: 'Failed to load record runs' });
   }
 });
 

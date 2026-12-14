@@ -11,6 +11,8 @@ import {
   Plus,
   AlertCircle,
   GripVertical,
+  UserCheck,
+  Code2,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { WorkflowNodeType, WorkflowSubstep } from '../../../types/platform';
@@ -19,9 +21,11 @@ import { getActionSummary, resolveActionDefinition } from '../../../lib/actionLi
 const iconMap: Record<WorkflowNodeType, any> = {
   START: Play,
   STATUS: Activity,
+  APPROVAL: UserCheck,
   DECISION: GitFork,
   ACTION: Zap,
   DELAY: Clock,
+  CODE_TRANSFORM: Code2,
   END: CircleDot,
   ZONE: Layers,
 };
@@ -32,7 +36,7 @@ function getNodeSummary(data: any): { text: string; needsConfig?: boolean } | nu
 
   if (type === 'START') {
     const substeps = (data.substeps as WorkflowSubstep[]) || [];
-    if (substeps.length > 0) return { text: `Entry · ${substeps.length} subtask${substeps.length === 1 ? '' : 's'}` };
+    if (substeps.length > 0) return { text: `Trigger · ${substeps.length} checklist item${substeps.length === 1 ? '' : 's'}` };
     return { text: data.stageDescription || 'Starts when record triggers workflow' };
   }
 
@@ -41,11 +45,25 @@ function getNodeSummary(data: any): { text: string; needsConfig?: boolean } | nu
     if (substeps.length > 0) {
       const reqCount = substeps.filter((s) => s.required !== false).length;
       return {
-        text: `${substeps.length} subtask${substeps.length === 1 ? '' : 's'}${reqCount > 0 ? ` · ${reqCount} required` : ''}`,
+        text: `${substeps.length} checklist item${substeps.length === 1 ? '' : 's'}${reqCount > 0 ? ` · ${reqCount} required` : ''}`,
       };
     }
     if (data.stageDescription) return { text: data.stageDescription };
-    return { text: data.isStage !== false ? 'Visible in stage ribbon' : 'Internal status step' };
+    return { text: data.isStage !== false ? 'Visible in stage bar' : 'Internal status step' };
+  }
+
+  if (type === 'APPROVAL') {
+    const approver = config.approverRole || config.approverUserId || 'Any Approver';
+    const sla = config.slaHours ? ` · SLA ${config.slaHours}h` : '';
+    const quorum = Number(config.quorumRequired) > 1 ? ` · ${config.quorumRequired} approvals` : '';
+    return { text: `${approver}${quorum}${sla}` };
+  }
+
+  if (type === 'CODE_TRANSFORM') {
+    return {
+      text: config.code ? 'Custom JS transform' : 'Write transformation logic',
+      needsConfig: !config.code,
+    };
   }
 
   if (type === 'DECISION') {
@@ -94,11 +112,11 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
   }
 
   const accentColor =
-    nodeType === 'START'
+    nodeType === 'START' || nodeType === 'STATUS'
       ? 'indigo'
-      : nodeType === 'STATUS'
-        ? 'indigo'
-        : nodeType === 'DECISION'
+      : nodeType === 'APPROVAL'
+        ? 'violet'
+        : nodeType === 'DECISION' || nodeType === 'CODE_TRANSFORM'
           ? 'amber'
           : nodeType === 'ACTION'
             ? 'emerald'
@@ -110,6 +128,7 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
 
   const accentHexMap = {
     indigo: '#6366f1',
+    violet: '#8b5cf6',
     amber: '#f59e0b',
     emerald: '#10b981',
     zinc: '#71717a',
@@ -125,17 +144,27 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
         ? 'Trigger'
         : nodeType === 'STATUS'
           ? 'Stage'
-          : nodeType === 'DECISION'
-            ? 'Decision'
-            : nodeType === 'DELAY'
-              ? 'Wait / SLA'
-              : nodeType === 'END'
-                ? 'Exit'
-                : nodeType;
+          : nodeType === 'APPROVAL'
+            ? 'Approval'
+            : nodeType === 'DECISION'
+              ? 'Decision'
+              : nodeType === 'DELAY'
+                ? 'Wait / SLA'
+                : nodeType === 'CODE_TRANSFORM'
+                  ? 'Transform'
+                  : nodeType === 'END'
+                    ? 'End'
+                    : nodeType;
 
-  const canBranch = !data.readOnly && (nodeType === 'DECISION' || nodeType === 'STATUS');
+  const canBranch = !data.readOnly && (nodeType === 'DECISION' || nodeType === 'STATUS' || nodeType === 'APPROVAL');
   const showLeafAdd = !data.readOnly && data.isLeaf && nodeType !== 'END';
   const isDropTarget = Boolean(data.isDropTarget);
+  const slaBadgeText =
+    nodeType === 'APPROVAL' && data.config?.slaHours
+      ? `SLA ${data.config.slaHours}h`
+      : nodeType === 'DELAY' && data.config?.isSla
+        ? `SLA ${data.config.duration ?? 24}${String(data.config.unit || 'h')[0]}`
+        : null;
 
   return (
     <div className="group relative w-[280px] select-none">
@@ -150,6 +179,8 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
           data.isActive &&
             'ring-2 ring-emerald-500 border-emerald-500/60 shadow-[0_0_20px_rgba(16,185,129,0.18)]',
           data.testStatus === 'passed' && 'ring-2 ring-emerald-500 border-emerald-500/60',
+          data.testStatus === 'simulated_write' && 'ring-2 ring-amber-500 border-amber-500/60',
+          data.testStatus === 'waiting' && 'ring-2 ring-violet-500 border-violet-500/60',
           data.testStatus === 'failed' && 'ring-2 ring-rose-500 border-rose-500/60'
         )}
       >
@@ -158,6 +189,13 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
           className="absolute left-0 top-3 bottom-3 w-1 rounded-r-full"
           style={{ backgroundColor: data.isActive ? '#10b981' : accentHex }}
         />
+
+        {/* SLA Countdown Badge */}
+        {slaBadgeText && !data.testStatus && (
+          <div className="absolute -top-2.5 left-4 px-2 py-0.5 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-[9px] font-semibold rounded-full shadow-xs z-20">
+            {slaBadgeText}
+          </div>
+        )}
 
         {/* Status / Test Pills */}
         {data.isActive && (
@@ -168,6 +206,16 @@ export const CustomWorkflowNode = ({ data, id, selected }: any) => {
         {!data.isActive && data.testStatus === 'passed' && (
           <div className="absolute -top-2.5 right-3 px-2 py-0.5 bg-emerald-500 text-white text-[9px] font-semibold rounded-full shadow-xs z-20">
             Passed
+          </div>
+        )}
+        {!data.isActive && data.testStatus === 'simulated_write' && (
+          <div className="absolute -top-2.5 right-3 px-2 py-0.5 bg-amber-500 text-white text-[9px] font-semibold rounded-full shadow-xs z-20">
+            Dry Run · Mock Write
+          </div>
+        )}
+        {!data.isActive && data.testStatus === 'waiting' && (
+          <div className="absolute -top-2.5 right-3 px-2 py-0.5 bg-violet-600 text-white text-[9px] font-semibold rounded-full shadow-xs z-20">
+            Paused
           </div>
         )}
         {!data.isActive && data.testStatus === 'failed' && (

@@ -23,6 +23,7 @@ const userHasSearchAccess = (user: any, allowedRoleIds: any): boolean => {
     user?.role,
     user?.permissionGroupId,
     user?.permissionGroupName,
+    ...(Array.isArray(user?.permissionGroupIds) ? user.permissionGroupIds : []),
   ]
     .filter(Boolean)
     .map((v: any) => String(v).toLowerCase());

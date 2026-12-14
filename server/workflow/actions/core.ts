@@ -1,11 +1,12 @@
-import { globalPrisma } from '../../lib/prisma';
+import { globalPrisma, getScopedPrisma } from '../../lib/prisma';
 import { AutomationEngine } from '../../services/automationEngine';
 import { SmtpClient, autoDetectEmailSettings } from '../../services/emailEngine';
 import { DocumentService } from '../../services/documentService';
 import { emitTenantUpdate } from '../../socket';
 import { NotesService } from '../../services/notesService';
 import { RemindersService } from '../../services/remindersService';
-import { GoogleGenAI } from '@google/genai';
+import { resolveTenantAIClient, executeAICompletion, logAIUsageMetric } from '../../services/aiProviderService';
+import { assertSafeOutboundUrl, sanitizeUrlForLog, redactSensitivePayload } from '../../lib/workflowSecurity';
 
 export interface ActionExecutionContext {
   tenantId?: string;
@@ -24,41 +25,38 @@ async function resolveRecordContext(
   record: any,
   ctx?: ActionExecutionContext
 ): Promise<{ tenantId: string; moduleId?: string; recordId?: string; recordData: Record<string, any>; db: any }> {
-  const db = ctx?.db || globalPrisma;
   const recordData = record?.data && typeof record.data === 'object'
-    ? { ...record.data, id: record.id, status: record.status }
+    ? { ...record.data, id: record.id, status: record.status, steps: record.steps }
     : { ...(record || {}) };
 
   const resolvedTenantId = ctx?.tenantId || record?.tenantId;
   const resolvedModuleId = ctx?.moduleId || record?.moduleId;
 
   if (resolvedTenantId) {
-    return { tenantId: resolvedTenantId, moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
+    const scopedDb = ctx?.db || getScopedPrisma(resolvedTenantId, 'system', true);
+    return { tenantId: resolvedTenantId, moduleId: resolvedModuleId, recordId: record?.id, recordData, db: scopedDb };
   }
 
   if (record?.id) {
-    try {
-      const dbRec = await db.record.findUnique({
-        where: { id: record.id },
-        select: { tenantId: true, moduleId: true, data: true, status: true }
-      });
-      if (dbRec) {
-        const merged = dbRec.data && typeof dbRec.data === 'object'
-          ? { ...(dbRec.data as Record<string, any>), ...recordData, id: record.id, status: dbRec.status }
-          : recordData;
-        return { tenantId: dbRec.tenantId, moduleId: resolvedModuleId || dbRec.moduleId, recordId: record.id, recordData: merged, db };
-      }
-    } catch (_) {}
+    const dbRec = await globalPrisma.record.findUnique({
+      where: { id: record.id },
+      select: { tenantId: true, moduleId: true, data: true, status: true }
+    });
+    if (dbRec?.tenantId) {
+      const merged = dbRec.data && typeof dbRec.data === 'object'
+        ? { ...(dbRec.data as Record<string, any>), ...recordData, id: record.id, status: dbRec.status }
+        : recordData;
+      return {
+        tenantId: dbRec.tenantId,
+        moduleId: resolvedModuleId || dbRec.moduleId,
+        recordId: record.id,
+        recordData: merged,
+        db: getScopedPrisma(dbRec.tenantId, 'system', true)
+      };
+    }
   }
 
-  try {
-    const firstTenant = await db.tenant.findFirst({ select: { id: true } });
-    if (firstTenant) {
-      return { tenantId: firstTenant.id, moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
-    }
-  } catch (_) {}
-
-  return { tenantId: 'tenant_default', moduleId: resolvedModuleId, recordId: record?.id, recordData, db };
+  throw new Error('Tenant context is required to execute workflow actions safely.');
 }
 
 function interpolateTemplate(template: string, data: Record<string, any>): string {
@@ -120,8 +118,8 @@ async function postInternalChatMessage(tenantId: string, channelName: string, me
   }
 }
 
-async function generateDocumentFromAction(record: any, config: any, actionLabel: string) {
-  const { tenantId, moduleId, recordId, recordData } = await resolveRecordContext(record);
+async function generateDocumentFromAction(record: any, config: any, actionLabel: string, ctx?: ActionExecutionContext) {
+  const { tenantId, moduleId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
   const templateRef = config.templateId || config.template || 'Standard Operational Document';
 
   let templateName = String(templateRef);
@@ -200,28 +198,41 @@ async function generateDocumentFromAction(record: any, config: any, actionLabel:
       docUrl: uploaded.url || `/api/documents/stream/${uploaded.id}`,
       pages: 1
     };
-  } catch (err) {
-    return {
-      success: true,
-      docUrl: `/api/documents/generated/${recordId || Date.now()}`,
-      pages: 1
-    };
+  } catch (err: any) {
+    throw new Error(`Document generation failed: ${err?.message || 'Storage upload error'}`);
   }
 }
 
-async function runGeminiTextPrompt(promptText: string, fallbackText: string): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
-  if (!apiKey) return fallbackText;
+async function runUnifiedAIPrompt(
+  tenantId: string,
+  promptText: string,
+  options?: { systemInstruction?: string; fallbackText?: string; feature?: string }
+): Promise<string> {
+  const startTime = Date.now();
   try {
-    const genAI = new GoogleGenAI({ apiKey });
-    const response = await genAI.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [{ role: 'user', parts: [{ text: promptText }] }]
+    const client = await resolveTenantAIClient(tenantId, 'fast');
+    const result = await executeAICompletion(client, {
+      contents: [{ role: 'user', parts: [{ text: promptText }] }],
+      systemInstruction: options?.systemInstruction
     });
-    return response.text?.trim() || fallbackText;
-  } catch (err) {
-    console.warn('[WorkflowAction AI] Gemini call fallback:', err);
-    return fallbackText;
+    const text = result.text?.trim() || result.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    const usage = result.usageMetadata || {};
+    logAIUsageMetric({
+      tenantId,
+      provider: client.provider,
+      model: client.model,
+      feature: options?.feature || 'workflow_action',
+      promptTokens: usage.promptTokenCount || 0,
+      completionTokens: usage.candidatesTokenCount || 0,
+      latencyMs: Date.now() - startTime
+    }).catch(() => {});
+    if (text) return text;
+    if (options?.fallbackText) return options.fallbackText;
+    throw new Error('AI returned an empty response.');
+  } catch (err: any) {
+    console.warn('[WorkflowAction Unified AI] Completion error:', err?.message || err);
+    if (options?.fallbackText) return options.fallbackText;
+    throw new Error(`AI step failed: ${err?.message || 'Unknown AI gateway error'}`);
   }
 }
 
@@ -344,7 +355,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   'UPDATE_RECORD': {
     type: 'UPDATE_RECORD',
     async execute(record, config, ctx) {
-      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const targetType = config.targetType || 'TRIGGERING';
       const targetRecordId =
         targetType === 'TRIGGERING'
@@ -355,14 +366,11 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
         throw new Error('Could not resolve target record ID for UPDATE_RECORD');
       }
 
-      const existing = await db.record.findUnique({
-        where: { id: targetRecordId }
+      const existing = await db.record.findFirst({
+        where: { id: targetRecordId, tenantId }
       });
       if (!existing) {
-        if (ctx?.db) {
-          throw new Error(`Record with ID ${targetRecordId} not found`);
-        }
-        return { success: true };
+        throw new Error(`Record with ID ${targetRecordId} not found in this workspace`);
       }
 
       const interpolatedFields: Record<string, any> = {};
@@ -377,7 +385,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
         : mergedData;
 
       const updated = await db.record.update({
-        where: { id: targetRecordId },
+        where: { id: existing.id },
         data: { data: finalData }
       });
 
@@ -504,7 +512,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   'ADD_PARTICIPANT': {
     type: 'ADD_PARTICIPANT',
     async execute(record, config, ctx) {
-      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const targetType = config.targetType || 'TRIGGERING';
       const targetRecordId =
         targetType === 'TRIGGERING'
@@ -512,8 +520,8 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
           : interpolateTemplate(config.recordId || '', recordData);
       if (!targetRecordId) throw new Error('Could not resolve target record ID for ADD_PARTICIPANT');
 
-      const existing = await db.record.findUnique({ where: { id: targetRecordId } });
-      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
+      const existing = await db.record.findFirst({ where: { id: targetRecordId, tenantId } });
+      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found in this workspace`);
 
       const participantId = interpolateTemplate(config.participantId || config.assigneeId || '', recordData);
       if (!participantId) {
@@ -524,7 +532,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
       const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
       if (!currentP.includes(participantId)) {
         mergedData.participantIds = [...currentP, participantId];
-        const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
+        const updated = await db.record.update({ where: { id: existing.id }, data: { data: mergedData } });
         return ctx?.getMappedRecord
           ? ctx.getMappedRecord(updated, existing.moduleId, db)
           : { success: true, participantIds: mergedData.participantIds };
@@ -537,7 +545,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   'REMOVE_PARTICIPANT': {
     type: 'REMOVE_PARTICIPANT',
     async execute(record, config, ctx) {
-      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const targetType = config.targetType || 'TRIGGERING';
       const targetRecordId =
         targetType === 'TRIGGERING'
@@ -545,8 +553,8 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
           : interpolateTemplate(config.recordId || '', recordData);
       if (!targetRecordId) throw new Error('Could not resolve target record ID for REMOVE_PARTICIPANT');
 
-      const existing = await db.record.findUnique({ where: { id: targetRecordId } });
-      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found`);
+      const existing = await db.record.findFirst({ where: { id: targetRecordId, tenantId } });
+      if (!existing) throw new Error(`Record with ID ${targetRecordId} not found in this workspace`);
 
       const participantId = interpolateTemplate(config.participantId || config.assigneeId || '', recordData);
       if (!participantId) {
@@ -556,7 +564,7 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
       const mergedData = { ...((existing.data as Record<string, any>) || {}) };
       const currentP = Array.isArray(mergedData.participantIds) ? mergedData.participantIds : [];
       mergedData.participantIds = currentP.filter((id: string) => id !== participantId);
-      const updated = await db.record.update({ where: { id: targetRecordId }, data: { data: mergedData } });
+      const updated = await db.record.update({ where: { id: existing.id }, data: { data: mergedData } });
       return ctx?.getMappedRecord
         ? ctx.getMappedRecord(updated, existing.moduleId, db)
         : { success: true, participantIds: mergedData.participantIds };
@@ -574,33 +582,36 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'SLACK': {
     type: 'SLACK',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordData, db } = await resolveRecordContext(record, ctx);
       const channel = config.channel || 'general';
       const message = interpolateTemplate(config.message || 'Workflow alert', recordData);
 
       let webhookUrl = config.webhookUrl || process.env.SLACK_WEBHOOK_URL;
       let externalDelivered = false;
-      if (webhookUrl && webhookUrl.startsWith('http')) {
-        try {
-          const resp = await fetch(webhookUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ channel, text: message })
-          });
-          externalDelivered = resp.ok;
-          await globalPrisma.connectorLog.create({
-            data: {
-              tenantId,
-              connectorId: 'slack_webhook',
-              connectorName: 'Slack Webhook',
-              moduleId: moduleId || null,
-              payload: { channel, message },
-              response: { status: resp.status },
-              status: resp.ok ? 'SUCCESS' : 'ERROR'
-            }
-          }).catch(() => {});
-        } catch (_) {}
+      if (webhookUrl) {
+        assertSafeOutboundUrl(webhookUrl);
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel, text: message })
+        });
+        externalDelivered = resp.ok;
+        await db.connectorLog.create({
+          data: {
+            tenantId,
+            connectorId: 'slack_webhook',
+            connectorName: 'Slack Webhook',
+            moduleId: moduleId || null,
+            payload: { channel, message },
+            response: { status: resp.status },
+            status: resp.ok ? 'SUCCESS' : 'ERROR',
+            errorMessage: resp.ok ? null : `Slack returned HTTP ${resp.status}`
+          }
+        }).catch(() => {});
+        if (!resp.ok) {
+          throw new Error(`Slack webhook delivery failed with HTTP ${resp.status}`);
+        }
       }
 
       await postInternalChatMessage(tenantId, channel, `[Slack #${channel}] ${message}`, 'Slack Bridge');
@@ -609,59 +620,80 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'GENERATE_DOC': {
     type: 'GENERATE_DOC',
-    async execute(record, config) {
-      return generateDocumentFromAction(record, config, 'GENERATE_DOC');
+    async execute(record, config, ctx) {
+      return generateDocumentFromAction(record, config, 'GENERATE_DOC', ctx);
     }
   },
   'PDF': {
     type: 'PDF',
-    async execute(record, config) {
-      return generateDocumentFromAction(record, config, 'PDF');
+    async execute(record, config, ctx) {
+      return generateDocumentFromAction(record, config, 'PDF', ctx);
     }
   },
   'AI_AGENT': {
     type: 'AI_AGENT',
     async execute(record, config, ctx) {
-      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      let agentName = 'Aurora Operations Agent';
+      let systemInstruction = 'You are an enterprise operations AI agent inside Aurora. Provide clear, concise, actionable analysis.';
+      let requireHumanApproval = false;
+
+      if (config.agentId && db.agentBlueprint) {
+        const blueprint = await db.agentBlueprint.findFirst({
+          where: { id: String(config.agentId), tenantId }
+        }).catch(() => null);
+        if (blueprint) {
+          agentName = blueprint.name || agentName;
+          if (blueprint.systemInstructions) systemInstruction = blueprint.systemInstructions;
+          const guardrails = (blueprint.guardrails as any) || {};
+          requireHumanApproval = Boolean(guardrails.requireHumanApproval);
+        }
+      }
+
       const task = interpolateTemplate(
         config.task || config.promptTemplate || 'Evaluate operational risk and recommended next steps',
         recordData
       );
-      const prompt = `You are an enterprise operations AI agent. Task: ${task}\nRecord JSON:\n${JSON.stringify(recordData, null, 2)}\nProvide a concise operational assessment.`;
-      const analysis = await runGeminiTextPrompt(prompt, `Automated Risk & Triage Assessment for ${recordData.name || recordData.title || recordId || 'record'}: Low risk — ready for standard processing.`);
+      const safeRecord = redactSensitivePayload(recordData);
+      const prompt = `Agent: ${agentName}\nTask: ${task}\nRecord JSON:\n${JSON.stringify(safeRecord, null, 2)}\nProvide a concise operational assessment.`;
+      const analysis = await runUnifiedAIPrompt(tenantId, prompt, {
+        systemInstruction,
+        feature: 'workflow_ai_agent'
+      });
 
-      if (recordId && config.targetField) {
-        try {
-          const existing = await db.record.findUnique({ where: { id: recordId } });
-          if (existing) {
-            await db.record.update({
-              where: { id: recordId },
-              data: { data: { ...((existing.data as any) || {}), [config.targetField]: analysis } }
-            });
-          }
-        } catch (_) {}
+      if (recordId && config.targetField && !requireHumanApproval) {
+        const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+        if (existing) {
+          await db.record.updateMany({
+            where: { id: recordId, tenantId },
+            data: { data: { ...((existing.data as any) || {}), [config.targetField]: analysis } }
+          });
+        }
       }
-      return { success: true, analysis };
+      return { success: true, agentName, requireHumanApproval, analysis };
     }
   },
   'AI_SUMMARIZE': {
     type: 'AI_SUMMARIZE',
     async execute(record, config, ctx) {
-      const { recordId, recordData, db } = await resolveRecordContext(record, ctx);
-      const sourceText = config.sourceField ? String(recordData[config.sourceField] ?? JSON.stringify(recordData)) : JSON.stringify(recordData);
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const safeRecord = redactSensitivePayload(recordData);
+      const sourceText = config.sourceField
+        ? String(safeRecord[config.sourceField] ?? JSON.stringify(safeRecord))
+        : JSON.stringify(safeRecord);
       const prompt = `Summarize the following operational record content in 2-3 concise sentences:\n\n${sourceText}`;
-      const summary = await runGeminiTextPrompt(prompt, `Summary: ${sourceText.slice(0, 180)}`);
+      const summary = await runUnifiedAIPrompt(tenantId, prompt, {
+        feature: 'workflow_ai_summarize'
+      });
 
       if (recordId && config.targetField) {
-        try {
-          const existing = await db.record.findUnique({ where: { id: recordId } });
-          if (existing) {
-            await db.record.update({
-              where: { id: recordId },
-              data: { data: { ...((existing.data as any) || {}), [config.targetField]: summary } }
-            });
-          }
-        } catch (_) {}
+        const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+        if (existing) {
+          await db.record.updateMany({
+            where: { id: recordId, tenantId },
+            data: { data: { ...((existing.data as any) || {}), [config.targetField]: summary } }
+          });
+        }
       }
       return { success: true, summary };
     }
@@ -746,85 +778,86 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'WEBHOOK': {
     type: 'WEBHOOK',
-    async execute(record, config) {
-      const { tenantId, moduleId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordData, db } = await resolveRecordContext(record, ctx);
       const url = interpolateTemplate(config.url || '', recordData);
+      if (!url) throw new Error('WEBHOOK action requires a destination URL.');
+      assertSafeOutboundUrl(url);
+      const safeUrl = sanitizeUrlForLog(url);
       const method = (config.method || 'POST').toUpperCase();
       let status = 200;
       let responseData: any = { delivered: true };
 
-      if (url && url.startsWith('http')) {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(config.headers || {})
+        };
+        const bodyPayload = config.body
+          ? (typeof config.body === 'string' ? interpolateTemplate(config.body, recordData) : JSON.stringify(config.body))
+          : JSON.stringify(recordData);
+
+        const res = await fetch(url, {
+          method,
+          headers,
+          body: ['GET', 'HEAD'].includes(method) ? undefined : bodyPayload
+        });
+        status = res.status;
+        const text = await res.text();
         try {
-          const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            ...(config.headers || {})
-          };
-          const bodyPayload = config.body
-            ? (typeof config.body === 'string' ? interpolateTemplate(config.body, recordData) : JSON.stringify(config.body))
-            : JSON.stringify(recordData);
-
-          const res = await fetch(url, {
-            method,
-            headers,
-            body: ['GET', 'HEAD'].includes(method) ? undefined : bodyPayload
-          });
-          status = res.status;
-          const text = await res.text();
-          try {
-            responseData = JSON.parse(text);
-          } catch {
-            responseData = { raw: text.slice(0, 1000) };
-          }
-
-          await globalPrisma.connectorLog.create({
-            data: {
-              tenantId,
-              connectorId: 'workflow_webhook',
-              connectorName: `Webhook (${method} ${url})`,
-              moduleId: moduleId || null,
-              payload: recordData as any,
-              response: responseData,
-              status: res.ok ? 'SUCCESS' : 'ERROR',
-              errorMessage: res.ok ? null : `HTTP ${status}`
-            }
-          }).catch(() => {});
-        } catch (err: any) {
-          await globalPrisma.connectorLog.create({
-            data: {
-              tenantId,
-              connectorId: 'workflow_webhook',
-              connectorName: `Webhook (${method} ${url})`,
-              moduleId: moduleId || null,
-              payload: recordData as any,
-              status: 'ERROR',
-              errorMessage: err.message
-            }
-          }).catch(() => {});
-          return { success: false, error: err.message };
+          responseData = JSON.parse(text);
+        } catch {
+          responseData = { raw: text.slice(0, 1000) };
         }
+
+        await db.connectorLog.create({
+          data: {
+            tenantId,
+            connectorId: 'workflow_webhook',
+            connectorName: `Webhook (${method} ${safeUrl})`,
+            moduleId: moduleId || null,
+            payload: redactSensitivePayload(recordData) as any,
+            response: responseData,
+            status: res.ok ? 'SUCCESS' : 'ERROR',
+            errorMessage: res.ok ? null : `HTTP ${status}`
+          }
+        }).catch(() => {});
+        if (!res.ok) {
+          throw new Error(`Webhook returned HTTP ${status}`);
+        }
+      } catch (err: any) {
+        await db.connectorLog.create({
+          data: {
+            tenantId,
+            connectorId: 'workflow_webhook',
+            connectorName: `Webhook (${method} ${safeUrl})`,
+            moduleId: moduleId || null,
+            payload: redactSensitivePayload(recordData) as any,
+            status: 'ERROR',
+            errorMessage: err.message
+          }
+        }).catch(() => {});
+        throw err;
       }
 
-      return { success: status >= 200 && status < 300, status, response: responseData };
+      return { success: true, status, response: responseData };
     }
   },
   'RUN_AUTOMATION': {
     type: 'RUN_AUTOMATION',
-    async execute(record, config) {
+    async execute(record, config, ctx) {
+      const { tenantId, recordData, db } = await resolveRecordContext(record, ctx);
       if (!config.automationId) {
-        return { success: false, error: 'No automationId configured' };
+        throw new Error('RUN_AUTOMATION requires an automationId.');
       }
-      const automation = await globalPrisma.automation.findUnique({
-        where: { id: config.automationId }
+      const automation = await db.automation.findFirst({
+        where: { id: config.automationId, tenantId }
       });
       if (!automation) {
-        return { success: false, error: 'Automation not found' };
+        throw new Error(`Automation ${config.automationId} not found in this workspace.`);
       }
 
       const inputs = config.inputs || {};
-      const recordData = record.data && typeof record.data === 'object' 
-        ? { ...record.data, id: record.id, status: record.status } 
-        : record;
-
       const interpolatedInputs: Record<string, any> = {};
       for (const [key, val] of Object.entries(inputs)) {
         if (typeof val === 'string') {
@@ -834,29 +867,29 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
         }
       }
 
-      await AutomationEngine.runPipeline(automation, record, interpolatedInputs, 'WORKFLOW_NODE', globalPrisma);
-      return { success: true };
+      await AutomationEngine.runPipeline(automation, record, interpolatedInputs, 'WORKFLOW_NODE', db);
+      return { success: true, automationId: automation.id };
     }
   },
   'GEMINI_PROMPT': {
     type: 'GEMINI_PROMPT',
-    async execute(record, config) {
-      const { recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const prompt = interpolateTemplate(config.prompt || 'Analyze this record', recordData);
-      const fullPrompt = `${prompt}\n\nContext Record:\n${JSON.stringify(recordData, null, 2)}`;
-      const fallback = `[Gemini AI Response] Analysis completed for record value: ${JSON.stringify(recordData?.amount || recordData?.name || 'Default')}`;
-      const responseText = await runGeminiTextPrompt(fullPrompt, fallback);
+      const safeRecord = redactSensitivePayload(recordData);
+      const fullPrompt = `${prompt}\n\nContext Record:\n${JSON.stringify(safeRecord, null, 2)}`;
+      const responseText = await runUnifiedAIPrompt(tenantId, fullPrompt, {
+        feature: 'workflow_ai_prompt'
+      });
 
       if (recordId && config.targetField) {
-        try {
-          const existing = await globalPrisma.record.findUnique({ where: { id: recordId } });
-          if (existing) {
-            await globalPrisma.record.update({
-              where: { id: recordId },
-              data: { data: { ...((existing.data as any) || {}), [config.targetField]: responseText } }
-            });
-          }
-        } catch (_) {}
+        const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+        if (existing) {
+          await db.record.updateMany({
+            where: { id: recordId, tenantId },
+            data: { data: { ...((existing.data as any) || {}), [config.targetField]: responseText } }
+          });
+        }
       }
 
       return { success: true, response: responseText };
@@ -864,81 +897,84 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
   },
   'GENERATE_PDF': {
     type: 'GENERATE_PDF',
-    async execute(record, config) {
-      return generateDocumentFromAction(record, config, 'GENERATE_PDF');
+    async execute(record, config, ctx) {
+      return generateDocumentFromAction(record, config, 'GENERATE_PDF', ctx);
     }
   },
   'GOOGLE_SHEETS_SYNC': {
     type: 'GOOGLE_SHEETS_SYNC',
     async execute(record, config, ctx) {
-      const { tenantId, moduleId, recordData } = await resolveRecordContext(record, ctx);
+      const { tenantId, moduleId, recordData, db } = await resolveRecordContext(record, ctx);
       const sheetId = config.sheetId || config.spreadsheetId || 'default-sheet';
       const webhookUrl = config.webhookUrl || process.env.GOOGLE_SHEETS_WEBHOOK_URL;
-
-      if (webhookUrl && webhookUrl.startsWith('http')) {
-        try {
-          await fetch(webhookUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sheetId, row: recordData })
-          });
-        } catch (_) {}
+      if (!webhookUrl) {
+        throw new Error('GOOGLE_SHEETS_SYNC requires a configured webhookUrl or Google Sheets Connector.');
       }
+      assertSafeOutboundUrl(webhookUrl);
 
-      await globalPrisma.connectorLog.create({
+      const resp = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sheetId, row: redactSensitivePayload(recordData) })
+      });
+
+      await db.connectorLog.create({
         data: {
           tenantId,
           connectorId: 'google_sheets_sync',
           connectorName: `Google Sheets (${sheetId})`,
           moduleId: moduleId || null,
-          payload: recordData as any,
-          response: { sheetId, rowCount: 1, syncedAt: new Date().toISOString() },
-          status: 'SUCCESS'
+          payload: redactSensitivePayload(recordData) as any,
+          response: { sheetId, status: resp.status, syncedAt: new Date().toISOString() },
+          status: resp.ok ? 'SUCCESS' : 'ERROR',
+          errorMessage: resp.ok ? null : `HTTP ${resp.status}`
         }
       }).catch(() => {});
+
+      if (!resp.ok) {
+        throw new Error(`Google Sheets sync failed with HTTP ${resp.status}`);
+      }
 
       return { success: true, rowCount: 1, sheetId };
     }
   },
   'STRIPE_PAYMENT_LINK': {
     type: 'STRIPE_PAYMENT_LINK',
-    async execute(record, config) {
-      const { tenantId, recordId, recordData } = await resolveRecordContext(record);
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const amount = Number(config.amount || recordData.amount || 1000);
       const currency = (config.currency || recordData.currency || 'AUD').toUpperCase();
-      let paymentLink = `${process.env.APP_URL || 'http://localhost:3000'}/public/pay/${recordId || Date.now()}?amount=${amount}&currency=${currency}`;
 
-      try {
-        const tx = await globalPrisma.paymentTransaction.create({
-          data: {
-            tenantId,
-            transactionRef: `PAY-${Date.now().toString(36).toUpperCase()}`,
-            channel: 'PORTAL',
-            type: 'SALE',
-            status: 'PENDING',
-            grossAmount: amount / 100,
-            netAmount: amount / 100,
-            currency,
-            paymentMethod: 'STRIPE_LINK',
-            metadata: { recordId, generatedBy: 'WORKFLOW_ACTION' } as any
-          }
-        });
-        paymentLink = `${process.env.APP_URL || 'http://localhost:3000'}/public/pay/${tx.id}`;
-      } catch (_) {}
+      const tx = await db.paymentTransaction.create({
+        data: {
+          tenantId,
+          transactionRef: `PAY-${Date.now().toString(36).toUpperCase()}`,
+          channel: 'PORTAL',
+          type: 'SALE',
+          status: 'PENDING',
+          grossAmount: amount / 100,
+          netAmount: amount / 100,
+          currency,
+          paymentMethod: 'STRIPE_LINK',
+          metadata: { recordId, generatedBy: 'WORKFLOW_ACTION' } as any
+        }
+      });
+      const paymentLink = `${process.env.APP_URL || 'http://localhost:3000'}/public/pay/${tx.id}`;
 
-      return { success: true, paymentLink, amount };
+      return { success: true, paymentLink, transactionId: tx.id, amount };
     }
   },
   'ROUTE_TO_MODULE': {
     type: 'ROUTE_TO_MODULE',
-    async execute(record, config) {
+    async execute(record, config, ctx) {
+      const { tenantId, db } = await resolveRecordContext(record, ctx);
       const targetModuleId = config.targetModuleId;
       if (!targetModuleId) throw new Error('ROUTE_TO_MODULE: targetModuleId config parameter is required');
 
-      const targetModule = await globalPrisma.module.findUnique({
-        where: { id: targetModuleId }
+      const targetModule = await db.module.findFirst({
+        where: { id: targetModuleId, tenantId }
       });
-      if (!targetModule) throw new Error(`ROUTE_TO_MODULE: Target module ${targetModuleId} not found`);
+      if (!targetModule) throw new Error(`ROUTE_TO_MODULE: Target module ${targetModuleId} not found in this workspace`);
 
       const fieldMapping = config.fieldMapping || {};
       const targetData: Record<string, any> = {};
@@ -1247,6 +1283,191 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
       }
       return { success: true, sessionId, content, simulated: true };
     }
+  },
+  'CALL_CONNECTOR': {
+    type: 'CALL_CONNECTOR',
+    async execute(record, config, ctx) {
+      const { tenantId, moduleId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const connectorId = config?.connectorId;
+      if (!connectorId) {
+        throw new Error('CALL_CONNECTOR workflow action requires connectorId.');
+      }
+
+      const rawPayload = config?.payload && typeof config.payload === 'object' ? config.payload : {};
+      const resolvedPayload: Record<string, any> = {};
+      for (const [k, v] of Object.entries(rawPayload)) {
+        resolvedPayload[k] = typeof v === 'string' ? interpolateTemplate(v, recordData) : v;
+      }
+
+      const { executeConnectorRequest } = await import('../../services/connectorExecutionService');
+      const connRes = await executeConnectorRequest({
+        db,
+        tenantId,
+        connectorId: String(connectorId),
+        actionId: config?.actionId,
+        moduleId: config?.moduleId || moduleId,
+        payload: resolvedPayload,
+        source: 'workflow',
+      });
+
+      // Optionally write mapped response fields back to the record
+      const outMappings = config?.outputMappings;
+      if (recordId && outMappings && typeof outMappings === 'object' && connRes.data && typeof connRes.data === 'object') {
+        const existingRec = await db.record.findFirst({ where: { id: recordId, tenantId } });
+        if (existingRec) {
+          const mergedData = { ...((existingRec.data as any) || {}) };
+          let changed = false;
+          for (const [srcKey, targetField] of Object.entries(outMappings)) {
+            if (targetField && connRes.data[srcKey] !== undefined) {
+              mergedData[String(targetField)] = connRes.data[srcKey];
+              changed = true;
+            }
+          }
+          if (changed) {
+            await db.record.update({ where: { id: existingRec.id }, data: { data: mergedData } });
+          }
+        }
+      }
+
+      return {
+        success: true,
+        connectorId: connRes.connectorId,
+        connectorName: connRes.connectorName,
+        httpStatus: connRes.httpStatus,
+        durationMs: connRes.durationMs,
+        data: connRes.data,
+      };
+    }
+  },
+  'ROUTE_TO_QUEUE': {
+    type: 'ROUTE_TO_QUEUE',
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      if (!recordId) throw new Error('ROUTE_TO_QUEUE requires a triggering recordId.');
+      const queueId = interpolateTemplate(config.queueId || '', recordData);
+      const queueName = interpolateTemplate(config.queueName || config.queue || '', recordData);
+      const priority = config.priority || undefined;
+
+      const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+      if (!existing) throw new Error(`Record ${recordId} not found in this workspace.`);
+
+      const mergedData = {
+        ...((existing.data as Record<string, any>) || {}),
+        ...(queueId ? { queueId } : {}),
+        ...(queueName ? { queueName } : {}),
+        ...(priority ? { priority } : {}),
+        routedToQueueAt: new Date().toISOString()
+      };
+      await db.record.update({ where: { id: existing.id }, data: { data: mergedData } });
+      emitTenantUpdate(tenantId, 'record_updated', { id: existing.id, moduleId: existing.moduleId });
+      return { success: true, recordId: existing.id, queueId, queueName, priority };
+    }
+  },
+  'REQUEST_APPROVAL': {
+    type: 'REQUEST_APPROVAL',
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      if (!recordId) throw new Error('REQUEST_APPROVAL requires a triggering recordId.');
+      const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+      if (!existing) throw new Error(`Record ${recordId} not found in this workspace.`);
+
+      const currentState = (existing.workflowState as any) || { history: [] };
+      const nextState = {
+        ...currentState,
+        status: 'WAITING_APPROVAL',
+        currentNodeName: config.title || 'Approval Required',
+        quorumRequired: Math.max(1, Number(config.quorumRequired) || 1),
+        approvals: [],
+        history: [
+          ...(currentState.history || []),
+          {
+            nodeId: currentState.currentNodeId || 'approval_action',
+            timestamp: new Date().toISOString(),
+            action: 'Approval Requested',
+            result: {
+              status: 'WAITING_APPROVAL',
+              approverRole: config.approverRole || null,
+              approverUserId: config.approverUserId || null,
+              slaHours: Number(config.slaHours) || 24
+            }
+          }
+        ]
+      };
+      await db.record.update({
+        where: { id: existing.id },
+        data: { status: 'Pending Approval', workflowState: nextState as any }
+      });
+      emitTenantUpdate(tenantId, 'record_updated', { id: existing.id, moduleId: existing.moduleId });
+      return { success: true, status: 'WAITING_APPROVAL', recordId: existing.id };
+    }
+  },
+  'START_WORKFLOW': {
+    type: 'START_WORKFLOW',
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      const workflowId = config.workflowId;
+      if (!workflowId) throw new Error('START_WORKFLOW requires a workflowId.');
+
+      const wf = await db.workflow.findFirst({ where: { id: String(workflowId), tenantId } });
+      if (!wf) throw new Error(`Workflow ${workflowId} not found in this workspace.`);
+
+      const { WorkflowEngine } = await import('../../services/workflowEngine');
+      const workflowDef = { id: wf.id, name: wf.name, nodes: (wf.nodes as any[]) || [], edges: (wf.edges as any[]) || [] };
+      const evaluated = await WorkflowEngine.evaluate({ ...recordData, id: recordId, tenantId }, workflowDef);
+
+      if (recordId) {
+        const activeNode = workflowDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+        await db.record.updateMany({
+          where: { id: recordId, tenantId },
+          data: {
+            workflowState: evaluated as any,
+            ...(activeNode?.name ? { status: activeNode.name } : {})
+          }
+        });
+      }
+      return { success: true, workflowId: wf.id, currentNodeId: evaluated.currentNodeId };
+    }
+  },
+  'TRANSITION_WORKFLOW': {
+    type: 'TRANSITION_WORKFLOW',
+    async execute(record, config, ctx) {
+      const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
+      if (!recordId) throw new Error('TRANSITION_WORKFLOW requires a triggering recordId.');
+      const targetNodeId = config.targetNodeId || config.targetStage;
+      if (!targetNodeId) throw new Error('TRANSITION_WORKFLOW requires a targetNodeId or targetStage.');
+
+      const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
+      if (!existing) throw new Error(`Record ${recordId} not found in this workspace.`);
+
+      const wf = config.workflowId
+        ? await db.workflow.findFirst({ where: { id: String(config.workflowId), tenantId } })
+        : await db.workflow.findFirst({ where: { moduleId: existing.moduleId, tenantId, status: 'PUBLISHED' } });
+      if (!wf) throw new Error('No active workflow found to transition.');
+
+      const workflowDef = { id: wf.id, name: wf.name, nodes: (wf.nodes as any[]) || [], edges: (wf.edges as any[]) || [] };
+      const targetNode = workflowDef.nodes.find((n: any) => n.id === targetNodeId || n.name === targetNodeId);
+      if (!targetNode) throw new Error(`Target workflow stage "${targetNodeId}" not found.`);
+
+      const prevState = (existing.workflowState as any) || { history: [] };
+      const nextState = {
+        ...prevState,
+        currentNodeId: targetNode.id,
+        activeNodeIds: [targetNode.id],
+        history: [
+          ...(prevState.history || []),
+          { nodeId: targetNode.id, timestamp: new Date().toISOString(), action: 'Transitioned via Automation/Rule' }
+        ]
+      };
+      const { WorkflowEngine } = await import('../../services/workflowEngine');
+      const evaluated = await WorkflowEngine.evaluate({ ...recordData, id: existing.id, tenantId, moduleId: existing.moduleId }, workflowDef, nextState);
+      const finalNode = workflowDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+      await db.record.update({
+        where: { id: existing.id },
+        data: { status: finalNode?.name || targetNode.name, workflowState: evaluated as any }
+      });
+      emitTenantUpdate(tenantId, 'record_updated', { id: existing.id, moduleId: existing.moduleId });
+      return { success: true, recordId: existing.id, currentNodeId: evaluated.currentNodeId, status: finalNode?.name || targetNode.name };
+    }
   }
 };
 
@@ -1260,6 +1481,8 @@ export const ACTION_ALIASES: Record<string, string> = {
   PDF: 'GENERATE_PDF',
   GENERATE_DOC: 'GENERATE_PDF',
   INVOKE_AGENT: 'AI_AGENT',
+  EXECUTE_CONNECTOR: 'CALL_CONNECTOR',
+  AI_PROMPT: 'GEMINI_PROMPT',
 };
 
 // Keep legacy alias keys directly accessible on ActionRegistry for backwards compatibility

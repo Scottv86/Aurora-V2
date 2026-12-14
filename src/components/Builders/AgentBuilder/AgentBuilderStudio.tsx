@@ -23,8 +23,14 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+  isPlaceholderArtifactName,
+} from '../Common/StudioArtifactDetailsModal';
 
 export interface AgentBuilderStudioProps {
   initialAgent?: AgentBlueprint | null;
@@ -71,20 +77,31 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     }));
   };
 
-  const handleSaveDraft = async () => {
+  const detailsGuard = useArtifactDetailsGuard('Agent', blueprint.name);
+
+  const handleSaveDraft = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSaveDraft(vals);
+      });
+      if (!ok) return;
+    }
+    const nextBlueprint = override
+      ? { ...blueprint, name: override.name, description: override.description }
+      : blueprint;
     setIsSaving(true);
     try {
       if (draftMode) {
-        onSaveDraft?.(blueprint);
+        onSaveDraft?.(nextBlueprint);
         setIsDirty(false);
         onDirtyChange?.(false);
-        toast.success(`Agent "${blueprint.name}" updated in Solution draft.`);
+        toast.success(`Agent "${nextBlueprint.name}" updated in Solution draft.`);
         return;
       }
-      localStorage.setItem(`agent_draft_${blueprint.id}`, JSON.stringify(blueprint));
+      localStorage.setItem(`agent_draft_${nextBlueprint.id}`, JSON.stringify(nextBlueprint));
       setIsDirty(false);
       onDirtyChange?.(false);
-      toast.success(`Agent "${blueprint.name}" draft saved`);
+      toast.success(`Agent "${nextBlueprint.name}" draft saved`);
     } catch (err: any) {
       toast.error('Failed to save draft');
     } finally {
@@ -178,6 +195,28 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     }
   };
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'agent',
+    artifactId: blueprint.id || null,
+    artifactName: blueprint.name || 'Untitled Agent',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => blueprint,
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      setBlueprint(snap);
+      setIsDirty(true);
+      onDirtyChange?.(true);
+    },
+    onPersistDraft: async () => {
+      await handleSaveDraft();
+    },
+    onAfterDeploy: async (ver) => {
+      handleUpdateBlueprint({ status: 'ACTIVE', version: ver.versionTag });
+      await handleDeployToWorkforce();
+    },
+  });
+
   const studioContent = (
     <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans text-zinc-900 dark:text-white select-none">
       <ImportAgentModal
@@ -194,16 +233,26 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
         builderName={draftMode ? '' : 'Agent Studio'}
         builderIcon={draftMode ? undefined : Bot}
         isDirty={isDirty}
+        lifecycle={draftMode ? undefined : lifecycle}
         onClose={draftMode ? undefined : handleClose}
-        titleNode={
-          <input
-            type="text"
-            value={blueprint.name}
-            onChange={(e) => handleUpdateBlueprint({ name: e.target.value })}
-            placeholder="Untitled Agent"
-            className="font-semibold text-sm bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2 py-0.5 rounded-md border border-transparent focus:border-indigo-500 focus:outline-none transition-colors text-zinc-900 dark:text-white min-w-[140px] max-w-[220px] truncate"
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Agent',
+          name: blueprint.name,
+          description: blueprint.description || '',
+          placeholder: 'Untitled Agent',
+          promptOnLaunch:
+            !draftMode &&
+            (!initialAgent ||
+              Boolean(initialAgent.id?.startsWith('agent_')) ||
+              isPlaceholderArtifactName(initialAgent.name, 'Agent')),
+          onCancelCreate: exitStudio,
+          onUpdate: ({ name: nextName, description: nextDesc }) =>
+            handleUpdateBlueprint({ name: nextName, description: nextDesc }),
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
@@ -267,7 +316,7 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
             {!draftMode && (
               <>
                 <BuilderSaveButton
-                  onClick={handleSaveDraft}
+                  onClick={() => handleSaveDraft()}
                   hasChanges={isDirty}
                   isSaving={isSaving}
                   variant="secondary"

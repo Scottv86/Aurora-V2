@@ -342,7 +342,16 @@ export interface Module {
 }
 
 
-export type WorkflowNodeType = 'STATUS' | 'DECISION' | 'ACTION' | 'DELAY' | 'START' | 'END' | 'ZONE';
+export type WorkflowNodeType =
+  | 'STATUS'
+  | 'DECISION'
+  | 'ACTION'
+  | 'DELAY'
+  | 'APPROVAL'
+  | 'CODE_TRANSFORM'
+  | 'START'
+  | 'END'
+  | 'ZONE';
 
 export interface WorkflowSubstep {
   id: string;
@@ -350,6 +359,29 @@ export interface WorkflowSubstep {
   description?: string;
   required?: boolean;        // Blocks normal advance if not satisfied
   allowOverride?: boolean;   // Whether operators can bypass with reason
+}
+
+export interface WorkflowEscalationTier {
+  id: string;
+  afterHours: number;
+  action: 'notify' | 'escalate' | 'auto_reject' | 'auto_approve';
+  targetUserOrRole?: string;
+  message?: string;
+}
+
+export interface WorkflowConditionRule {
+  field: string;
+  operator: '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains' | 'startsWith' | 'isEmpty' | 'isNotEmpty';
+  value?: string;
+}
+
+export interface WorkflowVersionSnapshot {
+  version: number;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  notes?: string;
+  publishedAt: string;
+  publishedBy?: string;
 }
 
 export type SubstepStatus = 'pending' | 'completed' | 'waived';
@@ -380,6 +412,10 @@ export interface WorkflowEdge {
   source: string;
   target: string;
   condition?: string; // Aurora expression syntax
+  conditionMode?: 'visual' | 'expression';
+  conditionRules?: WorkflowConditionRule[];
+  conditionCombinator?: 'AND' | 'OR';
+  validationRulesetId?: string;
   label?: string;
   isPrimary?: boolean;
   actionButtonLabel?: string;
@@ -390,6 +426,13 @@ export interface WorkflowEdge {
 export interface Workflow {
   id: string;
   name: string;
+  description?: string;
+  moduleId?: string | null;
+  isGlobal?: boolean;
+  triggerType?: string;
+  version?: number;
+  versions?: WorkflowVersionSnapshot[];
+  status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string;
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
 }
@@ -777,6 +820,15 @@ export interface ConnectorMappingEntity {
   updatedAt?: string;
 }
 
+export type QueueRoutingStrategy = 'MANUAL' | 'ROUND_ROBIN' | 'LEAST_LOADED';
+
+export interface QueueVersionSnapshot {
+  version: number;
+  savedAt: string;
+  savedBy?: string;
+  snapshot: Record<string, any>;
+}
+
 export interface QueueEntity {
   id: string;
   tenantId: string;
@@ -789,11 +841,16 @@ export interface QueueEntity {
   moduleId?: string;
   moduleName?: string;
   moduleIds?: string[];
+  routingStrategy?: QueueRoutingStrategy;
+  assignedTeamIds?: string[];
+  allowedRoleIds?: string[];
+  includeRoutedRecords?: boolean;
   queueConfig?: {
     conditions?: any;
     columns?: string[];
     defaultSort?: { key: string; direction: 'asc' | 'desc' };
     slaMinutes?: number;
+    slaWarningPercent?: number;
     actions?: any[];
     formattingRules?: ConditionalFormattingRule[];
     listLayout?: 'table' | 'split' | 'kanban' | 'cards';
@@ -804,8 +861,11 @@ export interface QueueEntity {
     };
     detailViewMode?: 'page' | 'modal' | 'split';
     detailLayoutType?: 'tabs' | 'split' | 'sidebar' | 'process' | 'accordion';
+    showKpis?: boolean;
+    headerMetrics?: any[];
   };
   version?: number;
+  versions?: QueueVersionSnapshot[];
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   createdAt?: string;
   updatedAt?: string;

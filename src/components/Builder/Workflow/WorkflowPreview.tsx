@@ -73,11 +73,16 @@ const WorkflowPreviewContent: React.FC<WorkflowPreviewProps> = ({ workflow, acti
     return layoutWorkflowGraph(rawNodes, rawEdges);
   }, [workflow, activeSet]);
 
-  const [nodes] = useNodesState(laidOut.nodes);
-  const [edges] = useEdgesState(laidOut.edges);
+  const [nodes, setNodes] = useNodesState(laidOut.nodes);
+  const [edges, setEdges] = useEdgesState(laidOut.edges);
+
+  React.useEffect(() => {
+    setNodes(laidOut.nodes);
+    setEdges(laidOut.edges);
+  }, [laidOut, setNodes, setEdges]);
 
   return (
-    <div className="h-full w-full bg-zinc-950 rounded-3xl overflow-hidden border border-zinc-800 shadow-2xl">
+    <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-sm">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -93,7 +98,7 @@ const WorkflowPreviewContent: React.FC<WorkflowPreviewProps> = ({ workflow, acti
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#18181b" />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} className="text-zinc-300 dark:text-zinc-800" />
       </ReactFlow>
     </div>
   );

@@ -23,6 +23,7 @@ import {
   Route,
   RotateCw,
   Headphones,
+  ShieldCheck,
 } from 'lucide-react';
 
 export type ActionScope = 'workflow' | 'automation';
@@ -105,12 +106,12 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
   },
   {
     id: 'GET_RECORD',
-    label: 'Fetch Record',
+    label: 'Look Up Record',
     category: 'Records & Data',
-    desc: 'Look up a record in a module by field value.',
+    desc: 'Look up a record in any module by field value.',
     icon: ArrowRight,
     color: 'blue',
-    scopes: ['automation'],
+    scopes: ['workflow', 'automation'],
     defaultConfig: { targetModuleId: '', queryField: '', queryValue: '' },
   },
   {
@@ -306,7 +307,7 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
     id: 'AI_SUMMARIZE',
     label: 'AI Summarize',
     category: 'AI & Intelligence',
-    desc: 'Generate intelligent summaries of record fields using Gemini.',
+    desc: 'Generate a concise summary of record fields using Aurora AI.',
     icon: Sparkles,
     color: 'amber',
     scopes: ['workflow', 'automation'],
@@ -314,9 +315,10 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
   },
   {
     id: 'GEMINI_PROMPT',
-    label: 'Gemini AI Prompt',
+    aliases: ['AI_PROMPT'],
+    label: 'AI Prompt',
     category: 'AI & Intelligence',
-    desc: 'Run a custom Gemini prompt and capture structured output.',
+    desc: 'Run a custom AI prompt and save the response to a record field.',
     icon: Wand2,
     color: 'violet',
     scopes: ['workflow', 'automation'],
@@ -325,9 +327,9 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
   {
     id: 'AI_AGENT',
     aliases: ['INVOKE_AGENT'],
-    label: 'Trigger AI Agent',
+    label: 'Run AI Agent',
     category: 'AI & Intelligence',
-    desc: 'Delegate work to an autonomous AI coworker for reasoning.',
+    desc: 'Delegate work to a configured AI Agent with its instructions and guardrails.',
     icon: Bot,
     color: 'violet',
     scopes: ['workflow', 'automation'],
@@ -341,10 +343,21 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
 
   // Integrations & Automation
   {
+    id: 'CALL_CONNECTOR',
+    aliases: ['EXECUTE_CONNECTOR'],
+    label: 'Run Connector',
+    category: 'Integrations & Automation',
+    desc: 'Invoke an installed Connector with vaulted credentials and map outputs back to the record.',
+    icon: Globe,
+    color: 'indigo',
+    scopes: ['workflow', 'automation'],
+    defaultConfig: { connectorId: '', actionId: '', payload: {}, outputMappings: {}, outputVariable: '' },
+  },
+  {
     id: 'WEBHOOK',
     label: 'Outbound Webhook',
     category: 'Integrations & Automation',
-    desc: 'Push JSON payloads to external systems and REST APIs.',
+    desc: 'Send data to an external system or REST API endpoint.',
     icon: Globe,
     color: 'zinc',
     scopes: ['workflow', 'automation'],
@@ -358,7 +371,7 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
     icon: Table,
     color: 'emerald',
     scopes: ['workflow', 'automation'],
-    defaultConfig: { sheetId: '', range: '' },
+    defaultConfig: { sheetId: '', range: '', webhookUrl: '' },
   },
   {
     id: 'RUN_AUTOMATION',
@@ -367,8 +380,68 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
     desc: 'Execute a reusable saved automation pipeline.',
     icon: Play,
     color: 'indigo',
-    scopes: ['workflow'],
+    scopes: ['workflow', 'automation'],
     defaultConfig: { automationId: '', inputs: {} },
+  },
+  {
+    id: 'EVALUATE_RULE',
+    label: 'Evaluate Rule / Decision Table',
+    category: 'Integrations & Automation',
+    desc: 'Run a Rules Studio policy or decision table and use its outputs in later steps.',
+    icon: ShieldCheck,
+    color: 'violet',
+    scopes: ['automation'],
+    defaultConfig: { validationRulesetId: '' },
+  },
+  {
+    id: 'RUN_SAVED_QUERY',
+    label: 'Run Saved Query',
+    category: 'Records & Data',
+    desc: 'Execute a Saved Query from Query Explorer and store its rows for downstream steps.',
+    icon: Table,
+    color: 'blue',
+    scopes: ['automation'],
+    defaultConfig: { savedQueryId: '', maxRows: 100, outputVariable: 'query_rows', parameters: {} },
+  },
+  {
+    id: 'ROUTE_TO_QUEUE',
+    label: 'Route to Queue',
+    category: 'Records & Data',
+    desc: 'Place the record into an operational Queue with optional priority.',
+    icon: ArrowRight,
+    color: 'amber',
+    scopes: ['workflow', 'automation'],
+    defaultConfig: { queueId: '', queueName: '', priority: '' },
+  },
+  {
+    id: 'REQUEST_APPROVAL',
+    label: 'Request Approval',
+    category: 'Records & Data',
+    desc: 'Pause the record in the Approvals Hub until approved or rejected.',
+    icon: UserCheck,
+    color: 'emerald',
+    scopes: ['workflow', 'automation'],
+    defaultConfig: { title: 'Approval Required', approverRole: '', approverUserId: '', quorumRequired: 1, slaHours: 24 },
+  },
+  {
+    id: 'START_WORKFLOW',
+    label: 'Start Workflow',
+    category: 'Integrations & Automation',
+    desc: 'Start a published Workflow on the triggering record.',
+    icon: Play,
+    color: 'indigo',
+    scopes: ['automation'],
+    defaultConfig: { workflowId: '' },
+  },
+  {
+    id: 'TRANSITION_WORKFLOW',
+    label: 'Advance Workflow Stage',
+    category: 'Integrations & Automation',
+    desc: 'Move the triggering record to a specific stage in its active Workflow.',
+    icon: ArrowRight,
+    color: 'indigo',
+    scopes: ['automation'],
+    defaultConfig: { workflowId: '', targetStage: '' },
   },
 
   // Service Desk
@@ -479,6 +552,11 @@ export function getActionSummary(
         needsConfig: count === 0,
       };
     }
+    case 'CALL_CONNECTOR':
+      return {
+        text: config.connectorName || config.connectorId ? `Connector: ${config.connectorName || config.connectorId}` : 'Select an active connector',
+        needsConfig: !config.connectorId,
+      };
     case 'WEBHOOK':
       return {
         text: config.url ? `${config.method || 'POST'} ${config.url}` : 'Configure webhook URL',

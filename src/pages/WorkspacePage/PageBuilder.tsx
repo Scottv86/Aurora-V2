@@ -43,6 +43,11 @@ import { KpiRibbon } from '../../components/UI/KpiRibbon';
 import { GlobalMetricEmbedConfig, KpiDefinition } from '../../types/kpi';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
 import { BuilderTopBar } from '../../components/Builders/Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../../components/Builders/Common/StudioArtifactDetailsModal';
 import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { fetchSavedSearches } from '../../services/searchService';
@@ -1005,6 +1010,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
   }, [setIsBuilderFullscreen]);
 
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [iconName, setIconName] = useState('Layers');
   const [widgets, setWidgets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1066,6 +1072,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
       pendingBaselineSyncRef.current = true;
       hasCompletedInitialLayoutRef.current = false;
       setName(initialDraftPage?.name || initialDraftPage?.title || 'Solution Page');
+      setDescription(initialDraftPage?.description || initialDraftPage?.config?.description || '');
       setIconName(initialDraftPage?.iconName || initialDraftPage?.icon || 'Layout');
       const draftWidgets = Array.isArray(initialDraftPage?.widgets)
         ? initialDraftPage.widgets
@@ -1096,6 +1103,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         const pageMod = await fetchModule(targetId, tenant.id, token, modules);
         pendingBaselineSyncRef.current = true;
         setName(pageMod.name || '');
+        setDescription(pageMod.description || pageMod.config?.description || '');
         setIconName(pageMod.iconName || pageMod.icon || 'Layers');
         if (id && pageMod?.name) {
           setBreadcrumbOverride(id, pageMod.name);
@@ -1123,8 +1131,18 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
     loadPage();
   }, [id, tenant?.id, session?.access_token, modules, setBreadcrumbOverride]);
 
-  const handleSave = async () => {
-    if (!name.trim()) {
+  const detailsGuard = useArtifactDetailsGuard('Page', name);
+
+  const handleSave = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
+    if (!effectiveName) {
       toast.error('Page name cannot be empty.');
       return;
     }
@@ -1132,22 +1150,23 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
       onSaveDraft?.({
         ...(initialDraftPage || {}),
         id: initialDraftPage?.id || id,
-        name: name.trim(),
-        title: name.trim(),
+        name: effectiveName,
+        title: effectiveName,
+        description: effectiveDescription,
         iconName,
         widgets,
-        config: { widgets },
+        config: { widgets, description: effectiveDescription },
       });
       baselinePageSnapshotRef.current = serializedPageState;
       setIsDirty(false);
       onDirtyChange?.(false);
-      toast.success(`Page "${name.trim()}" updated in Solution draft.`);
+      toast.success(`Page "${effectiveName}" updated in Solution draft.`);
       return;
     }
     if (!tenant?.id || !id) return;
 
     // Enforce name uniqueness (prevent duplicate slugs)
-    const newSlug = slugify(name);
+    const newSlug = slugify(effectiveName);
     const activePage = modules.find(
       (m: any) => m.type === 'PAGE' && (m.id === id || slugify(m.name) === id || m.name.toLowerCase() === id.toLowerCase())
     );
@@ -1157,7 +1176,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
       (m: any) => m.type === 'PAGE' && m.id !== actualId && slugify(m.name) === newSlug
     );
     if (isDuplicate) {
-      toast.error(`A workspace page with the name "${name}" (slug: "${newSlug}") already exists. Please choose a unique name.`);
+      toast.error(`A workspace page with the name "${effectiveName}" (slug: "${newSlug}") already exists. Please choose a unique name.`);
       return;
     }
 
@@ -1173,14 +1192,16 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
           'x-tenant-id': tenant.id
         },
         body: JSON.stringify({
-          name,
+          name: effectiveName,
+          description: effectiveDescription,
           category: 'Workspace Pages',
           iconName,
           type: 'PAGE',
           enabled: true,
           status: 'ACTIVE',
           config: {
-            widgets
+            widgets,
+            description: effectiveDescription
           }
         })
       });
@@ -1420,6 +1441,25 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
 
   const PageIcon = (Icons as any)[iconName] || Icons.Layout;
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'page',
+    artifactId: id && id !== 'new' ? id : null,
+    artifactName: name || 'Untitled Page',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({ name, description, widgets, iconName }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (Array.isArray(snap.widgets)) setWidgets(snap.widgets);
+      if (snap.iconName) setIconName(snap.iconName);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+  });
+
   const studioContent = loading ? (
     <BuilderLoader label="Loading Page Studio..." icon={Layout} />
   ) : (
@@ -1428,6 +1468,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Page Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           !draftMode ? (
             <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -1437,15 +1478,23 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         }
         onClose={draftMode ? undefined : requestExitPage}
         isDirty={isDirty}
-        titleNode={
-          <input
-            type="text"
-            placeholder="Untitled Page"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[140px] max-w-[240px] truncate"
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Page',
+          name,
+          description,
+          placeholder: 'Untitled Page',
+          promptOnLaunch: !loading && !draftMode && (!id || id === 'new'),
+          onCancelCreate: requestExitPage,
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+            setIsDirty(true);
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         right={
           <>
             <button
@@ -1469,7 +1518,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
             )}
           </>
         }
-        onSave={handleSave}
+        onSave={() => handleSave()}
         isSaving={saving}
       />
 

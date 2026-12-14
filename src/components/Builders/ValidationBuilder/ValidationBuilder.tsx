@@ -7,6 +7,11 @@ import {
 } from '../../../types/platform';
 import { ValidationsTab } from '../../Builder/ValidationsTab';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer, StudioAIContextPayload } from '../Common/StudioAICopilotDrawer';
 import { DependencyDrawer, DependencyItem } from '../Common/DependencyDrawer';
 import {
@@ -502,8 +507,18 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     }
   };
 
-  const handleSaveRuleset = async () => {
-    if (!name.trim()) {
+  const detailsGuard = useArtifactDetailsGuard('Rule', name);
+
+  const handleSaveRuleset = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSaveRuleset(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
+    if (!effectiveName) {
       toast.error('Please enter a name for this rule.');
       return;
     }
@@ -511,7 +526,7 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     // Sync top-level rule name & governance fields into the rule object(s)
     const syncedRules = (activeRules || []).map((r: ValidationRule, idx: number) => ({
       ...r,
-      name: activeRules.length === 1 ? name.trim() : r.name || name.trim(),
+      name: activeRules.length === 1 ? effectiveName : r.name || effectiveName,
       status,
       isActive: status === 'ACTIVE',
       priority,
@@ -520,7 +535,7 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
       effectiveTo: effectiveTo || null,
       errorMessage:
         r.errorMessage?.trim() ||
-        (idx === 0 ? `Record did not meet rule "${name.trim()}".` : `Rule "${r.name || name}" failed.`),
+        (idx === 0 ? `Record did not meet rule "${effectiveName}".` : `Rule "${r.name || effectiveName}" failed.`),
     }));
 
     // Validate formula syntax before saving
@@ -544,16 +559,16 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
 
       const autoSlug =
         ruleType === 'FUNCTION'
-          ? (slug.trim() || name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, ''))
+          ? (slug.trim() || effectiveName.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, ''))
           : slug.trim() || null;
 
       const payload = {
         id: initialRuleset?.id || `val_${Date.now()}`,
-        name: name.trim(),
+        name: effectiveName,
         slug: autoSlug,
         ruleType,
         sweepSchedule: ruleType === 'FUNCTION' ? 'off' : sweepSchedule,
-        description: description.trim(),
+        description: effectiveDescription,
         scope: ruleType === 'FUNCTION' ? 'GLOBAL' : (effectiveModuleId ? 'MODULE' : 'GLOBAL'),
         moduleId: ruleType === 'FUNCTION' ? null : (effectiveModuleId || null),
         status,
@@ -657,29 +672,63 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     [initialRuleset?.id, name, status, ruleType, slug, sweepSchedule, associatedModuleId, description, priority, effectiveFields, globalListNames, activeRules]
   );
 
+  const lifecycle = useStudioLifecycle({
+    studioType: 'rule',
+    artifactId: isPersisted ? initialRuleset?.id || null : null,
+    artifactName: name || 'Untitled Rule',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({
+      name,
+      slug,
+      description,
+      ruleType,
+      status,
+      priority,
+      stopOnFirstError,
+      sweepSchedule,
+      rules: localRules,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (Array.isArray(snap.rules)) setLocalRules(snap.rules);
+    },
+    onPersistDraft: async () => {
+      await handleSaveRuleset();
+    },
+  });
+
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden">
       {/* Single Unified 48px Studio Top Bar (Module Studio Exemplar) */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Rules Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIcon={draftMode ? undefined : ShieldCheck}
         onBack={onBack}
         backLabel={backLabel}
         onClose={draftMode ? undefined : (onClose || onBack)}
         isDirty={isDirty}
-        titleNode={
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              markDirty(true);
-            }}
-            className="font-semibold text-sm bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-0.5 text-zinc-900 dark:text-zinc-100 min-w-[160px] max-w-[260px]"
-            placeholder="Rule name..."
-          />
-        }
+        artifactDetails={{
+          artifactType: 'Rule',
+          name,
+          description,
+          placeholder: 'Untitled Rule',
+          promptOnLaunch: !isPersisted && !draftMode,
+          onCancelCreate: onClose || onBack,
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+            markDirty(true);
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           <div className="flex items-center gap-1.5">
             <select
@@ -818,7 +867,7 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
             </button>
           </div>
         }
-        onSave={builderContext.mode === 'global' || draftMode ? handleSaveRuleset : undefined}
+        onSave={builderContext.mode === 'global' || draftMode ? () => handleSaveRuleset() : undefined}
         isSaving={saving}
       />
 

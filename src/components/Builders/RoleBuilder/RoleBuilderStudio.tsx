@@ -1,15 +1,23 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Shield, ArrowLeft, Save, CheckCircle2, Layers, GitBranch,
+  Shield, CheckCircle2, Layers, GitBranch,
   Sparkles, Eye, EyeOff, Lock, Edit3, Play, ChevronDown, ChevronRight,
-  Sliders, Users, AlertTriangle, History, UserPlus, X, ListOrdered, Wand2
+  Sliders, Users, AlertTriangle, History, UserPlus, X, ListOrdered, Wand2,
+  MoreHorizontal, Copy, Trash2, Download, Search, Clock, Plug
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Badge } from '../../UI/Primitives';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderLoader } from '../Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import {
+  useArtifactDetailsGuard,
+  StudioArtifactDetailsValues,
+} from '../Common/StudioArtifactDetailsModal';
+import { StudioAICopilotDrawer } from '../Common/StudioAICopilotDrawer';
+import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { usePermissionGroups } from '../../../hooks/usePermissionGroups';
@@ -23,10 +31,12 @@ import {
   FieldVisibility,
   RowScope,
   AIPolicyDecision,
+  AssignmentScopeType,
   RoleSimulationResult,
   PLATFORM_CAPABILITY_CATEGORIES,
   AI_GOVERNANCE_FEATURES,
   DEFAULT_MODULE_POLICY,
+  detectSodConflicts,
 } from '../../../types/roles';
 
 type StudioTab = 'overview' | 'capabilities' | 'modules' | 'workflows' | 'ai' | 'members' | 'audit' | 'simulator';
@@ -207,12 +217,16 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     return platformContextModules;
   }, [draftMode, draftModules, platformContextModules]);
   const { session } = useAuth();
-  const { groups, fetchRoleById, createGroup, updateGroup, simulateGroup } = usePermissionGroups();
+  const { groups, fetchRoleById, createGroup, updateGroup, deleteGroup, cloneGroup, simulateGroup } = usePermissionGroups();
 
   const isNew = draftMode ? false : (!id || id === 'new');
   const [activeTab, setActiveTab] = useState<StudioTab>('overview');
   const [loading, setLoading] = useState(draftMode ? false : !isNew);
   const [saving, setSaving] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
+  const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<{ memberId: string; name: string } | null>(null);
 
   // Role state
   const [name, setName] = useState(initialDraftRole?.name || '');
@@ -229,29 +243,46 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     maxApprovalAmount?: number | null;
     allowedQueueIds?: string[];
     allowedWorkflowIds?: string[];
+    allowedConnectorIds?: string[];
   }>({
     canApprove: initialDraftRole?.workflowPolicies?.canApprove ?? false,
     maxApprovalAmount: initialDraftRole?.workflowPolicies?.maxApprovalAmount ?? null,
     allowedQueueIds: initialDraftRole?.workflowPolicies?.allowedQueueIds || [],
     allowedWorkflowIds: initialDraftRole?.workflowPolicies?.allowedWorkflowIds || [],
+    allowedConnectorIds: initialDraftRole?.workflowPolicies?.allowedConnectorIds || [],
   });
   const [aiPolicies, setAiPolicies] = useState<Record<string, AIPolicyDecision>>(initialDraftRole?.aiPolicies || {});
 
   // Auxiliary data
   const [queues, setQueues] = useState<Array<{ id: string; name: string }>>([]);
+  const [workflows, setWorkflows] = useState<Array<{ id: string; name: string }>>([]);
+  const [connectors, setConnectors] = useState<Array<{ id: string; name: string }>>([]);
+  const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([]);
+  const [positions, setPositions] = useState<Array<{ id: string; title: string }>>([]);
   const [assignedMembers, setAssignedMembers] = useState<any[]>([]);
   const [allMembers, setAllMembers] = useState<any[]>([]);
+  const [assignMode, setAssignMode] = useState<'member' | 'team' | 'position'>('member');
   const [selectedMemberToAdd, setSelectedMemberToAdd] = useState('');
+  const [selectedTeamToAdd, setSelectedTeamToAdd] = useState('');
+  const [selectedPositionToAdd, setSelectedPositionToAdd] = useState('');
+  const [assignExpiresAt, setAssignExpiresAt] = useState('');
+  const [assignScopeType, setAssignScopeType] = useState<AssignmentScopeType>('GLOBAL');
+  const [assignScopeLabel, setAssignScopeLabel] = useState('');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   // UI & Simulator state
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
   const [moduleSearch, setModuleSearch] = useState('');
+  const [aiSearch, setAiSearch] = useState('');
+  const [aiCategoryFilter, setAiCategoryFilter] = useState<string>('ALL');
   const [simResult, setSimResult] = useState<RoleSimulationResult | null>(null);
   const [memberSimResult, setMemberSimResult] = useState<any>(null);
   const [simMemberId, setSimMemberId] = useState('');
   const [simSampleModuleId, setSimSampleModuleId] = useState('');
   const [simLoading, setSimLoading] = useState(false);
+  const [whoCanCapability, setWhoCanCapability] = useState('manage:settings');
+  const [whoCanResult, setWhoCanResult] = useState<any>(null);
+  const [whoCanLoading, setWhoCanLoading] = useState(false);
 
   const authHeaders = useCallback(
     (withJson = false) => ({
@@ -262,7 +293,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     [session?.access_token, tenant?.id]
   );
 
-  // Fetch queues & workspace members for pickers
+  // Fetch queues, workflows, connectors, teams, positions & workspace members for pickers
   useEffect(() => {
     if (!tenant?.id) return;
     fetch(`${API_BASE_URL}/api/queues`, { headers: authHeaders() })
@@ -271,13 +302,45 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
         const list = Array.isArray(data) ? data : data?.queues || [];
         setQueues(list.map((q: any) => ({ id: q.id, name: q.name || q.title || q.id })));
       })
-      .catch(() => {});
+      .catch((err) => console.warn('[RoleStudio] Failed to load queues:', err));
+
+    fetch(`${API_BASE_URL}/api/workflows`, { headers: authHeaders() })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.workflows || [];
+        setWorkflows(list.map((w: any) => ({ id: w.id, name: w.name || w.title || w.id })));
+      })
+      .catch((err) => console.warn('[RoleStudio] Failed to load workflows:', err));
+
+    fetch(`${API_BASE_URL}/api/connectors`, { headers: authHeaders() })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.connectors || [];
+        setConnectors(list.map((c: any) => ({ id: c.id, name: c.name || c.provider || c.id })));
+      })
+      .catch((err) => console.warn('[RoleStudio] Failed to load connectors:', err));
 
     fetch(`${API_BASE_URL}/api/members`, { headers: authHeaders() })
       .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
       .then((data) => {
         const list = Array.isArray(data) ? data : data?.members || [];
         setAllMembers(list);
+      })
+      .catch((err) => console.warn('[RoleStudio] Failed to load members:', err));
+
+    fetch(`${API_BASE_URL}/api/teams`, { headers: authHeaders() })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.teams || [];
+        setTeams(list.map((t: any) => ({ id: t.id, name: t.name || t.id })));
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE_URL}/api/positions`, { headers: authHeaders() })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.positions || [];
+        setPositions(list.map((p: any) => ({ id: p.id, title: p.title || p.name || p.id })));
       })
       .catch(() => {});
   }, [tenant?.id, authHeaders]);
@@ -302,6 +365,12 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   // Hydrate existing role or Solution draftArtifact
   const pendingBaselineSyncRef = React.useRef(true);
   useEffect(() => {
+    if (draftMode) {
+      pendingBaselineSyncRef.current = true;
+      setLoading(false);
+      return;
+    }
+
     const draftArtifact = (location.state as any)?.draftArtifact;
     if (isNew && draftArtifact) {
       const content = draftArtifact.content || {};
@@ -309,7 +378,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
       pendingBaselineSyncRef.current = true;
       setName(draftName);
       setSlug(slugifyRole(draftName));
-      setDescription(draftArtifact.description || content.description || 'Imported from Solution Blueprint');
+      setDescription(draftArtifact.description || content.description || 'Imported from Solution');
       setType('SOLUTION');
       setStatus('DRAFT');
       if (Array.isArray(content.capabilities)) setCapabilities(content.capabilities);
@@ -335,7 +404,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
           setParentGroupId(role.parentGroupId || '');
           setCapabilities(Array.isArray(role.capabilities) ? role.capabilities : []);
           setModulePolicies(role.modulePolicies || {});
-          setWorkflowPolicies(role.workflowPolicies || { canApprove: false, maxApprovalAmount: null, allowedQueueIds: [] });
+          setWorkflowPolicies(role.workflowPolicies || { canApprove: false, maxApprovalAmount: null, allowedQueueIds: [], allowedWorkflowIds: [], allowedConnectorIds: [] });
           setAiPolicies(role.aiPolicies || {});
           loadRoleMembersAndAudit(id);
         })
@@ -345,7 +414,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
         })
         .finally(() => setLoading(false));
     }
-  }, [id, isNew, location.state, fetchRoleById, navigate, loadRoleMembersAndAudit]);
+  }, [draftMode, id, isNew, location.state, fetchRoleById, navigate, loadRoleMembersAndAudit]);
 
   const applyStarterPreset = (preset: (typeof ROLE_STARTER_PRESETS)[number]) => {
     setName(preset.label);
@@ -462,8 +531,18 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     });
   };
 
-  const handleSave = async () => {
-    if (!name.trim()) {
+  const detailsGuard = useArtifactDetailsGuard('Role', name);
+
+  const handleSave = async (override?: StudioArtifactDetailsValues) => {
+    if (!override) {
+      const ok = detailsGuard.ensureNamed('saving', (vals) => {
+        void handleSave(vals);
+      });
+      if (!ok) return;
+    }
+    const effectiveName = (override?.name ?? name).trim();
+    const effectiveDescription = (override?.description ?? description).trim();
+    if (!effectiveName) {
       toast.error('Role name is required');
       setActiveTab('overview');
       return;
@@ -473,9 +552,9 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     try {
       const payload: Partial<RolePolicy> = {
         id: initialDraftRole?.id || id,
-        name: name.trim(),
-        slug: slug.trim() || slugifyRole(name),
-        description: description.trim(),
+        name: effectiveName,
+        slug: slug.trim() || slugifyRole(effectiveName),
+        description: effectiveDescription,
         type,
         status,
         color,
@@ -516,17 +595,64 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     }
   };
 
+  const toggleAllowedWorkflow = (workflowId: string) => {
+    setWorkflowPolicies((prev) => {
+      const current = prev.allowedWorkflowIds || [];
+      const next = current.includes(workflowId)
+        ? current.filter((w) => w !== workflowId)
+        : [...current, workflowId];
+      return { ...prev, allowedWorkflowIds: next };
+    });
+  };
+
+  const toggleAllowedConnector = (connectorId: string) => {
+    setWorkflowPolicies((prev) => {
+      const current = prev.allowedConnectorIds || [];
+      const next = current.includes(connectorId)
+        ? current.filter((c) => c !== connectorId)
+        : [...current, connectorId];
+      return { ...prev, allowedConnectorIds: next };
+    });
+  };
+
   const handleAssignMember = async () => {
-    if (!id || isNew || !selectedMemberToAdd) return;
+    if (!id || isNew) return;
+    const body: any = {
+      ...(assignExpiresAt ? { expiresAt: new Date(assignExpiresAt).toISOString() } : {}),
+      scopeType: assignScopeType,
+      ...(assignScopeLabel.trim() ? { scopeLabel: assignScopeLabel.trim() } : {}),
+    };
+    if (assignMode === 'member') {
+      if (!selectedMemberToAdd) return;
+      body.memberId = selectedMemberToAdd;
+    } else if (assignMode === 'team') {
+      if (!selectedTeamToAdd) return;
+      body.teamId = selectedTeamToAdd;
+    } else if (assignMode === 'position') {
+      if (!selectedPositionToAdd) return;
+      body.positionId = selectedPositionToAdd;
+    }
     try {
       const res = await fetch(`${API_BASE_URL}/api/permissions/groups/${id}/members`, {
         method: 'POST',
         headers: authHeaders(true),
-        body: JSON.stringify({ memberId: selectedMemberToAdd }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error('Failed to assign member');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to assign member');
+      }
+      const data = await res.json();
       setSelectedMemberToAdd('');
-      toast.success('Member assigned to role');
+      setSelectedTeamToAdd('');
+      setSelectedPositionToAdd('');
+      setAssignExpiresAt('');
+      setAssignScopeLabel('');
+      toast.success(
+        data.assignedCount > 1
+          ? `Assigned ${data.assignedCount} people to this role`
+          : 'Assigned to role'
+      );
       loadRoleMembersAndAudit(id);
     } catch (err: any) {
       toast.error(err.message);
@@ -541,6 +667,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
         headers: authHeaders(),
       });
       if (!res.ok) throw new Error('Failed to remove member');
+      setMemberToRemove(null);
       toast.success('Member removed from role');
       loadRoleMembersAndAudit(id);
     } catch (err: any) {
@@ -549,19 +676,98 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
   };
 
   const handleRunSimulation = async () => {
-    if (isNew || !id) {
-      toast.info('Save the role first to run server-side effective access simulation.');
-      return;
-    }
     setSimLoading(true);
     try {
-      const res = await simulateGroup(id);
-      setSimResult(res);
-      setMemberSimResult(null);
+      // If in draftMode, new role, or has unsaved changes, simulate the live in-memory draft!
+      if (draftMode || isNew || isDirty || !id) {
+        const res = await fetch(`${API_BASE_URL}/api/permissions/simulate-draft`, {
+          method: 'POST',
+          headers: authHeaders(true),
+          body: JSON.stringify({
+            id: id || 'draft_preview',
+            name: name || 'Untitled Role',
+            status,
+            parentGroupId: parentGroupId || null,
+            capabilities,
+            modulePolicies,
+            workflowPolicies,
+            aiPolicies,
+          }),
+        });
+        if (!res.ok) throw new Error('Draft simulation failed');
+        setSimResult(await res.json());
+        setMemberSimResult(null);
+      } else {
+        const res = await simulateGroup(id);
+        setSimResult(res);
+        setMemberSimResult(null);
+      }
     } catch (err: any) {
       toast.error(err.message || 'Simulation failed');
     } finally {
       setSimLoading(false);
+    }
+  };
+
+  const handleWhoCanLookup = async () => {
+    if (!whoCanCapability) return;
+    setWhoCanLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/permissions/who-can`, {
+        method: 'POST',
+        headers: authHeaders(true),
+        body: JSON.stringify({ capability: whoCanCapability }),
+      });
+      if (!res.ok) throw new Error('Reverse lookup failed');
+      setWhoCanResult(await res.json());
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setWhoCanLoading(false);
+    }
+  };
+
+  const handleExportRole = async () => {
+    if (!id || isNew || draftMode) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/permissions/groups/${id}/export`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) throw new Error('Export failed');
+      const bundle = await res.json();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `role-${slug || slugifyRole(name || 'export')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Role bundle exported as JSON');
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleCloneInStudio = async () => {
+    if (!id || isNew || draftMode) return;
+    try {
+      const cloned = await cloneGroup(id);
+      if (cloned?.id) {
+        navigate(`/workspace/settings/builder/role/${cloned.id}`);
+      }
+    } catch {
+      // handled in hook
+    }
+  };
+
+  const handleDeleteInStudio = async () => {
+    if (!id || isNew || draftMode) return;
+    if (!window.confirm(`Delete "${name}"? This cannot be undone.`)) return;
+    try {
+      await deleteGroup(id);
+      navigate('/workspace/settings/platform-modules/roles-library');
+    } catch {
+      // handled in hook
     }
   };
 
@@ -594,7 +800,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
       const sampleVal = f.type === 'email' ? 'jane.doe@aurora.gov' : f.type === 'number' ? '42500' : 'Sample Value 8921';
       const rendered =
         vis === 'hidden'
-          ? '[STRIPPED FROM API RESPONSE]'
+          ? 'Hidden from this role'
           : vis === 'masked'
           ? '••••••••8921'
           : sampleVal;
@@ -602,15 +808,38 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     });
   }, [simSampleModuleId, dataModules, simResult, modulePolicies]);
 
+  const deduplicatedCapabilityCount = useMemo(
+    () => new Set([...capabilities, ...Array.from(inheritedCapabilities)]).size,
+    [capabilities, inheritedCapabilities]
+  );
+
+  const sodWarnings = useMemo(
+    () =>
+      detectSodConflicts(
+        Array.from(new Set([...capabilities, ...Array.from(inheritedCapabilities)])),
+        workflowPolicies,
+        modulePolicies
+      ),
+    [capabilities, inheritedCapabilities, workflowPolicies, modulePolicies]
+  );
+
   const tabs: Array<{ id: StudioTab; label: string; icon: any; count?: number }> = [
     { id: 'overview', label: 'Overview & Inheritance', icon: Sliders },
-    { id: 'capabilities', label: 'Platform Capabilities', icon: CheckCircle2, count: capabilities.length + inheritedCapabilities.size },
-    { id: 'modules', label: 'Data & Modules', icon: Layers, count: Object.keys(modulePolicies).length },
-    { id: 'workflows', label: 'Workflows & Queues', icon: GitBranch, count: (workflowPolicies.allowedQueueIds || []).length },
-    { id: 'ai', label: 'AI & Agent Guardrails', icon: Sparkles, count: Object.keys(aiPolicies).length },
-    ...(!isNew
+    { id: 'capabilities', label: 'Platform Permissions', icon: CheckCircle2, count: deduplicatedCapabilityCount },
+    { id: 'modules', label: 'Modules & Fields', icon: Layers, count: Object.keys(modulePolicies).length },
+    {
+      id: 'workflows',
+      label: 'Workflows & Connectors',
+      icon: GitBranch,
+      count:
+        (workflowPolicies.allowedQueueIds || []).length +
+        (workflowPolicies.allowedWorkflowIds || []).length +
+        (workflowPolicies.allowedConnectorIds || []).length,
+    },
+    { id: 'ai', label: 'AI Guardrails', icon: Sparkles, count: Object.keys(aiPolicies).length },
+    ...(!isNew && !draftMode
       ? [
-          { id: 'members' as StudioTab, label: 'Assigned Members', icon: Users, count: assignedMembers.length },
+          { id: 'members' as StudioTab, label: 'Assigned People', icon: Users, count: assignedMembers.length },
           { id: 'audit' as StudioTab, label: 'Audit History', icon: History, count: auditLogs.length },
         ]
       : []),
@@ -640,16 +869,106 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
   const performBack = () => navigate('/workspace/settings/platform-modules/roles-library');
   const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(performBack);
-  const handleBack = () => triggerExit(performBack);
+  const handleBack = () => {
+    if (isDirty && !draftMode) {
+      setShowUnsavedConfirm(true);
+      return;
+    }
+    triggerExit(performBack);
+  };
+
+  // Global Ctrl/Cmd+S save shortcut (matching Module Studio)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!saving && isDirty) {
+          handleSave();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const aiEntityContext = useMemo(
+    () => ({
+      domain: 'role_builder',
+      id: id || 'new',
+      title: name || 'Untitled Role',
+      status,
+      activeTab,
+      keyAttributes: {
+        roleType: type,
+        capabilitiesCount: deduplicatedCapabilityCount,
+        modulePoliciesCount: Object.keys(modulePolicies).length,
+        aiPoliciesCount: Object.keys(aiPolicies).length,
+        assignedMembersCount: assignedMembers.length,
+        inheritanceChain: inheritanceChainPreview,
+        canApprove: Boolean(workflowPolicies.canApprove),
+        maxApprovalAmount: workflowPolicies.maxApprovalAmount ?? null,
+      },
+    }),
+    [
+      id,
+      name,
+      status,
+      activeTab,
+      type,
+      deduplicatedCapabilityCount,
+      modulePolicies,
+      aiPolicies,
+      assignedMembers.length,
+      inheritanceChainPreview,
+      workflowPolicies.canApprove,
+      workflowPolicies.maxApprovalAmount,
+    ]
+  );
+
+  const lifecycle = useStudioLifecycle({
+    studioType: 'role',
+    artifactId: id && id !== 'new' ? id : null,
+    artifactName: name || 'Untitled Role',
+    isDirty,
+    readOnly: draftMode,
+    getSnapshot: () => ({
+      name,
+      description,
+      slug,
+      type,
+      color,
+      status,
+      modulePolicies,
+      aiPolicies,
+      workflowPolicies,
+    }),
+    onApplySnapshot: (snap: any) => {
+      if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (snap.slug) setSlug(snap.slug);
+      if (snap.color) setColor(snap.color);
+      if (snap.modulePolicies) setModulePolicies(snap.modulePolicies);
+      if (snap.aiPolicies) setAiPolicies(snap.aiPolicies);
+      if (snap.workflowPolicies) setWorkflowPolicies(snap.workflowPolicies);
+    },
+    onPersistDraft: async () => {
+      await handleSave();
+    },
+    onAfterDeploy: async () => {
+      setStatus('ACTIVE');
+    },
+  });
 
   const studioContent = loading ? (
     <BuilderLoader label="Loading Role Studio..." icon={Shield} />
   ) : (
     <div className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-      {/* Unified Google-Style Top Studio Header */}
+      {/* Unified Google-Style Top Studio Header (aligned with Module Studio) */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Role Studio'}
+        lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           !draftMode ? (
             <div
@@ -662,35 +981,144 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
         }
         onClose={draftMode ? undefined : handleBack}
         isDirty={isDirty}
-        title={name || 'Untitled Role'}
+        artifactDetails={{
+          artifactType: 'Role',
+          name,
+          description,
+          placeholder: 'Untitled Role',
+          promptOnLaunch: isNew && !draftMode,
+          onCancelCreate: () => triggerExit(performBack),
+          onUpdate: ({ name: nextName, description: nextDesc }) => {
+            setName(nextName);
+            setDescription(nextDesc);
+            if (isNew) setSlug(slugifyRole(nextName));
+          },
+          externalOpen: detailsGuard.isGuardOpen,
+          externalPromptMessage: detailsGuard.guardPromptMessage,
+          onExternalConfirm: detailsGuard.handleGuardConfirm,
+          onExternalClose: detailsGuard.handleGuardClose,
+        }}
         leftExtra={
           <div className="flex items-center gap-2 min-w-0">
-            <Badge variant={status === 'ACTIVE' ? 'green' : 'zinc'} className="text-[10px] font-semibold uppercase shrink-0">
+            <Badge
+              variant={status === 'ACTIVE' ? 'green' : status === 'DRAFT' ? 'amber' : 'zinc'}
+              className="text-[10px] font-semibold uppercase shrink-0"
+            >
               {status}
             </Badge>
-            <span className="hidden lg:inline text-[11px] text-zinc-400 dark:text-zinc-500 truncate max-w-[260px]">
+            <span className="hidden xl:inline text-[11px] text-zinc-400 dark:text-zinc-500 truncate max-w-[240px]">
               {inheritanceChainPreview.join(' → ')}
             </span>
           </div>
         }
         right={
-          !isNew && !draftMode ? (
+          <div className="flex items-center gap-1.5">
+            {!isNew && !draftMode && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('members')}
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+              >
+                <Users size={13} />
+                <span>{assignedMembers.length} Assigned</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setActiveTab('members')}
-              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+              onClick={() => setIsAiOpen((prev) => !prev)}
+              title="Toggle AI Assistant"
+              className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                isAiOpen
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent'
+              }`}
             >
-              <Users size={13} />
-              <span>{assignedMembers.length} Assigned</span>
+              <Sparkles size={13} className="text-indigo-500" />
+              <span className="hidden sm:inline">AI</span>
             </button>
-          ) : undefined
+            {!isNew && !draftMode && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowOverflowMenu((prev) => !prev)}
+                  title="More role actions"
+                  aria-label="More role actions"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+                {showOverflowMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowOverflowMenu(false)} />
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg py-1.5 z-50 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          handleCloneInStudio();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-left cursor-pointer"
+                      >
+                        <Copy size={13} className="text-zinc-400" />
+                        Clone as Draft
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          handleExportRole();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-left cursor-pointer"
+                      >
+                        <Download size={13} className="text-zinc-400" />
+                        Export JSON Bundle
+                      </button>
+                      <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          handleDeleteInStudio();
+                        }}
+                        disabled={type === 'SYSTEM'}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 text-left cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                        Delete Role
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         }
-        onSave={handleSave}
+        onSave={() => handleSave()}
         isSaving={saving}
       />
 
+      {/* Active Role Impact Banner */}
+      {!isNew && !draftMode && status === 'ACTIVE' && assignedMembers.length > 0 && isDirty && (
+        <div className="bg-amber-50 dark:bg-amber-500/10 border-b border-amber-200/80 dark:border-amber-500/20 px-4 py-2 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300 shrink-0">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={14} className="shrink-0" />
+            <span>
+              <strong>Live impact:</strong> Saving changes to this active role will immediately update access for{' '}
+              <strong>{assignedMembers.length}</strong> assigned {assignedMembers.length === 1 ? 'person' : 'people'}.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('simulator')}
+            className="text-amber-900 dark:text-amber-200 underline font-semibold shrink-0 cursor-pointer"
+          >
+            Preview changes
+          </button>
+        </div>
+      )}
+
       {/* Main Studio Body */}
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 relative">
         {/* Left Navigation Rail */}
         <aside className="w-60 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-3 flex flex-col justify-between overflow-y-auto">
           <nav className="space-y-1">
@@ -716,8 +1144,8 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
                         isActive
-                          ? 'bg-white/20 text-white dark:bg-zinc-900/20 dark:text-zinc-900'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-200'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
                       {tab.count}
@@ -730,10 +1158,10 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
           {/* Compact Policy Summary */}
           <div className="mt-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-4 space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Policy Footprint</div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Policy Summary</div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-500">Capabilities</span>
-              <span className="font-bold text-zinc-900 dark:text-zinc-100">{capabilities.length + inheritedCapabilities.size}</span>
+              <span className="text-zinc-500">Permissions</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{deduplicatedCapabilityCount}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500">Governed Modules</span>
@@ -802,7 +1230,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
 
                     <div>
                       <label className="block text-xs font-medium text-zinc-500 mb-1.5">
-                        Blueprint Slug
+                        Role Key
                       </label>
                       <input
                         type="text"
@@ -811,8 +1239,31 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                         placeholder="senior-permit-inspector"
                         className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-indigo-500"
                       />
+                      <p className="text-[11px] text-zinc-400 mt-1">Used in APIs, SCIM, and automations to reference this role.</p>
                     </div>
                   </div>
+
+                  {/* Separation of Duties (SoD) Warnings */}
+                  {sodWarnings.length > 0 && (
+                    <div className="space-y-2">
+                      {sodWarnings.map((w) => (
+                        <div
+                          key={w.id}
+                          className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs ${
+                            w.severity === 'warning'
+                              ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                              : 'border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200'
+                          }`}
+                        >
+                          <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-semibold">{w.title}</div>
+                            <div className="opacity-85 mt-0.5">{w.description}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-zinc-500 mb-1.5">
@@ -838,9 +1289,9 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                         className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
                       >
                         <option value="CUSTOM">Custom Role</option>
-                        <option value="SOLUTION">Solution Blueprint Role</option>
+                        <option value="SOLUTION">Solution Role</option>
                         <option value="PORTAL">External Portal Role</option>
-                        <option value="SYSTEM">System Role</option>
+                        {type === 'SYSTEM' && <option value="SYSTEM">System Role (Protected)</option>}
                       </select>
                     </div>
 
@@ -854,8 +1305,8 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                         className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
                       >
                         <option value="ACTIVE">Active (Enforced)</option>
-                        <option value="DRAFT">Draft</option>
-                        <option value="ARCHIVED">Archived</option>
+                        <option value="DRAFT">Draft (Not Enforced)</option>
+                        <option value="ARCHIVED">Archived (Not Enforced)</option>
                       </select>
                     </div>
 
@@ -869,7 +1320,9 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                             key={c}
                             type="button"
                             onClick={() => setColor(c)}
-                            className={`h-6 w-6 rounded-full transition-transform ${
+                            aria-label={`Select badge color ${c}`}
+                            title={c}
+                            className={`h-6 w-6 rounded-full transition-transform cursor-pointer ${
                               color === c ? 'ring-2 ring-offset-2 ring-zinc-900 dark:ring-white scale-110' : ''
                             }`}
                             style={{ backgroundColor: c }}
@@ -1013,9 +1466,9 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
               <div className="space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Data & Module Security Matrix</h2>
+                    <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Modules & Field Security</h2>
                     <p className="text-xs text-zinc-500 mt-1">
-                      Enforced directly in PostgreSQL queries, API CRUD verbs, and workspace UI forms/tables.
+                      Controls which Modules, records, and individual fields people in this role can view, edit, or export.
                     </p>
                   </div>
                   <div className="relative w-56">
@@ -1083,7 +1536,15 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                                         · {fieldOverrideCount} restricted
                                       </span>
                                     )}
-                                    {!isConfigured && <span>· Unrestricted</span>}
+                                    {!isConfigured && (
+                                      <button
+                                        type="button"
+                                        onClick={() => updateModulePolicy(mod.id, { ...DEFAULT_MODULE_POLICY })}
+                                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium cursor-pointer"
+                                      >
+                                        · Default (Unrestricted) — Customise
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -1095,7 +1556,23 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                                     <input
                                       type="checkbox"
                                       checked={checked}
-                                      onChange={(e) => updateModulePolicy(mod.id, { [flag]: e.target.checked })}
+                                      onChange={(e) => {
+                                        if (!isConfigured) {
+                                          // Only enable the specific flag toggled (+ access/read if needed) instead of unexpectedly turning on 4 checkboxes
+                                          updateModulePolicy(mod.id, {
+                                            access: flag === 'access' ? e.target.checked : true,
+                                            create: flag === 'create' ? e.target.checked : false,
+                                            read: flag === 'read' ? e.target.checked : flag !== 'access',
+                                            update: flag === 'update' ? e.target.checked : false,
+                                            delete: flag === 'delete' ? e.target.checked : false,
+                                            export: flag === 'export' ? e.target.checked : false,
+                                            rowScope: 'ALL',
+                                            fields: {},
+                                          });
+                                        } else {
+                                          updateModulePolicy(mod.id, { [flag]: e.target.checked });
+                                        }
+                                      }}
                                       className="h-4 w-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                                     />
                                   </div>
@@ -1284,37 +1761,151 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Permitted Workflows */}
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <GitBranch size={16} className="text-indigo-500" />
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Allowed Workflows</h3>
+                  </div>
+                  <p className="text-xs text-zinc-500">
+                    Restrict which Workflows this role can advance or transition. Leave all unchecked to allow all workspace Workflows.
+                  </p>
+                  {workflows.length === 0 ? (
+                    <div className="text-xs text-zinc-400 italic py-2">No Workflows configured in this workspace yet.</div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {workflows.map((wf) => {
+                        const selected = (workflowPolicies.allowedWorkflowIds || []).includes(wf.id);
+                        return (
+                          <button
+                            key={wf.id}
+                            type="button"
+                            onClick={() => toggleAllowedWorkflow(wf.id)}
+                            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
+                              selected
+                                ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                                : 'border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300'
+                            }`}
+                          >
+                            <span className="truncate">{wf.name}</span>
+                            {selected && <CheckCircle2 size={14} className="text-indigo-500 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Permitted Connectors */}
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Plug size={16} className="text-indigo-500" />
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Allowed Connectors</h3>
+                  </div>
+                  <p className="text-xs text-zinc-500">
+                    Scope which external Connectors this role can trigger or use in automations. Leave all unchecked to allow all workspace Connectors.
+                  </p>
+                  {connectors.length === 0 ? (
+                    <div className="text-xs text-zinc-400 italic py-2">No Connectors configured in this workspace yet.</div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {connectors.map((c) => {
+                        const selected = (workflowPolicies.allowedConnectorIds || []).includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => toggleAllowedConnector(c.id)}
+                            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
+                              selected
+                                ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                                : 'border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300'
+                            }`}
+                          >
+                            <span className="truncate">{c.name}</span>
+                            {selected && <CheckCircle2 size={14} className="text-indigo-500 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {/* TAB 5: AI & AGENT GUARDRAILS */}
             {activeTab === 'ai' && (
-              <div className="space-y-6">
-                <div>
-                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">AI & Agent Guardrails</h2>
-                  <p className="text-xs text-zinc-500 mt-1">
-                    Explicitly Allow or Deny AI capabilities for this role. Explicit Deny always takes precedence across sibling roles.
-                  </p>
+              <div className="space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">AI Guardrails ({AI_GOVERNANCE_FEATURES.length} Features)</h2>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      Allow or deny AI features for this role. An explicit Deny always takes precedence if a person holds multiple roles.
+                    </p>
+                  </div>
+                  <div className="relative w-56">
+                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <input
+                      type="text"
+                      value={aiSearch}
+                      onChange={(e) => setAiSearch(e.target.value)}
+                      placeholder="Filter AI features..."
+                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pl-8 pr-3 py-2 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Category Filter Pills */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['ALL', 'Assistants & Agents', 'Studios & Builders', 'Documents & Knowledge', 'Operations & Automation'] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setAiCategoryFilter(cat)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        aiCategoryFilter === cat
+                          ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold'
+                          : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                      }`}
+                    >
+                      {cat === 'ALL' ? `All (${AI_GOVERNANCE_FEATURES.length})` : cat}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {AI_GOVERNANCE_FEATURES.map((feat) => {
+                  {AI_GOVERNANCE_FEATURES.filter((feat) => {
+                    const matchesCat = aiCategoryFilter === 'ALL' || feat.category === aiCategoryFilter;
+                    const q = aiSearch.trim().toLowerCase();
+                    const matchesQ =
+                      !q ||
+                      feat.label.toLowerCase().includes(q) ||
+                      (feat.description || '').toLowerCase().includes(q) ||
+                      feat.key.toLowerCase().includes(q);
+                    return matchesCat && matchesQ;
+                  }).map((feat) => {
                     const decision: AIPolicyDecision = aiPolicies[feat.key] || 'INHERIT';
                     return (
-                      <div key={feat.key} className="flex items-center justify-between px-5 py-3.5">
-                        <div>
-                          <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{feat.label}</div>
-                          <div className="text-[10px] text-zinc-400 font-mono">
-                            {feat.category} · {feat.key}
+                      <div key={feat.key} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{feat.label}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                              {feat.category}
+                            </span>
                           </div>
+                          {feat.description && (
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{feat.description}</div>
+                          )}
                         </div>
-                        <div className="inline-flex rounded-xl border border-zinc-200 dark:border-zinc-800 p-0.5 bg-zinc-50 dark:bg-zinc-950">
+                        <div className="inline-flex rounded-xl border border-zinc-200 dark:border-zinc-800 p-0.5 bg-zinc-50 dark:bg-zinc-950 shrink-0">
                           {(['INHERIT', 'ALLOW', 'DENY'] as const).map((opt) => (
                             <button
                               key={opt}
                               type="button"
                               onClick={() => setAIPolicy(feat.key, opt)}
-                              className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                              className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
                                 decision === opt
                                   ? opt === 'ALLOW'
                                     ? 'bg-emerald-500 text-white shadow-sm'
@@ -1335,54 +1926,159 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
               </div>
             )}
 
-            {/* TAB 6: ASSIGNED MEMBERS */}
-            {activeTab === 'members' && !isNew && (
+            {/* TAB 6: ASSIGNED PEOPLE */}
+            {activeTab === 'members' && !isNew && !draftMode && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Assigned Workforce Members</h2>
+                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Assigned People</h2>
                   <p className="text-xs text-zinc-500 mt-1">
-                    Assign or remove people directly here — automatically synced with Workforce Management.
+                    Assign individuals, entire Teams, or Job Positions to this role with optional time-bound (JIT) expiry and scope. Synced with People &amp; Organisations.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
-                  <select
-                    value={selectedMemberToAdd}
-                    onChange={(e) => setSelectedMemberToAdd(e.target.value)}
-                    className="flex-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs outline-none"
-                  >
-                    <option value="">Select a Workforce member to assign...</option>
-                    {allMembers
-                      .filter((m: any) => !assignedMembers.some((am) => am.memberId === m.id))
-                      .map((m: any) => (
-                        <option key={m.id} value={m.id}>
-                          {`${m.firstName || ''} ${m.familyName || ''}`.trim() || m.email} ({m.email})
-                        </option>
-                      ))}
-                  </select>
-                  <Button variant="primary" onClick={handleAssignMember} disabled={!selectedMemberToAdd}>
-                    <UserPlus size={14} className="mr-1.5" />
-                    Assign
-                  </Button>
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+                  {/* Assignment Mode Switcher */}
+                  <div className="flex items-center gap-1.5">
+                    {([
+                      { id: 'member', label: 'Individual Person' },
+                      { id: 'team', label: 'Entire Team' },
+                      { id: 'position', label: 'Job Position' },
+                    ] as const).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setAssignMode(m.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          assignMode === m.id
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold'
+                            : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {assignMode === 'member' && (
+                      <select
+                        value={selectedMemberToAdd}
+                        onChange={(e) => setSelectedMemberToAdd(e.target.value)}
+                        className="flex-1 min-w-[200px] rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs outline-none"
+                      >
+                        <option value="">Select a person to assign...</option>
+                        {allMembers
+                          .filter((m: any) => !assignedMembers.some((am) => am.memberId === m.id))
+                          .map((m: any) => (
+                            <option key={m.id} value={m.id}>
+                              {`${m.firstName || ''} ${m.familyName || ''}`.trim() || m.email} ({m.email})
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                    {assignMode === 'team' && (
+                      <select
+                        value={selectedTeamToAdd}
+                        onChange={(e) => setSelectedTeamToAdd(e.target.value)}
+                        className="flex-1 min-w-[200px] rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs outline-none"
+                      >
+                        <option value="">Select a Team to assign all members...</option>
+                        {teams.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {assignMode === 'position' && (
+                      <select
+                        value={selectedPositionToAdd}
+                        onChange={(e) => setSelectedPositionToAdd(e.target.value)}
+                        className="flex-1 min-w-[200px] rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs outline-none"
+                      >
+                        <option value="">Select a Job Position to assign...</option>
+                        {positions.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {/* Optional JIT Expiration & Scope */}
+                    <input
+                      type="date"
+                      value={assignExpiresAt}
+                      onChange={(e) => setAssignExpiresAt(e.target.value)}
+                      title="Optional auto-expiry date (Just-In-Time access)"
+                      className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-2 text-xs outline-none"
+                    />
+                    <select
+                      value={assignScopeType}
+                      onChange={(e) => setAssignScopeType(e.target.value as AssignmentScopeType)}
+                      title="Assignment scope"
+                      className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-2 text-xs outline-none"
+                    >
+                      <option value="GLOBAL">Global Scope</option>
+                      <option value="TEAM">Team Scoped</option>
+                      <option value="DEPARTMENT">Department Scoped</option>
+                      <option value="REGION">Region Scoped</option>
+                    </select>
+                    {assignScopeType !== 'GLOBAL' && (
+                      <input
+                        type="text"
+                        value={assignScopeLabel}
+                        onChange={(e) => setAssignScopeLabel(e.target.value)}
+                        placeholder="e.g. APAC Region"
+                        className="w-36 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-2 text-xs outline-none"
+                      />
+                    )}
+                    <Button
+                      variant="primary"
+                      onClick={handleAssignMember}
+                      disabled={
+                        (assignMode === 'member' && !selectedMemberToAdd) ||
+                        (assignMode === 'team' && !selectedTeamToAdd) ||
+                        (assignMode === 'position' && !selectedPositionToAdd)
+                      }
+                    >
+                      <UserPlus size={14} className="mr-1.5" />
+                      Assign
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-zinc-100 dark:divide-zinc-800">
                   {assignedMembers.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-zinc-400">No Workforce members assigned to this role yet.</div>
+                    <div className="p-8 text-center text-xs text-zinc-400">No people assigned to this role yet.</div>
                   ) : (
                     assignedMembers.map((m) => (
                       <div key={m.memberId} className="flex items-center justify-between px-5 py-3.5">
                         <div>
-                          <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{m.name}</div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{m.name}</span>
+                            {m.scopeType && m.scopeType !== 'GLOBAL' && (
+                              <Badge variant="blue" className="text-[10px]">
+                                {m.scopeType}{m.scopeLabel ? `: ${m.scopeLabel}` : ''}
+                              </Badge>
+                            )}
+                            {m.expiresAt && (
+                              <Badge variant="amber" className="text-[10px] inline-flex items-center gap-1">
+                                <Clock size={10} />
+                                Expires {new Date(m.expiresAt).toLocaleDateString()}
+                              </Badge>
+                            )}
+                          </div>
                           <div className="text-[11px] text-zinc-500">
                             {m.email} {m.teamName ? `· ${m.teamName}` : ''}
                           </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleRemoveMember(m.memberId)}
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                          onClick={() => setMemberToRemove({ memberId: m.memberId, name: m.name })}
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                           title="Remove from role"
+                          aria-label={`Remove ${m.name} from role`}
                         >
                           <X size={14} />
                         </button>
@@ -1394,12 +2090,12 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
             )}
 
             {/* TAB 7: AUDIT HISTORY */}
-            {activeTab === 'audit' && !isNew && (
+            {activeTab === 'audit' && !isNew && !draftMode && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Policy Audit History</h2>
+                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Audit History</h2>
                   <p className="text-xs text-zinc-500 mt-1">
-                    Immutable record of policy changes and member assignments for this role.
+                    Plain-language record of every permission update and member assignment for this role.
                   </p>
                 </div>
 
@@ -1407,17 +2103,34 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                   {auditLogs.length === 0 ? (
                     <div className="p-8 text-center text-xs text-zinc-400">No audit events recorded yet.</div>
                   ) : (
-                    auditLogs.map((log) => (
-                      <div key={log.id} className="flex items-center justify-between px-5 py-3.5 text-xs">
-                        <div>
-                          <span className="font-bold text-zinc-900 dark:text-zinc-100">{log.action}</span>
-                          <span className="text-zinc-400 ml-2 font-mono text-[10px]">by {log.actorId}</span>
+                    auditLogs.map((log) => {
+                      const ACTION_LABELS: Record<string, string> = {
+                        GROUP_CREATE: 'Created role',
+                        GROUP_UPDATE: 'Updated role policies',
+                        GROUP_DELETE: 'Deleted role',
+                        GROUP_CLONE: 'Cloned role',
+                        GROUP_IMPORT: 'Imported role bundle',
+                        GROUP_MEMBER_ADD: 'Assigned person to role',
+                        GROUP_MEMBER_REMOVE: 'Removed person from role',
+                        GROUP_MEMBERS_SYNC: 'Bulk synced role members',
+                      };
+                      return (
+                        <div key={log.id} className="flex items-center justify-between px-5 py-3.5 text-xs">
+                          <div>
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {ACTION_LABELS[log.action] || log.action}
+                            </span>
+                            <span className="text-zinc-500 ml-2">
+                              by <strong className="font-medium text-zinc-700 dark:text-zinc-300">{log.actorName || log.actorId}</strong>
+                              {log.actorEmail ? ` (${log.actorEmail})` : ''}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-zinc-500 shrink-0">
+                            {new Date(log.timestamp).toLocaleString()}
+                          </span>
                         </div>
-                        <span className="text-[11px] text-zinc-500">
-                          {new Date(log.timestamp).toLocaleString()}
-                        </span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -1430,14 +2143,60 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                   <div>
                     <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Effective Access Simulator</h2>
                     <p className="text-xs text-zinc-500 mt-1">
-                      Evaluate server-side inheritance for this role, test a real Workforce member, or preview live field masking on a sample record.
+                      Preview effective permissions (including unsaved edits and inheritance), test a real person, or run a reverse &ldquo;Who Can Do This?&rdquo; lookup.
                     </p>
                   </div>
-                  <Button variant="primary" onClick={handleRunSimulation} disabled={simLoading || isNew}>
+                  <Button variant="primary" onClick={handleRunSimulation} disabled={simLoading}>
                     <Play size={14} className="mr-1.5" />
-                    {simLoading ? 'Simulating...' : 'Simulate This Role'}
+                    {simLoading ? 'Simulating...' : isDirty || draftMode || isNew ? 'Simulate Current Draft' : 'Simulate This Role'}
                   </Button>
                 </div>
+
+                {/* Reverse "Who Can Do This?" Lookup */}
+                {!draftMode && (
+                  <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3">
+                    <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">Reverse Lookup: &ldquo;Who Can Do This?&rdquo;</div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={whoCanCapability}
+                        onChange={(e) => setWhoCanCapability(e.target.value)}
+                        className="flex-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs outline-none"
+                      >
+                        {PLATFORM_CAPABILITY_CATEGORIES.flatMap((cat) =>
+                          cat.items.map((item) => (
+                            <option key={item.key} value={item.key}>
+                              {cat.category} — {item.label} ({item.key})
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <Button variant="secondary" onClick={handleWhoCanLookup} disabled={whoCanLoading}>
+                        {whoCanLoading ? 'Searching...' : 'Find Access'}
+                      </Button>
+                    </div>
+                    {whoCanResult && (
+                      <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-4 space-y-2 text-xs">
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {whoCanResult.matchingRoles?.length || 0} Active Role(s) · {whoCanResult.matchingMembers?.length || 0} Assigned Person(s)
+                        </div>
+                        {whoCanResult.matchingRoles?.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {whoCanResult.matchingRoles.map((r: any) => (
+                              <Badge key={r.id} variant="blue">
+                                {r.name} ({r.memberCount})
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {whoCanResult.matchingMembers?.length > 0 && (
+                          <div className="text-[11px] text-zinc-500">
+                            People: {whoCanResult.matchingMembers.map((m: any) => `${m.name} (${m.viaRoles.join(', ')})`).join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Test As Real Workforce Member */}
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3">
@@ -1515,10 +2274,10 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                   )}
                 </div>
 
-                {isNew && (
-                  <div className="flex items-center gap-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300">
-                    <AlertTriangle size={16} />
-                    Save this role first to run the server-side inheritance simulation.
+                {(isNew || isDirty || draftMode) && !simResult && (
+                  <div className="flex items-center gap-3 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 p-4 text-xs text-indigo-800 dark:text-indigo-200">
+                    <Sparkles size={16} className="shrink-0" />
+                    Click <strong>Simulate Current Draft</strong> above to preview your unsaved edits and inherited permissions before saving.
                   </div>
                 )}
 
@@ -1600,13 +2359,93 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
                         </div>
                       )}
                     </div>
+                    {/* Effective Workflow & AI Policies */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-2 text-xs">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                          Effective Workflow &amp; Approval Policy
+                        </div>
+                        <div className="text-zinc-700 dark:text-zinc-300">
+                          Approval Authority:{' '}
+                          <strong>{simResult.effectiveWorkflowPolicies?.canApprove ? 'Allowed' : 'Not Allowed'}</strong>
+                          {simResult.effectiveWorkflowPolicies?.maxApprovalAmount != null && (
+                            <span> (Max: ${simResult.effectiveWorkflowPolicies.maxApprovalAmount.toLocaleString()})</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Scoped Queues: {(simResult.effectiveWorkflowPolicies?.allowedQueueIds || []).length || 'All'} ·
+                          Scoped Workflows: {(simResult.effectiveWorkflowPolicies?.allowedWorkflowIds || []).length || 'All'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-2 text-xs">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                          Effective AI Guardrails ({Object.keys(simResult.effectiveAIPolicies || {}).length})
+                        </div>
+                        {Object.keys(simResult.effectiveAIPolicies || {}).length === 0 ? (
+                          <div className="text-zinc-400 italic">All AI features inherit workspace defaults.</div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {Object.entries(simResult.effectiveAIPolicies || {}).map(([key, info]) => (
+                              <Badge key={key} variant={info.decision === 'ALLOW' ? 'green' : 'red'}>
+                                {key.replace('ai:', '')}: {info.decision}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
             )}
           </div>
         </main>
+
+        {/* Shared Unified AI Copilot Drawer (identical to Module Studio) */}
+        <StudioAICopilotDrawer
+          isOpen={isAiOpen}
+          onClose={() => setIsAiOpen(false)}
+          entityContext={aiEntityContext}
+        />
       </div>
+
+      {/* Member Removal Confirmation Modal */}
+      {memberToRemove && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-xl space-y-4">
+            <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Remove person from role?</div>
+            <p className="text-xs text-zinc-500">
+              <strong>{memberToRemove.name}</strong> will immediately lose all permissions granted by <strong>{name || 'this role'}</strong>.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setMemberToRemove(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => handleRemoveMember(memberToRemove.memberId)}>
+                Remove
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unsaved Changes Guard (matching Module Studio) */}
+      <UnsavedChangesModal
+        isOpen={showUnsavedConfirm}
+        entityName="role"
+        isSaving={saving}
+        onSaveAndExit={async () => {
+          await handleSave();
+          setShowUnsavedConfirm(false);
+          triggerExit(performBack);
+        }}
+        onDiscardAndExit={() => {
+          setShowUnsavedConfirm(false);
+          triggerExit(performBack);
+        }}
+        onCancel={() => setShowUnsavedConfirm(false)}
+      />
     </div>
   );
 
@@ -1616,7 +2455,7 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     <BuilderOverlayShell
       isOpen={isVisible}
       onBackdropClick={handleBack}
-      onEscape={handleBack}
+      onEscape={showUnsavedConfirm ? undefined : handleBack}
       onExitComplete={handleExitComplete}
       loaderLabel="Loading Role Studio..."
       loaderIcon={Shield}

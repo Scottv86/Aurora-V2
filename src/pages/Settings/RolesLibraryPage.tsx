@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Shield, Plus, Search, Trash2, Copy, Users, Layers,
-  Sparkles, Link2, Lock, Globe, X
+  Sparkles, Link2, Lock, Globe, X, Upload
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -12,6 +12,9 @@ import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmat
 import { DependencyDrawer, DependencyItem } from '../../components/Builders/Common/DependencyDrawer';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import { usePermissionGroups } from '../../hooks/usePermissionGroups';
+import { useAuth } from '../../hooks/useAuth';
+import { usePlatform } from '../../hooks/usePlatform';
+import { API_BASE_URL } from '../../config';
 import { RolePolicy, RoleType } from '../../types/roles';
 
 const ROLE_TYPE_BADGE: Record<RoleType, { label: string; className: string }> = {
@@ -36,17 +39,21 @@ const ROLE_TYPE_BADGE: Record<RoleType, { label: string; className: string }> = 
 export const RolesLibraryPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { groups, loading, cloneGroup, deleteGroup, fetchDependencies } = usePermissionGroups();
+  const { session } = useAuth();
+  const { tenant } = usePlatform();
+  const { groups, loading, refetch, cloneGroup, deleteGroup, fetchDependencies } = usePermissionGroups();
 
   const [search, setSearch] = useState('');
-  const [filterTab, setFilterTab] = useState<'ALL' | RoleType | 'DRAFT'>('ALL');
+  const [filterTab, setFilterTab] = useState<'ALL' | RoleType | 'DRAFT' | 'ARCHIVED'>('ALL');
   const [roleToDelete, setRoleToDelete] = useState<RolePolicy | null>(null);
+  const [deleteDeps, setDeleteDeps] = useState<Array<{ id: string; name: string; type: string }>>([]);
   const [isDeleting, setIsDeleting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const [depRole, setDepRole] = useState<RolePolicy | null>(null);
   const [depItems, setDepItems] = useState<DependencyItem[]>([]);
 
-  // Handle handoff from Solutions Blueprint (PERMISSION artifact)
+  // Handle handoff from Solution Studio (PERMISSION artifact)
   useEffect(() => {
     const draftArtifact = (location.state as any)?.draftArtifact;
     if (draftArtifact) {
@@ -68,9 +75,52 @@ export const RolesLibraryPage: React.FC = () => {
       if (!matchesSearch) return false;
       if (filterTab === 'ALL') return true;
       if (filterTab === 'DRAFT') return role.status === 'DRAFT';
+      if (filterTab === 'ARCHIVED') return role.status === 'ARCHIVED';
       return (role.type || 'CUSTOM') === filterTab;
     });
   }, [groups, search, filterTab]);
+
+  const handleRequestDelete = async (e: React.MouseEvent, role: RolePolicy) => {
+    e.stopPropagation();
+    setRoleToDelete(role);
+    setDeleteDeps([]);
+    try {
+      const res = await fetchDependencies(role.id);
+      setDeleteDeps(res?.dependencies || []);
+    } catch {
+      setDeleteDeps([]);
+    }
+  };
+
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !tenant?.id) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch(`${API_BASE_URL}/api/permissions/groups/import`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${(import.meta as any).env?.VITE_DEV_TOKEN || session?.access_token}`,
+          'x-tenant-id': tenant.id,
+        },
+        body: JSON.stringify(parsed),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to import role bundle');
+      }
+      const created = await res.json();
+      toast.success(`Imported "${created.name}" as a Draft role`);
+      refetch();
+      if (created?.id) navigate(`/workspace/settings/builder/role/${created.id}`);
+    } catch (err: any) {
+      toast.error(err.message || 'Invalid JSON role bundle');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleOpenDependencies = async (e: React.MouseEvent, role: RolePolicy) => {
     e.stopPropagation();
@@ -120,15 +170,32 @@ export const RolesLibraryPage: React.FC = () => {
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       <PageHeader
         title="Roles"
-        description="Design reusable access blueprints covering platform capabilities, module CRUD, field masking, workflow approvals, and AI guardrails."
+        description="Define what each role can view, edit, approve, and use across Modules, Workflows, Connectors, and AI."
         actions={
-          <Button
-            onClick={() => navigate('/workspace/settings/builder/role/new')}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
-          >
-            <Plus size={16} />
-            <span>Create</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportJson}
+              className="hidden"
+            />
+            <Button
+              variant="secondary"
+              onClick={() => importInputRef.current?.click()}
+              className="flex items-center gap-1.5 text-xs px-3 py-2.5 rounded-xl cursor-pointer"
+            >
+              <Upload size={14} />
+              <span>Import JSON</span>
+            </Button>
+            <Button
+              onClick={() => navigate('/workspace/settings/builder/role/new')}
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
+            >
+              <Plus size={16} />
+              <span>Create Role</span>
+            </Button>
+          </div>
         }
       />
 
@@ -163,7 +230,9 @@ export const RolesLibraryPage: React.FC = () => {
               { id: 'CUSTOM', label: 'Custom' },
               { id: 'SOLUTION', label: 'Solution' },
               { id: 'PORTAL', label: 'Portal' },
+              { id: 'SYSTEM', label: 'System' },
               { id: 'DRAFT', label: 'Drafts' },
+              { id: 'ARCHIVED', label: 'Archived' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -240,6 +309,11 @@ export const RolesLibraryPage: React.FC = () => {
                           Draft
                         </span>
                       )}
+                      {role.status === 'ARCHIVED' && (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-500/10 text-zinc-600 dark:text-zinc-400">
+                          Archived
+                        </span>
+                      )}
                     </div>
                   }
                   actions={
@@ -247,7 +321,7 @@ export const RolesLibraryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={(e) => handleOpenDependencies(e, role)}
-                        title="Dependencies"
+                        title="View dependencies"
                         className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       >
                         <Link2 size={13} />
@@ -255,19 +329,17 @@ export const RolesLibraryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={(e) => handleClone(e, role)}
-                        title="Clone Role"
+                        title="Clone role"
                         className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       >
                         <Copy size={13} />
                       </button>
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRoleToDelete(role);
-                        }}
-                        title="Delete Role"
-                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        onClick={(e) => handleRequestDelete(e, role)}
+                        disabled={role.type === 'SYSTEM'}
+                        title={role.type === 'SYSTEM' ? 'System roles cannot be deleted' : 'Delete role'}
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 transition-colors cursor-pointer"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -277,9 +349,9 @@ export const RolesLibraryPage: React.FC = () => {
                     <span className="inline-flex items-center gap-2">
                       <span className="inline-flex items-center gap-1">
                         <Layers size={11} className="text-zinc-400" />
-                        {modCount} {modCount === 1 ? 'mod' : 'mods'}
+                        {modCount} {modCount === 1 ? 'module' : 'modules'}
                       </span>
-                      <span>{capCount} caps</span>
+                      <span>{capCount} {capCount === 1 ? 'permission' : 'permissions'}</span>
                       {aiCount > 0 && (
                         <span className="inline-flex items-center gap-0.5">
                           <Sparkles size={11} className="text-amber-500" />
@@ -311,10 +383,20 @@ export const RolesLibraryPage: React.FC = () => {
 
       <DeleteConfirmationModal
         isOpen={Boolean(roleToDelete)}
-        onClose={() => setRoleToDelete(null)}
+        onClose={() => {
+          setRoleToDelete(null);
+          setDeleteDeps([]);
+        }}
         onConfirm={handleDelete}
         title="Delete Role"
-        description={`Are you sure you want to delete "${roleToDelete?.name}"? Roles with active Workforce members cannot be deleted until members are reassigned.`}
+        description={
+          deleteDeps.length > 0
+            ? `Are you sure you want to delete "${roleToDelete?.name}"? Impact warning: ${deleteDeps.length} dependent item(s) detected (${deleteDeps
+                .slice(0, 4)
+                .map((d) => `${d.name} [${d.type}]`)
+                .join(', ')}${deleteDeps.length > 4 ? ` +${deleteDeps.length - 4} more` : ''}). Roles with assigned people or inheriting child roles cannot be deleted until reassigned.`
+            : `Are you sure you want to delete "${roleToDelete?.name}"? No active dependencies were found.`
+        }
         isDeleting={isDeleting}
       />
     </div>
