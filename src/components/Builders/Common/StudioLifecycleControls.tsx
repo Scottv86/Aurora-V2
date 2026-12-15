@@ -24,52 +24,104 @@ export const StudioLifecycleStatusPill: React.FC<StudioLifecyclePillProps> = ({
   lifecycle,
   onOpenHistory,
 }) => {
-  const { status, liveVersion, scheduledDeployment } = lifecycle;
+  const { status, liveVersion, latestVersion, scheduledDeployment, isDirty } = lifecycle;
 
-  const badgeConfig =
-    status === 'scheduled'
-      ? {
-          label: `Scheduled ${scheduledDeployment?.versionTag || ''}`.trim(),
-          className:
-            'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30',
-          icon: CalendarClock,
-        }
-      : status === 'live'
-        ? {
-            label: `${liveVersion?.versionTag || 'v1'} Live`,
-            className:
-              'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
-            icon: CheckCircle2,
-          }
-        : status === 'unpublished_changes'
-          ? {
-              label: `${liveVersion?.versionTag || 'v1'} Live · Draft`,
-              className:
-                'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30',
-              icon: Sparkles,
-            }
-          : {
-              label: lifecycle.latestVersion ? `Draft (${lifecycle.latestVersion.versionTag})` : 'Draft',
-              className:
-                'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200/80 dark:border-zinc-700',
-              icon: Tag,
-            };
+  const isScheduled = status === 'scheduled';
+  const hasUnpublished =
+    status === 'unpublished_changes' ||
+    Boolean(liveVersion && latestVersion && latestVersion.id !== liveVersion.id) ||
+    Boolean(liveVersion && isDirty);
+  const isLive = Boolean(liveVersion) && !isScheduled && !hasUnpublished;
 
-  const Icon = badgeConfig.icon;
+  const liveTag = liveVersion?.versionTag || 'v1';
+  const latestTag = latestVersion?.versionTag || 'v1.0';
+
+  const label = isScheduled
+    ? `${scheduledDeployment?.versionTag || latestTag} · Scheduled`
+    : hasUnpublished && liveVersion
+      ? `${latestVersion && latestVersion.id !== liveVersion.id ? latestVersion.versionTag : 'Draft'} · Live ${liveTag}`
+      : isLive
+        ? `${liveTag} · Live`
+        : `${latestTag} · Draft`;
+
+  const dotClass = isScheduled
+    ? 'bg-indigo-500'
+    : isLive
+      ? 'bg-emerald-500'
+      : 'bg-amber-500';
+
+  const pillClass = isScheduled
+    ? 'border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70'
+    : hasUnpublished
+      ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70'
+      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800';
+
+  const tooltip = isScheduled
+    ? `Scheduled ${scheduledDeployment?.versionTag || ''} — Click to view Versions & Releases`
+    : hasUnpublished && liveVersion
+      ? `Draft changes (Live: ${liveTag}) — Click to view Versions & Releases`
+      : isLive
+        ? `Live ${liveTag} — Click to view Versions & Releases`
+        : `Draft ${latestTag} — Click to view Versions & Releases`;
 
   return (
     <button
       type="button"
       onClick={onOpenHistory}
-      title="Open version history & deployment status"
+      title={tooltip}
       className={cn(
-        'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer shrink-0',
-        badgeConfig.className
+        'hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors shrink-0 cursor-pointer',
+        pillClass
       )}
     >
-      <Icon size={11} />
-      <span>{badgeConfig.label}</span>
+      <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', dotClass)} />
+      <span className="font-mono">{label}</span>
     </button>
+  );
+};
+
+/**
+ * Self-contained Module-Studio-style top-bar version badge (`● v1.1 · Live`).
+ * Clicking it opens the full Versions & Releases modal.
+ */
+export const StudioVersionBadge: React.FC<{
+  lifecycle: StudioLifecycleController<any>;
+  onCustomDeployClick?: (targetVersionId?: string) => void;
+  renderCustomDiff?: (version: StudioArtifactVersionRecord) => React.ReactNode;
+}> = ({ lifecycle, onCustomDeployClick, renderCustomDiff }) => {
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isDeployOpen, setIsDeployOpen] = useState(false);
+  const [deployTargetVersionId, setDeployTargetVersionId] = useState<string | null>(null);
+
+  return (
+    <>
+      <StudioLifecycleStatusPill
+        lifecycle={lifecycle}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+      />
+      <StudioVersionHistoryDrawer
+        isOpen={isHistoryOpen}
+        onClose={() => setIsHistoryOpen(false)}
+        lifecycle={lifecycle}
+        renderCustomDiff={renderCustomDiff}
+        onOpenDeployModal={(targetId) => {
+          if (onCustomDeployClick) {
+            onCustomDeployClick(targetId);
+          } else {
+            setDeployTargetVersionId(targetId || null);
+            setIsDeployOpen(true);
+          }
+        }}
+      />
+      {lifecycle.config.mode !== 'version_only' && !onCustomDeployClick && (
+        <StudioDeployModal
+          isOpen={isDeployOpen}
+          onClose={() => setIsDeployOpen(false)}
+          lifecycle={lifecycle}
+          initialVersionId={deployTargetVersionId}
+        />
+      )}
+    </>
   );
 };
 
@@ -81,6 +133,8 @@ export interface StudioLifecycleActionsProps {
   setIsDeployOpen: (open: boolean) => void;
   deployTargetVersionId: string | null;
   setDeployTargetVersionId: (id: string | null) => void;
+  showDeployButton?: boolean;
+  onCustomDeployClick?: (targetVersionId?: string) => void;
   renderCustomDiff?: (version: StudioArtifactVersionRecord) => React.ReactNode;
 }
 
@@ -92,6 +146,8 @@ export const StudioLifecycleActions: React.FC<StudioLifecycleActionsProps> = ({
   setIsDeployOpen,
   deployTargetVersionId,
   setDeployTargetVersionId,
+  showDeployButton = true,
+  onCustomDeployClick,
   renderCustomDiff,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -146,7 +202,7 @@ export const StudioLifecycleActions: React.FC<StudioLifecycleActionsProps> = ({
         </button>
 
         {/* Primary Deploy / Publish / Snapshot Split Button */}
-        {!readOnly && (
+        {!readOnly && showDeployButton && (
           <div className="relative inline-flex items-center" ref={menuRef}>
             <button
               type="button"
@@ -229,8 +285,12 @@ export const StudioLifecycleActions: React.FC<StudioLifecycleActionsProps> = ({
         lifecycle={lifecycle}
         renderCustomDiff={renderCustomDiff}
         onOpenDeployModal={(targetId) => {
-          setDeployTargetVersionId(targetId || null);
-          setIsDeployOpen(true);
+          if (onCustomDeployClick) {
+            onCustomDeployClick(targetId);
+          } else {
+            setDeployTargetVersionId(targetId || null);
+            setIsDeployOpen(true);
+          }
         }}
       />
 
@@ -253,8 +313,16 @@ export const StudioLifecycleActions: React.FC<StudioLifecycleActionsProps> = ({
 export const StudioLifecycleToolbar: React.FC<{
   lifecycle: StudioLifecycleController<any>;
   showStatusPill?: boolean;
+  showDeployButton?: boolean;
+  onCustomDeployClick?: (targetVersionId?: string) => void;
   renderCustomDiff?: (version: StudioArtifactVersionRecord) => React.ReactNode;
-}> = ({ lifecycle, showStatusPill = true, renderCustomDiff }) => {
+}> = ({
+  lifecycle,
+  showStatusPill = true,
+  showDeployButton = true,
+  onCustomDeployClick,
+  renderCustomDiff,
+}) => {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isDeployOpen, setIsDeployOpen] = useState(false);
   const [deployTargetVersionId, setDeployTargetVersionId] = useState<string | null>(null);
@@ -275,6 +343,8 @@ export const StudioLifecycleToolbar: React.FC<{
         setIsDeployOpen={setIsDeployOpen}
         deployTargetVersionId={deployTargetVersionId}
         setDeployTargetVersionId={setDeployTargetVersionId}
+        showDeployButton={showDeployButton}
+        onCustomDeployClick={onCustomDeployClick}
         renderCustomDiff={renderCustomDiff}
       />
     </div>

@@ -6,7 +6,10 @@ import {
   isPlaceholderArtifactName,
   useArtifactDetailsGuard,
 } from './Builders/Common/StudioArtifactDetailsModal';
-import { StudioLifecycleToolbar } from './Builders/Common/StudioLifecycleControls';
+import {
+  StudioLifecycleToolbar,
+  StudioVersionBadge,
+} from './Builders/Common/StudioLifecycleControls';
 import { useStudioLifecycle } from '../hooks/useStudioLifecycle';
 import { 
   Save, 
@@ -752,6 +755,7 @@ Rule: ${typeInstructions[contentType]}`;
             {isDirty && (
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
             )}
+            <StudioVersionBadge lifecycle={contentLifecycle} />
           </div>
 
           {/* Type Switcher Pills */}
@@ -919,7 +923,7 @@ Rule: ${typeInstructions[contentType]}`;
             hasChanges={isDirty}
           />
 
-          <StudioLifecycleToolbar lifecycle={contentLifecycle} />
+          <StudioLifecycleToolbar lifecycle={contentLifecycle} showStatusPill={false} />
 
           <button
             type="button"

@@ -24,7 +24,11 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
-import { StudioLifecycleToolbar } from '../Common/StudioLifecycleControls';
+import {
+  StudioLifecycleToolbar,
+  StudioLifecycleStatusPill,
+} from '../Common/StudioLifecycleControls';
+import { StudioVersionHistoryDrawer } from '../Common/StudioVersionHistoryDrawer';
 import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import {
   StudioArtifactDetailsModal,
@@ -971,80 +975,21 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
             />
           )}
 
-          {/* Version History Pill */}
-          <div className="relative" ref={versionsMenuRef}>
-            <button
-              type="button"
-              onClick={() => setIsVersionsOpen((v) => !v)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-              title="Draft Version History & Rollback"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="font-mono">{solutionVersion}</span>
-              <History size={11} className="text-zinc-400" />
-            </button>
+          {/* Unified Versions & Releases Pill */}
+          <StudioLifecycleStatusPill
+            lifecycle={solutionLifecycle}
+            onOpenHistory={() => setIsVersionsOpen(true)}
+          />
 
-            {isVersionsOpen && (
-              <div className="absolute left-0 mt-1.5 w-72 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl py-2 z-50">
-                <div className="px-3 pb-2 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-                    Draft Snapshots
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      createSnapshot('Manual checkpoint', 'USER');
-                      toast.success('Saved draft checkpoint.');
-                    }}
-                    className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                  >
-                    + Save Snapshot
-                  </button>
-                </div>
-                <div className="max-h-60 overflow-y-auto py-1">
-                  {versions.length === 0 ? (
-                    <p className="px-3 py-4 text-center text-[11px] text-zinc-400">
-                      No snapshots yet. Snapshots are created automatically before AI updates.
-                    </p>
-                  ) : (
-                    versions.map((v) => (
-                      <div
-                        key={v.id}
-                        className="px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
-                              {v.versionTag}
-                            </span>
-                            <span className="text-[10px] text-zinc-400">
-                              {formatRelativeTime(v.createdAt)}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {v.label}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (restoreSnapshot(v.id)) {
-                              toast.success(`Restored draft to ${v.versionTag}`);
-                              setIsVersionsOpen(false);
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer shrink-0"
-                          title="Restore this snapshot"
-                        >
-                          <RotateCcw size={13} />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          <StudioVersionHistoryDrawer
+            isOpen={isVersionsOpen}
+            onClose={() => setIsVersionsOpen(false)}
+            lifecycle={solutionLifecycle}
+            onOpenDeployModal={() => {
+              setIsVersionsOpen(false);
+              handleOpenDeployPreflight();
+            }}
+          />
         </div>
 
         {/* Center: Preview | Components (N) Segmented Switcher */}
@@ -1120,7 +1065,12 @@ const SolutionBuilderStudioInner: React.FC<SolutionBuilderStudioProps> = ({
             variant="secondary"
           />
 
-          <StudioLifecycleToolbar lifecycle={solutionLifecycle} />
+          <StudioLifecycleToolbar
+            lifecycle={solutionLifecycle}
+            showStatusPill={false}
+            showDeployButton={false}
+            onCustomDeployClick={() => handleOpenDeployPreflight()}
+          />
 
           <button
             type="button"

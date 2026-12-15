@@ -55,7 +55,19 @@ DROP POLICY IF EXISTS write_industry_blueprints ON "industry_blueprints";
 
 -- 3. CREATE TENANT ISOLATION POLICIES
 CREATE POLICY tenant_isolation_forms ON "forms"
-    FOR ALL USING (is_global = true OR tenant_id IS NULL OR has_tenant_access(tenant_id));
+    FOR ALL USING (has_tenant_access(tenant_id));
+
+ALTER TABLE IF EXISTS "form_submissions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS "form_submissions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_form_submissions ON "form_submissions";
+CREATE POLICY tenant_isolation_form_submissions ON "form_submissions"
+    FOR ALL USING (has_tenant_access(tenant_id));
+
+ALTER TABLE IF EXISTS "form_drafts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS "form_drafts" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_form_drafts ON "form_drafts";
+CREATE POLICY tenant_isolation_form_drafts ON "form_drafts"
+    FOR ALL USING (has_tenant_access(tenant_id));
 
 CREATE POLICY tenant_isolation_workflows ON "workflows"
     FOR ALL USING (has_tenant_access(tenant_id));

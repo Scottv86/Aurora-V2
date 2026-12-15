@@ -4,7 +4,10 @@ import {
   useSearchParams,
   useLocation } from 'react-router-dom';
 import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
-import { StudioLifecycleToolbar } from '../../components/Builders/Common/StudioLifecycleControls';
+import {
+  StudioLifecycleToolbar,
+  StudioVersionBadge,
+} from '../../components/Builders/Common/StudioLifecycleControls';
 import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { 
   Save,
@@ -997,6 +1000,7 @@ export const NavigationSettingsPage = () => {
             {isDirty && (
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
             )}
+            <StudioVersionBadge lifecycle={menuLifecycle} />
             <span className={cn(
               "hidden xl:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0",
               isOverrideActive
@@ -1113,7 +1117,7 @@ export const NavigationSettingsPage = () => {
             isSaving={saving}
           />
 
-          <StudioLifecycleToolbar lifecycle={menuLifecycle} />
+          <StudioLifecycleToolbar lifecycle={menuLifecycle} showStatusPill={false} />
 
           <button
             type="button"

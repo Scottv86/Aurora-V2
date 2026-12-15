@@ -372,6 +372,7 @@ export const SolutionBuilderModalHost: React.FC = () => {
           <AgentBuilderStudio
             key={activeArtifact.id}
             draftMode
+            hostManagedDetails={true}
             initialAgent={{
               ...(activeArtifact.content || {}),
               id: activeArtifact.id,

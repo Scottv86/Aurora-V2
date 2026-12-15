@@ -137,6 +137,119 @@ export function redactUrl(rawUrl: string, secretValues: string[]): string {
   }
 }
 
+export const TENANT_CONFIG_OVERRIDE_KEY = '__tenant_config_override__';
+
+/**
+ * Real declarative HTTP defaults for built-in Official connectors when DB config is blank.
+ */
+export function getOfficialConnectorDefaultConfig(connector: { id?: string; name?: string }): Record<string, any> {
+  const haystack = `${connector.id || ''} ${connector.name || ''}`.toLowerCase();
+  if (haystack.includes('google') && haystack.includes('map')) {
+    return {
+      url: 'https://maps.googleapis.com/maps/api/geocode/json?address={{address}}&key={{apiKey}}',
+      method: 'GET',
+      auth: { type: 'apikey', queryParamName: 'key', secretKey: 'apiKey' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('stripe')) {
+    return {
+      url: 'https://api.stripe.com/v1/payment_intents',
+      method: 'POST',
+      auth: { type: 'bearer', secretKey: 'secretKey' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('slack')) {
+    return {
+      url: 'https://slack.com/api/chat.postMessage',
+      method: 'POST',
+      auth: { type: 'bearer', secretKey: 'botToken' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('sendgrid')) {
+    return {
+      url: 'https://api.sendgrid.com/v3/mail/send',
+      method: 'POST',
+      auth: { type: 'bearer', secretKey: 'apiKey' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('salesforce')) {
+    return {
+      url: 'https://{{instanceUrl}}/services/data/v59.0/query?q={{query}}',
+      method: 'GET',
+      auth: { type: 'oauth2_client_credentials' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('webhook')) {
+    return {
+      url: '{{targetUrl}}',
+      method: 'POST',
+      auth: { type: 'none' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  return {};
+}
+
+export function extractTenantConfigOverride(secrets: Array<{ secretKey: string; secretValue: string }> = []): {
+  config?: Record<string, any>;
+  ioSchema?: Record<string, any>;
+} | null {
+  const row = secrets.find((s) => s.secretKey === TENANT_CONFIG_OVERRIDE_KEY);
+  if (!row?.secretValue) return null;
+  try {
+    const raw = decryptSecret(row.secretValue);
+    return JSON.parse(raw);
+  } catch {
+    try {
+      return JSON.parse(row.secretValue);
+    } catch {
+      return null;
+    }
+  }
+}
+
+export function mergeConnectorEffectiveConfig(
+  connector: any,
+  override?: { config?: Record<string, any>; ioSchema?: Record<string, any> } | null
+) {
+  const officialDefaults = !connector?.isCustom ? getOfficialConnectorDefaultConfig(connector) : {};
+  const baseConfig = sanitizeConnectorConfig(connector?.config);
+  const overrideConfig = override?.config ? sanitizeConnectorConfig(override.config) : {};
+  const mergedConfig = {
+    ...officialDefaults,
+    ...baseConfig,
+    ...overrideConfig,
+    ...(overrideConfig.auth || baseConfig.auth || officialDefaults.auth
+      ? { auth: { ...(officialDefaults.auth || {}), ...(baseConfig.auth || {}), ...(overrideConfig.auth || {}) } }
+      : {}),
+    ...(overrideConfig.retryPolicy || baseConfig.retryPolicy || officialDefaults.retryPolicy
+      ? {
+          retryPolicy: {
+            ...(officialDefaults.retryPolicy || {}),
+            ...(baseConfig.retryPolicy || {}),
+            ...(overrideConfig.retryPolicy || {}),
+          },
+        }
+      : {}),
+  };
+  const mergedIoSchema = {
+    ...((connector?.ioSchema as any) || {}),
+    ...(override?.ioSchema || {}),
+  };
+  return { config: mergedConfig, ioSchema: mergedIoSchema };
+}
+
 export function sanitizeConnectorConfig(rawConfig: any): Record<string, any> {
   const cfg = rawConfig && typeof rawConfig === 'object' ? { ...rawConfig } : {};
   // Strip any legacy arbitrary code execution field
@@ -322,9 +435,11 @@ export async function executeConnectorRequest(
     );
   }
 
+  const tenantOverride = extractTenantConfigOverride(tenantConnector?.secrets || []);
   const secrets: Record<string, string> = {};
   const secretValues: string[] = [];
   (tenantConnector?.secrets || []).forEach((s: any) => {
+    if (s.secretKey === TENANT_CONFIG_OVERRIDE_KEY) return;
     let decrypted = s.secretValue;
     try {
       decrypted = decryptSecret(s.secretValue);
@@ -335,8 +450,7 @@ export async function executeConnectorRequest(
     if (decrypted) secretValues.push(decrypted);
   });
 
-  const connectorConfig = sanitizeConnectorConfig(connector.config);
-  const ioSchema = (connector.ioSchema as any) || {};
+  const { config: connectorConfig, ioSchema } = mergeConnectorEffectiveConfig(connector, tenantOverride);
 
   // Resolve target action (supports multi-action connectors or default single endpoint)
   const actions: ConnectorActionDef[] = Array.isArray(connectorConfig.actions) ? connectorConfig.actions : [];

@@ -81,6 +81,8 @@ export const getScopedPrisma = (
             'Site',
             'SolutionBlueprint',
             'Form',
+            'FormSubmission',
+            'FormDraft',
             'Workflow',
             'ValidationRuleset',
             'ChartOfAccount',
@@ -133,7 +135,9 @@ export const getScopedPrisma = (
             'UniversalDocumentAuditLog',
             'UniversalNote',
             'UniversalReminder',
-            'UniversalCalculation'
+            'UniversalCalculation',
+            'StudioArtifactVersion',
+            'StudioDeployment'
           ];
 
           const isScopedModel = (TENANT_SCOPED_MODELS as readonly string[]).includes(model as string);

@@ -591,16 +591,21 @@ const agentTools = [
       },
       {
         name: "manage_page_widget",
-        description: "Add, update, or remove layout widgets configured inside PAGE type modules.",
+        description: "Add, update, remove, or replace layout widgets on a Workspace Page (PAGE module). Supported widget types: global-metric, global-metric-strip, stats-grid, chart, report, accessible-modules, module-table, module-creator, standalone-form, work-queue, queue, search-widget, active-workflows, quick-actions, hero, rich-text, faq, tabs-container, people-directory, connector-data.",
         parameters: {
           type: Type.OBJECT,
           properties: {
-            pageId: { type: Type.STRING, description: "The ID of the target module of type PAGE." },
-            action: { type: Type.STRING, description: "Action to perform: ADD, UPDATE, or REMOVE." },
+            pageId: { type: Type.STRING, description: "The ID of the target Workspace Page (module of type PAGE)." },
+            action: { type: Type.STRING, description: "Action to perform: ADD, UPDATE, REMOVE, or REPLACE_LAYOUT." },
             widgetId: { type: Type.STRING, description: "The ID of the widget (required for UPDATE/REMOVE, optional for ADD)." },
             widgetConfig: {
               type: Type.OBJECT,
-              description: "Properties of the widget (name, type, w, h, x, y, config)."
+              description: "Canonical widget object: { title, type, x, y, w, h, properties } (top-level 12-col grid coordinates and properties)."
+            },
+            widgets: {
+              type: Type.ARRAY,
+              description: "Full array of canonical widget objects when action is REPLACE_LAYOUT.",
+              items: { type: Type.OBJECT }
             }
           },
           required: ["pageId", "action"]
@@ -1099,6 +1104,27 @@ AURORA WORKFLOW STUDIO AI PLAYBOOK:
    - Always recommend APPROVAL nodes with SLA deadlines for high-risk or financial steps.
    - Recommend testing changes using the built-in server-side Dry-Run Simulator before publishing a new version.
 ================================================================================\n`;
+    } else if (ae.domain === 'form_builder') {
+      contextBlock += `\n================================================================================
+USER'S ACTIVE FORM STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
+  - Form Name: "${ae.title || ae.name}"
+  - Form ID: "${ae.id}"
+  - Active View: "${ae.activeTab || 'editor'}"
+${ae.module?.name ? `  - Bound Module: "${ae.module.name}" (ID: "${ae.module.id}")\n` : ''}  - Form Snapshot:
+${attrLines || '    * (Empty form)'}
+
+AURORA FORM STUDIO AI PLAYBOOK:
+1. Context & Target: The user is actively designing Form "${ae.title || ae.name}" (ID: "${ae.id}") in Form Studio.
+2. Capabilities & Canonical Schema (call get_builder_schema_contract("FORM") for full details):
+   - Usage modes: workspace_create, workspace_edit, action_trigger, public_link, portal_site.
+   - Display styles (settings.layoutMode): classic (single page), multistep (wizard steps with conditional step skip rules), conversational (one question at a time).
+   - Field placements support width (full|half|two-thirds|one-third|one-quarter), validation (required, min, max, minLength, maxLength, pattern, errorMessage), prefill (static, url_param, user_context, parent_context, today), visibilityRule, calculationLogic, and container blocks (fieldGroup, repeatableGroup).
+   - Enterprise settings: Brand Kit (settings.brandId), Theme (accentColor, density, showProgressBar, hideHeader), Save & Resume Drafts (FormDraft with 30-day TTL), People & Organisations mapping (PERSON/ORGANISATION via settings.directoryMapping), Public Access & Anti-Spam (Turnstile, honeypot, per-IP rate limiting, status tracking), Payments, Governance (openAt/closeAt/maxSubmissions/oneSubmissionPerUser), and Post-Submit integrations (Rules Studio validationRulesetId, bound Workflow workflowId, notifyEmails + respondent confirmation email, PDF DocumentTemplate pdfTemplateId, Connector Action connectorId, SSRF-protected webhookUrl).
+   - Developer APIs: Full CRUD, /impact, /analytics, /submissions, /submissions/export (CSV/JSON), /validate (dry-run), /prefill-token (signed record-update links), and public endpoints.
+3. Best Practices:
+   - Never expose internal workspace fields or PII on public_link forms; recommend enabling honeypot/Turnstile and rate limiting on public forms.
+   - Recommend multi-step or conversational layout for forms with 8+ fields to maximize completion rate.
+================================================================================\n`;
     } else if (ae.domain === 'automation_builder') {
       contextBlock += `\n================================================================================
 USER'S ACTIVE AUTOMATIONS STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
@@ -1224,7 +1250,8 @@ ${JSON.stringify(schemaOverview)}
 
 CORE GUIDELINES:
 1. You have a deep understanding of Aurora's 20 core subsystems:
-   - Module Builder & Form Builder ("Studio"): Modifies modules with config layout grid (tabs, rows, columns, fields).
+   - Module Studio: Modifies modules with 12-column config layout grid (tabs, rows, columns, 60 field/block types, 11 master views, 5 detail views).
+   - Form Studio: Designs standalone & module-bound intake forms (classic, multi-step wizard, conversational), Brand Kit theming, Save & Resume Drafts, signed prefill/record-update links, People & Organisations mapping, post-submit Rules/Workflows/Email/PDF/Connectors, funnel analytics, and public embed/API endpoints.
    - Workflow Builder: configures Module.config.workflows nodes (STATUS, DECISION, ACTION) and transition edges.
    - Automation Builder: configures Automations (triggers, actions, isActive).
    - Integration Builder: configures custom Connectors (NexusConnector) and tenant secrets.
@@ -2450,35 +2477,52 @@ export const executeAgentTool = async (
             }
           }
           else if (name === 'manage_page_widget') {
-            const { pageId, action, widgetId, widgetConfig } = args;
+            const { pageId, action, widgetId, widgetConfig, widgets: replacementWidgets } = args;
             const targetModule = await db.module.findFirst({
               where: { id: pageId, tenantId, type: 'PAGE' }
             });
             if (!targetModule) {
-              result = { error: `PAGE module '${pageId}' not found.` };
+              result = { error: `Workspace Page '${pageId}' not found.` };
             } else {
               const config = (targetModule.config as any) || {};
               let widgets = Array.isArray(config.widgets) ? config.widgets : [];
 
-              if (action === 'ADD') {
-                const newWidget = {
-                  id: widgetId || `widget-${Date.now()}`,
-                  ...widgetConfig
-                };
+              const normalizeW = (raw: any, idx: number) => ({
+                id: raw.id || `${raw.type || 'widget'}-${Date.now()}-${idx}`,
+                type: raw.type || 'rich-text',
+                title: raw.title ?? raw.name ?? 'Widget',
+                x: Number(raw.x ?? raw.layout?.x ?? 0) || 0,
+                y: Number(raw.y ?? raw.layout?.y ?? idx * 4) || 0,
+                w: Math.max(1, Math.min(12, Number(raw.w ?? raw.layout?.w ?? 6) || 6)),
+                h: Math.max(1, Number(raw.h ?? raw.layout?.h ?? 5) || 5),
+                properties: raw.properties && typeof raw.properties === 'object' ? raw.properties : (raw.config && typeof raw.config === 'object' ? raw.config : {}),
+              });
+
+              if (action === 'ADD' && widgetConfig) {
+                const newWidget = normalizeW({ id: widgetId, ...widgetConfig }, widgets.length);
                 widgets.push(newWidget);
-              } else if (action === 'UPDATE') {
+              } else if (action === 'UPDATE' && widgetConfig) {
                 widgets = widgets.map((w: any) =>
-                  w.id === widgetId ? { ...w, ...widgetConfig } : w
+                  w.id === widgetId
+                    ? {
+                        ...w,
+                        ...widgetConfig,
+                        title: widgetConfig.title ?? widgetConfig.name ?? w.title,
+                        properties: { ...(w.properties || {}), ...(widgetConfig.properties || widgetConfig.config || {}) },
+                      }
+                    : w
                 );
               } else if (action === 'REMOVE') {
                 widgets = widgets.filter((w: any) => w.id !== widgetId);
+              } else if (action === 'REPLACE_LAYOUT' && Array.isArray(replacementWidgets)) {
+                widgets = replacementWidgets.map((w: any, idx: number) => normalizeW(w, idx));
               }
 
               const updatedModule = await db.module.update({
                 where: { id: pageId },
                 data: { config: { ...config, widgets } }
               });
-              result = { success: true, module: updatedModule };
+              result = { success: true, widgetCount: widgets.length, module: updatedModule };
             }
           }
           else if (name === 'manage_document_template') {
@@ -3485,7 +3529,8 @@ ${JSON.stringify(schemaOverview)}
 
 CORE GUIDELINES:
 1. You have a deep understanding of Aurora's 20 core subsystems:
-   - Module Builder & Form Builder ("Studio"): Modifies modules with config layout grid (tabs, rows, columns, fields).
+   - Module Studio: Modifies modules with 12-column config layout grid (tabs, rows, columns, 60 field/block types, 11 master views, 5 detail views).
+   - Form Studio: Designs standalone & module-bound intake forms (classic, multi-step wizard, conversational), Brand Kit theming, Save & Resume Drafts, signed prefill/record-update links, People & Organisations mapping, post-submit Rules/Workflows/Email/PDF/Connectors, funnel analytics, and public embed/API endpoints.
    - Workflow Builder: configures Module.config.workflows nodes (STATUS, DECISION, ACTION) and transition edges.
    - Automation Builder: configures Automations (triggers, actions, isActive).
    - Integration Builder: configures custom Connectors (NexusConnector) and tenant secrets.

@@ -10,7 +10,74 @@ export type AgentToolType =
   | 'REST_API' 
   | 'FILE_PARSER' 
   | 'SUB_AGENT'
-  | 'DOCUMENT_GENERATOR';
+  | 'DOCUMENT_GENERATOR'
+  | 'MCP';
+
+export interface AgentMcpToolConfig {
+  serverUrl: string;
+  toolName: string;
+  inputSchema?: Record<string, any>;
+}
+
+export interface AgentTopic {
+  id: string;
+  name: string;
+  description: string;
+  scope: string;
+  instructions: string;
+  allowedToolIds: string[];
+  escalationCondition?: string;
+  enabled: boolean;
+}
+
+export interface AgentEvalCase {
+  id: string;
+  name: string;
+  prompt: string;
+  expectedKeywords: string[];
+  mustNotContain?: string[];
+  expectedToolName?: string;
+  expectApproval?: boolean;
+}
+
+export interface AgentEvalCaseResult {
+  caseId: string;
+  caseName: string;
+  passed: boolean;
+  score: number;
+  latencyMs: number;
+  matchedTopic?: string;
+  toolsUsed: string[];
+  responsePreview: string;
+  failures: string[];
+}
+
+export interface AgentEvalSummary {
+  lastRunAt: string;
+  totalCases: number;
+  passedCases: number;
+  passRate: number;
+  avgLatencyMs: number;
+  results: AgentEvalCaseResult[];
+}
+
+export interface AgentChannelsConfig {
+  portalWidget: {
+    enabled: boolean;
+    title?: string;
+    welcomeMessage?: string;
+    accentColor?: string;
+    allowedOrigins?: string[];
+  };
+  inboxAutoReply: {
+    enabled: boolean;
+    autoSendAboveConfidence?: number;
+    channelFilter?: string;
+  };
+  apiAccess: {
+    enabled: boolean;
+  };
+}
 
 export interface AgentCustomToolParameter {
   name: string;
@@ -47,17 +114,20 @@ export interface AgentToolBinding {
   config?: Record<string, any>;
   customConfig?: AgentCustomToolConfig;
   subAgentConfig?: AgentSubAgentConfig;
+  mcpConfig?: AgentMcpToolConfig;
   icon?: string;
 }
 
 export interface AgentGuardrails {
   confidenceThreshold: number; // 0.0 - 1.0 (e.g. 0.85 requires approval below this)
   requireHumanApproval: boolean;
+  routeToApprovalsHub?: boolean;
   approvalThresholdAmount?: number; // e.g. actions with value > $500 require approval
   readOnlyMode: boolean; // if true, mutations are blocked
   maxTokensPerExecution: number;
   allowedDomains: string[];
   sensitiveDataFilter: boolean;
+  validationRulesetId?: string;
 }
 
 export interface AgentModelConfig {
@@ -100,6 +170,8 @@ export interface AgentSandboxMessage {
   tokensUsed?: number;
   confidenceScore?: number;
   requiresApproval?: boolean;
+  approvalRequestId?: string;
+  matchedTopicName?: string;
   isStreaming?: boolean;
 }
 
@@ -200,6 +272,10 @@ export interface AgentBlueprint {
   workforceMapping: AgentWorkforceMapping;
   queueAutoPilot?: AgentQueueAutoPilotConfig;
   memory?: AgentMemoryConfig;
+  topics?: AgentTopic[];
+  evalSuite?: AgentEvalCase[];
+  lastEvalSummary?: AgentEvalSummary;
+  channels?: AgentChannelsConfig;
   analytics?: AgentAnalyticsMetrics;
   versionHistory?: AgentVersionSnapshot[];
   chatHistory?: AgentArchitectChatMessage[];

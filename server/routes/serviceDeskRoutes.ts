@@ -528,7 +528,7 @@ export async function assembleServiceDeskContext(
     globalPrisma.brandKit.findMany({ where: { tenantId } }).catch(() => []),
     globalPrisma.module.findMany({ where: { tenantId, enabled: true }, take: 25 }).catch(() => []),
     globalPrisma.catalogItem.findMany({ where: { tenantId, status: 'active' }, take: 20 }).catch(() => []),
-    globalPrisma.form.findMany({ where: { tenantId }, take: 20 }).catch(() => [])
+    globalPrisma.form.findMany({ where: { tenantId, status: 'PUBLISHED' }, take: 20 }).catch(() => [])
   ]);
 
   const site =
@@ -1091,7 +1091,14 @@ export async function executeServiceDeskAiTurn(
     lowerMsg.includes('fill out a form') ||
     lowerMsg.includes('intake form')
   ) {
-    const targetForm = ctx.forms[0];
+    const configuredFormId = (ctx.siteChatConfig as any)?.intakeFormId;
+    const targetForm =
+      (configuredFormId ? ctx.forms.find((f: any) => f.id === configuredFormId) : null) ||
+      ctx.forms.find((f: any) => {
+        const usage = (f.schema as any)?.usage;
+        return usage === 'portal_site' || usage === 'public_link';
+      }) ||
+      ctx.forms[0];
     const extractedFields = targetForm ? extractFormFieldsFromSchema(targetForm.schema) : [];
     const formFields =
       extractedFields.length > 0

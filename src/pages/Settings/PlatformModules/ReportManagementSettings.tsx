@@ -26,6 +26,11 @@ import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfir
 import { UnsavedChangesModal } from '../../../components/Common/UnsavedChangesModal';
 import { BuilderSaveButton } from '../../../components/Builders/Common/BuilderSaveButton';
 import {
+  StudioVersionBadge,
+  StudioLifecycleToolbar,
+} from '../../../components/Builders/Common/StudioLifecycleControls';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+import {
   StudioArtifactDetailsModal,
   StudioArtifactDetailsValues,
   useArtifactDetailsGuard,
@@ -1077,6 +1082,23 @@ export const ReportManagementSettings: React.FC = () => {
   const [reportDetailsModalMode, setReportDetailsModalMode] = useState<'create' | 'edit' | null>(null);
   const reportDetailsGuard = useArtifactDetailsGuard('Report', currentReport?.name || '');
 
+  const reportLifecycle = useStudioLifecycle({
+    studioType: 'report',
+    artifactId: currentReport?.id ? String(currentReport.id) : null,
+    artifactName: currentReport?.name || 'Untitled Report',
+    isDirty: isReportDirty,
+    getSnapshot: () => currentReport || {},
+    onApplySnapshot: (snap: any) => {
+      if (snap) setCurrentReport(snap);
+    },
+    onPersistDraft: async () => {
+      await handleSaveReport('Draft');
+    },
+    onAfterDeploy: async () => {
+      await handleSaveReport('Published');
+    },
+  });
+
   // Save Report changes from Builder Canvas
   const handleSaveReport = async (
     statusOverride?: 'Draft' | 'Published',
@@ -2090,14 +2112,7 @@ export const ReportManagementSettings: React.FC = () => {
                   {isReportDirty && (
                     <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
                   )}
-                  <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase tracking-wider shrink-0",
-                    currentReport.status === 'Published' 
-                      ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" 
-                      : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                  )}>
-                    {currentReport.status}
-                  </span>
+                  <StudioVersionBadge lifecycle={reportLifecycle} />
                 </div>
               </div>
 
@@ -2143,15 +2158,7 @@ export const ReportManagementSettings: React.FC = () => {
                   variant="secondary"
                 />
 
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => handleSaveReport('Published')}
-                  loading={savingReport}
-                  className="gap-1.5 font-medium text-xs"
-                >
-                  <Check size={13} /> Publish
-                </Button>
+                <StudioLifecycleToolbar lifecycle={reportLifecycle} showStatusPill={false} />
 
                 <button
                   type="button"

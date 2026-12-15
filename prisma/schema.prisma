@@ -1091,21 +1091,73 @@ model AutomationRun {
 }
 
 model Form {
-  id          String   @id @default(cuid())
-  tenantId    String   @map("tenant_id")
-  moduleId    String?  @map("module_id")
-  name        String
-  description String?
-  isGlobal    Boolean  @default(true) @map("is_global")
-  schema      Json     @default("{}")
-  version     Int      @default(1)
-  status      String   @default("PUBLISHED")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id             String           @id @default(cuid())
+  tenantId       String           @map("tenant_id")
+  moduleId       String?          @map("module_id")
+  name           String
+  description    String?
+  isGlobal       Boolean          @default(true) @map("is_global")
+  schema         Json             @default("{}")
+  version        Int              @default(1)
+  status         String           @default("PUBLISHED")
+  customerRefSeq Int              @default(1000) @map("customer_ref_seq")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  submissions    FormSubmission[]
+  drafts         FormDraft[]
 
   @@index([tenantId])
   @@index([moduleId])
   @@map("forms")
+}
+
+model FormSubmission {
+  id                 String   @id @default(cuid())
+  tenantId           String   @map("tenant_id")
+  formId             String   @map("form_id")
+  recordId           String?  @map("record_id")
+  moduleId           String?  @map("module_id")
+  customerRef        String?  @map("customer_ref")
+  status             String   @default("Submitted")
+  source             String   @default("Public Form")
+  submittedByEmail   String?  @map("submitted_by_email")
+  submittedByName    String?  @map("submitted_by_name")
+  submittedByUserId  String?  @map("submitted_by_user_id")
+  submittedByPartyId String?  @map("submitted_by_party_id")
+  paymentStatus      String?  @map("payment_status")
+  paymentAmount      Float?   @map("payment_amount")
+  invoiceNumber      String?  @map("invoice_number")
+  durationSeconds    Int?     @map("duration_seconds")
+  completedSteps     Int?     @map("completed_steps")
+  data               Json     @default("{}")
+  createdAt          DateTime @default(now()) @map("created_at")
+  form               Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([formId, createdAt])
+  @@index([tenantId, formId, submittedByEmail])
+  @@index([recordId])
+  @@map("form_submissions")
+}
+
+model FormDraft {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  formId    String   @map("form_id")
+  token     String   @unique
+  email     String?
+  stepId    String?  @map("step_id")
+  stepIndex Int?     @map("step_index")
+  data      Json     @default("{}")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  form      Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([formId])
+  @@index([expiresAt])
+  @@map("form_drafts")
 }
 
 model Workflow {

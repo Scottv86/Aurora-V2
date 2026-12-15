@@ -2,6 +2,7 @@ import express from 'express';
 import { Prisma } from '@prisma/client';
 import { emitTenantUpdate } from '../socket';
 import { TenantRequest } from '../middleware/tenantMiddleware';
+import { authorize, requireApiScope } from '../middleware/authorize';
 import { globalPrisma } from '../lib/prisma';
 import { validateRecordRules } from '../../src/lib/validationEngine';
 import { executeRuleOutcomeActions } from '../services/ruleOutcomeExecutor';
@@ -3031,7 +3032,7 @@ router.delete('/records/:id', async (req: TenantRequest, res) => {
 // --- MODULE MANAGEMENT ---
 
 // CREATE module
-router.post('/modules', async (req: TenantRequest, res) => {
+router.post('/modules', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3088,7 +3089,7 @@ router.post('/modules', async (req: TenantRequest, res) => {
 });
 
 // UPDATE module
-router.put('/modules/:id', async (req: TenantRequest, res) => {
+router.put('/modules/:id', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3136,7 +3137,7 @@ router.put('/modules/:id', async (req: TenantRequest, res) => {
 });
 
 // DELETE module
-router.delete('/modules/:id', async (req: TenantRequest, res) => {
+router.delete('/modules/:id', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3715,7 +3716,7 @@ router.put('/module-versions', async (req: TenantRequest, res) => {
 });
 
 // SAVE MODULE WORKING DRAFT (Does NOT overwrite live workspace config or emit module_updated)
-router.post('/modules/:id/draft', async (req: TenantRequest, res) => {
+router.post('/modules/:id/draft', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3762,7 +3763,7 @@ router.post('/modules/:id/draft', async (req: TenantRequest, res) => {
 });
 
 // PROMOTE A SAVED VERSION TO LIVE PRODUCTION (Updates live workspace & broadcasts module_updated)
-router.post('/modules/:id/promote', async (req: TenantRequest, res) => {
+router.post('/modules/:id/promote', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;

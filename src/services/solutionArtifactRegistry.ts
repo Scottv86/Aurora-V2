@@ -82,10 +82,10 @@ class SolutionArtifactRegistryManager {
 
     this.registerPlugin({
       type: 'PAGE',
-      label: 'Portal Page',
-      description: 'Interactive dashboard or content page',
+      label: 'Workspace Page',
+      description: 'Interactive workspace dashboard, launchpad, or operations page',
       iconName: 'Layout',
-      targetBuilderRoute: '/workspace/settings/platform-modules/sites',
+      targetBuilderRoute: '/workspace/settings/pages',
       renderPreview: (_artifact) => null
     });
 

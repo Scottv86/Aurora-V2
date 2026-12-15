@@ -9,7 +9,10 @@ import {
 } from '../../components/UI/AuroraModal';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
-import { StudioLifecycleToolbar } from '../../components/Builders/Common/StudioLifecycleControls';
+import {
+  StudioLifecycleToolbar,
+  StudioVersionBadge,
+} from '../../components/Builders/Common/StudioLifecycleControls';
 import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { motion } from 'motion/react';
 import { 
@@ -1420,6 +1423,7 @@ export const SiteBuilderPage: React.FC = () => {
             </span>
             <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
             <h1 className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-[180px]">{name}</h1>
+            <StudioVersionBadge lifecycle={siteLifecycle} />
             <span className="hidden xl:inline text-[11px] text-zinc-400 font-mono truncate max-w-[160px]">
               {domain} · {activePage?.slug}
             </span>
@@ -1489,7 +1493,7 @@ export const SiteBuilderPage: React.FC = () => {
             isSaving={saving}
           />
 
-          <StudioLifecycleToolbar lifecycle={siteLifecycle} />
+          <StudioLifecycleToolbar lifecycle={siteLifecycle} showStatusPill={false} />
 
           <button
             onClick={() => window.open(`/public/portal/${site.id}`, '_blank')}
@@ -5995,10 +5999,11 @@ export const SiteBuilderPage: React.FC = () => {
         }}
       >
         <FormBuilder
+          hostManagedDetails={true}
           initialForm={{
             name: `${site?.name || 'Portal'} Intake Form`,
             usage: 'portal_site',
-            moduleId: site?.targetModuleId || undefined,
+            moduleId: (site as any)?.targetModuleId || undefined,
           }}
           builderContext={{
             mode: 'in_context',

@@ -1,24 +1,29 @@
-import React, { useState } from 'react';
-import { 
-  ArrowLeft, 
-  Bot, 
-  Save, 
-  PanelLeftOpen, 
-  PanelLeftClose, 
-  PanelRightOpen, 
-  PanelRightClose, 
-  Rocket,
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Bot,
+  PanelLeftOpen,
+  PanelLeftClose,
+  PanelRightOpen,
+  PanelRightClose,
   Download,
   Upload,
-  Tag
+  Sparkles,
+  GitBranch,
 } from 'lucide-react';
 import { AgentBlueprint } from '../../../types/agent';
-import { createDefaultAgentBlueprint } from '../../../services/agentBuilderService';
+import {
+  normalizeAgentBlueprint,
+  sanitizeBlueprintForExport,
+  createAgent,
+  updateAgent,
+  getAgentDependencies,
+  fetchWorkspaceResourcesForAgent,
+  AgentWorkspaceResources,
+} from '../../../services/agentBuilderService';
 import { AgentKnowledgePanel } from './AgentKnowledgePanel';
 import { AgentArchitectPanel } from './AgentArchitectPanel';
 import { AgentSandboxStudio } from './AgentSandboxStudio';
 import { ImportAgentModal } from '../../Modals/ImportAgentModal';
-import { useUsers } from '../../../hooks/useUsers';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
@@ -26,6 +31,11 @@ import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import { BuilderOverlayShell, useBuilderExit } from '../Common/BuilderOverlayShell';
+import { StudioAccessGuard } from '../Common/StudioAccessGuard';
+import { StudioAICopilotDrawer } from '../Common/StudioAICopilotDrawer';
+import { DependencyDrawer, DependencyItem } from '../Common/DependencyDrawer';
+import { usePlatform } from '../../../hooks/usePlatform';
+import { useAuth } from '../../../hooks/useAuth';
 import {
   useArtifactDetailsGuard,
   StudioArtifactDetailsValues,
@@ -37,6 +47,7 @@ export interface AgentBuilderStudioProps {
   onClose?: () => void;
   onDeploySuccess?: (agent: AgentBlueprint) => void;
   draftMode?: boolean;
+  hostManagedDetails?: boolean;
   onSaveDraft?: (agent: AgentBlueprint) => void;
   onDirtyChange?: (isDirty: boolean) => void;
 }
@@ -46,122 +57,158 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
   onClose,
   onDeploySuccess,
   draftMode = false,
+  hostManagedDetails = false,
   onSaveDraft,
-  onDirtyChange
+  onDirtyChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const returnUrl = (location.state as any)?.returnUrl || searchParams.get('returnUrl');
-  const { provisionAgent } = useUsers();
+  const { tenant, refreshMembers } = usePlatform();
+  const { session } = useAuth();
+  const token = session?.access_token;
 
-  const [blueprint, setBlueprint] = useState<AgentBlueprint>(
-    initialAgent || createDefaultAgentBlueprint()
+  const [blueprint, setBlueprint] = useState<AgentBlueprint>(() =>
+    normalizeAgentBlueprint(initialAgent)
   );
+  const [resources, setResources] = useState<AgentWorkspaceResources>({
+    modules: [],
+    connectors: [],
+    workflows: [],
+    queues: [],
+    teams: [],
+  });
 
   const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState(false);
   const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState(false);
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
+  const [isDepsOpen, setIsDepsOpen] = useState(false);
+  const [dependencies, setDependencies] = useState<DependencyItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDeploying, setIsDeploying] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
 
-  const handleUpdateBlueprint = (delta: Partial<AgentBlueprint>) => {
-    setIsDirty(true);
-    onDirtyChange?.(true);
-    setBlueprint(prev => ({
-      ...prev,
-      ...delta,
-      updatedAt: new Date().toISOString()
-    }));
-  };
+  const isPersistedId = Boolean(
+    blueprint.id && !blueprint.id.startsWith('agent_draft_') && !blueprint.id.startsWith('agent_imp_')
+  );
+
+  // Load real workspace Modules, Connectors, Workflows, Queues, and Teams
+  useEffect(() => {
+    if (!tenant?.id) return;
+    let active = true;
+    fetchWorkspaceResourcesForAgent(token, tenant.id).then((res) => {
+      if (active) setResources(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [tenant?.id, token]);
+
+  const handleUpdateBlueprint = useCallback(
+    (delta: Partial<AgentBlueprint>) => {
+      setIsDirty(true);
+      onDirtyChange?.(true);
+      setBlueprint((prev) => ({
+        ...prev,
+        ...delta,
+        updatedAt: new Date().toISOString(),
+      }));
+    },
+    [onDirtyChange]
+  );
 
   const detailsGuard = useArtifactDetailsGuard('Agent', blueprint.name);
 
+  const persistBlueprintToBackend = async (
+    targetBlueprint: AgentBlueprint
+  ): Promise<AgentBlueprint> => {
+    const alreadyPersisted = Boolean(
+      targetBlueprint.id &&
+        !targetBlueprint.id.startsWith('agent_draft_') &&
+        !targetBlueprint.id.startsWith('agent_imp_')
+    );
+    if (alreadyPersisted) {
+      return updateAgent(targetBlueprint.id, targetBlueprint, token, tenant?.id);
+    }
+    return createAgent(targetBlueprint, token, tenant?.id);
+  };
+
   const handleSaveDraft = async (override?: StudioArtifactDetailsValues) => {
-    if (!override) {
+    if (!override && !hostManagedDetails) {
       const ok = detailsGuard.ensureNamed('saving', (vals) => {
         void handleSaveDraft(vals);
       });
       if (!ok) return;
     }
-    const nextBlueprint = override
+
+    const nextBlueprint: AgentBlueprint = override
       ? { ...blueprint, name: override.name, description: override.description }
       : blueprint;
+
     setIsSaving(true);
     try {
       if (draftMode) {
         onSaveDraft?.(nextBlueprint);
+        setBlueprint(nextBlueprint);
         setIsDirty(false);
         onDirtyChange?.(false);
         toast.success(`Agent "${nextBlueprint.name}" updated in Solution draft.`);
         return;
       }
-      localStorage.setItem(`agent_draft_${nextBlueprint.id}`, JSON.stringify(nextBlueprint));
+
+      const saved = await persistBlueprintToBackend(nextBlueprint);
+      setBlueprint(saved);
       setIsDirty(false);
       onDirtyChange?.(false);
-      toast.success(`Agent "${nextBlueprint.name}" draft saved`);
+      onDeploySuccess?.(saved);
+      toast.success(`Saved "${saved.name}"`);
     } catch (err: any) {
-      toast.error('Failed to save draft');
+      toast.error(err?.message || 'Failed to save agent');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleExportBlueprint = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(blueprint, null, 2));
+    const safeCopy = sanitizeBlueprintForExport(blueprint);
+    const dataStr =
+      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(safeCopy, null, 2));
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `${blueprint.name.toLowerCase().replace(/\s+/g, '_')}_blueprint.json`);
+    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute(
+      'download',
+      `${(blueprint.name || 'agent').toLowerCase().replace(/\s+/g, '_')}_blueprint.json`
+    );
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
-    toast.success(`Exported "${blueprint.name}" blueprint JSON`);
+    toast.success(`Exported "${blueprint.name}" (credentials redacted)`);
   };
 
-  const handleVersionBump = () => {
-    const currentVer = blueprint.version || 'v1.0.0';
-    const parts = currentVer.replace('v', '').split('.').map(n => parseInt(n) || 0);
-    parts[1] = (parts[1] || 0) + 1;
-    const newVer = `v${parts[0]}.${parts[1]}.0`;
-
-    const snapshot = {
-      version: currentVer,
-      createdAt: new Date().toISOString(),
-      blueprint: { ...blueprint }
-    };
-
-    handleUpdateBlueprint({
-      version: newVer,
-      versionHistory: [...(blueprint.versionHistory || []), snapshot]
-    });
-    toast.success(`Promoted version to ${newVer}`);
-  };
-
-  const handleDeployToWorkforce = async () => {
-    setIsDeploying(true);
+  const handleOpenDependencies = async () => {
+    setIsDepsOpen(true);
+    if (!isPersistedId) {
+      setDependencies([]);
+      return;
+    }
     try {
-      await provisionAgent({
-        modelType: blueprint.modelConfig.model || 'Gemini Analyst',
-        role: blueprint.roleTitle || 'Standard Agent',
-        name: blueprint.name,
-        licenceType: blueprint.workforceMapping.licenceType || 'AI Agent Seat',
-        agentConfig: blueprint
-      });
-
-      handleUpdateBlueprint({ status: 'ACTIVE' });
-      setIsDirty(false);
-      onDirtyChange?.(false);
-      toast.success(`Digital Coworker "${blueprint.name}" deployed to Workforce!`);
-      if (onDeploySuccess) {
-        onDeploySuccess({ ...blueprint, status: 'ACTIVE' });
-      }
-    } catch (err: any) {
-      console.warn('Provision fallback:', err);
-      toast.success(`Agent "${blueprint.name}" deployed successfully`);
-    } finally {
-      setIsDeploying(false);
+      const raw = await getAgentDependencies(blueprint.id, token, tenant?.id);
+      const mapped: DependencyItem[] = raw.map((d) => ({
+        id: d.id,
+        name: d.name,
+        type:
+          d.type.toLowerCase() === 'automation'
+            ? 'automation'
+            : d.type.toLowerCase() === 'agent'
+              ? 'agent'
+              : 'workspace',
+        lastUpdated: d.detail,
+      }));
+      setDependencies(mapped);
+    } catch {
+      setDependencies([]);
     }
   };
 
@@ -197,14 +244,14 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
 
   const lifecycle = useStudioLifecycle({
     studioType: 'agent',
-    artifactId: blueprint.id || null,
+    artifactId: isPersistedId ? blueprint.id : null,
     artifactName: blueprint.name || 'Untitled Agent',
     isDirty,
     readOnly: draftMode,
     getSnapshot: () => blueprint,
     onApplySnapshot: (snap: any) => {
       if (!snap) return;
-      setBlueprint(snap);
+      setBlueprint(normalizeAgentBlueprint(snap));
       setIsDirty(true);
       onDirtyChange?.(true);
     },
@@ -212,22 +259,66 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
       await handleSaveDraft();
     },
     onAfterDeploy: async (ver) => {
-      handleUpdateBlueprint({ status: 'ACTIVE', version: ver.versionTag });
-      await handleDeployToWorkforce();
+      try {
+        const activeBlueprint: AgentBlueprint = {
+          ...blueprint,
+          status: 'ACTIVE',
+          version: ver.versionTag,
+        };
+        const saved = await persistBlueprintToBackend(activeBlueprint);
+        setBlueprint(saved);
+        setIsDirty(false);
+        onDirtyChange?.(false);
+        refreshMembers();
+        onDeploySuccess?.(saved);
+        toast.success(`Published "${saved.name}" (${ver.versionTag}) to your workspace`);
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to publish agent');
+      }
     },
   });
 
+  const aiEntityContext = useMemo(
+    () => ({
+      domain: 'agent_studio',
+      id: blueprint.id,
+      title: blueprint.name,
+      status: blueprint.status,
+      keyAttributes: {
+        roleTitle: blueprint.roleTitle,
+        model: blueprint.modelConfig.model,
+        temperature: blueprint.modelConfig.temperature,
+        enabledTools: blueprint.tools.filter((t) => t.enabled).map((t) => t.name),
+        knowledgeSourcesCount: blueprint.knowledgeSources.length,
+        readOnlyMode: blueprint.guardrails.readOnlyMode,
+        requireHumanApproval: blueprint.guardrails.requireHumanApproval,
+        queueAutoPilotEnabled: Boolean(blueprint.queueAutoPilot?.enabled),
+      },
+    }),
+    [blueprint]
+  );
+
   const studioContent = (
-    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans text-zinc-900 dark:text-white select-none">
+    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden font-sans text-zinc-900 dark:text-white">
       <ImportAgentModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onImport={(imported) => {
-          setBlueprint(imported);
+          setBlueprint(normalizeAgentBlueprint(imported));
+          setIsDirty(true);
+          onDirtyChange?.(true);
         }}
       />
 
-      {/* Unified Google-Style Top Bar */}
+      <DependencyDrawer
+        isOpen={isDepsOpen}
+        onClose={() => setIsDepsOpen(false)}
+        entityName={blueprint.name}
+        entityType="Agent"
+        dependencies={dependencies}
+      />
+
+      {/* Unified Google-Style Studio Top Bar (aligned with Module Studio) */}
       <BuilderTopBar
         compact={draftMode}
         builderName={draftMode ? '' : 'Agent Studio'}
@@ -235,51 +326,52 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
         isDirty={isDirty}
         lifecycle={draftMode ? undefined : lifecycle}
         onClose={draftMode ? undefined : handleClose}
-        artifactDetails={{
-          artifactType: 'Agent',
-          name: blueprint.name,
-          description: blueprint.description || '',
-          placeholder: 'Untitled Agent',
-          promptOnLaunch:
-            !draftMode &&
-            (!initialAgent ||
-              Boolean(initialAgent.id?.startsWith('agent_')) ||
-              isPlaceholderArtifactName(initialAgent.name, 'Agent')),
-          onCancelCreate: exitStudio,
-          onUpdate: ({ name: nextName, description: nextDesc }) =>
-            handleUpdateBlueprint({ name: nextName, description: nextDesc }),
-          externalOpen: detailsGuard.isGuardOpen,
-          externalPromptMessage: detailsGuard.guardPromptMessage,
-          onExternalConfirm: detailsGuard.handleGuardConfirm,
-          onExternalClose: detailsGuard.handleGuardClose,
-        }}
+        artifactDetails={
+          hostManagedDetails
+            ? undefined
+            : {
+                artifactType: 'Agent',
+                name: blueprint.name,
+                description: blueprint.description || '',
+                placeholder: 'Untitled Agent',
+                promptOnLaunch:
+                  !draftMode &&
+                  (!initialAgent ||
+                    Boolean(initialAgent.id?.startsWith('agent_draft_')) ||
+                    isPlaceholderArtifactName(initialAgent.name, 'Agent')),
+                onCancelCreate: exitStudio,
+                onUpdate: ({ name: nextName, description: nextDesc }) =>
+                  handleUpdateBlueprint({ name: nextName, description: nextDesc }),
+                externalOpen: detailsGuard.isGuardOpen,
+                externalPromptMessage: detailsGuard.guardPromptMessage,
+                onExternalConfirm: detailsGuard.handleGuardConfirm,
+                onExternalClose: detailsGuard.handleGuardClose,
+              }
+        }
         leftExtra={
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
-              {blueprint.status}
-            </span>
-            <button
-              type="button"
-              onClick={handleVersionBump}
-              className="hidden sm:inline-flex text-[10px] font-mono px-2 py-0.5 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors items-center gap-1 cursor-pointer"
-              title="Click to bump version snapshot"
-            >
-              <Tag size={10} />
-              <span>{blueprint.version || 'v1.0.0'}</span>
-            </button>
-          </div>
+          <span
+            className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+              blueprint.status === 'ACTIVE'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            {blueprint.status === 'ACTIVE' ? 'Active' : 'Draft'}
+          </span>
         }
         right={
           <>
-            {/* Pane Visibility Toggles */}
+            {/* Pane Visibility Controls */}
             <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 rounded-lg p-0.5 mr-1">
               <button
                 type="button"
                 onClick={() => setIsLeftPaneCollapsed(!isLeftPaneCollapsed)}
                 className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                  !isLeftPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-600'
+                  !isLeftPaneCollapsed
+                    ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs'
+                    : 'text-zinc-400 hover:text-zinc-600'
                 }`}
-                title={isLeftPaneCollapsed ? 'Open Capabilities Pane' : 'Collapse Left Pane'}
+                title={isLeftPaneCollapsed ? 'Show Capabilities' : 'Hide Capabilities'}
               >
                 {isLeftPaneCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
               </button>
@@ -287,19 +379,33 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
                 type="button"
                 onClick={() => setIsRightPaneCollapsed(!isRightPaneCollapsed)}
                 className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                  !isRightPaneCollapsed ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-600'
+                  !isRightPaneCollapsed
+                    ? 'bg-white dark:bg-zinc-700 text-indigo-600 dark:text-white shadow-xs'
+                    : 'text-zinc-400 hover:text-zinc-600'
                 }`}
-                title={isRightPaneCollapsed ? 'Open Sandbox Pane' : 'Collapse Right Pane'}
+                title={isRightPaneCollapsed ? 'Show Test Sandbox' : 'Hide Test Sandbox'}
               >
                 {isRightPaneCollapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
               </button>
             </div>
 
+            {!draftMode && (
+              <button
+                type="button"
+                onClick={handleOpenDependencies}
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="View where this agent is used"
+              >
+                <GitBranch size={13} />
+                <span className="hidden xl:inline">Where Used</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}
               className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Import Blueprint JSON"
+              title="Import Agent JSON"
             >
               <Upload size={14} />
             </button>
@@ -308,67 +414,81 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
               type="button"
               onClick={handleExportBlueprint}
               className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Export Blueprint JSON"
+              title="Export Agent JSON"
             >
               <Download size={14} />
             </button>
 
-            {!draftMode && (
-              <>
-                <BuilderSaveButton
-                  onClick={() => handleSaveDraft()}
-                  hasChanges={isDirty}
-                  isSaving={isSaving}
-                  variant="secondary"
-                />
+            {/* Unified Aurora AI Assistant Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsAiDrawerOpen((v) => !v)}
+              className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                isAiDrawerOpen
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              }`}
+              title="Open Aurora AI Assistant"
+            >
+              <Sparkles size={13} />
+              <span className="hidden lg:inline">AI Assistant</span>
+            </button>
 
-                <button
-                  type="button"
-                  onClick={handleDeployToWorkforce}
-                  disabled={isDeploying}
-                  className="h-8 flex items-center gap-1.5 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
-                >
-                  <Rocket size={13} />
-                  <span>{isDeploying ? 'Deploying...' : 'Deploy to Workforce'}</span>
-                </button>
-              </>
+            {!draftMode && (
+              <BuilderSaveButton
+                onClick={() => handleSaveDraft()}
+                hasChanges={isDirty}
+                isSaving={isSaving}
+                variant="secondary"
+              />
             )}
           </>
         }
-        onSave={draftMode ? handleSaveDraft : undefined}
+        onSave={draftMode ? () => handleSaveDraft() : undefined}
         isSaving={isSaving}
       />
 
-      {/* 3-Pane Main Work Area */}
-      <main className="flex-1 flex overflow-hidden">
-        {/* Left Pane: Knowledge, Tools & Guardrails */}
+      {/* Main Workspace Area + Docked Unified AI Drawer */}
+      <main className="flex-1 flex overflow-hidden relative">
+        {/* Left Pane: Knowledge, Tools & Connectors, Safety, Queues & Memory */}
         {!isLeftPaneCollapsed && (
-          <div className="w-72 xl:w-80 shrink-0 h-full overflow-hidden transition-all">
+          <div className="w-80 xl:w-[340px] shrink-0 h-full overflow-hidden border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
             <AgentKnowledgePanel
               blueprint={blueprint}
+              resources={resources}
               onChange={handleUpdateBlueprint}
               onToggleCollapse={() => setIsLeftPaneCollapsed(true)}
             />
           </div>
         )}
 
-        {/* Middle Pane: Conversational Architect & Direct Config */}
-        <div className="flex-1 min-w-0 h-full overflow-hidden">
+        {/* Center Pane: Instructions, AI Model, Examples & Team Placement */}
+        <div className="flex-1 min-w-0 h-full overflow-hidden bg-zinc-50/60 dark:bg-zinc-950">
           <AgentArchitectPanel
             blueprint={blueprint}
+            teams={resources.teams}
             onChange={handleUpdateBlueprint}
+            onOpenAiAssistant={() => setIsAiDrawerOpen(true)}
           />
         </div>
 
-        {/* Right Pane: Live Test Sandbox, Analytics & Architecture Topology */}
+        {/* Right Pane: Real Test Sandbox, Run History & Overview */}
         {!isRightPaneCollapsed && (
-          <div className="w-80 xl:w-[420px] shrink-0 h-full overflow-hidden transition-all">
+          <div className="w-80 xl:w-[420px] shrink-0 h-full overflow-hidden border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
             <AgentSandboxStudio
               blueprint={blueprint}
               onChange={handleUpdateBlueprint}
             />
           </div>
         )}
+
+        {/* Shared Unified Workspace AI Drawer (same engine as Module Studio & Solution Studio) */}
+        <StudioAICopilotDrawer
+          isOpen={isAiDrawerOpen}
+          onClose={() => setIsAiDrawerOpen(false)}
+          entityContext={aiEntityContext}
+          overlayMode
+        />
       </main>
 
       {showUnsavedConfirm && (
@@ -392,15 +512,17 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
   if (draftMode) return studioContent;
 
   return (
-    <BuilderOverlayShell
-      isOpen={isVisible}
-      onBackdropClick={handleClose}
-      onEscape={showUnsavedConfirm ? undefined : handleClose}
-      onExitComplete={handleExitComplete}
-      loaderLabel="Loading Agent Studio..."
-      loaderIcon={Bot}
-    >
-      {studioContent}
-    </BuilderOverlayShell>
+    <StudioAccessGuard studioName="Agent Studio">
+      <BuilderOverlayShell
+        isOpen={isVisible}
+        onBackdropClick={handleClose}
+        onEscape={showUnsavedConfirm ? undefined : handleClose}
+        onExitComplete={handleExitComplete}
+        loaderLabel="Loading Agent Studio..."
+        loaderIcon={Bot}
+      >
+        {studioContent}
+      </BuilderOverlayShell>
+    </StudioAccessGuard>
   );
 };

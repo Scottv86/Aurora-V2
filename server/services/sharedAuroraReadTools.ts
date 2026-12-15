@@ -704,8 +704,20 @@ export async function executeAuroraReadTool(
           ?.findMany({
             where: { tenantId },
             take: 30,
-            select: { id: true, name: true, moduleId: true, status: true },
+            select: { id: true, name: true, moduleId: true, status: true, isGlobal: true, schema: true },
           })
+          .then((rows: any[]) =>
+            rows.map((f) => ({
+              id: f.id,
+              name: f.name,
+              moduleId: f.moduleId,
+              status: f.status,
+              isGlobal: f.isGlobal,
+              usage: (f.schema as any)?.usage || 'workspace_create',
+              isMultistep: Boolean((f.schema as any)?.isMultistep),
+              layoutMode: (f.schema as any)?.settings?.layoutMode || 'classic',
+            }))
+          )
           .catch(() => []) || [],
         (globalPrisma as any).workflow
           ?.findMany({

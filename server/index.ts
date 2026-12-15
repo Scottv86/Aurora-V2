@@ -47,6 +47,7 @@ import aiSettingsRoutes from './routes/aiSettingsRoutes';
 import trashRoutes from './routes/trashRoutes';
 import digitalTwinRoutes from './routes/digitalTwin';
 import siteRoutes from './routes/siteRoutes';
+import pageRoutes from './routes/pageRoutes';
 import formRoutes from './routes/formRoutes';
 import workflowRoutes from './routes/workflowRoutes';
 import validationRoutes from './routes/validationRoutes';
@@ -83,6 +84,7 @@ import serviceDeskRoutes from './routes/serviceDeskRoutes';
 import testingRoutes from './routes/testingRoutes';
 import studioLifecycleRoutes from './routes/studioLifecycleRoutes';
 import apiKeyRoutes from './routes/apiKeyRoutes';
+import agentRoutes from './routes/agentRoutes';
 
 
 
@@ -253,7 +255,7 @@ app.use('/api/billing', authenticate, requireTenantAccess, billingRoutes);
 app.use('/api/people-organisations', authenticate, requireTenantAccess, peopleOrgRoutes);
 app.use('/api/approvals', authenticate, requireTenantAccess, approvalRoutes);
 app.use('/api/hr', authenticate, requireTenantAccess, hrRoutes);
-app.use('/api/docs', openApiRoutes);
+app.use('/api/docs', authenticate, requireTenantAccess, openApiRoutes);
 app.use('/api/sso', ssoRoutes);
 app.use('/api/taxonomies', authenticate, requireTenantAccess, taxonomyRoutes);
 app.use('/api/tenants', tenantRoutes);
@@ -266,10 +268,12 @@ app.use('/api/pricing-catalog', authenticate, requireTenantAccess, pricingCatalo
 app.use('/api/query-explorer', authenticate, requireTenantAccess, queryExplorerRoutes);
 app.use('/api/reports', authenticate, requireTenantAccess, reportRoutes);
 app.use('/api/antigravity', authenticate, requireTenantAccess, antigravityRoutes);
+app.use('/api/agents', authenticate, requireTenantAccess, agentRoutes);
 app.use('/api/ai', authenticate, requireTenantAccess, aiSettingsRoutes);
 app.use('/api/trash', authenticate, requireTenantAccess, trashRoutes);
 app.use('/api/digital-twin', authenticate, requireTenantAccess, digitalTwinRoutes);
 app.use('/api/sites', authenticate, requireTenantAccess, siteRoutes);
+app.use('/api/pages', authenticate, requireTenantAccess, pageRoutes);
 app.use('/api/forms', authenticate, requireTenantAccess, formRoutes);
 app.use('/api/workflows', authenticate, requireTenantAccess, workflowRoutes);
 app.use('/api/api-keys', authenticate, requireTenantAccess, apiKeyRoutes);

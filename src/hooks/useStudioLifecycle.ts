@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { getStudioLifecycleConfig } from '../config/studioLifecycleRegistry';
-import { studioLifecycleApi } from '../services/studioLifecycleService';
+import { studioLifecycleApi, LifecycleAuthContext } from '../services/studioLifecycleService';
+import { useAuth } from './useAuth';
+import { usePlatform } from './usePlatform';
 import {
   ArtifactLifecycleStatus,
   LifecycleEnvironment,
@@ -87,6 +89,14 @@ export function useStudioLifecycle<TSnapshot = any>(
   const environment = options.environment || config.defaultEnvironment;
   const artifactId = options.artifactId || null;
 
+  const { session } = useAuth();
+  const { tenant } = usePlatform();
+  const authRef = useRef<LifecycleAuthContext>({});
+  authRef.current = {
+    token: session?.access_token || null,
+    tenantId: tenant?.id || null,
+  };
+
   const [summary, setSummary] = useState<StudioLifecycleSummary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -105,6 +115,7 @@ export function useStudioLifecycle<TSnapshot = any>(
       const data = await studioLifecycleApi.getSummary(optionsRef.current.studioType, id, {
         environment: optionsRef.current.environment || config.defaultEnvironment,
         solutionId: optionsRef.current.solutionId || undefined,
+        auth: authRef.current,
       });
       setSummary(data);
     } catch (err) {
@@ -116,42 +127,58 @@ export function useStudioLifecycle<TSnapshot = any>(
 
   useEffect(() => {
     refresh();
-  }, [artifactId, options.studioType, environment, options.solutionId, refresh]);
+  }, [artifactId, options.studioType, environment, options.solutionId, tenant?.id, refresh]);
 
-  const ensureArtifactId = useCallback(async (): Promise<string | null> => {
-    if (optionsRef.current.artifactId) return optionsRef.current.artifactId;
-    if (optionsRef.current.onPersistDraft) {
-      const maybeId = await optionsRef.current.onPersistDraft();
-      if (typeof maybeId === 'string' && maybeId.trim()) return maybeId.trim();
-    }
-    if (optionsRef.current.artifactId) return optionsRef.current.artifactId;
-    toast.error(`Please save the ${config.artifactNoun.toLowerCase()} first before creating a version.`);
-    return null;
-  }, [config.artifactNoun]);
+  const persistIfNeededAndResolveId = useCallback(
+    async (forcePersist: boolean): Promise<string | null> => {
+      let resolvedId = optionsRef.current.artifactId || null;
+
+      if ((forcePersist || !resolvedId) && optionsRef.current.onPersistDraft) {
+        const maybeId = await optionsRef.current.onPersistDraft();
+        if (typeof maybeId === 'string' && maybeId.trim()) {
+          resolvedId = maybeId.trim();
+        } else if (optionsRef.current.artifactId) {
+          resolvedId = optionsRef.current.artifactId;
+        }
+      }
+
+      if (!resolvedId) {
+        toast.error(
+          `Please save the ${config.artifactNoun.toLowerCase()} first before creating a version or deploying.`
+        );
+        return null;
+      }
+
+      return resolvedId;
+    },
+    [config.artifactNoun]
+  );
 
   const createVersion = useCallback(
     async (opts?: { versionTag?: string; summary?: string; releaseNotes?: string }) => {
       if (optionsRef.current.readOnly) return null;
       setIsBusy(true);
       try {
-        if (optionsRef.current.isDirty && optionsRef.current.onPersistDraft) {
-          await optionsRef.current.onPersistDraft();
-        }
-        const id = await ensureArtifactId();
+        const id = await persistIfNeededAndResolveId(Boolean(optionsRef.current.isDirty));
         if (!id) return null;
 
         const payload = optionsRef.current.getSnapshot();
-        const created = await studioLifecycleApi.createVersion(optionsRef.current.studioType, id, {
-          artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
-          payload,
-          versionTag: opts?.versionTag,
-          summary: opts?.summary,
-          releaseNotes: opts?.releaseNotes,
-          environment,
-          solutionId: optionsRef.current.solutionId || undefined,
-        });
+        const created = await studioLifecycleApi.createVersion(
+          optionsRef.current.studioType,
+          id,
+          {
+            artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
+            payload,
+            versionTag: opts?.versionTag,
+            summary: opts?.summary,
+            releaseNotes: opts?.releaseNotes,
+            environment,
+            solutionId: optionsRef.current.solutionId || undefined,
+          },
+          authRef.current
+        );
         toast.success(`Saved snapshot ${created.versionTag}`);
-        await refresh();
+        void refresh();
         return created;
       } catch (err: any) {
         toast.error(err?.message || 'Failed to create version snapshot');
@@ -160,7 +187,7 @@ export function useStudioLifecycle<TSnapshot = any>(
         setIsBusy(false);
       }
     },
-    [config.artifactNoun, ensureArtifactId, environment, refresh]
+    [config.artifactNoun, persistIfNeededAndResolveId, environment, refresh]
   );
 
   const runPreflight = useCallback(
@@ -169,12 +196,17 @@ export function useStudioLifecycle<TSnapshot = any>(
       if (!id) return null;
       try {
         const snapshot = optionsRef.current.getSnapshot();
-        const report = await studioLifecycleApi.runPreflight(optionsRef.current.studioType, id, {
-          versionId: opts?.versionId,
-          payload: opts?.versionId ? undefined : snapshot,
-          environment,
-          solutionId: optionsRef.current.solutionId || undefined,
-        });
+        const report = await studioLifecycleApi.runPreflight(
+          optionsRef.current.studioType,
+          id,
+          {
+            versionId: opts?.versionId,
+            payload: opts?.versionId ? undefined : snapshot,
+            environment,
+            solutionId: optionsRef.current.solutionId || undefined,
+          },
+          authRef.current
+        );
 
         if (optionsRef.current.customPreflight) {
           const customMsgs = await optionsRef.current.customPreflight(snapshot);
@@ -205,25 +237,28 @@ export function useStudioLifecycle<TSnapshot = any>(
       if (optionsRef.current.readOnly) return false;
       setIsBusy(true);
       try {
-        if (!opts?.versionId && optionsRef.current.onPersistDraft) {
-          await optionsRef.current.onPersistDraft();
-        }
-        const id = await ensureArtifactId();
+        const shouldPersist = !opts?.versionId && (Boolean(optionsRef.current.isDirty) || !optionsRef.current.artifactId);
+        const id = await persistIfNeededAndResolveId(shouldPersist);
         if (!id) return false;
 
         const payload = opts?.versionId ? undefined : optionsRef.current.getSnapshot();
-        const result = await studioLifecycleApi.deploy(optionsRef.current.studioType, id, {
-          artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
-          versionId: opts?.versionId,
-          payload,
-          versionTag: opts?.versionTag,
-          releaseNotes: opts?.releaseNotes,
-          environment,
-          mode: opts?.mode || (config.mode === 'quick' ? 'QUICK_PUBLISH' : 'IMMEDIATE'),
-          scheduledFor: opts?.scheduledFor || null,
-          solutionId: optionsRef.current.solutionId || undefined,
-          bypassTestGates: opts?.bypassTestGates,
-        });
+        const result = await studioLifecycleApi.deploy(
+          optionsRef.current.studioType,
+          id,
+          {
+            artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
+            versionId: opts?.versionId,
+            payload,
+            versionTag: opts?.versionTag,
+            releaseNotes: opts?.releaseNotes,
+            environment,
+            mode: opts?.mode || (config.mode === 'quick' ? 'QUICK_PUBLISH' : 'IMMEDIATE'),
+            scheduledFor: opts?.scheduledFor || null,
+            solutionId: optionsRef.current.solutionId || undefined,
+            bypassTestGates: opts?.bypassTestGates,
+          },
+          authRef.current
+        );
 
         if (result.deployment.status === 'SCHEDULED') {
           toast.success(
@@ -235,13 +270,19 @@ export function useStudioLifecycle<TSnapshot = any>(
           if (opts?.versionId && optionsRef.current.onApplySnapshot && result.version.payload) {
             await optionsRef.current.onApplySnapshot(result.version.payload, result.version);
           }
-          await optionsRef.current.onAfterDeploy?.(result.version, result.deployment);
+          if (optionsRef.current.onAfterDeploy) {
+            try {
+              await optionsRef.current.onAfterDeploy(result.version, result.deployment);
+            } catch (hookErr) {
+              console.warn('[useStudioLifecycle] onAfterDeploy hook warning:', hookErr);
+            }
+          }
           toast.success(
             `${config.deployVerb === 'Publish' ? 'Published' : 'Deployed'} ${result.version.versionTag} to ${environment}`
           );
         }
 
-        await refresh();
+        void refresh();
         return true;
       } catch (err: any) {
         toast.error(err?.message || `Failed to ${config.deployVerb.toLowerCase()}`);
@@ -250,7 +291,7 @@ export function useStudioLifecycle<TSnapshot = any>(
         setIsBusy(false);
       }
     },
-    [config.artifactNoun, config.deployVerb, config.mode, ensureArtifactId, environment, refresh]
+    [config.artifactNoun, config.deployVerb, config.mode, persistIfNeededAndResolveId, environment, refresh]
   );
 
   const quickPublish = useCallback(
@@ -270,19 +311,30 @@ export function useStudioLifecycle<TSnapshot = any>(
       if (!id) return false;
       setIsBusy(true);
       try {
-        const result = await studioLifecycleApi.rollback(optionsRef.current.studioType, id, {
-          artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
-          versionId,
-          releaseNotes,
-          environment,
-        });
+        const result = await studioLifecycleApi.rollback(
+          optionsRef.current.studioType,
+          id,
+          {
+            artifactName: optionsRef.current.artifactName || `Untitled ${config.artifactNoun}`,
+            versionId,
+            releaseNotes,
+            environment,
+          },
+          authRef.current
+        );
 
         if (optionsRef.current.onApplySnapshot && result.version.payload !== undefined) {
           await optionsRef.current.onApplySnapshot(result.version.payload, result.version);
         }
-        await optionsRef.current.onAfterDeploy?.(result.version, result.deployment);
+        if (optionsRef.current.onAfterDeploy) {
+          try {
+            await optionsRef.current.onAfterDeploy(result.version, result.deployment);
+          } catch (hookErr) {
+            console.warn('[useStudioLifecycle] onAfterDeploy rollback hook warning:', hookErr);
+          }
+        }
         toast.success(`Rolled back to ${result.version.versionTag}`);
-        await refresh();
+        void refresh();
         return true;
       } catch (err: any) {
         toast.error(err?.message || 'Rollback failed');
@@ -304,7 +356,8 @@ export function useStudioLifecycle<TSnapshot = any>(
         const fullVersion = await studioLifecycleApi.getVersion(
           optionsRef.current.studioType,
           id,
-          versionId
+          versionId,
+          authRef.current
         );
         await optionsRef.current.onApplySnapshot(fullVersion.payload, fullVersion);
         toast.success(`Restored ${fullVersion.versionTag} into working draft`);
@@ -323,9 +376,9 @@ export function useStudioLifecycle<TSnapshot = any>(
     async (deploymentId: string): Promise<boolean> => {
       setIsBusy(true);
       try {
-        await studioLifecycleApi.cancelScheduledDeployment(deploymentId);
+        await studioLifecycleApi.cancelScheduledDeployment(deploymentId, authRef.current);
         toast.success('Scheduled deployment cancelled');
-        await refresh();
+        void refresh();
         return true;
       } catch (err: any) {
         toast.error(err?.message || 'Failed to cancel scheduled deployment');
@@ -342,7 +395,12 @@ export function useStudioLifecycle<TSnapshot = any>(
       const id = optionsRef.current.artifactId;
       if (!id) return null;
       try {
-        return await studioLifecycleApi.getVersion(optionsRef.current.studioType, id, versionId);
+        return await studioLifecycleApi.getVersion(
+          optionsRef.current.studioType,
+          id,
+          versionId,
+          authRef.current
+        );
       } catch {
         return null;
       }

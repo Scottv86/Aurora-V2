@@ -371,6 +371,8 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
         builderName={draftMode || embedded ? '' : 'Workflow Studio'}
         isDirty={isDirty}
         lifecycle={draftMode ? undefined : lifecycle}
+        onClose={!draftMode && !embedded && onClose ? handleRequestClose : undefined}
+        closeTitle="Close Workflow Studio"
         artifactDetails={{
           artifactType: 'Workflow',
           name,
@@ -389,25 +391,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
           onExternalConfirm: detailsGuard.handleGuardConfirm,
           onExternalClose: detailsGuard.handleGuardClose,
         }}
-        leftExtra={
-          isExistingPersistedId && !draftMode ? (
-            <button
-              type="button"
-              onClick={handleOpenPublishModal}
-              className={cn(
-                'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0',
-                status === 'PUBLISHED'
-                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                  : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
-              )}
-              title="Manage workflow version & publish"
-            >
-              <span>v{version}</span>
-              <span>·</span>
-              <span>{status === 'PUBLISHED' ? 'Live' : status === 'ARCHIVED' ? 'Archived' : 'Draft'}</span>
-            </button>
-          ) : undefined
-        }
+        leftExtra={undefined}
         right={
           <div className="flex items-center gap-1.5">
             {builderContext.mode === 'global' && (
@@ -491,17 +475,6 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
               hasChanges={isDirty || !isExistingPersistedId}
               title={draftMode ? 'Apply Draft' : 'Save Workflow'}
             />
-
-            {!draftMode && !embedded && onClose && (
-              <button
-                type="button"
-                onClick={handleRequestClose}
-                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                title="Close Workflow Studio"
-              >
-                <X size={16} />
-              </button>
-            )}
           </div>
         }
       />

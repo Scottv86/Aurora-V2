@@ -108,11 +108,12 @@ async function findRulesetDependencies(db: any, tenantId: string, ruleset: any) 
     }
   }
 
-  // 2. Forms referencing this ruleset in settings.postSubmit.validationRulesetId
+  // 2. Forms referencing this ruleset in schema.settings.postSubmit.validationRulesetId
   try {
     const forms = await db.form.findMany({ where: { tenantId } });
     for (const form of forms || []) {
-      const settings = (form.settings as any) || {};
+      const schemaObj = (form.schema && typeof form.schema === 'object' ? form.schema : {}) as any;
+      const settings = schemaObj.settings || (form.settings as any) || {};
       const config = (form.config as any) || {};
       const postSubmitId = settings?.postSubmit?.validationRulesetId || config?.postSubmit?.validationRulesetId;
       if (postSubmitId === rulesetId) {

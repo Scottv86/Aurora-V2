@@ -7,27 +7,20 @@ const router = Router();
 // GET /api/docs/openapi.json - Dynamically generates OpenAPI 3.1 specification for tenant custom modules
 router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
   try {
-    let tenantId = req.tenantId || (req.headers['x-tenant-id'] as string) || (req.query.tenantId as string);
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      return res.status(400).json({ error: 'Tenant context is required' });
+    }
     const db = req.db || globalPrisma;
 
-    let tenant: any = null;
-    if (tenantId) {
-      tenant = await db.tenant.findUnique({
-        where: { id: tenantId }
-      }).catch(() => null);
-    }
-
-    if (!tenant) {
-      tenant = await db.tenant.findFirst().catch(() => null);
-      if (tenant) {
-        tenantId = tenant.id;
-      }
-    }
+    const tenant = await db.tenant.findUnique({
+      where: { id: tenantId }
+    }).catch(() => null);
 
     const tenantName = tenant?.name || 'Aurora Enterprise Platform';
-    const modules = tenantId ? await db.module.findMany({
+    const modules = await db.module.findMany({
       where: { tenantId }
-    }).catch(() => []) : [];
+    }).catch(() => []);
 
     const okResp = { '200': { description: 'Successful response' } };
     const createdResp = { '201': { description: 'Resource created' } };
@@ -37,6 +30,31 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/data/modules': {
         get: { summary: 'List Custom Modules', tags: ['Core Data & Modules'], responses: okResp },
         post: { summary: 'Create Custom Module', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/modules/{id}': {
+        get: { summary: 'Get Custom Module', tags: ['Core Data & Modules'], responses: okResp },
+        put: { summary: 'Update Custom Module', tags: ['Core Data & Modules'], responses: okResp },
+        delete: { summary: 'Delete Custom Module', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      // Workspace Pages
+      '/api/pages': {
+        get: { summary: 'List Workspace Pages', tags: ['Workspace Pages'], responses: okResp },
+        post: { summary: 'Create Workspace Page', tags: ['Workspace Pages'], responses: createdResp },
+      },
+      '/api/pages/{id}': {
+        get: { summary: 'Get Workspace Page', tags: ['Workspace Pages'], responses: okResp },
+        put: { summary: 'Update Workspace Page', tags: ['Workspace Pages'], responses: okResp },
+        patch: { summary: 'Patch Workspace Page', tags: ['Workspace Pages'], responses: okResp },
+        delete: { summary: 'Delete Workspace Page (Soft Delete)', tags: ['Workspace Pages'], responses: okResp },
+      },
+      '/api/pages/{id}/duplicate': {
+        post: { summary: 'Duplicate Workspace Page', tags: ['Workspace Pages'], responses: createdResp },
+      },
+      '/api/pages/{id}/set-home': {
+        post: { summary: 'Set Default Workspace Home Page', tags: ['Workspace Pages'], responses: okResp },
+      },
+      '/api/pages/{id}/dependencies': {
+        get: { summary: 'Inspect Page Dependencies (Where Used)', tags: ['Workspace Pages'], responses: okResp },
       },
       '/api/data/records': {
         get: {
@@ -614,6 +632,51 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         get: { summary: 'List Forms', tags: ['Builders & Portals'], responses: okResp },
         post: { summary: 'Create Form', tags: ['Builders & Portals'], responses: createdResp },
       },
+      '/api/forms/{id}': {
+        get: { summary: 'Get Form Definition', tags: ['Builders & Portals'], responses: okResp },
+        put: { summary: 'Update Form Definition', tags: ['Builders & Portals'], responses: okResp },
+        delete: { summary: 'Delete Form', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/forms/{id}/impact': {
+        get: { summary: 'Analyze Form Dependencies & Impact', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/forms/{id}/submissions': {
+        get: { summary: 'List Form Submissions & Drafts', tags: ['Builders & Portals'], responses: okResp },
+        post: { summary: 'Submit Form Programmatically (Authenticated)', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/forms/{id}/submissions/export': {
+        get: { summary: 'Export Form Submissions (CSV / JSON)', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/forms/{id}/analytics': {
+        get: { summary: 'Get Form Conversion Funnel & Analytics', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/forms/{id}/validate': {
+        post: { summary: 'Dry-Run Validate Form Payload', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/forms/{id}/prefill-token': {
+        post: { summary: 'Mint Signed Form Prefill & Record-Update Token', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/forms/{id}/drafts/{token}': {
+        delete: { summary: 'Delete Saved Form Draft', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/public/forms/{formId}': {
+        get: { summary: 'Fetch Sanitized Public Form Schema & Brand', tags: ['Public Intake'], security: [], responses: okResp },
+      },
+      '/api/public/forms/{formId}/submit': {
+        post: { summary: 'Submit Public Form Entry', tags: ['Public Intake'], security: [], responses: createdResp },
+      },
+      '/api/public/forms/{formId}/drafts': {
+        post: { summary: 'Save Public Form Draft', tags: ['Public Intake'], security: [], responses: createdResp },
+      },
+      '/api/public/forms/{formId}/drafts/{token}': {
+        get: { summary: 'Resume Public Form Draft', tags: ['Public Intake'], security: [], responses: okResp },
+      },
+      '/api/public/forms/{formId}/upload': {
+        post: { summary: 'Upload Screened Public Form Attachment', tags: ['Public Intake'], security: [], responses: createdResp },
+      },
+      '/api/public/forms/{formId}/track/{customerRef}': {
+        get: { summary: 'Track Public Form Submission Status', tags: ['Public Intake'], security: [], responses: okResp },
+      },
       '/api/public/webhooks/{automationId}': {
         post: {
           summary: 'Inbound Public Automation Webhook',
@@ -708,6 +771,36 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/ai/governance': {
         get: { summary: 'Get AI Feature Governance Defaults', tags: ['AI & Security'], responses: okResp },
       },
+      '/api/agents': {
+        get: { summary: 'List Workspace AI Agents', tags: ['AI & Security'], responses: okResp },
+        post: { summary: 'Create AI Agent (Admin / Developer)', tags: ['AI & Security'], responses: createdResp },
+      },
+      '/api/agents/{id}': {
+        get: { summary: 'Get AI Agent Blueprint', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        patch: { summary: 'Update AI Agent Blueprint', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+        delete: { summary: 'Delete AI Agent & Linked Workforce Seat', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/agents/{id}/run': {
+        post: { summary: 'Execute AI Agent via Unified AI Engine', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/agents/{id}/runs': {
+        get: { summary: 'Get AI Agent Execution Audit Logs & Metrics', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/agents/{id}/dependencies': {
+        get: { summary: 'Inspect Where-Used Dependencies for AI Agent', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/agents/{id}/evals/run': {
+        post: { summary: 'Run Automated Eval & Regression Suite for AI Agent', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/agents/discover-mcp': {
+        post: { summary: 'Discover Tools from External MCP Server', tags: ['AI & Security'], responses: okResp },
+      },
+      '/api/agents/{id}/approvals/{approvalId}/resume': {
+        post: { summary: 'Approve Paused Action & Resume AI Agent Run', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'approvalId', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
+      '/api/public/agents/{id}/chat': {
+        post: { summary: 'Public Portal Widget Chat Endpoint for Published AI Agent', tags: ['AI & Security'], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: okResp },
+      },
       '/api/antigravity/sessions': {
         get: { summary: 'List Antigravity Agent Sessions', tags: ['AI & Security'], responses: okResp },
         post: { summary: 'Create Agent Session', tags: ['AI & Security'], responses: createdResp },
@@ -785,8 +878,8 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
 
     const schemas: Record<string, any> = {};
 
-    // Generate dynamic endpoints and schemas for each custom module
-    modules.forEach((mod: any) => {
+    // Generate dynamic endpoints and schemas for each custom data module (exclude Workspace Pages)
+    modules.filter((mod: any) => mod.type !== 'PAGE').forEach((mod: any) => {
       const slug = mod.id;
       const modName = mod.name || 'Record';
       const safeSchemaName = `${modName.replace(/[^a-zA-Z0-9]/g, '') || 'Custom'}Record`;

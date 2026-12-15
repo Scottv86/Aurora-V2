@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../../hooks/usePlatform';
 import { generateFormWithAI } from '../../services/aiService';
-import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
+import { queryTemplateCatalog, getCachedTemplateCatalog } from '../../services/templateService';
 import { toast } from 'sonner';
 import { AuroraModal } from '../UI/AuroraModal';
 
@@ -69,24 +69,28 @@ export const NewFormModal: React.FC<NewFormModalProps> = ({
       setAiPrompt('');
       setIsGeneratingAI(false);
 
-      // Load form templates dynamically from DB catalog with fallback
+      // Load form templates dynamically from DB catalog with fallback (payload already included)
       queryTemplateCatalog({ builderType: 'FORM', includePayload: true }, undefined, tenant?.id)
-        .then(async (res) => {
+        .then((res) => {
           if (res.templates && res.templates.length > 0) {
-            const loaded: FormTemplateItem[] = await Promise.all(
-              res.templates.map(async (t) => {
-                const full = await getTemplateById(t.id, undefined, tenant?.id);
-                return {
-                  id: t.id,
-                  name: t.name,
-                  category: t.category,
-                  description: t.description,
-                  icon: FileText,
-                  fieldsCount: full?.payload?.layout?.length || 4,
-                  schema: full?.payload || { layout: [] }
-                };
-              })
-            );
+            const loaded: FormTemplateItem[] = res.templates.map((t: any) => {
+              const payload = t.payload || { layout: [] };
+              const count =
+                Array.isArray(payload.fields) && payload.fields.length > 0
+                  ? payload.fields.length
+                  : Array.isArray(payload.layout)
+                    ? payload.layout.length
+                    : 4;
+              return {
+                id: t.id,
+                name: t.name,
+                category: t.category,
+                description: t.description,
+                icon: FileText,
+                fieldsCount: count,
+                schema: payload,
+              };
+            });
             setTemplates(loaded);
           }
         })
@@ -123,9 +127,9 @@ export const NewFormModal: React.FC<NewFormModalProps> = ({
 
     setIsGeneratingAI(true);
     try {
-      toast.info('Generating form schema with AI...');
+      toast.info('Building your form with AI...');
       const generated = await generateFormWithAI(aiPrompt);
-      toast.success(`Form "${generated.name}" generated with ${generated.schema.layout.length} fields!`);
+      toast.success(`Form "${generated.name}" created with ${generated.schema.layout.length} fields!`);
       onSelectAIGenerated(generated);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to generate form with AI');
@@ -154,10 +158,10 @@ export const NewFormModal: React.FC<NewFormModalProps> = ({
               {view === 'choices' && 'Create Form'}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              {view === 'templates' && 'Select a pre-configured form template to customize in the builder.'}
-              {view === 'modules' && 'Choose an active module to generate an intake form from its data schema.'}
-              {view === 'ai_prompt' && 'Describe your form requirements in plain English and let AI generate the schema.'}
-              {view === 'choices' && 'Choose how you want to initiate your new form.'}
+              {view === 'templates' && 'Pick a ready-to-use template and customize it in Form Studio.'}
+              {view === 'modules' && 'Choose an active Module to create an intake form using its fields.'}
+              {view === 'ai_prompt' && 'Describe what you want to collect in plain English and let AI build the form.'}
+              {view === 'choices' && 'Choose how you want to start your new form.'}
             </p>
           </div>
         </div>
@@ -208,14 +212,14 @@ export const NewFormModal: React.FC<NewFormModalProps> = ({
                     <LayoutGrid size={20} />
                   </div>
                   <span className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/25">
-                    {FORM_TEMPLATES.length}
+                    {templates.length}
                   </span>
                 </div>
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mt-3.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                   From Template
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
-                  Choose from proven form schemas for contacts, support tickets, and surveys.
+                  Choose from ready-to-use templates for contacts, support requests, and surveys.
                 </p>
               </div>
 

@@ -115,12 +115,12 @@ export const NewAgentModal: React.FC<NewAgentModalProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
-              {view === 'templates' ? 'Agent Template Library' : 'Create Autonomous Agent'}
+              {view === 'templates' ? 'Agent Templates' : 'New Agent'}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {view === 'templates'
-                ? 'Select a pre-configured AI coworker archetype to customize in the studio.'
-                : 'Choose how you want to initiate your new digital coworker.'}
+                ? 'Choose a ready-made agent template to customise in Agent Studio.'
+                : 'Start from scratch or pick a template for your new agent.'}
             </p>
           </div>
         </div>
@@ -147,10 +147,10 @@ export const NewAgentModal: React.FC<NewAgentModalProps> = ({
                   <Sparkles size={20} />
                 </div>
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                  Build with Agent Architect
+                  Start from Scratch
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
-                  Start with a blank canvas and use conversational AI co-pilot in the 3-pane Studio to construct persona, tools, and guardrails.
+                  Configure instructions, knowledge sources, tools, and safety rules in Agent Studio—with Aurora AI available anytime to help.
                 </p>
               </div>
 

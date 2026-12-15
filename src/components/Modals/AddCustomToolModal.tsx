@@ -8,6 +8,7 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import { AgentToolBinding, AgentCustomToolParameter } from '../../types/agent';
+import { testCustomToolEndpoint } from '../../services/agentBuilderService';
 import { AuroraModal } from '../UI/AuroraModal';
 import { toast } from 'sonner';
 
@@ -66,15 +67,25 @@ export const AddCustomToolModal: React.FC<AddCustomToolModalProps> = ({
     setTestResult(null);
 
     try {
-      await new Promise(r => setTimeout(r, 600));
-      setTestResult(JSON.stringify({
-        status: 200,
-        message: 'Endpoint reachable and response validated.',
-        mockPayload: { success: true, timestamp: new Date().toISOString() }
-      }, null, 2));
-      toast.success('Test invocation successful!');
+      const headersMap: Record<string, string> = {};
+      headers.forEach((h) => {
+        if (h.key.trim()) headersMap[h.key.trim()] = h.value;
+      });
+      const result = await testCustomToolEndpoint({
+        url: endpointUrl.trim(),
+        method: httpMethod,
+        headers: headersMap,
+        bodyTemplate,
+      });
+      setTestResult(JSON.stringify(result, null, 2));
+      if (result.ok) {
+        toast.success(`Endpoint responded with HTTP ${result.status} (${result.latencyMs ?? 0}ms)`);
+      } else {
+        toast.error(result.error || `Endpoint returned HTTP ${result.status}`);
+      }
     } catch (e: any) {
-      setTestResult(JSON.stringify({ status: 500, error: e.message || 'Connection failed' }, null, 2));
+      setTestResult(JSON.stringify({ ok: false, error: e.message || 'Connection failed' }, null, 2));
+      toast.error(e.message || 'Endpoint test failed');
     } finally {
       setIsTesting(false);
     }
@@ -134,10 +145,10 @@ export const AddCustomToolModal: React.FC<AddCustomToolModalProps> = ({
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
-              Create Custom API Tool / Skill
+              Add Custom API Tool
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-              Equip this agent with custom REST endpoints, webhooks, and schemas.
+              Connect an external REST endpoint or webhook. For credentials, prefer workspace Connectors.
             </p>
           </div>
         </div>

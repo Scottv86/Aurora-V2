@@ -1,128 +1,172 @@
-import React, { useState } from 'react';
-import { 
-  Activity, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Clock, 
-  Zap, 
-  Search, 
+import React, { useState, useEffect } from 'react';
+import {
+  Activity,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  Zap,
+  Search,
   ChevronRight,
-  X 
+  RefreshCw,
+  X,
 } from 'lucide-react';
-import { AgentBlueprint, AgentRunLog } from '../../../types/agent';
+import { AgentBlueprint, AgentRunLog, AgentAnalyticsMetrics } from '../../../types/agent';
+import { getAgentRuns } from '../../../services/agentBuilderService';
+import { usePlatform } from '../../../hooks/usePlatform';
+import { useAuth } from '../../../hooks/useAuth';
 
 export interface AgentAnalyticsViewProps {
   blueprint: AgentBlueprint;
 }
 
 export const AgentAnalyticsView: React.FC<AgentAnalyticsViewProps> = ({ blueprint }) => {
+  const { tenant } = usePlatform();
+  const { session } = useAuth();
   const [searchLog, setSearchLog] = useState('');
   const [selectedLog, setSelectedLog] = useState<AgentRunLog | null>(null);
-
-  // Generate dynamic logs based on sandbox messages or default blueprint metrics
-  const logs: AgentRunLog[] = blueprint.analytics?.recentRunLogs && blueprint.analytics.recentRunLogs.length > 0
-    ? blueprint.analytics.recentRunLogs
-    : (blueprint.sandboxMessages || []).filter(m => m.role === 'agent').map((m, i) => ({
-        id: `run_${m.id}`,
-        timestamp: m.timestamp,
-        trigger: 'MANUAL',
-        status: m.requiresApproval ? 'ESCALATED' : 'SUCCESS',
-        tokensUsed: m.tokensUsed || 340,
-        latencyMs: 420 + i * 40,
-        query: 'Sandbox Test Execution',
-        response: m.content,
-        toolsUsed: (m.traces || []).filter(t => t.type === 'tool_call').map(t => t.toolName || 'Tool'),
-        traces: m.traces || []
-      }));
-
-  const totalRuns = logs.length > 0 ? logs.length : 1;
-  const successCount = logs.filter(l => l.status === 'SUCCESS').length;
-  const successRate = logs.length > 0 ? Math.round((successCount / logs.length) * 100) : 100;
-  const totalTokens = logs.reduce((acc, l) => acc + l.tokensUsed, 0) || 1240;
-  const avgLatency = logs.length > 0 ? Math.round(logs.reduce((acc, l) => acc + l.latencyMs, 0) / logs.length) : 380;
-
-  const filteredLogs = logs.filter(l => 
-    l.query.toLowerCase().includes(searchLog.toLowerCase()) ||
-    l.response.toLowerCase().includes(searchLog.toLowerCase()) ||
-    l.status.toLowerCase().includes(searchLog.toLowerCase())
+  const [loading, setLoading] = useState(false);
+  const [metrics, setMetrics] = useState<AgentAnalyticsMetrics>(
+    blueprint.analytics || {
+      totalExecutions: 0,
+      successRate: 0,
+      avgLatencyMs: 0,
+      totalTokens: 0,
+      hitlEscalationsCount: 0,
+      recentRunLogs: [],
+    }
   );
 
+  const loadRuns = async () => {
+    if (!blueprint.id || blueprint.id.startsWith('agent_draft_')) return;
+    setLoading(true);
+    try {
+      const data = await getAgentRuns(blueprint.id, session?.access_token, tenant?.id);
+      setMetrics(data);
+    } catch {
+      // keep existing metrics
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRuns();
+  }, [blueprint.id, blueprint.sandboxMessages?.length]);
+
+  const logs: AgentRunLog[] = Array.isArray(metrics.recentRunLogs) ? metrics.recentRunLogs : [];
+  const totalRuns = metrics.totalExecutions || logs.length;
+  const successRate = totalRuns > 0 ? metrics.successRate : 0;
+  const avgLatency = totalRuns > 0 ? metrics.avgLatencyMs : 0;
+  const totalTokens = metrics.totalTokens || 0;
+  const escalations = metrics.hitlEscalationsCount || 0;
+
+  const filteredLogs = logs.filter((l) => {
+    const q = searchLog.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (l.query || '').toLowerCase().includes(q) ||
+      (l.response || '').toLowerCase().includes(q) ||
+      (l.status || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div className="h-full overflow-y-auto p-5 space-y-5 text-xs">
+    <div className="h-full overflow-y-auto p-4 space-y-4 text-xs bg-zinc-50/60 dark:bg-zinc-950">
       {/* Top 4 KPI Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="font-bold uppercase text-[10px] tracking-wider">Total Invocations</span>
-            <Activity size={15} className="text-indigo-500" />
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1">
+          <div className="flex items-center justify-between text-zinc-500">
+            <span className="font-medium text-[11px]">Total Runs</span>
+            <Activity size={14} className="text-indigo-500" />
           </div>
-          <p className="text-xl font-black text-zinc-900 dark:text-white">{totalRuns}</p>
-          <span className="text-[10px] text-emerald-500 font-semibold flex items-center gap-1">
-            <CheckCircle2 size={10} /> Active & Tracking
+          <p className="text-lg font-semibold text-zinc-900 dark:text-white">{totalRuns}</p>
+          <span className="text-[10px] text-zinc-400">
+            {totalRuns > 0 ? 'Recorded in workspace' : 'No runs yet'}
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="font-bold uppercase text-[10px] tracking-wider">Success Rate</span>
-            <CheckCircle2 size={15} className="text-emerald-500" />
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1">
+          <div className="flex items-center justify-between text-zinc-500">
+            <span className="font-medium text-[11px]">Completed</span>
+            <CheckCircle2 size={14} className="text-emerald-500" />
           </div>
-          <p className="text-xl font-black text-zinc-900 dark:text-white">{successRate}%</p>
-          <span className="text-[10px] text-zinc-400">{logs.filter(l => l.status === 'ESCALATED').length} escalated to HITL</span>
+          <p className="text-lg font-semibold text-zinc-900 dark:text-white">
+            {totalRuns > 0 ? `${successRate}%` : '—'}
+          </p>
+          <span className="text-[10px] text-zinc-400">
+            {escalations} flagged for approval
+          </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="font-bold uppercase text-[10px] tracking-wider">Avg Latency</span>
-            <Clock size={15} className="text-amber-500" />
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1">
+          <div className="flex items-center justify-between text-zinc-500">
+            <span className="font-medium text-[11px]">Avg Speed</span>
+            <Clock size={14} className="text-amber-500" />
           </div>
-          <p className="text-xl font-black text-zinc-900 dark:text-white">{avgLatency}ms</p>
-          <span className="text-[10px] text-zinc-400">LLM + Tool calling</span>
+          <p className="text-lg font-semibold text-zinc-900 dark:text-white">
+            {totalRuns > 0 ? `${avgLatency}ms` : '—'}
+          </p>
+          <span className="text-[10px] text-zinc-400">Model &amp; tools combined</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="font-bold uppercase text-[10px] tracking-wider">Token Usage</span>
-            <Zap size={15} className="text-purple-500" />
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1">
+          <div className="flex items-center justify-between text-zinc-500">
+            <span className="font-medium text-[11px]">Tokens Used</span>
+            <Zap size={14} className="text-purple-500" />
           </div>
-          <p className="text-xl font-black text-zinc-900 dark:text-white">{totalTokens.toLocaleString()}</p>
-          <span className="text-[10px] text-zinc-400 font-mono">~${((totalTokens / 1000) * 0.00015).toFixed(4)} USD</span>
+          <p className="text-lg font-semibold text-zinc-900 dark:text-white">
+            {totalTokens.toLocaleString()}
+          </p>
+          <span className="text-[10px] text-zinc-400 font-mono">
+            ~${((totalTokens / 1000) * 0.00015).toFixed(4)} est.
+          </span>
         </div>
       </div>
 
-      {/* Execution Run Logs Table */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h4 className="font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Activity size={15} className="text-indigo-500" />
-            <span>Execution Audit Logs</span>
+      {/* Run History List */}
+      <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+            <Activity size={14} className="text-indigo-500" />
+            <span>Run History</span>
           </h4>
 
-          <div className="relative w-48">
-            <Search size={12} className="absolute left-2.5 top-2 text-zinc-400" />
-            <input
-              type="text"
-              placeholder="Filter logs..."
-              value={searchLog}
-              onChange={(e) => setSearchLog(e.target.value)}
-              className="w-full pl-7 pr-7 py-1 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-[11px]"
-            />
-            {searchLog && (
-              <button
-                type="button"
-                onClick={() => setSearchLog('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={12} />
-              </button>
-            )}
+          <div className="flex items-center gap-1.5">
+            <div className="relative w-36">
+              <Search size={11} className="absolute left-2.5 top-2 text-zinc-400" />
+              <input
+                type="text"
+                placeholder="Filter runs..."
+                value={searchLog}
+                onChange={(e) => setSearchLog(e.target.value)}
+                className="w-full pl-7 pr-6 py-1 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px]"
+              />
+              {searchLog && (
+                <button
+                  type="button"
+                  onClick={() => setSearchLog('')}
+                  aria-label="Clear filter"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={loadRuns}
+              disabled={loading}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="Refresh run history"
+            >
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            </button>
           </div>
         </div>
 
         {filteredLogs.length === 0 ? (
-          <div className="p-6 text-center text-zinc-400">
-            No execution logs recorded yet. Send messages in the Test Chat to generate audit runs.
+          <div className="p-6 text-center text-zinc-400 text-xs">
+            No runs recorded yet. Save this agent and send a test message in Test Chat to see live audit logs here.
           </div>
         ) : (
           <div className="space-y-2">
@@ -130,30 +174,38 @@ export const AgentAnalyticsView: React.FC<AgentAnalyticsViewProps> = ({ blueprin
               <div
                 key={log.id}
                 onClick={() => setSelectedLog(log)}
-                className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-700/50 hover:border-indigo-500 transition-all cursor-pointer flex items-center justify-between group"
+                className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 transition-colors cursor-pointer flex items-center justify-between gap-2"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-1.5 rounded-lg shrink-0 ${
-                    log.status === 'SUCCESS' ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-600'
-                  }`}>
-                    {log.status === 'SUCCESS' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`p-1.5 rounded-lg shrink-0 ${
+                      log.status === 'SUCCESS'
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {log.status === 'SUCCESS' ? (
+                      <CheckCircle2 size={13} />
+                    ) : (
+                      <AlertTriangle size={13} />
+                    )}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-zinc-900 dark:text-white truncate">{log.query}</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-zinc-900 dark:text-white truncate">
+                        {log.query}
+                      </span>
+                      <span className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 shrink-0">
                         {log.trigger}
                       </span>
                     </div>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 truncate">{log.response}</p>
+                    <p className="text-[10px] text-zinc-500 truncate mt-0.5">{log.response}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0 ml-3 text-[10px] text-zinc-400">
+                <div className="flex items-center gap-2 shrink-0 text-[10px] text-zinc-400">
                   <span>{log.latencyMs}ms</span>
-                  <span>{log.tokensUsed} tokens</span>
-                  <span>{log.timestamp}</span>
-                  <ChevronRight size={14} className="text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight size={13} />
                 </div>
               </div>
             ))}
@@ -161,32 +213,45 @@ export const AgentAnalyticsView: React.FC<AgentAnalyticsViewProps> = ({ blueprin
         )}
       </div>
 
-      {/* Selected Run Details Modal / Drawer */}
+      {/* Selected Run Inspector */}
       {selectedLog && (
-        <div className="p-4 rounded-2xl bg-zinc-900 text-zinc-200 border border-zinc-800 space-y-3 font-mono text-[11px]">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="font-bold text-white font-sans">Run Inspection: {selectedLog.id}</span>
-            <button onClick={() => setSelectedLog(null)} className="text-zinc-400 hover:text-white font-sans">Close</button>
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
+            <span className="font-semibold text-zinc-900 dark:text-white">Run Details</span>
+            <button
+              type="button"
+              onClick={() => setSelectedLog(null)}
+              className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+            >
+              Close
+            </button>
           </div>
           <div>
-            <span className="text-zinc-400 block text-[10px] uppercase">Query</span>
-            <p className="font-sans text-white">{selectedLog.query}</p>
+            <span className="text-[10px] font-medium text-zinc-400 uppercase">Prompt</span>
+            <p className="text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedLog.query}</p>
           </div>
           <div>
-            <span className="text-zinc-400 block text-[10px] uppercase">Response</span>
-            <p className="font-sans text-zinc-300 whitespace-pre-wrap">{selectedLog.response}</p>
+            <span className="text-[10px] font-medium text-zinc-400 uppercase">Response</span>
+            <p className="text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap mt-0.5">
+              {selectedLog.response}
+            </p>
           </div>
-          {selectedLog.traces.length > 0 && (
+          {selectedLog.traces && selectedLog.traces.length > 0 && (
             <div>
-              <span className="text-zinc-400 block text-[10px] uppercase mb-1">Execution Steps ({selectedLog.traces.length})</span>
-              <div className="space-y-1.5">
-                {selectedLog.traces.map(t => (
-                  <div key={t.id} className="p-2 rounded bg-zinc-800/80 border border-zinc-700 text-[10px]">
-                    <div className="flex justify-between font-bold text-indigo-400 font-sans">
+              <span className="text-[10px] font-medium text-zinc-400 uppercase">
+                Steps ({selectedLog.traces.length})
+              </span>
+              <div className="space-y-1.5 mt-1">
+                {selectedLog.traces.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-[11px]"
+                  >
+                    <div className="flex justify-between font-medium text-zinc-800 dark:text-zinc-200">
                       <span>{t.title}</span>
-                      <span>{t.latencyMs}ms</span>
+                      <span className="text-zinc-400">{t.latencyMs ?? 0}ms</span>
                     </div>
-                    <p className="text-zinc-300 font-sans mt-0.5">{t.content}</p>
+                    <p className="text-zinc-500 mt-0.5 whitespace-pre-wrap">{t.content}</p>
                   </div>
                 ))}
               </div>

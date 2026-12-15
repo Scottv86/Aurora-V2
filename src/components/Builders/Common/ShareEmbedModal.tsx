@@ -20,7 +20,7 @@ export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
   entityName,
   entityId,
   entityType,
-  moduleId,
+  moduleId: _moduleId,
   tenantId,
   variant = 'standard',
 }) => {
@@ -34,17 +34,15 @@ export const ShareEmbedModal: React.FC<ShareEmbedModalProps> = ({
     entityType === 'Metric'
       ? `${origin}/embed/metric/${encodeURIComponent(entityId)}?tenantId=${encodeURIComponent(tenantId || 't1')}&variant=${encodeURIComponent(variant)}`
       : entityType === 'Form'
-        ? moduleId
-          ? `${origin}/portal?moduleId=${encodeURIComponent(moduleId)}&formId=${encodeURIComponent(entityId)}`
-          : `${origin}/public/forms/${encodeURIComponent(entityId)}`
+        ? `${origin}/public/forms/${encodeURIComponent(entityId)}`
         : `${origin}/public/${entityType.toLowerCase()}/${encodeURIComponent(entityId)}`;
 
   const iframeHeight = entityType === 'Metric' ? '260px' : '680px';
-  const iframeSnippet = `<iframe\n  src="${publicUrl}"\n  width="100%"\n  height="${iframeHeight}"\n  frameborder="0"\n  style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.08);"\n></iframe>`;
+  const iframeSnippet = `<iframe\n  src="${publicUrl}${entityType === 'Form' ? '?minimal=true' : ''}"\n  width="100%"\n  height="${iframeHeight}"\n  frameborder="0"\n  loading="lazy"\n  style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.08); width: 100%;"\n></iframe>`;
   const reactSnippet =
     entityType === 'Metric'
-      ? `import { GlobalMetricEmbed } from '@aurora/metrics-react';\n\nexport const EmbeddedMetric = () => (\n  <GlobalMetricEmbed\n    config={{ kpiId: "${entityId}", variant: "${variant}" }}\n    publicMode={true}\n  />\n);`
-      : `import { FormRenderer } from '@aurora/forms-react';\n\nexport const EmbeddedForm = () => (\n  <FormRenderer\n    formId="${entityId}"${moduleId ? `\n    moduleId="${moduleId}"` : ''}\n  />\n);`;
+      ? `<!-- Aurora Metric Embed -->\n<iframe src="${publicUrl}" width="100%" height="${iframeHeight}" frameborder="0"></iframe>`
+      : `<!-- Aurora Form Script Embed -->\n<div id="aurora-form-${entityId}"></div>\n<script>\n  (function () {\n    var f = document.createElement('iframe');\n    f.src = "${publicUrl}?minimal=true";\n    f.style.width = "100%";\n    f.style.minHeight = "${iframeHeight}";\n    f.style.border = "0";\n    document.getElementById("aurora-form-${entityId}").appendChild(f);\n  })();\n</script>`;
 
   const getActiveSnippet = () => {
     if (activeTab === 'link') return publicUrl;

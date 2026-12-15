@@ -38,7 +38,9 @@ export const authorize = (capability: string) => {
               scopes.has('write:automations') ||
               scopes.has('execute:automations') ||
               scopes.has('write:queues') ||
-              scopes.has('execute:queues')));
+              scopes.has('execute:queues'))) ||
+          (capability === 'manage:pages' && (scopes.has('write:pages') || scopes.has('write:modules') || scopes.has('manage:settings'))) ||
+          (capability === 'manage:modules' && (scopes.has('write:modules') || scopes.has('write:pages') || scopes.has('manage:settings')));
         if (!allowed) {
           return res.status(403).json({
             error: `Forbidden: API key missing required scope [${capability}]`,
@@ -105,6 +107,7 @@ export const authorize = (capability: string) => {
         billing: 'platform',
         audit_logs: 'platform',
         security: 'platform',
+        pages: 'platform',
         modules: 'data',
         records: 'data',
         workflows: 'data',

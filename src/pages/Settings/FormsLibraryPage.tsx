@@ -16,6 +16,7 @@ import { FormEntity } from '../../types/platform';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../components/Builders/Common/BuilderLibraryCard';
 import {
   DependencyDrawer,
@@ -217,11 +218,31 @@ export const FormsLibraryPage: React.FC = () => {
   };
 
   const [formToDelete, setFormToDelete] = useState<FormEntity | null>(null);
+  const [deleteImpactWarnings, setDeleteImpactWarnings] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleDeleteClick = (e: React.MouseEvent, form: FormEntity) => {
+  const handleDeleteClick = async (e: React.MouseEvent, form: FormEntity) => {
     e.stopPropagation();
+    setDeleteImpactWarnings([]);
     setFormToDelete(form);
+    if (form.id && tenant?.id) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/forms/${form.id}/impact`, {
+          headers: {
+            'x-tenant-id': tenant.id,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        if (res.ok) {
+          const impact = await res.json();
+          if (Array.isArray(impact.warnings)) {
+            setDeleteImpactWarnings(impact.warnings);
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
   };
 
   const confirmDeleteForm = async () => {
@@ -229,6 +250,17 @@ export const FormsLibraryPage: React.FC = () => {
     const form = formToDelete;
     setIsDeleting(true);
     try {
+      const delRes = await fetch(`${API_BASE_URL}/api/forms/${form.id}`, {
+        method: 'DELETE',
+        headers: {
+          'x-tenant-id': tenant?.id || '',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!delRes.ok) {
+        const errBody = await delRes.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Server refused to delete form');
+      }
       if (tenant?.id) {
         await TrashService.softDelete({
           tenantId: tenant.id,
@@ -237,26 +269,20 @@ export const FormsLibraryPage: React.FC = () => {
           title: form.name,
           subtitle: form.description || `Form: ${form.name}`,
           payload: form,
-        });
+        }).catch(() => {});
       }
-      await fetch(`${API_BASE_URL}/api/forms/${form.id}`, {
-        method: 'DELETE',
-        headers: {
-          'x-tenant-id': tenant?.id || '',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      }).catch(() => {});
       toast.success('Form moved to Recycling Bin');
       setForms((prev) => {
         const next = prev.filter((f) => f.id !== form.id);
         builderCache.set(cacheKey, next);
         return next;
       });
-    } catch (err) {
-      toast.error('Failed to delete form');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete form');
     } finally {
       setIsDeleting(false);
       setFormToDelete(null);
+      setDeleteImpactWarnings([]);
     }
   };
 
@@ -325,6 +351,14 @@ export const FormsLibraryPage: React.FC = () => {
     if (filter === 'global') return matchesSearch && f.isGlobal;
     if (filter === 'module') return matchesSearch && !f.isGlobal;
     return matchesSearch;
+  });
+
+  const formLifecycle = useStudioLifecycle({
+    studioType: 'form',
+    artifactId: isBuilderOpen && selectedForm?.id ? String(selectedForm.id) : null,
+    artifactName: selectedForm?.name || 'Untitled Form',
+    isDirty: isFormDirty,
+    getSnapshot: () => selectedForm || {},
   });
 
   return (
@@ -417,7 +451,6 @@ export const FormsLibraryPage: React.FC = () => {
                   key={form.id}
                   icon={<FileText size={16} />}
                   title={form.name}
-                  subtitle={!form.isGlobal && form.moduleName ? form.moduleName : undefined}
                   description={norm.description || usageMeta.description}
                   badge={
                     <span
@@ -427,7 +460,7 @@ export const FormsLibraryPage: React.FC = () => {
                           : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
                       }`}
                     >
-                      {form.isGlobal ? 'Global' : form.moduleName || 'Module'}
+                      {form.isGlobal ? 'Standalone' : form.moduleName || 'Module'}
                     </span>
                   }
                   meta={
@@ -518,6 +551,7 @@ export const FormsLibraryPage: React.FC = () => {
         builderIcon={FileText}
         backLabel="Back to Forms"
         builderContext={{ mode: 'global' }}
+        lifecycle={isBuilderOpen ? formLifecycle : undefined}
         artifactDetails={{
           artifactType: 'Form',
           name: selectedForm?.name || '',
@@ -557,27 +591,26 @@ export const FormsLibraryPage: React.FC = () => {
               fetchForms();
             },
           }}
-          onSave={() => {
-            setIsFormDirty(false);
-            setIsBuilderOpen(false);
-            fetchForms();
-          }}
         />
       </InContextBuilderModal>
 
       {/* Live Interactive Preview Modal */}
-      {previewForm && (
-        <Modal
-          isOpen={Boolean(previewForm)}
-          onClose={() => setPreviewForm(null)}
-          title={`Live Preview: ${previewForm.name}`}
-          size="lg"
-        >
-          <div className="py-2">
-            <FormRenderer form={previewForm} isPreviewMode={true} />
-          </div>
-        </Modal>
-      )}
+      {previewForm && (() => {
+        const linkedMod = (modules || []).find((m: any) => m.id === previewForm.moduleId);
+        const modLayout = linkedMod?.layout || linkedMod?.config?.layout || [];
+        return (
+          <Modal
+            isOpen={Boolean(previewForm)}
+            onClose={() => setPreviewForm(null)}
+            title={`Preview: ${previewForm.name}`}
+            size="lg"
+          >
+            <div className="py-2">
+              <FormRenderer form={previewForm} moduleLayout={modLayout} isPreviewMode={true} />
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Share / Export Code Snippet Modal */}
       {shareForm && (
@@ -604,10 +637,17 @@ export const FormsLibraryPage: React.FC = () => {
 
       <DeleteConfirmationModal
         isOpen={Boolean(formToDelete)}
-        onClose={() => setFormToDelete(null)}
+        onClose={() => {
+          setFormToDelete(null);
+          setDeleteImpactWarnings([]);
+        }}
         onConfirm={confirmDeleteForm}
         title="Delete Form"
-        description="Are you sure you want to delete this form? It will be moved to the Recycling Bin."
+        description={
+          deleteImpactWarnings.length > 0
+            ? `Impact warning: ${deleteImpactWarnings.join(' ')} Are you sure you want to move this form to the Recycling Bin?`
+            : 'Are you sure you want to delete this form? It will be moved to the Recycling Bin.'
+        }
         itemName={formToDelete?.name}
         isDeleting={isDeleting}
       />

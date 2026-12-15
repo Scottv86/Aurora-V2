@@ -1,4 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isSafeRedirectUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl, typeof window !== 'undefined' ? window.location.origin : 'https://app.aurora.io');
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 import { ModuleField, Tab } from '../../../types/platform';
 import { FieldInput } from '../../FieldInput';
 import { Button } from '../../UI/Primitives';
@@ -85,6 +103,10 @@ export interface FormRendererProps {
   className?: string;
   readOnly?: boolean;
   initialValues?: Record<string, any>;
+  initialPrefillData?: Record<string, any>;
+  prefillToken?: string;
+  brand?: { primaryColor?: string; secondaryColor?: string; logoUrl?: string; name?: string } | null;
+  globalLists?: Record<string, Array<{ id: string; label: string; value: string }>>;
   context?: FormRendererContext;
   isPreviewMode?: boolean;
   disableAutoBackendSubmit?: boolean;
@@ -106,6 +128,10 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   className,
   readOnly = false,
   initialValues = {},
+  initialPrefillData,
+  prefillToken,
+  brand: _brand,
+  globalLists: _globalLists,
   context,
   isPreviewMode = false,
   disableAutoBackendSubmit = false,
@@ -113,6 +139,8 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   designMode,
 }) => {
   const isDesignMode = Boolean(designMode?.enabled);
+  const mountedAtRef = useRef<number>(Date.now());
+  const [honeypotValue, setHoneypotValue] = useState('');
   const [remoteForm, setRemoteForm] = useState<any | null>(null);
   const [remoteModule, setRemoteModule] = useState<any | null>(null);
   const [loadingForm, setLoadingForm] = useState<boolean>(Boolean(formId && !propForm));
@@ -189,11 +217,16 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     return resolveFormInitialValues(canonicalForm, resolvedLayout, resolvedWorkflow, {
       user: context?.user,
       parentRecord: context?.parentRecord || undefined,
-      initialData: initialValues,
+      initialData: { ...(initialPrefillData || {}), ...(initialValues || {}) },
     });
-  }, [canonicalForm, resolvedLayout, resolvedWorkflow, context?.user, context?.parentRecord, initialValues]);
+  }, [canonicalForm, resolvedLayout, resolvedWorkflow, context?.user, context?.parentRecord, initialValues, initialPrefillData]);
 
   const [formValues, setFormValues] = useState<Record<string, any>>(computedInitialValues);
+  useEffect(() => {
+    if (initialPrefillData && Object.keys(initialPrefillData).length > 0) {
+      setFormValues((prev) => ({ ...initialPrefillData, ...prev }));
+    }
+  }, [initialPrefillData]);
   const [activeStepId, setActiveStepId] = useState<string>(
     canonicalForm.steps?.[0]?.id || 'step-1'
   );
@@ -303,10 +336,30 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     }
   };
 
+  const isConversationalMode =
+    !isDesignMode && canonicalForm.settings?.layoutMode === 'conversational';
+
+  const conversationalSteps = useMemo(() => {
+    if (!isConversationalMode) return [];
+    const allFields = canonicalForm.isMultistep
+      ? canonicalForm.steps.flatMap((s) => s.fields || [])
+      : canonicalForm.fields || [];
+    return allFields
+      .filter((f) => !f.hidden && !String(f.id || '').startsWith('visual-') && isFieldVisible(f, formValues))
+      .map((f, idx) => ({
+        id: `conv-${f.id}`,
+        title: `Question ${idx + 1}`,
+        fields: [{ ...f, width: 'full' as const }],
+      }));
+  }, [isConversationalMode, canonicalForm, formValues]);
+
+  const effectiveIsMultistep = isConversationalMode ? conversationalSteps.length > 1 : canonicalForm.isMultistep;
+
   const visibleSteps = useMemo(() => {
+    if (isConversationalMode) return conversationalSteps;
     if (!canonicalForm.isMultistep || isDesignMode) return canonicalForm.steps;
     return canonicalForm.steps.filter((s) => isFieldVisible(s, formValues));
-  }, [canonicalForm.isMultistep, canonicalForm.steps, formValues, isDesignMode]);
+  }, [isConversationalMode, conversationalSteps, canonicalForm.isMultistep, canonicalForm.steps, formValues, isDesignMode]);
 
   const effectiveActiveStepId = isDesignMode && designMode?.activeStepId ? designMode.activeStepId : activeStepId;
 
@@ -315,14 +368,14 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     return idx >= 0 ? idx : 0;
   }, [visibleSteps, effectiveActiveStepId]);
 
-  const currentStep = visibleSteps[currentStepIndex] || canonicalForm.steps[0];
+  const currentStep = visibleSteps[currentStepIndex] || visibleSteps[0] || canonicalForm.steps[0];
 
   const activePlacements: FormFieldPlacement[] = useMemo(() => {
-    if (canonicalForm.isMultistep) {
+    if (effectiveIsMultistep || isConversationalMode) {
       return currentStep?.fields || [];
     }
     return canonicalForm.fields || [];
-  }, [canonicalForm.isMultistep, currentStep, canonicalForm.fields]);
+  }, [effectiveIsMultistep, isConversationalMode, currentStep, canonicalForm.fields]);
 
   const validatePlacements = (placements: FormFieldPlacement[]): boolean => {
     const errors: Record<string, string> = {};
@@ -405,6 +458,12 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         }
         if (fObj.validation.max !== undefined && Number(val) > fObj.validation.max) {
           errors[fObj.id] = fObj.validation.errorMessage || `${label} must be at most ${fObj.validation.max}`;
+        }
+        if (fObj.validation.minLength !== undefined && String(val).length < fObj.validation.minLength) {
+          errors[fObj.id] = fObj.validation.errorMessage || `${label} must be at least ${fObj.validation.minLength} characters`;
+        }
+        if (fObj.validation.maxLength !== undefined && String(val).length > fObj.validation.maxLength) {
+          errors[fObj.id] = fObj.validation.errorMessage || `${label} must be no more than ${fObj.validation.maxLength} characters`;
         }
       }
     });
@@ -516,16 +575,11 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     setErrorMessage(null);
     try {
       const evaluated = evaluateCalculations(formValues, allResolvedFields);
-      const finalValues = isPayableForm
-        ? {
-            ...evaluated,
-            _paymentStatus: paymentMethod === 'CARD' ? 'PAID' : 'INVOICED',
-            _paymentMethod: paymentMethod,
-            _paymentAmount: payableAmount,
-            _paymentCurrency: paymentCurrency,
-            _paidAt: new Date().toISOString(),
-          }
-        : evaluated;
+      const finalValues = {
+        ...evaluated,
+        ...(honeypotValue ? { _hp_field: honeypotValue } : {}),
+        ...(isPayableForm ? { _paymentMethod: paymentMethod } : {}),
+      };
       let serverResponse: any = null;
 
       const canCallBackend =
@@ -537,6 +591,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         );
 
       if (canCallBackend) {
+        const durationSeconds = Math.max(1, Math.round((Date.now() - mountedAtRef.current) / 1000));
         const res = await fetch(
           `${API_BASE_URL}/api/public/forms/${encodeURIComponent(canonicalForm.id)}/submit`,
           {
@@ -544,9 +599,10 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               data: finalValues,
+              prefillToken,
+              durationSeconds,
+              completedSteps: canonicalForm.isMultistep ? visibleSteps.length : 1,
               context: {
-                user: context?.user || undefined,
-                parentRecordId: context?.parentRecordId || context?.parentRecord?.id,
                 siteId: context?.siteId,
                 source: context?.source || (canonicalForm.usage === 'portal_site' ? 'Portal Site' : 'Form Submission'),
               },
@@ -562,9 +618,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           }
         } else {
           const errJson = await res.json().catch(() => ({}));
-          if (errJson.error) {
-            throw new Error(errJson.error);
-          }
+          throw new Error(errJson.error || errJson.message || `Submission failed (HTTP ${res.status}). Please try again.`);
         }
       }
 
@@ -576,7 +630,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         localStorage.removeItem(`aurora_form_draft_${canonicalForm.id}`);
       }
 
-      if (canonicalForm.settings?.redirectUrl && !isPreviewMode) {
+      if (canonicalForm.settings?.redirectUrl && !isPreviewMode && isSafeRedirectUrl(canonicalForm.settings.redirectUrl)) {
         window.location.href = canonicalForm.settings.redirectUrl;
         return;
       }
@@ -584,9 +638,6 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       if (!submittedRef && !serverResponse) {
         const prefix = canonicalForm.settings?.customerRefPrefix || 'REF';
         setSubmittedRef(`${prefix}-${Math.floor(10000 + Math.random() * 90000)}`);
-      }
-      if (isPayableForm && payableAmount > 0 && !serverResponse?.invoiceNumber) {
-        setSubmittedInvoiceNumber(`INV-${Math.floor(10000 + Math.random() * 90000)}`);
       }
       setSubmitted(true);
     } catch (err: any) {
@@ -605,30 +656,35 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       .filter((p) => !String(p.id || '').startsWith('visual-') && !p.hidden && isFieldVisible(p, formValues))
       .map((p) => {
         const def = getUnifiedFieldDefinition(p.id, resolvedLayout, resolvedWorkflow, canonicalForm.customFields);
-        const label = p.labelOverride || def?.label || p.id;
+        const label = escapeHtml(p.labelOverride || def?.label || p.id);
         const val = formValues[p.id];
-        const displayVal =
+        const displayVal = escapeHtml(
           val === undefined || val === null || val === ''
             ? '—'
             : Array.isArray(val)
             ? `${val.length} item(s)`
             : typeof val === 'object'
             ? JSON.stringify(val)
-            : String(val);
+            : String(val)
+        );
         return `<tr><td style="padding:10px 12px;border-bottom:1px solid #e4e4e7;font-weight:600;color:#3f3f46;width:40%;">${label}</td><td style="padding:10px 12px;border-bottom:1px solid #e4e4e7;color:#18181b;">${displayVal}</td></tr>`;
       })
       .join('');
 
     const win = window.open('', '_blank', 'width=820,height=900');
     if (!win) {
-      toast.info('Allow popups to print/save your PDF lodgement receipt.');
+      toast.info('Allow popups to print or save your PDF receipt.');
       return;
     }
+    const safeTitle = escapeHtml(canonicalForm.name || title || 'Submission Receipt');
+    const safeRef = escapeHtml(submittedRef || 'N/A');
+    const safeInvoice = submittedInvoiceNumber ? escapeHtml(submittedInvoiceNumber) : '';
+    const safeCurrency = escapeHtml(paymentCurrency);
     win.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Lodgement Receipt — ${submittedRef || canonicalForm.name}</title>
+          <title>Submission Receipt — ${safeRef}</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 40px; color: #18181b; }
             .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4f46e5; padding-bottom: 20px; margin-bottom: 24px; }
@@ -639,12 +695,12 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         <body>
           <div class="header">
             <div>
-              <h1 style="margin:0 0 6px 0;font-size:22px;">${canonicalForm.name || title || 'Form Lodgement Receipt'}</h1>
-              <p style="margin:0;color:#71717a;font-size:12px;">Official Lodgement Summary • Submitted ${new Date().toLocaleString()}</p>
+              <h1 style="margin:0 0 6px 0;font-size:22px;">${safeTitle}</h1>
+              <p style="margin:0;color:#71717a;font-size:12px;">Submission Receipt • Submitted ${escapeHtml(new Date().toLocaleString())}</p>
             </div>
             <div style="text-align:right;">
-              <div class="badge">Ref: ${submittedRef || 'N/A'}</div>
-              ${submittedInvoiceNumber ? `<div style="margin-top:6px;font-size:12px;font-weight:700;color:#059669;">Invoice: ${submittedInvoiceNumber} (${paymentCurrency} $${payableAmount.toFixed(2)})</div>` : ''}
+              <div class="badge">Ref: ${safeRef}</div>
+              ${safeInvoice ? `<div style="margin-top:6px;font-size:12px;font-weight:700;color:#059669;">Invoice: ${safeInvoice} (${safeCurrency} $${payableAmount.toFixed(2)})</div>` : ''}
             </div>
           </div>
           <table>${rowsHtml}</table>
@@ -1134,23 +1190,30 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         className
       )}
     >
-      {/* Context Banner when running in Portal Site mode with Logged-In User */}
+      {/* Hidden anti-spam honeypot field (invisible to humans) */}
+      <input
+        type="text"
+        name="_hp_field"
+        tabIndex={-1}
+        autoComplete="off"
+        value={honeypotValue}
+        onChange={(e) => setHoneypotValue(e.target.value)}
+        aria-hidden="true"
+        className="sr-only"
+      />
+
+      {/* Signed-in user banner */}
       {!isDesignMode &&
         (canonicalForm.usage === 'portal_site' || canonicalForm.settings?.contextBindings?.captureLoggedInUser) &&
         context?.user && (
-          <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-700 dark:text-purple-300 text-xs">
+          <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs">
             <div className="flex items-center gap-2">
-              <UserCheck size={14} className="text-purple-500 shrink-0" />
+              <UserCheck size={14} className="text-indigo-500 shrink-0" />
               <span>
-                Authenticated Context:{' '}
+                Signed in as{' '}
                 <strong>{context.user.name || context.user.displayName || context.user.email}</strong>
               </span>
             </div>
-            {context.parentRecordId && (
-              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-purple-500/10">
-                Linked Object: {context.parentRecordId}
-              </span>
-            )}
           </div>
         )}
 

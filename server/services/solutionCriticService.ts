@@ -226,14 +226,33 @@ export function runSolutionCriticAndRepair(
     if (art.type === 'PAGE' && Array.isArray(c.widgets)) {
       let upgraded = false;
       c.widgets = c.widgets.map((w: any, idx: number) => {
-        if (w?.type === 'kpi') {
+        if (!w || typeof w !== 'object') return w;
+        let next = { ...w };
+        if (next.type === 'kpi') {
+          next.type = 'global-metric';
           upgraded = true;
-          return { ...w, type: 'stats-grid', layout: w.layout || { x: 0, y: idx * 4, w: 6, h: 4 } };
         }
-        return w;
+        if (next.layout && typeof next.layout === 'object') {
+          next.x = next.x ?? next.layout.x ?? (idx % 2 === 0 ? 0 : 6);
+          next.y = next.y ?? next.layout.y ?? Math.floor(idx / 2) * 5;
+          next.w = next.w ?? next.layout.w ?? 6;
+          next.h = next.h ?? next.layout.h ?? 5;
+          delete next.layout;
+          upgraded = true;
+        } else if (next.x === undefined || next.y === undefined || next.w === undefined || next.h === undefined) {
+          next.x = next.x ?? (idx % 2 === 0 ? 0 : 6);
+          next.y = next.y ?? Math.floor(idx / 2) * 5;
+          next.w = next.w ?? 6;
+          next.h = next.h ?? 5;
+          upgraded = true;
+        }
+        if (!next.properties || typeof next.properties !== 'object') {
+          next.properties = next.config && typeof next.config === 'object' ? next.config : {};
+        }
+        return next;
       });
       if (upgraded) {
-        issues.push({ severity: 'repaired', code: 'PAGE_WIDGET_UPGRADE', message: `Mapped legacy "kpi" widget on "${art.name}" to PageBuilderEngine "stats-grid".` });
+        issues.push({ severity: 'repaired', code: 'PAGE_WIDGET_UPGRADE', message: `Normalized widgets on "${art.name}" to canonical Page Studio schema (top-level x/y/w/h & properties).` });
       }
     }
   }
@@ -280,6 +299,43 @@ export function auditAndRepairSolutionDraft(artifacts: any[]): SolutionAuditRepo
 
   // 1. Check unlinked Forms / Workflows / Validations / Queues / Reports
   for (const art of cloned) {
+    // 1b. Deterministic FORM contract validation & auto-repair
+    if (art.type === 'FORM' && art.content && typeof art.content === 'object') {
+      const c = art.content;
+      const validUsages = ['workspace_create', 'workspace_edit', 'action_trigger', 'public_link', 'portal_site'];
+      if (!validUsages.includes(c.usage)) {
+        c.usage = 'public_link';
+        autoFixCount++;
+        findings.push({
+          severity: 'WARNING',
+          code: 'FORM_USAGE_REPAIRED',
+          artifactId: art.id,
+          artifactName: art.name,
+          message: `Form "${art.name}" had missing/invalid usage mode — defaulted to "public_link".`,
+          autoFixable: true,
+        });
+      }
+      if (c.isMultistep && (!Array.isArray(c.steps) || c.steps.length === 0)) {
+        c.steps = [{ id: 'step_1', title: 'Details', fields: Array.isArray(c.fields) ? c.fields : [] }];
+        autoFixCount++;
+        findings.push({
+          severity: 'WARNING',
+          code: 'FORM_MULTISTEP_REPAIRED',
+          artifactId: art.id,
+          artifactName: art.name,
+          message: `Multistep form "${art.name}" had no steps array — wrapped fields into Step 1.`,
+          autoFixable: true,
+        });
+      }
+      if ((c.usage === 'public_link' || c.usage === 'portal_site') && !c.settings?.publicAccess) {
+        c.settings = {
+          ...(c.settings || {}),
+          publicAccess: { enabled: true, enableCaptcha: true, rateLimitPerHour: 60 },
+        };
+        autoFixCount++;
+      }
+    }
+
     if (['FORM', 'WORKFLOW', 'VALIDATION', 'QUEUE', 'REPORT', 'KPI'].includes(art.type)) {
       if (
         art.type === 'VALIDATION' &&

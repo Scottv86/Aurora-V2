@@ -1,5 +1,6 @@
 import express from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
+import { authorize } from '../middleware/authorize';
 import { StudioLifecycleService } from '../services/studioLifecycleService';
 
 const router = express.Router();
@@ -31,7 +32,7 @@ router.get('/deployments/scheduled', async (req: TenantRequest, res) => {
 });
 
 // Cancel a scheduled deployment
-router.delete('/deployments/:deploymentId', async (req: TenantRequest, res) => {
+router.delete('/deployments/:deploymentId', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -131,7 +132,7 @@ router.get('/:studioType/:artifactId/versions/:versionId', async (req: TenantReq
 });
 
 // Create immutable version snapshot
-router.post('/:studioType/:artifactId/versions', async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/versions', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -181,7 +182,7 @@ router.post('/:studioType/:artifactId/preflight', async (req: TenantRequest, res
 });
 
 // Deploy a version (or auto-snapshot + deploy current draft)
-router.post('/:studioType/:artifactId/deploy', async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/deploy', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -215,7 +216,7 @@ router.post('/:studioType/:artifactId/deploy', async (req: TenantRequest, res) =
 });
 
 // Rollback to a prior version
-router.post('/:studioType/:artifactId/rollback', async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/rollback', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {

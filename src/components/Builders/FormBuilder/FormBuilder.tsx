@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
+import { FormSubmissionsAnalyticsView } from './FormSubmissionsAnalyticsView';
+import { FormAppearanceAndIntegrationsSection } from './FormAppearanceAndIntegrationsSection';
+import { FormBuilderAICopilotDrawer } from './FormBuilderAICopilotDrawer';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -9,7 +11,10 @@ import {
   AURORA_MODAL_PRIMARY_BTN,
 } from '../../UI/AuroraModal';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
-import { StudioLifecycleToolbar } from '../Common/StudioLifecycleControls';
+import {
+  StudioLifecycleToolbar,
+  StudioVersionBadge,
+} from '../Common/StudioLifecycleControls';
 import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import {
   StudioArtifactDetailsModal,
@@ -25,8 +30,6 @@ import {
   Settings,
   Settings2,
   Eye,
-  EyeOff,
-  GripVertical,
   FileText,
   Save,
   Calculator,
@@ -760,9 +763,49 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
         })
       );
     } else {
-      setInternalForm((prev) => updater(prev));
+      setInternalForm((prev) => {
+        const next = updater(prev);
+        if (next !== prev) {
+          setLocalUndoStack((s) => [...s.slice(-29), prev]);
+          setLocalRedoStack([]);
+        }
+        return next;
+      });
     }
   };
+
+  // Local Undo/Redo history stack so standalone, Solution Studio, SiteBuilder, and PageBuilder modes all have Undo/Redo
+  const [localUndoStack, setLocalUndoStack] = useState<CanonicalFormDefinition[]>([]);
+  const [localRedoStack, setLocalRedoStack] = useState<CanonicalFormDefinition[]>([]);
+
+  const effectiveOnUndo = useMemo(() => {
+    if (onUndo) return onUndo;
+    return () => {
+      setLocalUndoStack((stack) => {
+        if (stack.length === 0) return stack;
+        const previous = stack[stack.length - 1];
+        setLocalRedoStack((r) => [...r.slice(-29), internalForm]);
+        setInternalForm(previous);
+        return stack.slice(0, -1);
+      });
+    };
+  }, [onUndo, internalForm]);
+
+  const effectiveOnRedo = useMemo(() => {
+    if (onRedo) return onRedo;
+    return () => {
+      setLocalRedoStack((stack) => {
+        if (stack.length === 0) return stack;
+        const next = stack[stack.length - 1];
+        setLocalUndoStack((u) => [...u.slice(-29), internalForm]);
+        setInternalForm(next);
+        return stack.slice(0, -1);
+      });
+    };
+  }, [onRedo, internalForm]);
+
+  const effectiveCanUndo = onUndo ? Boolean(canUndo) : localUndoStack.length > 0;
+  const effectiveCanRedo = onRedo ? Boolean(canRedo) : localRedoStack.length > 0;
 
   // Resolve associated module, layout, and workflow
   const effectiveModuleId = activeForm.moduleId || propModuleId || builderContext.parentModuleId || '';
@@ -845,6 +888,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
   const [viewportMode, setViewportMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [isLeftCollapsed, setIsLeftCollapsed] = useState(false);
   const [isRightCollapsed, setIsRightCollapsed] = useState(false);
+  const [isAICopilotOpen, setIsAICopilotOpen] = useState(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState(288);
   const [rightPanelWidth, setRightPanelWidth] = useState(340);
   const [resizingPanel, setResizingPanel] = useState<'left' | 'right' | null>(null);
@@ -1089,12 +1133,16 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           }),
         });
         if (res.ok) {
-          toast.success(`Saved "${customField.label}" permanently to ${resolvedModuleName} schema!`);
+          updateActiveForm((prev) => ({
+            ...prev,
+            customFields: (prev.customFields || []).filter((cf) => cf.id !== customField.id),
+          }));
+          toast.success(`Added "${customField.label}" to ${resolvedModuleName} Module!`);
         } else {
-          toast.error('Failed to update module schema.');
+          toast.error('Failed to add field to Module.');
         }
       } catch {
-        toast.error('Failed to promote field to module schema.');
+        toast.error('Failed to add field to Module.');
       }
     }
   };
@@ -2074,7 +2122,10 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           </select>
 
           {/* Share / Publish Button for Public & Portal forms */}
-          {(activeForm.usage === 'public_link' || activeForm.usage === 'portal_site') && (
+          {!isModuleEmbedded && !draftMode && !hostManagedDetails && (
+            <StudioVersionBadge lifecycle={formLifecycle} />
+          )}
+          {!draftMode && (activeForm.usage === 'public_link' || activeForm.usage === 'portal_site') && (
             <button
               type="button"
               onClick={() => setShowPublishModal(true)}
@@ -2098,7 +2149,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                   ? 'border-indigo-500/40 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
                   : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
               )}
-              title="Form settings (purpose, routing, governance)"
+              title="Form settings (purpose, appearance, routing, governance)"
             >
               <Settings size={13} className={isSettingsModalOpen ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-500 dark:text-zinc-400'} />
               <span>Settings</span>
@@ -2131,19 +2182,21 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                 <Eye size={13} className={viewMode === 'preview' ? 'text-indigo-600 dark:text-indigo-400' : ''} />
                 <span>Preview</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('submissions')}
-                className={cn(
-                  'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                  viewMode === 'submissions'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                )}
-              >
-                <BarChart3 size={13} className={viewMode === 'submissions' ? 'text-indigo-600 dark:text-indigo-400' : ''} />
-                <span>Submissions</span>
-              </button>
+              {!draftMode && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('submissions')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
+                    viewMode === 'submissions'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                  )}
+                >
+                  <BarChart3 size={13} className={viewMode === 'submissions' ? 'text-indigo-600 dark:text-indigo-400' : ''} />
+                  <span>Responses</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setViewMode('settings')}
@@ -2160,13 +2213,13 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
             </div>
           )}
 
-          {/* Canvas Undo / Redo */}
-          {viewMode !== 'submissions' && viewMode !== 'settings' && (onUndo || onRedo) && (
+          {/* Canvas Undo / Redo (wired in all modes) */}
+          {viewMode !== 'submissions' && viewMode !== 'settings' && (
             <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
               <button
                 type="button"
-                onClick={onUndo}
-                disabled={!canUndo}
+                onClick={effectiveOnUndo}
+                disabled={!effectiveCanUndo}
                 className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Undo (Ctrl+Z)"
               >
@@ -2174,8 +2227,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onRedo}
-                disabled={!canRedo}
+                onClick={effectiveOnRedo}
+                disabled={!effectiveCanRedo}
                 className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-white transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Redo (Ctrl+Y)"
               >
@@ -2252,12 +2305,36 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
           {!isModuleEmbedded && (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAICopilotOpen((prev) => {
+                    const next = !prev;
+                    if (next && typeof window !== 'undefined' && window.innerWidth < 1680) {
+                      setIsRightCollapsed(true);
+                    }
+                    return next;
+                  });
+                }}
+                className={cn(
+                  'h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                  isAICopilotOpen
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-transparent'
+                )}
+                title="Toggle Aurora AI Copilot"
+              >
+                <Sparkles size={14} className="text-indigo-500" />
+                <span className="hidden xl:inline">AI</span>
+              </button>
               <BuilderSaveButton
                 onClick={() => handleSaveStandaloneForm()}
                 hasChanges={isDirty}
                 isSaving={saving}
               />
-              {!draftMode && <StudioLifecycleToolbar lifecycle={formLifecycle} />}
+              {!draftMode && (
+                <StudioLifecycleToolbar lifecycle={formLifecycle} showStatusPill={false} />
+              )}
             </>
           )}
         </div>
@@ -2282,306 +2359,27 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
   return (
     <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-      {viewMode !== 'editor' && renderTopToolbar()}
+      {renderTopToolbar()}
 
       {/* Main Workspace Body */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Submissions, Saved Drafts & Conversion Analytics View */}
+        {/* Responses, Saved Drafts & Funnel Analytics View */}
         {viewMode === 'submissions' ? (
-          <div className="flex-1 p-6 sm:p-10 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950">
-            <div className="max-w-5xl mx-auto space-y-6">
-              {/* Header & Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-zinc-900 p-5 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-xs">
-                <div>
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                    Submissions, Saved Drafts & Analytics — {activeForm.name}
-                  </h3>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    Real-time intake records, conversion metrics, and resumable draft tokens
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={fetchFormSubmissions}
-                    className="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RefreshCw size={13} className={cn(loadingSubmissions && 'animate-spin')} />
-                    <span>Refresh</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportSubmissionsCsv}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    <Download size={13} />
-                    <span>Export CSV</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Total Submissions
-                  </p>
-                  <p className="text-2xl font-black text-zinc-900 dark:text-white mt-1">
-                    {submissionsData.stats.totalSubmissions}
-                  </p>
-                </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    In-Progress Saved Drafts
-                  </p>
-                  <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-                    {submissionsData.stats.activeDrafts}
-                  </p>
-                </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Completion Rate
-                  </p>
-                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-                    {submissionsData.stats.completionRate}%
-                  </p>
-                </div>
-                <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Latest Submission
-                  </p>
-                  <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mt-2">
-                    {submissionsData.stats.lastSubmittedAt
-                      ? new Date(submissionsData.stats.lastSubmittedAt).toLocaleString()
-                      : 'No submissions yet'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Multi-Step Draft Funnel Breakdown */}
-              {activeForm.isMultistep && activeForm.steps.length > 1 && (
-                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                      Multi-Step Progress & Draft Funnel
-                    </h4>
-                    <span className="text-[11px] text-zinc-400">
-                      {activeForm.steps.length} wizard steps
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {activeForm.steps.map((st, idx) => {
-                      const draftsOnStep = submissionsData.drafts.filter(
-                        (d: any) => d.stepId === st.id || (!d.stepId && idx === 0)
-                      ).length;
-                      return (
-                        <div
-                          key={st.id}
-                          className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between"
-                        >
-                          <div className="min-w-0 pr-2">
-                            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase block">
-                              Step {idx + 1}
-                            </span>
-                            <span className="text-xs font-bold text-zinc-900 dark:text-white truncate block">
-                              {st.title}
-                            </span>
-                          </div>
-                          <span className="px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-mono font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
-                            {draftsOnStep} {draftsOnStep === 1 ? 'draft' : 'drafts'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Active Saved Drafts Section */}
-              {submissionsData.drafts.length > 0 && (
-                <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-                      <Clock size={14} />
-                      <span>Active Saved Drafts (Save & Resume Later)</span>
-                    </h4>
-                    <span className="text-[11px] text-zinc-400">
-                      {submissionsData.drafts.length} resumable sessions
-                    </span>
-                  </div>
-                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {submissionsData.drafts.map((drf: any) => {
-                      const resumeLink = `${publicShareUrl}${publicShareUrl.includes('?') ? '&' : '?'}draft=${drf.token}`;
-                      return (
-                        <div
-                          key={drf.token}
-                          className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                                {drf.token}
-                              </span>
-                              {drf.email && (
-                                <span className="text-zinc-500">({drf.email})</span>
-                              )}
-                            </div>
-                            <p className="text-[10px] text-zinc-400">
-                              Saved {drf.savedAt ? new Date(drf.savedAt).toLocaleString() : 'recently'}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(resumeLink);
-                                toast.success('Draft resume link copied!');
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                            >
-                              <Copy size={12} />
-                              <span>Copy Resume Link</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await fetch(
-                                  `${API_BASE_URL}/api/forms/${encodeURIComponent(activeForm.id)}/drafts/${encodeURIComponent(drf.token)}`,
-                                  {
-                                    method: 'DELETE',
-                                    headers: {
-                                      'x-tenant-id': tenant?.id || '',
-                                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                                    },
-                                  }
-                                );
-                                toast.success('Draft deleted');
-                                fetchFormSubmissions();
-                              }}
-                              className="p-1.5 text-zinc-400 hover:text-rose-500 cursor-pointer"
-                              title="Delete Draft"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Submissions Table */}
-              <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                    Submitted Form Records
-                  </h4>
-                  <div className="relative w-64">
-                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      type="text"
-                      value={submissionSearch}
-                      onChange={(e) => setSubmissionSearch(e.target.value)}
-                      placeholder="Filter by ref, user, or email..."
-                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none"
-                    />
-                    {submissionSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setSubmissionSearch('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {submissionsData.submissions.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-zinc-400">
-                    No form submissions recorded yet. Test the form in Live Preview or via its Share Link.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {submissionsData.submissions
-                      .filter((s) => {
-                        if (!submissionSearch.trim()) return true;
-                        const q = submissionSearch.toLowerCase();
-                        return (
-                          String(s.customerRef || '').toLowerCase().includes(q) ||
-                          String(s.submittedBy || '').toLowerCase().includes(q) ||
-                          String(s.email || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .map((sub) => {
-                        const isExpanded = expandedSubmissionId === sub.id;
-                        return (
-                          <div key={sub.id} className="py-3 space-y-2">
-                            <div
-                              onClick={() =>
-                                setExpandedSubmissionId(isExpanded ? null : sub.id)
-                              }
-                              className="flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 p-2 rounded-xl transition-colors"
-                            >
-                              <div className="flex items-center gap-3">
-                                <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                                  {sub.customerRef}
-                                </span>
-                                <div>
-                                  <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                                    {sub.submittedBy}
-                                  </p>
-                                  <p className="text-[10px] text-zinc-400">
-                                    {sub.email || sub.source}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 text-xs">
-                                {sub.paymentStatus && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-                                    {sub.paymentStatus}
-                                  </span>
-                                )}
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                                  {sub.status}
-                                </span>
-                                {sub.moduleId && sub.id && (
-                                  <a
-                                    href={`/modules/${sub.moduleId}?recordId=${sub.id}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="px-2.5 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold flex items-center gap-1 transition-colors"
-                                    title="Open Record in Workspace"
-                                  >
-                                    <ExternalLink size={11} />
-                                    <span>View Record</span>
-                                  </a>
-                                )}
-                                <span className="text-[11px] text-zinc-400">
-                                  {sub.createdAt
-                                    ? new Date(sub.createdAt).toLocaleString()
-                                    : ''}
-                                </span>
-                              </div>
-                            </div>
-
-                            {isExpanded && (
-                              <pre className="p-3.5 rounded-2xl bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto">
-                                {JSON.stringify(sub.data, null, 2)}
-                              </pre>
-                            )}
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <FormSubmissionsAnalyticsView
+            formId={String(activeForm.id || '')}
+            formName={activeForm.name || 'Form'}
+            tenantId={tenant?.id || ''}
+            token={token}
+            isPersisted={Boolean(activeForm.id && !String(activeForm.id).startsWith('form_'))}
+            fieldLabelMap={Object.fromEntries([
+              ...resolvedModuleLayout.map((f: any) => [f.id, f.label || f.name || f.id]),
+              ...(activeForm.customFields || []).map((cf: any) => [cf.id, cf.label || cf.id]),
+              ...(activeForm.fields || []).map((p: any) => [p.id, p.labelOverride || p.label || p.id]),
+              ...(activeForm.steps || []).flatMap((s: any) =>
+                (s.fields || []).map((p: any) => [p.id, p.labelOverride || p.label || p.id])
+              ),
+            ])}
+          />
         ) : viewMode === 'preview' ? (
           <div className="flex-1 p-4 sm:p-10 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 flex flex-col items-center">
             <div
@@ -3747,7 +3545,34 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                     </div>
                   )}
 
-                  {/* Payable Form & Fee Collection Section */}
+                  {/* Enterprise Appearance, People & Orgs Mapping, Workflows, Connectors & Anti-Spam */}
+                  <FormAppearanceAndIntegrationsSection
+                    settings={activeForm.settings || {}}
+                    onUpdateSettings={(patch) =>
+                      updateActiveForm((prev) => ({
+                        ...prev,
+                        isMultistep:
+                          patch.layoutMode === 'multistep'
+                            ? true
+                            : patch.layoutMode === 'classic'
+                              ? false
+                              : prev.isMultistep,
+                        settings: {
+                          ...prev.settings,
+                          ...patch,
+                        },
+                      }))
+                    }
+                    fieldOptions={[
+                      ...resolvedModuleLayout.map((f: any) => ({ id: f.id, label: f.label || f.name || f.id })),
+                      ...(activeForm.customFields || []).map((cf: any) => ({ id: cf.id, label: cf.label || cf.id })),
+                    ]}
+                    tenantId={tenant?.id || ''}
+                    token={token}
+                  />
+
+                  {/* Payable Form & Fee Collection Section (Governance tab only) */}
+                  {formSettingsTab === 'governance' && (
                   <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
@@ -3927,6 +3752,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       </div>
                     )}
                   </div>
+                  )}
                     </div>
                   </div>
                 </motion.div>
@@ -4421,7 +4247,12 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
-                        {STANDALONE_FIELD_TYPES.map((ft) => (
+                        {STANDALONE_FIELD_TYPES.filter(
+                          (ft) =>
+                            !paletteSearch.trim() ||
+                            ft.label.toLowerCase().includes(paletteSearch.toLowerCase()) ||
+                            ft.type.toLowerCase().includes(paletteSearch.toLowerCase())
+                        ).map((ft) => (
                           <button
                             key={ft.type}
                             type="button"
@@ -4441,14 +4272,14 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       </div>
                     </div>
 
-                    {/* Custom Containers & Repeaters (Field Group & 1:N Sub-Table) */}
+                    {/* Custom Sections & Repeating Groups */}
                     <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
                       <div className="px-1">
-                        <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">
-                          Field Groups & Repeaters (1:N)
+                        <h3 className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                          Sections & Repeating Groups
                         </h3>
                         <p className="text-[10px] text-zinc-400 mt-0.5">
-                          Add collapsible grouped sections or multi-row repeatable line items.
+                          Add collapsible sections or repeatable multi-row item lists.
                         </p>
                       </div>
                       <div className="grid grid-cols-1 gap-1.5">
@@ -4460,8 +4291,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           <div className="flex items-center gap-2">
                             <Folder size={13} className="text-indigo-500 shrink-0" />
                             <div>
-                              <span className="text-[11px] font-bold block">Field Group / Section</span>
-                              <span className="text-[9.5px] text-zinc-500 dark:text-zinc-400">
+                              <span className="text-[11px] font-semibold block">Section Group</span>
+                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
                                 Collapsible card grouping related fields
                               </span>
                             </div>
@@ -4476,8 +4307,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           <div className="flex items-center gap-2">
                             <ListOrdered size={13} className="text-violet-500 shrink-0" />
                             <div>
-                              <span className="text-[11px] font-bold block">Repeater / Sub-Table (1:N)</span>
-                              <span className="text-[9.5px] text-zinc-500 dark:text-zinc-400">
+                              <span className="text-[11px] font-semibold block">Repeating Section</span>
+                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
                                 Dynamic rows (line items, dependents, assets)
                               </span>
                             </div>
@@ -4489,7 +4320,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
 
                     {/* Visual & Layout Elements */}
                     <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                      <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest px-1">
+                      <h3 className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider px-1">
                         Visual & Layout Blocks
                       </h3>
                       <div className="grid grid-cols-2 gap-2">
@@ -4499,7 +4330,14 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           { type: 'alert' as const, label: 'Callout Alert', icon: AlertTriangle },
                           { type: 'divider' as const, label: 'Divider Line', icon: Minus },
                           { type: 'spacer' as const, label: 'Spacer', icon: Maximize2 },
-                        ].map((el) => (
+                        ]
+                          .filter(
+                            (el) =>
+                              !paletteSearch.trim() ||
+                              el.label.toLowerCase().includes(paletteSearch.toLowerCase()) ||
+                              el.type.toLowerCase().includes(paletteSearch.toLowerCase())
+                          )
+                          .map((el) => (
                           <button
                             key={el.type}
                             type="button"
@@ -4519,9 +4357,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Center Builder Column (Inline Top Bar + Dot-Grid Canvas) */}
+            {/* Center Builder Column (Dot-Grid Canvas — unified top bar sits full-width above) */}
             <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-              {renderTopToolbar()}
               <div
                 ref={formCanvasScrollRef}
                 onWheel={handleFormWheelZoom}
@@ -4663,6 +4500,15 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  const fieldCount = (step.fields || []).length;
+                                  if (
+                                    fieldCount > 0 &&
+                                    !window.confirm(
+                                      `Delete step "${step.title}" and its ${fieldCount} field${fieldCount === 1 ? '' : 's'}?`
+                                    )
+                                  ) {
+                                    return;
+                                  }
                                   updateActiveForm((prev) => {
                                     const nextSteps = prev.steps.filter((s) => s.id !== step.id);
                                     return {
@@ -4708,13 +4554,15 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                           <input
                             type="text"
                             value={activeForm.name}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
                               updateActiveForm((prev) => ({
                                 ...prev,
-                                name: e.target.value,
-                                title: e.target.value,
-                              }))
-                            }
+                                name: nextVal,
+                                title: nextVal,
+                              }));
+                              onNameChange?.(nextVal);
+                            }}
                             onClick={(e) => e.stopPropagation()}
                             className="text-xl font-bold text-zinc-900 dark:text-white bg-transparent border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-0.5 -ml-2 w-full max-w-md transition-colors"
                             placeholder="Enter form name..."
@@ -5552,8 +5400,8 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                             className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3.5 py-2 text-xs"
                           >
                             <option value="sm">Small (16px)</option>
-                            <option value="md">Medium (32px)</option>
-                            <option value="lg">Large (48px)</option>
+                            <option value="md">Medium (24px)</option>
+                            <option value="lg">Large (40px)</option>
                             <option value="xl">Extra Large (64px)</option>
                           </select>
                         </div>
@@ -5944,13 +5792,116 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       {/* Validation Constraints */}
                       {!isVisual && (
                         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                          <label className="text-xs font-medium text-zinc-500 block">
+                          <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
                             Validation Rules
                           </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-[11px] text-zinc-500 block mb-1">Min Value</label>
+                              <input
+                                type="number"
+                                value={selectedPlacement.validation?.min ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateFieldPlacement(selectedPlacement.id, {
+                                    validation: {
+                                      ...(selectedPlacement.validation || {}),
+                                      min: e.target.value === '' ? undefined : Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                placeholder="Any"
+                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] text-zinc-500 block mb-1">Max Value</label>
+                              <input
+                                type="number"
+                                value={selectedPlacement.validation?.max ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateFieldPlacement(selectedPlacement.id, {
+                                    validation: {
+                                      ...(selectedPlacement.validation || {}),
+                                      max: e.target.value === '' ? undefined : Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                placeholder="Any"
+                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] text-zinc-500 block mb-1">Min Length</label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={selectedPlacement.validation?.minLength ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateFieldPlacement(selectedPlacement.id, {
+                                    validation: {
+                                      ...(selectedPlacement.validation || {}),
+                                      minLength: e.target.value === '' ? undefined : Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                placeholder="Any"
+                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] text-zinc-500 block mb-1">Max Length</label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={selectedPlacement.validation?.maxLength ?? ''}
+                                onChange={(e) =>
+                                  handleUpdateFieldPlacement(selectedPlacement.id, {
+                                    validation: {
+                                      ...(selectedPlacement.validation || {}),
+                                      maxLength: e.target.value === '' ? undefined : Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                placeholder="Any"
+                                className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                          </div>
                           <div>
-                            <label className="text-[10px] text-zinc-400 block mb-1">
-                              Regex Pattern Constraint
+                            <label className="text-[11px] text-zinc-500 block mb-1">
+                              Format Preset
                             </label>
+                            <select
+                              value={
+                                [
+                                  '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$',
+                                  '^[+]?[0-9\\s\\-()]{7,20}$',
+                                  '^\\d{4,6}$',
+                                  '^\\d{2}\\s?\\d{3}\\s?\\d{3}\\s?\\d{3}$',
+                                ].includes(selectedPlacement.validation?.pattern || '')
+                                  ? selectedPlacement.validation?.pattern
+                                  : selectedPlacement.validation?.pattern
+                                    ? '__custom__'
+                                    : ''
+                              }
+                              onChange={(e) => {
+                                if (e.target.value === '__custom__') return;
+                                handleUpdateFieldPlacement(selectedPlacement.id, {
+                                  validation: {
+                                    ...(selectedPlacement.validation || {}),
+                                    pattern: e.target.value || undefined,
+                                  },
+                                });
+                              }}
+                              className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs mb-2"
+                            >
+                              <option value="">No format restriction</option>
+                              <option value="^[^\s@]+@[^\s@]+\.[^\s@]+$">Email address</option>
+                              <option value="^[+]?[0-9\s\-()]{7,20}$">Phone number</option>
+                              <option value="^\d{4,6}$">Postcode / ZIP</option>
+                              <option value="^\d{2}\s?\d{3}\s?\d{3}\s?\d{3}$">ABN / Business Number (11 digits)</option>
+                              <option value="__custom__">Custom pattern</option>
+                            </select>
                             <input
                               type="text"
                               value={selectedPlacement.validation?.pattern || ''}
@@ -5962,13 +5913,13 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                                   },
                                 })
                               }
-                              placeholder="e.g. ^[0-9]{4,8}$"
-                              className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs font-mono"
+                              placeholder="Optional custom pattern (e.g. ^[A-Z]{2}-\\d{4}$)"
+                              className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-xs font-mono"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-zinc-400 block mb-1">
-                              Custom Validation Error Message
+                            <label className="text-[11px] text-zinc-500 block mb-1">
+                              Custom Error Message
                             </label>
                             <input
                               type="text"
@@ -5982,7 +5933,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                                 })
                               }
                               placeholder="Please enter a valid value..."
-                              className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs"
+                              className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-xs"
                             />
                           </div>
                         </div>
@@ -6018,7 +5969,11 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       <input
                         type="text"
                         value={activeForm.name}
-                        onChange={(e) => updateActiveForm((prev) => ({ ...prev, name: e.target.value }))}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          updateActiveForm((prev) => ({ ...prev, name: nextVal, title: nextVal }));
+                          onNameChange?.(nextVal);
+                        }}
                         className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -6027,8 +5982,15 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                       <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">Description</label>
                       <textarea
                         rows={2}
-                        value={activeForm.description || ''}
-                        onChange={(e) => updateActiveForm((prev) => ({ ...prev, description: e.target.value }))}
+                        value={activeForm.description || activeForm.settings?.description || ''}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          updateActiveForm((prev) => ({
+                            ...prev,
+                            description: nextVal,
+                            settings: { ...prev.settings, description: nextVal },
+                          }));
+                        }}
                         placeholder="Optional form subtitle..."
                         className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 resize-none"
                       />
@@ -6384,6 +6346,13 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    if (
+                                      !window.confirm(
+                                        `Delete "${normF.name}" from this Module? Any links or embeds referencing it will stop working.`
+                                      )
+                                    ) {
+                                      return;
+                                    }
                                     if (onFormsChange) {
                                       onFormsChange((prev) =>
                                         prev.filter((item) => item.id !== normF.id)
@@ -6424,6 +6393,17 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
           </button>
         </AuroraModalFooter>
       </AuroraModal>
+
+      {!isModuleEmbedded && (
+        <FormBuilderAICopilotDrawer
+          isOpen={isAICopilotOpen}
+          onClose={() => setIsAICopilotOpen(false)}
+          form={activeForm}
+          moduleName={resolvedModuleName}
+          activeView={viewMode}
+          overlayMode={true}
+        />
+      )}
 
       <StudioArtifactDetailsModal
         isOpen={detailsModalMode !== null || detailsGuard.isGuardOpen}

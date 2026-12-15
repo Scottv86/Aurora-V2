@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../../config';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import {
   useArtifactDetailsGuard,
   StudioArtifactDetailsValues,
@@ -254,6 +255,20 @@ export const AutomationsPage: React.FC = () => {
     return matchesSearch;
   });
 
+  const automationLifecycle = useStudioLifecycle({
+    studioType: 'automation',
+    artifactId:
+      isStudioOpen && selectedRule?.id && !String(selectedRule.id).startsWith('temp-')
+        ? String(selectedRule.id)
+        : null,
+    artifactName: selectedRule?.name || 'Untitled Automation',
+    isDirty: isAutomationDirty,
+    getSnapshot: () => selectedRule || {},
+    onPersistDraft: async () => {
+      if (selectedRule) await handleSaveRule(selectedRule);
+    },
+  });
+
   return (
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       <PageHeader
@@ -410,6 +425,7 @@ export const AutomationsPage: React.FC = () => {
           builderIcon={Zap}
           backLabel="Back to Automations"
           builderContext={{ mode: 'global' }}
+          lifecycle={isStudioOpen && selectedRule ? automationLifecycle : undefined}
           artifactDetails={
             selectedRule
               ? {

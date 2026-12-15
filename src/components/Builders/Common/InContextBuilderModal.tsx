@@ -4,6 +4,7 @@ import { ChevronDown, Check, Lock, ExternalLink, LucideIcon } from 'lucide-react
 import { StandaloneBuilderContext } from '../../../types/platform';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { BuilderTopBar, BuilderTopBarArtifactDetails } from './BuilderTopBar';
+import { StudioLifecycleController } from '../../../hooks/useStudioLifecycle';
 import { BuilderOverlayShell } from './BuilderOverlayShell';
 import { hasOpenAuroraModal } from '../../UI/AuroraModal';
 import { cn } from '../../../lib/utils';
@@ -37,6 +38,8 @@ export interface InContextBuilderModalProps {
   onSelectSibling?: (id: string) => void;
   /** Unified clickable title chip + StudioArtifactDetailsModal in the top breadcrumb */
   artifactDetails?: BuilderTopBarArtifactDetails;
+  /** Unified Draft -> Version -> Deploy lifecycle controller rendered in the top bar */
+  lifecycle?: StudioLifecycleController<any>;
   /** Shows the Extension-Only Platform Core protection banner */
   isCoreExtensionOnly?: boolean;
   coreGlobalRoute?: string;
@@ -62,6 +65,7 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
   activeSiblingId,
   onSelectSibling,
   artifactDetails,
+  lifecycle,
   isCoreExtensionOnly = false,
   onOpenCoreGlobal,
 }) => {
@@ -258,6 +262,7 @@ export const InContextBuilderModal: React.FC<InContextBuilderModalProps> = ({
               </h2>
             )
           }
+          lifecycle={lifecycle}
         />
 
         {/* Extension-Only Platform Core Banner */}

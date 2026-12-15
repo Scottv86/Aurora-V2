@@ -1311,12 +1311,27 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
     for (const pgArt of pageArtifacts) {
       try {
         const pc = pgArt.content || {};
+        const normalizedWidgets = (Array.isArray(pc.widgets) ? pc.widgets : []).map((w: any, idx: number) => {
+          const { layout: legacyLayout, ...rest } = w || {};
+          return {
+            ...rest,
+            id: w?.id || `${w?.type || 'widget'}-${Date.now()}-${idx}`,
+            type: w?.type === 'kpi' ? 'global-metric' : (w?.type || 'rich-text'),
+            title: w?.title ?? w?.name ?? '',
+            x: Number(w?.x ?? legacyLayout?.x ?? (idx % 2 === 0 ? 0 : 6)) || 0,
+            y: Number(w?.y ?? legacyLayout?.y ?? Math.floor(idx / 2) * 5) || 0,
+            w: Math.max(1, Math.min(12, Number(w?.w ?? legacyLayout?.w ?? 6) || 6)),
+            h: Math.max(1, Number(w?.h ?? legacyLayout?.h ?? 5) || 5),
+            properties: w?.properties && typeof w.properties === 'object' ? w.properties : (w?.config || {}),
+          };
+        });
         if ((db as any).module) {
           await (db as any).module.upsert({
             where: { id: `page_${pgArt.id}` },
             update: {
               name: pgArt.name,
-              config: { ...(pc || {}), widgets: pc.widgets || [], solutionId: id }
+              icon: pc.iconName || pc.icon || 'Layout',
+              config: { ...(pc || {}), widgets: normalizedWidgets, solutionId: id }
             },
             create: {
               id: `page_${pgArt.id}`,
@@ -1324,11 +1339,10 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               workspaceId: defaultWorkspaceId,
               name: pgArt.name,
               category: 'Workspace Pages',
-              iconName: pc.iconName || 'Layout',
+              icon: pc.iconName || pc.icon || 'Layout',
               type: 'PAGE',
-              status: 'ACTIVE',
               enabled: true,
-              config: { ...(pc || {}), widgets: pc.widgets || [], solutionId: id }
+              config: { ...(pc || {}), widgets: normalizedWidgets, solutionId: id }
             }
           });
           provisionedResources.push(`Workspace Page: ${pgArt.name}`);
@@ -1416,32 +1430,62 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
       }
     }
 
-    // 2. Provision Forms (Form Table — with remapped live moduleId)
+    // 2. Provision Forms (Form Table — with remapped live moduleId, postSubmit/brand refs & module sync)
     const formArtifacts = artifacts.filter((a: any) => a.type === 'FORM');
     for (const fArt of formArtifacts) {
       try {
         const resolvedModId = fArt.linkedModuleId
           ? (draftToLiveId.get(fArt.linkedModuleId) || fArt.linkedModuleId)
           : null;
+        const liveFormId = `form_${fArt.id}`;
+        const rawContent = { ...(fArt.content || {}) };
+        if (rawContent.settings && typeof rawContent.settings === 'object') {
+          const nextSettings = { ...rawContent.settings };
+          if (nextSettings.brandId && draftToLiveId.has(nextSettings.brandId)) {
+            nextSettings.brandId = draftToLiveId.get(nextSettings.brandId);
+          }
+          if (nextSettings.postSubmit && typeof nextSettings.postSubmit === 'object') {
+            const ps = { ...nextSettings.postSubmit };
+            if (ps.validationRulesetId && draftToLiveId.has(ps.validationRulesetId)) {
+              ps.validationRulesetId = draftToLiveId.get(ps.validationRulesetId);
+            }
+            if (ps.pdfTemplateId && draftToLiveId.has(ps.pdfTemplateId)) {
+              ps.pdfTemplateId = draftToLiveId.get(ps.pdfTemplateId);
+            }
+            if (ps.workflowId && draftToLiveId.has(ps.workflowId)) {
+              ps.workflowId = draftToLiveId.get(ps.workflowId);
+            }
+            if (ps.connectorId && draftToLiveId.has(ps.connectorId)) {
+              ps.connectorId = draftToLiveId.get(ps.connectorId);
+            }
+            nextSettings.postSubmit = ps;
+          }
+          rawContent.settings = nextSettings;
+        }
         if (db.form) {
           await db.form.upsert({
-            where: { id: `form_${fArt.id}` },
+            where: { id: liveFormId },
             update: {
               name: fArt.name,
               moduleId: resolvedModId,
               isGlobal: !resolvedModId,
-              schema: { ...(fArt.content || {}), solutionId: id }
+              schema: { ...rawContent, solutionId: id }
             },
             create: {
-              id: `form_${fArt.id}`,
+              id: liveFormId,
               tenantId,
               moduleId: resolvedModId,
               isGlobal: !resolvedModId,
               name: fArt.name,
               status: 'PUBLISHED',
-              schema: { ...(fArt.content || {}), solutionId: id }
+              schema: { ...rawContent, solutionId: id }
             }
           });
+          draftToLiveId.set(fArt.id, liveFormId);
+          if (resolvedModId) {
+            const { syncStandaloneToModuleConfig } = await import('../services/builderSyncService');
+            await syncStandaloneToModuleConfig(db, tenantId, resolvedModId).catch(() => {});
+          }
           provisionedResources.push(`Interactive Form: ${fArt.name}`);
         }
       } catch (e) {
@@ -1516,9 +1560,9 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               where: { id: existingMember.id },
               data: {
                 firstName: agentName.split(' ')[0] || 'AI',
-                familyName: agentName.split(' ').slice(1).join(' ') || 'Copilot',
+                familyName: agentName.split(' ').slice(1).join(' ') || 'Agent',
                 roleId: role,
-                agentConfig
+                status: 'Active',
               }
             });
           } else {
@@ -1527,13 +1571,12 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
                 tenantId,
                 agentId: agentRecord?.id || liveAgentId,
                 firstName: agentName.split(' ')[0] || 'AI',
-                familyName: agentName.split(' ').slice(1).join(' ') || 'Copilot',
+                familyName: agentName.split(' ').slice(1).join(' ') || 'Agent',
                 roleId: role,
                 status: 'Active',
                 isSynthetic: true,
                 licenceType: agentConfig.workforceMapping?.licenceType || 'AI Agent Seat',
                 avatarUrl: agentConfig.avatarUrl || null,
-                agentConfig
               }
             });
           }

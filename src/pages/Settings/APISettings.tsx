@@ -90,6 +90,17 @@ export const APISettings = () => {
   const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null);
 
   const AVAILABLE_SCOPES = [
+    { id: 'read:pages', label: 'Read Workspace Pages & Dependencies' },
+    { id: 'write:pages', label: 'Create, Update, Duplicate & Delete Workspace Pages' },
+    { id: 'read:modules', label: 'Read Modules & Schemas' },
+    { id: 'write:modules', label: 'Create, Update & Delete Modules' },
+    { id: 'read:forms', label: 'Read Forms, Schemas & Dependencies' },
+    { id: 'write:forms', label: 'Create, Update, Publish & Delete Forms' },
+    { id: 'read:form_submissions', label: 'Read Form Submissions, Drafts & Analytics' },
+    { id: 'execute:forms', label: 'Submit Forms, Dry-Run Validate & Mint Prefill Links' },
+    { id: 'read:agents', label: 'Read AI Agents & Run Logs' },
+    { id: 'execute:agents', label: 'Run & Invoke AI Agents' },
+    { id: 'write:agents', label: 'Create, Update & Delete AI Agents' },
     { id: 'read:workflows', label: 'Read Workflows & Runs' },
     { id: 'execute:workflows', label: 'Trigger, Simulate & Resume Workflows' },
     { id: 'write:workflows', label: 'Create, Update & Publish Workflows' },

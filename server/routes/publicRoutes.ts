@@ -1,11 +1,28 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { globalPrisma } from '../lib/prisma';
 import { SecurityScreeningService } from '../services/securityScreening';
 import { logRecordActivity } from '../lib/audit';
 import { validateRecordRules } from '../../src/lib/validationEngine';
 import { loadGlobalListsForValidation } from '../services/builderSyncService';
 import { handleGetOrInitPublicSiteChatSession, handlePublicSiteChatMessage, handleServiceDeskCardAction } from './serviceDeskRoutes';
+import { assertSafeOutboundUrl, redactSensitivePayload } from '../lib/workflowSecurity';
+import {
+  checkPerFormRateLimit,
+  generateDraftToken,
+  isFormPubliclyAccessible,
+  sanitizePublicFormResponse,
+  validateFormSubmissionPayload,
+  verifyPrefillToken,
+  verifyTurnstileIfRequired,
+} from '../lib/formSecurity';
+import {
+  executeFormPostSubmitIntegrations,
+  runFormRulesets,
+  upsertDirectoryPartyFromForm,
+} from '../services/formPostSubmitService';
 
 const router = Router();
 
@@ -540,33 +557,11 @@ async function resolvePublicFormById(formId: string) {
     const formatted = formatFormRowForModule(formRow);
     let moduleData: any = null;
     if (formRow.moduleId) {
-      moduleData = await globalPrisma.module.findUnique({
-        where: { id: formRow.moduleId }
+      moduleData = await globalPrisma.module.findFirst({
+        where: { id: formRow.moduleId, tenantId: formRow.tenantId }
       });
     }
     return { formRow, formatted, moduleData, tenantId: formRow.tenantId };
-  }
-
-  // Fallback search across modules if formId is an embedded form ID (e.g. default-create or form-123)
-  const allModules = await globalPrisma.module.findMany();
-  for (const mod of allModules) {
-    const cfg = (mod.config || {}) as any;
-    const modForms = Array.isArray(cfg.forms) ? cfg.forms : [];
-    const found = modForms.find((f: any) => f.id === formId);
-    if (found) {
-      const formatted = formatFormRowForModule({
-        id: found.id,
-        tenantId: mod.tenantId,
-        moduleId: mod.id,
-        isGlobal: false,
-        name: found.name || found.title || mod.name,
-        description: found.description || found.settings?.description || '',
-        status: found.status || 'PUBLISHED',
-        version: found.version || 1,
-        schema: found
-      });
-      return { formRow: null, formatted, moduleData: mod, tenantId: mod.tenantId };
-    }
   }
 
   return null;
@@ -574,35 +569,200 @@ async function resolvePublicFormById(formId: string) {
 
 /**
  * GET /api/public/forms/:formId
- * Loads a standalone or module-bound form for public/portal rendering.
+ * Loads a published public/portal form with sanitized config, optional Brand Kit, Global List options, and signed prefill.
  */
 router.get('/forms/:formId', async (req, res) => {
   try {
     const { formId } = req.params;
+    const prefillToken = req.query.prefillToken ? String(req.query.prefillToken) : undefined;
     const resolved = await resolvePublicFormById(formId);
     if (!resolved) {
       return res.status(404).json({ error: 'Form not found' });
     }
 
-    const { formatted, moduleData } = resolved;
-    const modConfig = (moduleData?.config || {}) as any;
+    const { formRow, formatted, moduleData, tenantId } = resolved;
+    if (!isFormPubliclyAccessible(formRow, formatted)) {
+      return res.status(403).json({ error: 'This form is not currently available for public access.' });
+    }
+
+    const payload = sanitizePublicFormResponse(formatted, moduleData);
+
+    // Optional Brand Kit hydration (safe public visual tokens only)
+    let brand: any = null;
+    const brandId = formatted.settings?.brandId;
+    if (brandId) {
+      try {
+        const bk = await (globalPrisma as any).brandKit?.findFirst({
+          where: { id: String(brandId), tenantId },
+          select: { id: true, name: true, primaryColor: true, secondaryColor: true, logoUrl: true, fontFamily: true, tokens: true },
+        });
+        if (bk) brand = bk;
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    // Hydrate referenced Global Lists for public dropdown fields
+    const globalLists: Record<string, Array<{ id: string; label: string; value: string }>> = {};
+    try {
+      const allFields = [
+        ...(Array.isArray(formatted.fields) ? formatted.fields : []),
+        ...(Array.isArray(formatted.customFields) ? formatted.customFields : []),
+        ...((Array.isArray(formatted.steps) ? formatted.steps : []).flatMap((s: any) => (Array.isArray(s?.fields) ? s.fields : []))),
+        ...(Array.isArray((moduleData?.config as any)?.layout) ? (moduleData.config as any).layout : []),
+      ];
+      const listIds = Array.from(
+        new Set(
+          allFields
+            .map((f: any) => f?.globalListId || f?.listId)
+            .filter((v: any) => typeof v === 'string' && v.length > 0)
+        )
+      );
+      if (listIds.length > 0) {
+        const lists = await globalPrisma.globalList.findMany({
+          where: { tenantId, id: { in: listIds } },
+          include: { items: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } } },
+        });
+        for (const list of lists) {
+          globalLists[list.id] = (list.items || []).map((it: any) => ({
+            id: it.id,
+            label: it.label || it.value,
+            value: it.value || it.label,
+          }));
+        }
+      }
+    } catch {
+      // Non-blocking
+    }
+
+    // Optional signed prefill token verification
+    let prefill: { data: Record<string, any>; allowRecordUpdate: boolean; recordId?: string } | null = null;
+    if (prefillToken) {
+      const verified = verifyPrefillToken(prefillToken, formId);
+      if (verified && verified.tenantId === tenantId) {
+        prefill = {
+          data: verified.prefillData || {},
+          allowRecordUpdate: Boolean(verified.allowRecordUpdate),
+          recordId: verified.recordId,
+        };
+      }
+    }
 
     res.json({
-      form: formatted,
-      module: moduleData
-        ? {
-            id: moduleData.id,
-            name: moduleData.name,
-            description: modConfig.description || '',
-            layout: modConfig.layout || [],
-            workflow: modConfig.workflow || (Array.isArray(modConfig.workflows) ? modConfig.workflows[0] : undefined),
-            tabs: modConfig.tabs || []
-          }
-        : null
+      ...payload,
+      brand,
+      globalLists,
+      prefill,
     });
   } catch (err: any) {
     console.error('[PublicAPI] GET /forms/:formId error:', err);
     res.status(500).json({ error: 'Failed to load form' });
+  }
+});
+
+/**
+ * GET /api/public/forms/:formId/track/:customerRef
+ * Real, tenant-scoped submission status lookup (only when enabled on form settings).
+ */
+router.get('/forms/:formId/track/:customerRef', async (req, res) => {
+  try {
+    const { formId, customerRef } = req.params;
+    const resolved = await resolvePublicFormById(formId);
+    if (!resolved || !isFormPubliclyAccessible(resolved.formRow, resolved.formatted)) {
+      return res.status(404).json({ error: 'Form not found' });
+    }
+    const { tenantId, formatted } = resolved;
+    const sub = await (globalPrisma as any).formSubmission
+      ?.findFirst({
+        where: { tenantId, formId: formatted.id, customerRef: String(customerRef).trim() },
+        select: { customerRef: true, status: true, createdAt: true, paymentStatus: true },
+      })
+      .catch(() => null);
+
+    if (!sub) {
+      return res.status(404).json({ error: 'Submission reference not found' });
+    }
+
+    res.json({
+      customerRef: sub.customerRef,
+      status: sub.status,
+      paymentStatus: sub.paymentStatus || null,
+      submittedAt: sub.createdAt,
+      formName: formatted.name,
+    });
+  } catch (err: any) {
+    console.error('[PublicAPI] GET /forms/:formId/track error:', err);
+    res.status(500).json({ error: 'Failed to look up submission status' });
+  }
+});
+
+/**
+ * POST /api/public/forms/:formId/upload
+ * Scoped, virus-screened public file upload for form file fields (max 5MB).
+ */
+router.post('/forms/:formId/upload', async (req, res) => {
+  try {
+    const { formId } = req.params;
+    const { fileName, mimeType, contentBase64 } = req.body || {};
+    const resolved = await resolvePublicFormById(formId);
+    if (!resolved || !isFormPubliclyAccessible(resolved.formRow, resolved.formatted)) {
+      return res.status(403).json({ error: 'Form is not available for public uploads' });
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rl = checkPerFormRateLimit(`upload:${formId}`, clientIp, 30);
+    if (!rl.allowed) {
+      return res.status(429).json({ error: 'Too many file uploads. Please try again later.' });
+    }
+
+    if (!fileName || !contentBase64 || typeof contentBase64 !== 'string') {
+      return res.status(400).json({ error: 'fileName and contentBase64 are required' });
+    }
+
+    const allowedMimes = new Set([
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'text/plain',
+      'text/csv',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ]);
+    if (mimeType && !allowedMimes.has(String(mimeType).toLowerCase())) {
+      return res.status(400).json({ error: 'Unsupported file type' });
+    }
+
+    const stripped = contentBase64.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(stripped, 'base64');
+    if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
+      return res.status(400).json({ error: 'File must be between 1 byte and 5 MB' });
+    }
+
+    const safeFileName = path.basename(String(fileName)).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const scan = await SecurityScreeningService.screenFile(buffer, safeFileName);
+    if (!scan.isClean) {
+      return res.status(400).json({ error: 'File failed security screening' });
+    }
+
+    const uploadDir = path.join(process.cwd(), 'uploads', 'forms', resolved.tenantId, resolved.formatted.id);
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const fileId = crypto.randomBytes(12).toString('hex');
+    const storedName = `${fileId}-${safeFileName}`;
+    fs.writeFileSync(path.join(uploadDir, storedName), buffer);
+
+    res.status(201).json({
+      fileId,
+      fileName: safeFileName,
+      mimeType: mimeType || 'application/octet-stream',
+      size: buffer.length,
+      storedKey: `forms/${resolved.tenantId}/${resolved.formatted.id}/${storedName}`,
+    });
+  } catch (err: any) {
+    console.error('[PublicAPI] POST /forms/:formId/upload error:', err);
+    res.status(500).json({ error: 'Failed to upload file' });
   }
 });
 
@@ -613,7 +773,7 @@ router.get('/forms/:formId', async (req, res) => {
 router.post('/forms/:formId/submit', async (req, res) => {
   try {
     const { formId } = req.params;
-    const { data = {}, context = {} } = req.body || {};
+    const { data = {}, context = {}, captchaToken, prefillToken, durationSeconds, completedSteps } = req.body || {};
 
     const resolved = await resolvePublicFormById(formId);
     if (!resolved) {
@@ -621,6 +781,57 @@ router.post('/forms/:formId/submit', async (req, res) => {
     }
 
     const { formRow, formatted, moduleData, tenantId } = resolved;
+    if (!isFormPubliclyAccessible(formRow, formatted)) {
+      return res.status(403).json({ error: 'This form is not currently accepting public submissions.' });
+    }
+
+    // 0. Honeypot spam check (silent success to avoid tipping off bots)
+    const hpVal = data?._hp_field || data?._website_hp || req.body?._hp_field;
+    if (hpVal && String(hpVal).trim().length > 0) {
+      return res.status(201).json({
+        success: true,
+        id: 'ok-' + crypto.randomBytes(4).toString('hex'),
+        customerRef: 'SUB-' + Math.floor(10000 + Math.random() * 90000),
+        message: formatted.settings?.successMessage || 'Submission received successfully!',
+      });
+    }
+
+    // 0b. Per-form IP rate limiting
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const maxPerHour = Number(formatted.settings?.publicAccess?.rateLimitPerHour) || 60;
+    const rate = checkPerFormRateLimit(formatted.id, clientIp, maxPerHour);
+    if (!rate.allowed) {
+      return res.status(429).json({
+        error: 'Too many submissions from your network. Please try again later.',
+      });
+    }
+
+    // 0c. Optional Cloudflare Turnstile verification
+    const turnstile = await verifyTurnstileIfRequired(formatted, captchaToken, clientIp);
+    if (!turnstile.valid) {
+      return res.status(400).json({ error: turnstile.error || 'Human verification failed' });
+    }
+
+    // 0d. Enforce PORTAL Role policy on target module if configured
+    if (moduleData) {
+      try {
+        const portalRole = await globalPrisma.permissionGroup.findFirst({
+          where: { tenantId, type: 'PORTAL', status: 'ACTIVE' },
+          select: { modulePolicies: true },
+          orderBy: { updatedAt: 'desc' },
+        });
+        const modPol = (portalRole?.modulePolicies as any)?.[moduleData.id];
+        if (modPol && modPol.create === false) {
+          return res.status(403).json({ error: 'Portal submissions are currently restricted for this module.' });
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    // Verify optional signed prefill token (only trusted source for recordId update / partyId)
+    const verifiedPrefill = prefillToken ? verifyPrefillToken(String(prefillToken), formId) : null;
+    const trustedPrefill = verifiedPrefill && verifiedPrefill.tenantId === tenantId ? verifiedPrefill : null;
 
     // 1. Form Availability & Governance Checks (openAt, closeAt, maxSubmissions, oneSubmissionPerUser)
     const gov = formatted.settings?.governance;
@@ -644,39 +855,46 @@ router.post('/forms/:formId/submit', async (req, res) => {
       }
       if ((gov.maxSubmissions && gov.maxSubmissions > 0) || gov.oneSubmissionPerUser) {
         try {
-          const allTenantRecords = await globalPrisma.record.findMany({
-            where: { tenantId },
-            select: { id: true, data: true },
-            take: 1000,
-          });
-          const existingForForm = allTenantRecords.filter((r: any) => {
-            const d = r.data && typeof r.data === 'object' ? r.data : {};
-            return d._formId === formatted.id;
-          });
-          if (gov.maxSubmissions && gov.maxSubmissions > 0 && existingForForm.length >= gov.maxSubmissions) {
-            return res.status(403).json({
-              error: gov.closedMessage || `This form has reached its maximum submission quota (${gov.maxSubmissions}).`,
-            });
+          if (gov.maxSubmissions && gov.maxSubmissions > 0) {
+            let currentCount = 0;
+            try {
+              currentCount = await (globalPrisma as any).formSubmission.count({
+                where: { tenantId, formId: formatted.id },
+              });
+            } catch {
+              const fallbackRecs = await globalPrisma.record.findMany({
+                where: { tenantId, ...(moduleData ? { moduleId: moduleData.id } : {}) },
+                select: { data: true },
+                take: 1000,
+              });
+              currentCount = fallbackRecs.filter((r: any) => (r.data as any)?._formId === formatted.id).length;
+            }
+            if (currentCount >= gov.maxSubmissions) {
+              return res.status(403).json({
+                error: gov.closedMessage || `This form has reached its maximum submission quota (${gov.maxSubmissions}).`,
+              });
+            }
           }
           if (gov.oneSubmissionPerUser) {
-            const subEmail = String(
-              data?.email || data?.workEmail || context?.user?.email || ''
-            )
-              .trim()
-              .toLowerCase();
-            const subUserId = String(context?.user?.id || context?.user?.userId || '').trim();
-            if (subEmail || subUserId) {
-              const duplicate = existingForForm.some((r: any) => {
-                const d = (r.data || {}) as any;
-                const recEmail = String(d.email || d.workEmail || d._submittedByEmail || '')
-                  .trim()
-                  .toLowerCase();
-                const recUserId = String(d._submittedByUserId || '').trim();
-                return (subEmail && recEmail === subEmail) || (subUserId && recUserId === subUserId);
-              });
+            const subEmail = String(data?.email || data?.workEmail || '').trim().toLowerCase();
+            if (subEmail) {
+              let duplicate = false;
+              try {
+                const existingSub = await (globalPrisma as any).formSubmission.findFirst({
+                  where: {
+                    tenantId,
+                    formId: formatted.id,
+                    submittedByEmail: { equals: subEmail, mode: 'insensitive' },
+                  },
+                  select: { id: true },
+                });
+                duplicate = Boolean(existingSub);
+              } catch {
+                duplicate = false;
+              }
               if (duplicate) {
                 return res.status(409).json({
-                  error: 'A submission has already been recorded for your account/email address.',
+                  error: 'A submission has already been recorded for this email address.',
                 });
               }
             }
@@ -687,14 +905,25 @@ router.post('/forms/:formId/submit', async (req, res) => {
       }
     }
 
-    const screeningResult = SecurityScreeningService.screenPayload(data || {});
+    // Strip internal/honeypot keys before screening
+    const rawUserData: Record<string, any> = { ...(data || {}) };
+    delete rawUserData._hp_field;
+    delete rawUserData._website_hp;
+    delete rawUserData.status;
+    delete rawUserData._paymentStatus;
+    delete rawUserData._paymentAmount;
+    delete rawUserData._invoiceNumber;
+    delete rawUserData._submittedByUserId;
+    delete rawUserData._submittedByPartyId;
+
+    const screeningResult = SecurityScreeningService.screenPayload(rawUserData);
     if (!screeningResult.isClean) {
       await globalPrisma.quarantineRecord.create({
         data: {
           tenantId,
           sourceChannel: 'Public Form',
           sourceName: formatted.name,
-          payload: data || {},
+          payload: redactSensitivePayload(rawUserData),
           reasons: screeningResult.reasons,
           status: 'QUARANTINED'
         }
@@ -702,50 +931,36 @@ router.post('/forms/:formId/submit', async (req, res) => {
 
       return res.status(201).json({
         success: true,
-        id: 'quarantined-' + Math.random().toString(36).substr(2, 9),
-        customerRef: 'Q-' + Math.random().toString(36).substr(2, 9),
+        id: 'quarantined-' + crypto.randomBytes(4).toString('hex'),
+        customerRef: 'Q-' + crypto.randomBytes(4).toString('hex').toUpperCase(),
         message: formatted.settings?.successMessage || 'Submission received successfully'
       });
     }
 
     const cleanData = screeningResult.sanitizedData || {};
 
-    // Server-side Validation Ruleset Enforcement (if configured in postSubmit)
-    const rulesetId = formatted.settings?.postSubmit?.validationRulesetId;
-    if (rulesetId) {
-      try {
-        const ruleset = await globalPrisma.validationRuleset.findFirst({
-          where: { id: String(rulesetId), tenantId }
-        });
-        if (ruleset && ruleset.status !== 'DRAFT' && ruleset.status !== 'ARCHIVED' && Array.isArray(ruleset.rules)) {
-          const formFields = Array.isArray((formatted as any).fields)
-            ? (formatted as any).fields
-            : Array.isArray((formatted as any).schema?.layout)
-              ? (formatted as any).schema.layout
-              : [];
-          const globalListData = await loadGlobalListsForValidation(globalPrisma, tenantId);
-          const rulesToRun = (ruleset.rules as any[]).map((r: any) => ({
-            ...r,
-            status: r.status || ruleset.status || 'ACTIVE',
-            priority: r.priority ?? ruleset.priority ?? 100,
-            stopOnFirstError: r.stopOnFirstError ?? ruleset.stopOnFirstError ?? false,
-            effectiveFrom: r.effectiveFrom ?? (ruleset.effectiveFrom ? new Date(ruleset.effectiveFrom).toISOString() : null),
-            effectiveTo: r.effectiveTo ?? (ruleset.effectiveTo ? new Date(ruleset.effectiveTo).toISOString() : null),
-          }));
-          const validationErrors = validateRecordRules(cleanData, rulesToRun, formFields, globalListData, undefined, {
-            isNewRecord: true,
-          });
-          const hardErrors = validationErrors.filter((e) => e.enforcement === 'block');
-          if (hardErrors.length > 0) {
-            return res.status(400).json({
-              error: hardErrors.map((e) => e.message).join(' | '),
-              validationErrors: hardErrors,
-            });
-          }
-        }
-      } catch (valErr) {
-        console.warn('[PublicAPI] Validation ruleset check warning:', valErr);
-      }
+    // Authoritative server-side field validation (required, email, url, min/max, minLength/maxLength, pattern)
+    const fieldErrors = validateFormSubmissionPayload(formatted, cleanData);
+    if (fieldErrors.length > 0) {
+      return res.status(400).json({
+        error: fieldErrors[0].message,
+        fieldErrors,
+      });
+    }
+
+    // Server-side Validation Ruleset Enforcement (explicit form ruleset + active module & global rulesets)
+    const { blockingErrors: hardRuleErrors } = await runFormRulesets(
+      globalPrisma,
+      tenantId,
+      formatted,
+      moduleData?.id || null,
+      cleanData
+    );
+    if (hardRuleErrors.length > 0) {
+      return res.status(400).json({
+        error: hardRuleErrors.map((e) => e.message).join(' | '),
+        validationErrors: hardRuleErrors,
+      });
     }
 
     const routeDirect = formatted.settings?.routingTarget === 'direct_module' && Boolean(moduleData);
@@ -759,108 +974,62 @@ router.post('/forms/:formId/submit', async (req, res) => {
       return res.status(400).json({ error: 'No target module available to store submission' });
     }
 
-    // Generate Customer Reference Number
+    // Generate Customer Reference Number atomically using Form.customerRefSeq
     const prefix = formatted.settings?.customerRefPrefix || 'SUB';
     const suffix = formatted.settings?.customerRefSuffix || '';
-    const nextNum = formatted.settings?.customerRefNextNumber !== undefined
-      ? Number(formatted.settings.customerRefNextNumber)
-      : Math.floor(10000 + Math.random() * 90000);
+    let nextNum = Math.floor(10000 + Math.random() * 90000);
+    if (formRow) {
+      try {
+        const bumped = await globalPrisma.form.update({
+          where: { id: formRow.id },
+          data: { customerRefSeq: { increment: 1 } },
+          select: { customerRefSeq: true },
+        });
+        nextNum = bumped.customerRefSeq;
+      } catch {
+        // Fallback if customer_ref_seq column not migrated yet
+        nextNum = formatted.settings?.customerRefNextNumber !== undefined
+          ? Number(formatted.settings.customerRefNextNumber)
+          : nextNum;
+      }
+    }
     const customerRef = `${prefix}-${nextNum}${suffix}`;
 
-    // Increment sequence if persisted in formRow
-    if (formRow && formatted.settings?.customerRefNextNumber !== undefined) {
-      const currentSchema = (formRow.schema && typeof formRow.schema === 'object') ? (formRow.schema as any) : {};
-      await globalPrisma.form.update({
-        where: { id: formRow.id },
-        data: {
-          schema: {
-            ...currentSchema,
-            settings: {
-              ...(currentSchema.settings || {}),
-              customerRefNextNumber: nextNum + 1
-            }
-          }
-        }
-      }).catch(() => {});
-    }
+    // Never trust client-supplied status on unauthenticated public submissions
+    const initialStatus = formatted.settings?.autoTransitionStatus || 'New';
 
-    const initialStatus =
-      cleanData.status ||
-      formatted.settings?.autoTransitionStatus ||
-      'New';
+    // 2. Configurable People & Organisations Directory Upsert (PERSON & ORGANISATION, email-verified match)
+    const { partyId: resolvedPartyId, partyName: resolvedPartyName } = await upsertDirectoryPartyFromForm(
+      globalPrisma,
+      tenantId,
+      formatted,
+      cleanData,
+      customerRef,
+      trustedPrefill?.partyId
+    );
 
-    // 2. Auto-Upsert Contact / Party in People & Organisations Directory (if enabled)
-    let resolvedPartyId = context?.user?.partyId || cleanData.partyId || undefined;
-    let resolvedPartyName = undefined;
-    if (formatted.settings?.upsertDirectoryParty) {
-      try {
-        const candEmail = String(
-          cleanData.email ||
-            cleanData.workEmail ||
-            cleanData.contactEmail ||
-            context?.user?.email ||
-            ''
-        ).trim();
-        const candName = String(
-          cleanData.fullName ||
-            cleanData.applicantName ||
-            cleanData.contactName ||
-            cleanData.name ||
-            (cleanData.first_name || cleanData.firstName
-              ? `${cleanData.first_name || cleanData.firstName} ${cleanData.family_name || cleanData.last_name || cleanData.lastName || ''}`.trim()
-              : '') ||
-            context?.user?.name ||
-            context?.user?.displayName ||
-            candEmail ||
-            ''
-        ).trim();
-        const candPhone = String(
-          cleanData.phone || cleanData.mobile || cleanData.contactPhone || context?.user?.phone || ''
-        ).trim();
-
-        if (candEmail || candName) {
-          let existingParty = candEmail
-            ? await globalPrisma.party.findFirst({
-                where: { tenantId, email: { equals: candEmail, mode: 'insensitive' } },
-              })
-            : null;
-
-          if (!existingParty && candName) {
-            existingParty = await globalPrisma.party.findFirst({
-              where: { tenantId, displayName: { equals: candName, mode: 'insensitive' } },
-            });
-          }
-
-          if (existingParty) {
-            resolvedPartyId = existingParty.id;
-            resolvedPartyName = existingParty.displayName || candName;
-          } else {
-            const createdParty = await globalPrisma.party.create({
-              data: {
-                tenantId,
-                partyType: 'PERSON',
-                displayName: candName || candEmail,
-                email: candEmail || null,
-                phone: candPhone || null,
-                classifications: ['Applicant', 'Form Submitter'],
-                tags: [formatted.name],
-                creationContextLog: `Auto-created via Form Submission (${formatted.name} - ${customerRef})`,
-              },
-            });
-            resolvedPartyId = createdParty.id;
-            resolvedPartyName = createdParty.displayName || candName;
-          }
-        }
-      } catch (partyErr) {
-        console.warn('[PublicAPI] Directory Party auto-upsert warning:', partyErr);
+    // 3. Payment tracking: compute amount strictly server-side from form payment settings (never trust client _paymentStatus)
+    let invoiceNumber: string | undefined = undefined;
+    let serverPaymentAmount: number | null = null;
+    let serverPaymentStatus: string | null = null;
+    if (formatted.settings?.payment?.enabled) {
+      const payCfg = formatted.settings.payment;
+      const computedAmt =
+        payCfg.amountMode === 'field' && payCfg.amountFieldId
+          ? Number(cleanData[payCfg.amountFieldId] || 0)
+          : Number(payCfg.fixedAmount || 0);
+      if (computedAmt > 0) {
+        serverPaymentAmount = computedAmt;
+        serverPaymentStatus = 'PENDING';
+        invoiceNumber = `INV-${Date.now().toString(36).toUpperCase().slice(-5)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       }
     }
 
-    // 3. Official Payable Form Invoice Number Generation
-    let invoiceNumber: string | undefined = undefined;
-    if (formatted.settings?.payment?.enabled && Number(cleanData._paymentAmount || 0) > 0) {
-      invoiceNumber = `INV-${Date.now().toString(36).toUpperCase().slice(-5)}-${Math.floor(100 + Math.random() * 900)}`;
-    }
+    const submittedEmail = String(cleanData.email || cleanData.workEmail || '').trim() || null;
+    const submittedName =
+      String(cleanData.fullName || cleanData.applicantName || cleanData.name || '').trim() ||
+      submittedEmail ||
+      'Guest User';
 
     const submissionData: Record<string, any> = {
       ...cleanData,
@@ -868,58 +1037,84 @@ router.post('/forms/:formId/submit', async (req, res) => {
       _formName: formatted.name,
       _formUsage: formatted.usage,
       _originalModuleId: moduleData?.id || undefined,
-      _submissionSource: context?.source || (formatted.usage === 'portal_site' ? 'Portal Site Form' : 'Public Form'),
+      _submissionSource: formatted.usage === 'portal_site' ? 'Portal Site Form' : 'Public Form',
       _customerRef: customerRef,
       ...(invoiceNumber ? { _invoiceNumber: invoiceNumber } : {}),
+      ...(serverPaymentStatus ? { _paymentStatus: serverPaymentStatus, _paymentAmount: serverPaymentAmount } : {}),
       ...(resolvedPartyId ? { _submittedByPartyId: resolvedPartyId, _submittedByPartyName: resolvedPartyName } : {}),
-      ...(context?.user ? {
-        _submittedByUserId: context.user.id || context.user.userId,
-        _submittedByEmail: context.user.email,
-        _submittedByName: context.user.name || context.user.displayName,
-        ...(context.user.partyId && !resolvedPartyId ? { _submittedByPartyId: context.user.partyId } : {})
-      } : {}),
-      ...(context?.parentRecordId ? { _parentRecordId: context.parentRecordId } : {}),
-      ...(context?.siteId ? { _siteId: context.siteId } : {}),
+      ...(submittedEmail ? { _submittedByEmail: submittedEmail } : {}),
+      ...(submittedName ? { _submittedByName: submittedName } : {}),
+      ...(context?.siteId && typeof context.siteId === 'string' ? { _siteId: context.siteId } : {}),
     };
 
-    const record = await globalPrisma.record.create({
-      data: {
-        tenantId,
-        moduleId: targetModuleId,
-        status: String(initialStatus),
-        data: submissionData
-      }
-    });
-
-    // Initialize & evaluate module workflow for public form submissions
-    (async () => {
-      try {
-        const { WorkflowEngine } = await import('../services/workflowEngine');
-        const standaloneWf = await globalPrisma.workflow.findFirst({
-          where: { tenantId, moduleId: targetModuleId, status: 'PUBLISHED' },
-          orderBy: { updatedAt: 'desc' }
+    // Either update an authorized record (via signed prefillToken) or create a new Record
+    let record: any;
+    if (trustedPrefill?.allowRecordUpdate && trustedPrefill.recordId) {
+      const existingRec = await globalPrisma.record.findFirst({
+        where: { id: trustedPrefill.recordId, tenantId },
+      });
+      if (existingRec) {
+        const mergedData = {
+          ...((existingRec.data && typeof existingRec.data === 'object' ? existingRec.data : {}) as Record<string, any>),
+          ...submissionData,
+        };
+        record = await globalPrisma.record.update({
+          where: { id: existingRec.id },
+          data: { data: mergedData },
         });
-        const modCfg = ((moduleData?.config as any) || {});
-        const wfDef = standaloneWf
-          ? { id: standaloneWf.id, name: standaloneWf.name, nodes: (standaloneWf.nodes as any[]) || [], edges: (standaloneWf.edges as any[]) || [] }
-          : (modCfg.workflow || (Array.isArray(modCfg.workflows) ? modCfg.workflows[0] : null));
-        if (wfDef && Array.isArray(wfDef.nodes) && wfDef.nodes.length > 0) {
-          const evaluated = await WorkflowEngine.evaluate(
-            { id: record.id, tenantId, moduleId: targetModuleId, status: record.status, ...submissionData },
-            wfDef,
-            undefined,
-            (moduleData?.layout as any[]) || []
-          );
-          const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
-          await globalPrisma.record.update({
-            where: { id: record.id },
-            data: { workflowState: evaluated as any, ...(finalNode?.name ? { status: finalNode.name } : {}) }
-          });
-        }
-      } catch (wfErr) {
-        console.error('[PublicAPI] Workflow evaluation error on form submit:', wfErr);
       }
-    })();
+    }
+    if (!record) {
+      record = await globalPrisma.record.create({
+        data: {
+          tenantId,
+          moduleId: targetModuleId,
+          status: String(initialStatus),
+          data: submissionData,
+        },
+      });
+    }
+
+    // Persist dedicated FormSubmission row (indexed, scalable analytics & governance)
+    if (formRow) {
+      await (globalPrisma as any).formSubmission
+        ?.create({
+          data: {
+            tenantId,
+            formId: formRow.id,
+            recordId: record.id,
+            moduleId: targetModuleId,
+            customerRef,
+            status: String(initialStatus),
+            source: submissionData._submissionSource,
+            submittedByEmail: submittedEmail,
+            submittedByName: submittedName,
+            submittedByPartyId: resolvedPartyId || null,
+            paymentStatus: serverPaymentStatus,
+            paymentAmount: serverPaymentAmount,
+            invoiceNumber: invoiceNumber || null,
+            durationSeconds: typeof durationSeconds === 'number' && durationSeconds > 0 ? Math.round(durationSeconds) : null,
+            completedSteps: typeof completedSteps === 'number' && completedSteps > 0 ? Math.round(completedSteps) : null,
+            data: submissionData,
+          },
+        })
+        .catch((subErr: any) => {
+          console.warn('[PublicAPI] FormSubmission create fallback:', subErr?.message || subErr);
+        });
+    }
+
+    // Execute Cross-Aurora post-submit integrations (Workflows + WorkflowRun, Email, PDF Document, Connector Action)
+    executeFormPostSubmitIntegrations({
+      db: globalPrisma,
+      tenantId,
+      formatted,
+      moduleData,
+      targetModuleId,
+      record,
+      submissionData,
+      customerRef,
+      submittedEmail,
+    });
 
     const { AutomationEngine } = await import('../services/automationEngine');
     AutomationEngine.handleEvent({
@@ -939,29 +1134,34 @@ router.post('/forms/:formId/submit', async (req, res) => {
       console.error('[PublicAPI] Error triggering FORM_SUBMITTED event:', err);
     });
 
-    // Outbound Post-Submit Webhook Dispatch (if configured)
+    // Outbound Post-Submit Webhook Dispatch with SSRF protection
     const webhookUrl = formatted.settings?.postSubmit?.webhookUrl;
     if (webhookUrl && typeof webhookUrl === 'string' && webhookUrl.startsWith('http')) {
-      fetch(webhookUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Aurora-Event': 'FORM_SUBMITTED',
-          'X-Aurora-Form-Id': String(formatted.id),
-        },
-        body: JSON.stringify({
-          event: 'FORM_SUBMITTED',
-          formId: formatted.id,
-          formName: formatted.name,
-          customerRef,
-          recordId: record.id,
-          moduleId: targetModuleId,
-          submittedAt: new Date().toISOString(),
-          data: submissionData,
-        }),
-      }).catch((whErr) => {
-        console.warn('[PublicAPI] Outbound form webhook warning:', whErr.message);
-      });
+      try {
+        const safeUrl = assertSafeOutboundUrl(webhookUrl);
+        fetch(safeUrl.toString(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Aurora-Event': 'FORM_SUBMITTED',
+            'X-Aurora-Form-Id': String(formatted.id),
+          },
+          body: JSON.stringify({
+            event: 'FORM_SUBMITTED',
+            formId: formatted.id,
+            formName: formatted.name,
+            customerRef,
+            recordId: record.id,
+            moduleId: targetModuleId,
+            submittedAt: new Date().toISOString(),
+            data: submissionData,
+          }),
+        }).catch((whErr) => {
+          console.warn('[PublicAPI] Outbound form webhook warning:', whErr.message);
+        });
+      } catch (ssrfErr: any) {
+        console.warn('[PublicAPI] Blocked unsafe form webhook URL:', ssrfErr?.message || ssrfErr);
+      }
     }
 
     res.status(201).json({
@@ -969,6 +1169,8 @@ router.post('/forms/:formId/submit', async (req, res) => {
       id: record.id,
       customerRef,
       invoiceNumber,
+      paymentStatus: serverPaymentStatus || undefined,
+      paymentAmount: serverPaymentAmount || undefined,
       partyId: resolvedPartyId,
       pdfTemplateId: formatted.settings?.postSubmit?.pdfTemplateId || undefined,
       redirectUrl: formatted.settings?.redirectUrl || undefined,
@@ -976,53 +1178,89 @@ router.post('/forms/:formId/submit', async (req, res) => {
     });
   } catch (err: any) {
     console.error('[PublicAPI] POST /forms/:formId/submit error:', err);
-    res.status(500).json({ error: err.message || 'Failed to submit form' });
+    res.status(500).json({ error: 'Failed to submit form' });
   }
 });
 
 /**
  * POST /api/public/forms/:formId/drafts
- * Saves an in-progress form draft ("Save & Resume Later") and returns a resume token.
+ * Saves an in-progress form draft ("Save & Resume Later") in FormDraft with CSPRNG token & 30-day TTL.
  */
 router.post('/forms/:formId/drafts', async (req, res) => {
   try {
     const { formId } = req.params;
-    const { data = {}, stepId = null, token: existingToken, email } = req.body || {};
+    const { data = {}, stepId = null, stepIndex = null, token: existingToken, email } = req.body || {};
 
     const resolved = await resolvePublicFormById(formId);
-    if (!resolved) {
+    if (!resolved || !resolved.formRow) {
       return res.status(404).json({ error: 'Form not found' });
     }
+    if (!isFormPubliclyAccessible(resolved.formRow, resolved.formatted)) {
+      return res.status(403).json({ error: 'This form is not currently available.' });
+    }
+    if (resolved.formatted.settings?.allowSaveDraft === false) {
+      return res.status(403).json({ error: 'Saving drafts is disabled for this form.' });
+    }
 
-    const token = existingToken || ('DRF-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase());
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rl = checkPerFormRateLimit(`draft:${resolved.formRow.id}`, clientIp, 60);
+    if (!rl.allowed) {
+      return res.status(429).json({ error: 'Too many draft saves. Please try again later.' });
+    }
+
+    const screening = SecurityScreeningService.screenPayload(data || {});
+    if (!screening.isClean) {
+      return res.status(400).json({ error: 'Draft content failed security screening.' });
+    }
+    const cleanDraftData = screening.sanitizedData || {};
     const savedAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    if (resolved.formRow) {
-      const currentSchema = (resolved.formRow.schema && typeof resolved.formRow.schema === 'object')
-        ? (resolved.formRow.schema as any)
-        : {};
-      const existingDrafts = (currentSchema._drafts && typeof currentSchema._drafts === 'object')
-        ? currentSchema._drafts
-        : {};
-
-      await globalPrisma.form.update({
-        where: { id: resolved.formRow.id },
-        data: {
-          schema: {
-            ...currentSchema,
-            _drafts: {
-              ...existingDrafts,
-              [token]: { token, data, stepId, email: email || null, savedAt }
-            }
-          }
+    let token = generateDraftToken();
+    try {
+      // Only reuse an existing token if it already exists for this exact form & tenant
+      if (existingToken && typeof existingToken === 'string') {
+        const existingDraft = await (globalPrisma as any).formDraft.findFirst({
+          where: { token: existingToken, formId: resolved.formRow.id, tenantId: resolved.tenantId },
+        });
+        if (existingDraft) {
+          token = existingDraft.token;
+          await (globalPrisma as any).formDraft.update({
+            where: { id: existingDraft.id },
+            data: {
+              data: cleanDraftData,
+              stepId: stepId ? String(stepId) : null,
+              stepIndex: typeof stepIndex === 'number' ? stepIndex : null,
+              email: email ? String(email).trim() : existingDraft.email,
+              expiresAt,
+            },
+          });
+          return res.status(200).json({ success: true, token, savedAt, expiresAt: expiresAt.toISOString(), message: 'Draft updated successfully' });
         }
+      }
+
+      await (globalPrisma as any).formDraft.create({
+        data: {
+          tenantId: resolved.tenantId,
+          formId: resolved.formRow.id,
+          token,
+          email: email ? String(email).trim() : null,
+          stepId: stepId ? String(stepId) : null,
+          stepIndex: typeof stepIndex === 'number' ? stepIndex : null,
+          data: cleanDraftData,
+          expiresAt,
+        },
       });
+    } catch (draftErr: any) {
+      console.warn('[PublicAPI] FormDraft table write error:', draftErr?.message || draftErr);
+      return res.status(503).json({ error: 'Draft storage is temporarily unavailable.' });
     }
 
     res.status(201).json({
       success: true,
       token,
       savedAt,
+      expiresAt: expiresAt.toISOString(),
       message: 'Draft saved successfully'
     });
   } catch (err: any) {
@@ -1033,25 +1271,49 @@ router.post('/forms/:formId/drafts', async (req, res) => {
 
 /**
  * GET /api/public/forms/:formId/drafts/:token
- * Retrieves a saved form draft by token.
+ * Retrieves a non-expired saved form draft by token.
  */
 router.get('/forms/:formId/drafts/:token', async (req, res) => {
   try {
     const { formId, token } = req.params;
     const resolved = await resolvePublicFormById(formId);
-    if (!resolved || !resolved.formRow) {
+    if (!resolved || !resolved.formRow || !isFormPubliclyAccessible(resolved.formRow, resolved.formatted)) {
       return res.status(404).json({ error: 'Draft not found' });
+    }
+
+    try {
+      const draft = await (globalPrisma as any).formDraft.findFirst({
+        where: {
+          token,
+          formId: resolved.formRow.id,
+          tenantId: resolved.tenantId,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (draft) {
+        return res.json({
+          token: draft.token,
+          data: draft.data || {},
+          stepId: draft.stepId || null,
+          stepIndex: draft.stepIndex ?? null,
+          email: draft.email || null,
+          savedAt: draft.updatedAt || draft.createdAt,
+          expiresAt: draft.expiresAt,
+        });
+      }
+    } catch {
+      // Fallback check for legacy drafts prior to migration
     }
 
     const currentSchema = (resolved.formRow.schema && typeof resolved.formRow.schema === 'object')
       ? (resolved.formRow.schema as any)
       : {};
-    const draft = currentSchema._drafts?.[token];
-    if (!draft) {
+    const legacyDraft = currentSchema._drafts?.[token];
+    if (!legacyDraft) {
       return res.status(404).json({ error: 'Draft token not found or expired' });
     }
 
-    res.json(draft);
+    res.json(legacyDraft);
   } catch (err: any) {
     console.error('[PublicAPI] GET /forms/:formId/drafts/:token error:', err);
     res.status(500).json({ error: 'Failed to load draft' });
@@ -1781,6 +2043,64 @@ router.post('/invoices/:id/pay', async (req, res) => {
   } catch (err: any) {
     console.error('[PublicInvoicePay] Error:', err);
     res.status(500).json({ error: err.message || 'Failed to pay invoice' });
+  }
+});
+
+/**
+ * POST /api/public/agents/:id/chat
+ * Public Portal / Site Chat Widget endpoint for Agents with Portal Widget channel enabled
+ */
+router.post('/agents/:id/chat', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { prompt, history } = req.body || {};
+
+    if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+      return res.status(400).json({ error: 'Message prompt is required' });
+    }
+
+    const agent = await globalPrisma.agent.findUnique({ where: { id } });
+    if (!agent) {
+      return res.status(404).json({ error: 'Agent not found' });
+    }
+
+    const cfg = (agent.config && typeof agent.config === 'object' ? agent.config : {}) as any;
+    const portalWidget = cfg.channels?.portalWidget;
+    if (cfg.status !== 'ACTIVE' || !portalWidget?.enabled) {
+      return res.status(403).json({ error: 'Public chat widget is not enabled for this agent' });
+    }
+
+    // Enforce allowedOrigins if configured
+    if (Array.isArray(portalWidget.allowedOrigins) && portalWidget.allowedOrigins.length > 0) {
+      const origin = String(req.headers.origin || '').toLowerCase();
+      const allowed = portalWidget.allowedOrigins.some(
+        (o: string) => origin === String(o).trim().toLowerCase()
+      );
+      if (origin && !allowed) {
+        return res.status(403).json({ error: 'Origin not permitted for this agent widget' });
+      }
+    }
+
+    const { runAgentExecution } = await import('../services/agentRunnerService');
+    const result = await runAgentExecution({
+      db: globalPrisma,
+      tenantId: agent.tenantId,
+      agentId: agent.id,
+      prompt: prompt.trim().slice(0, 2000),
+      history: Array.isArray(history) ? history.slice(-6) : [],
+      trigger: 'API',
+    });
+
+    res.json({
+      id: result.id,
+      content: result.content,
+      timestamp: result.timestamp,
+      matchedTopicName: result.matchedTopicName,
+      requiresApproval: result.requiresApproval,
+    });
+  } catch (err: any) {
+    console.error('[PublicAgentChat] Error:', err);
+    res.status(500).json({ error: 'Failed to process agent message' });
   }
 });
 

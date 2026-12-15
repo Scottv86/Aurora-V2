@@ -1,26 +1,51 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  X,
   History,
   Rocket,
   RotateCcw,
+  Sparkles,
   CheckCircle2,
   Clock,
-  Tag,
-  Plus,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Check,
   FileCode,
-  GitCompare,
-  FileText,
+  Plus,
+  Minus,
+  Pencil,
+  ArrowUpRight,
+  Download,
+  Search,
+  X,
   CalendarClock,
-  Loader2,
   Trash2,
-  ArrowDownToLine,
+  Loader2,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { usePlatform } from '../../../hooks/usePlatform';
 import { StudioLifecycleController } from '../../../hooks/useStudioLifecycle';
 import { StudioArtifactVersionRecord } from '../../../types/studioLifecycle';
+import { UserAvatarWithPresence, UserProfileTrigger } from '../../Common/UserPresenceBadge';
+import {
+  AuroraModal,
+  AuroraModalHeader,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../UI/AuroraModal';
+
+function formatRelativeTime(iso?: string | null): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export interface StudioVersionHistoryDrawerProps {
   isOpen: boolean;
@@ -31,6 +56,10 @@ export interface StudioVersionHistoryDrawerProps {
   renderCustomDiff?: (version: StudioArtifactVersionRecord) => React.ReactNode;
 }
 
+/**
+ * Unified "Versions & Releases" modal shared across all Aurora builders.
+ * Styled to match Module Studio's VersionsModal + VersionsSetupTab experience.
+ */
 export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProps> = ({
   isOpen,
   onClose,
@@ -38,13 +67,17 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
   onOpenDeployModal,
   renderCustomDiff,
 }) => {
+  const { members = [] } = usePlatform();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'diff' | 'notes' | 'json'>('diff');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'drafts' | 'rollbacks'>('all');
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const [fullPayloadMap, setFullPayloadMap] = useState<Record<string, any>>({});
   const [loadingPayload, setLoadingPayload] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
-  // Inline create checkpoint form
+  // Inline save version bar
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [newNotes, setNewNotes] = useState('');
@@ -57,18 +90,87 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
 
   useEffect(() => {
     if (!isOpen) return;
-    if (lifecycle.versions.length > 0 && (!selectedId || !lifecycle.versions.some((v) => v.id === selectedId))) {
+    if (
+      lifecycle.versions.length > 0 &&
+      (!selectedId || !lifecycle.versions.some((v) => v.id === selectedId))
+    ) {
       setSelectedId(lifecycle.versions[0].id);
     }
   }, [isOpen, lifecycle.versions, selectedId]);
 
+  const versions = lifecycle.versions;
+  const liveVersion = lifecycle.liveVersion;
+  const latestVersion = lifecycle.latestVersion;
+
   const selectedVersion = useMemo(
-    () => lifecycle.versions.find((v) => v.id === selectedId) || lifecycle.versions[0] || null,
-    [lifecycle.versions, selectedId]
+    () => versions.find((v) => v.id === selectedId) || versions[0] || null,
+    [versions, selectedId]
   );
 
+  const selectedIndex = useMemo(
+    () => (selectedVersion ? versions.findIndex((v) => v.id === selectedVersion.id) : -1),
+    [versions, selectedVersion]
+  );
+
+  const previousVersion = useMemo(() => {
+    if (selectedIndex < 0 || selectedIndex >= versions.length - 1) return null;
+    return versions[selectedIndex + 1];
+  }, [versions, selectedIndex]);
+
+  const isSelectedLive = Boolean(selectedVersion && liveVersion?.id === selectedVersion.id);
+  const isSelectedOlderThanLive = Boolean(
+    selectedVersion &&
+      liveVersion &&
+      selectedVersion.id !== liveVersion.id &&
+      selectedVersion.versionNumber < liveVersion.versionNumber
+  );
+
+  const hasUnpublishedVersions = Boolean(
+    latestVersion && (!liveVersion || latestVersion.id !== liveVersion.id)
+  );
+
+  const resolveAuthorMember = (ver: StudioArtifactVersionRecord): any | null => {
+    if (!members || members.length === 0) return null;
+    if (ver.createdById) {
+      const byId = members.find((m: any) => m.id === ver.createdById || m.userId === ver.createdById);
+      if (byId) return byId;
+    }
+    const raw = String(ver.createdByName || '').trim().toLowerCase();
+    if (!raw || raw === 'system' || raw === 'builder') return null;
+    return (
+      members.find((m: any) => {
+        const name = String(m.name || `${m.firstName || ''} ${m.familyName || ''}`).trim().toLowerCase();
+        const email = String(m.email || '').trim().toLowerCase();
+        const emailPrefix = email.includes('@') ? email.split('@')[0] : '';
+        return name === raw || email === raw || (emailPrefix && emailPrefix === raw);
+      }) || null
+    );
+  };
+
+  const filteredVersions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return versions.filter((v) => {
+      const isLive = v.status === 'DEPLOYED';
+      const isRollback = v.status === 'ROLLED_BACK';
+      if (statusFilter === 'live' && !isLive) return false;
+      if (statusFilter === 'drafts' && isLive) return false;
+      if (statusFilter === 'rollbacks' && !isRollback) return false;
+      if (!q) return true;
+      const haystack = [
+        v.versionTag,
+        v.summary || '',
+        v.releaseNotes || '',
+        v.createdByName || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [versions, searchQuery, statusFilter]);
+
+  // Lazy-load full JSON snapshot only when expanding Technical details
   useEffect(() => {
-    if (!isOpen || activeTab !== 'json' || !selectedVersion) return;
+    if (!isOpen || !showTechnicalDetails || !selectedVersion) return;
     if (fullPayloadMap[selectedVersion.id] !== undefined) return;
     let cancelled = false;
     setLoadingPayload(true);
@@ -81,12 +183,10 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
     return () => {
       cancelled = true;
     };
-  }, [isOpen, activeTab, selectedVersion?.id]);
+  }, [isOpen, showTechnicalDetails, selectedVersion?.id]);
 
-  if (!isOpen) return null;
-
-  const handleCreateSnapshot = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateSnapshot = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const created = await lifecycle.createVersion({
       versionTag: newTag.trim() || undefined,
       releaseNotes: newNotes.trim() || undefined,
@@ -99,6 +199,16 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
     }
   };
 
+  const handleRestoreDraftClick = async (ver: StudioArtifactVersionRecord) => {
+    setRestoringId(ver.id);
+    try {
+      const ok = await lifecycle.restoreVersionToDraft(ver.id);
+      if (ok) onClose();
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
   const handleCopyJson = () => {
     if (!selectedVersion) return;
     const raw = JSON.stringify(fullPayloadMap[selectedVersion.id] ?? {}, null, 2);
@@ -107,59 +217,84 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
     setTimeout(() => setCopiedJson(false), 1800);
   };
 
-  const isSelectedLive = Boolean(selectedVersion && lifecycle.liveVersion?.id === selectedVersion.id);
-  const isSelectedOlderThanLive = Boolean(
-    selectedVersion &&
-      lifecycle.liveVersion &&
-      selectedVersion.versionNumber < lifecycle.liveVersion.versionNumber
-  );
+  const triggerDeploy = (targetVersionId?: string) => {
+    if (onOpenDeployModal) {
+      onClose();
+      onOpenDeployModal(targetVersionId);
+    } else {
+      void lifecycle.deploy({ versionId: targetVersionId });
+    }
+  };
+
+  const getVersionTitle = (v: StudioArtifactVersionRecord) => {
+    if (v.releaseNotes?.trim()) {
+      const firstLine = v.releaseNotes.trim().split('\n')[0];
+      return firstLine.length > 90 ? `${firstLine.slice(0, 90)}…` : firstLine;
+    }
+    return v.summary || `${lifecycle.config.artifactNoun} ${v.versionTag}`;
+  };
+
+  const releaseNoteLines = useMemo(() => {
+    if (!selectedVersion) return [];
+    const raw = selectedVersion.releaseNotes?.trim() || selectedVersion.summary?.trim() || '';
+    if (!raw) return [];
+    return raw
+      .split('\n')
+      .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+      .filter(Boolean);
+  }, [selectedVersion]);
+
+  const artifactDisplayName = lifecycle.artifactName || lifecycle.config.artifactNoun;
+  const canDeploy = !lifecycle.readOnly && lifecycle.config.mode !== 'version_only';
 
   return (
-    <div className="fixed inset-0 z-[120] flex justify-end bg-black/40 backdrop-blur-[2px]">
-      <div className="absolute inset-0" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-4xl bg-white dark:bg-zinc-950 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col h-full">
-        {/* Header */}
-        <div className="h-14 px-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-white dark:bg-zinc-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <History size={16} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-                Version History — {lifecycle.artifactName || lifecycle.config.artifactNoun}
-              </h2>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {lifecycle.config.label} · {lifecycle.versions.length} version{lifecycle.versions.length === 1 ? '' : 's'} · {lifecycle.environment}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {!lifecycle.readOnly && (
+    <AuroraModal
+      isOpen={isOpen}
+      onClose={onClose}
+      containerClassName="p-3 sm:p-6"
+      className="w-[95vw] max-w-[1440px] h-[92vh] bg-zinc-50 dark:bg-zinc-950"
+    >
+      <AuroraModalHeader
+        title="Versions & Releases"
+        subtitle={`${artifactDisplayName} · Browse version history, restore drafts, or promote to production`}
+        icon={<History size={18} />}
+        tone="indigo"
+        actions={
+          !lifecycle.readOnly ? (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={lifecycle.isBusy}
                 onClick={() => setShowCreateForm((v) => !v)}
-                className="h-8 px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className={AURORA_MODAL_CANCEL_BTN}
               >
                 <Plus size={13} />
-                <span>Create Version</span>
+                <span>Save Version</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
+              {canDeploy && (
+                <button
+                  type="button"
+                  disabled={lifecycle.isBusy}
+                  onClick={() => triggerDeploy()}
+                  className={AURORA_MODAL_PRIMARY_BTN}
+                >
+                  <Rocket size={13} />
+                  <span>{lifecycle.config.deployVerb}</span>
+                </button>
+              )}
+            </div>
+          ) : undefined
+        }
+        onClose={onClose}
+      />
 
-        {/* Scheduled deployment banner */}
+      {/* Body */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-4 sm:p-6 space-y-4">
+        {/* Scheduled Deployment Banner */}
         {lifecycle.scheduledDeployment && (
-          <div className="px-5 py-2.5 bg-indigo-50/80 dark:bg-indigo-500/10 border-b border-indigo-200/70 dark:border-indigo-500/25 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-2.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/25 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 text-xs text-indigo-800 dark:text-indigo-200">
-              <CalendarClock size={14} className="shrink-0" />
+              <CalendarClock size={15} className="shrink-0" />
               <span>
                 <strong>{lifecycle.scheduledDeployment.versionTag}</strong> scheduled to deploy to{' '}
                 <strong>{lifecycle.scheduledDeployment.environment}</strong> on{' '}
@@ -171,370 +306,634 @@ export const StudioVersionHistoryDrawer: React.FC<StudioVersionHistoryDrawerProp
                 type="button"
                 disabled={lifecycle.isBusy}
                 onClick={() => lifecycle.cancelScheduledDeployment(lifecycle.scheduledDeployment!.id)}
-                className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center gap-1 cursor-pointer"
               >
                 <Trash2 size={11} />
-                Cancel
+                <span>Cancel Schedule</span>
               </button>
             )}
           </div>
         )}
 
-        {/* Inline create checkpoint form */}
+        {/* Inline Save Version Bar */}
         {showCreateForm && (
           <form
             onSubmit={handleCreateSnapshot}
-            className="px-5 py-3.5 bg-zinc-50 dark:bg-zinc-900/70 border-b border-zinc-200 dark:border-zinc-800 space-y-2.5 shrink-0"
+            className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/30 shadow-xs space-y-3 shrink-0"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                Save Immutable Version Snapshot
+              <span className="text-xs font-semibold text-zinc-900 dark:text-white">
+                Save New Version Snapshot
               </span>
               <button
                 type="button"
                 onClick={() => setShowCreateForm(false)}
-                className="text-[11px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                className="text-xs text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
               >
                 Cancel
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <input
                 type="text"
                 value={newTag}
                 onChange={(e) => setNewTag(e.target.value)}
-                placeholder={`Version tag (e.g. v${(lifecycle.latestVersion?.versionNumber || 0) + 1})`}
-                className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                placeholder={`Tag (default v${(latestVersion?.versionNumber || 0) + 1})`}
+                className="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
               <input
                 type="text"
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
-                placeholder="Release notes / what changed in this version..."
-                className="sm:col-span-2 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                placeholder="Describe what changed in this version..."
+                className="sm:col-span-2 h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               />
-            </div>
-            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={lifecycle.isBusy}
-                className="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                {lifecycle.isBusy && <Loader2 size={12} className="animate-spin" />}
-                Save Version
+                {lifecycle.isBusy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                <span>Save Snapshot</span>
               </button>
             </div>
           </form>
         )}
 
-        {/* Body */}
-        <div className="flex-1 min-h-0 flex">
-          {/* Left: Version Timeline */}
-          <div className="w-72 border-r border-zinc-200 dark:border-zinc-800 overflow-y-auto p-3 space-y-1.5 shrink-0 bg-zinc-50/50 dark:bg-zinc-900/30">
-            {lifecycle.isLoading && lifecycle.versions.length === 0 ? (
-              <div className="py-12 text-center text-xs text-zinc-400 flex flex-col items-center gap-2">
-                <Loader2 size={18} className="animate-spin" />
-                <span>Loading versions...</span>
+        {/* Status Summary Strip (Exact Module Studio 2-Card Layout) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 shrink-0">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={18} />
               </div>
-            ) : lifecycle.versions.length === 0 ? (
-              <div className="py-12 px-4 text-center space-y-2">
-                <Tag size={22} className="mx-auto text-zinc-300 dark:text-zinc-700" />
-                <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">No versions yet</p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Create your first version snapshot or deploy this draft to start tracking history.
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-zinc-500">Live in Workspace</span>
+                  {liveVersion && (
+                    <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                      {liveVersion.versionTag}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-medium text-zinc-900 dark:text-white truncate mt-0.5">
+                  {liveVersion ? getVersionTitle(liveVersion) : 'Not yet deployed'}
                 </p>
               </div>
-            ) : (
-              lifecycle.versions.map((ver) => {
-                const isSelected = ver.id === selectedVersion?.id;
-                const isLive = ver.status === 'DEPLOYED';
-                return (
-                  <button
-                    key={ver.id}
-                    type="button"
-                    onClick={() => setSelectedId(ver.id)}
-                    className={cn(
-                      'w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1',
-                      isSelected
-                        ? 'bg-white dark:bg-zinc-900 border-indigo-400 dark:border-indigo-500/60 shadow-xs'
-                        : 'bg-transparent border-transparent hover:bg-white/80 dark:hover:bg-zinc-900/60 hover:border-zinc-200 dark:hover:border-zinc-800'
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
-                        <Tag size={11} className="text-indigo-500" />
-                        {ver.versionTag}
-                      </span>
-                      {isLive ? (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
-                          LIVE
-                        </span>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                          {ver.status === 'SUPERSEDED' ? 'PRIOR' : 'SNAPSHOT'}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 line-clamp-2">
-                      {ver.releaseNotes || ver.summary || 'Version snapshot'}
-                    </p>
-                    <div className="flex items-center justify-between text-[10px] text-zinc-400 dark:text-zinc-500 pt-0.5">
-                      <span className="truncate max-w-[120px]">{ver.createdByName || 'Builder'}</span>
-                      <span>{new Date(ver.createdAt).toLocaleDateString()}</span>
-                    </div>
-                  </button>
-                );
-              })
+            </div>
+            {liveVersion?.deployedAt && (
+              <span className="text-[11px] text-zinc-400 shrink-0">
+                {formatRelativeTime(liveVersion.deployedAt)}
+              </span>
             )}
           </div>
 
-          {/* Right: Version Inspector */}
-          <div className="flex-1 min-w-0 flex flex-col">
-            {selectedVersion ? (
-              <>
-                <div className="px-5 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-                  <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-0.5 rounded-lg">
-                    {(
-                      [
-                        { id: 'diff', label: 'Changes', icon: GitCompare },
-                        { id: 'notes', label: 'Details', icon: FileText },
-                        { id: 'json', label: 'Snapshot', icon: FileCode },
-                      ] as const
-                    ).map((t) => {
-                      const Icon = t.icon;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setActiveTab(t.id)}
-                          className={cn(
-                            'px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
-                            activeTab === t.id
-                              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs'
-                              : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                          )}
-                        >
-                          <Icon size={12} />
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="text-[11px] text-zinc-400 font-mono">
-                    {selectedVersion.checksum ? `#${selectedVersion.checksum.slice(0, 8)}` : ''}
-                  </div>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-5">
-                  {activeTab === 'diff' && (
-                    <div className="space-y-4">
-                      {renderCustomDiff ? (
-                        renderCustomDiff(selectedVersion)
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                              +{selectedVersion.diffSummary?.added ?? 0} added
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                              ~{selectedVersion.diffSummary?.modified ?? 0} modified
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300">
-                              -{selectedVersion.diffSummary?.removed ?? 0} removed
-                            </span>
-                          </div>
-
-                          {selectedVersion.diffSummary?.changes && selectedVersion.diffSummary.changes.length > 0 ? (
-                            <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden">
-                              {selectedVersion.diffSummary.changes.map((ch, idx) => (
-                                <div key={`${ch.path}-${idx}`} className="px-3.5 py-2 text-xs flex items-start gap-2.5">
-                                  <span
-                                    className={cn(
-                                      'px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 mt-0.5',
-                                      ch.type === 'added' && 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-                                      ch.type === 'modified' && 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300',
-                                      ch.type === 'removed' && 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                    )}
-                                  >
-                                    {ch.type}
-                                  </span>
-                                  <div className="min-w-0 flex-1 space-y-0.5">
-                                    <div className="font-mono text-[11px] text-zinc-800 dark:text-zinc-200 break-all">
-                                      {ch.path}
-                                    </div>
-                                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 break-all">
-                                      {ch.type === 'modified' && (
-                                        <>
-                                          <span className="line-through text-rose-500/80 mr-1.5">
-                                            {JSON.stringify(ch.before)}
-                                          </span>
-                                          <span>→</span>
-                                          <span className="text-emerald-600 dark:text-emerald-400 ml-1.5">
-                                            {JSON.stringify(ch.after)}
-                                          </span>
-                                        </>
-                                      )}
-                                      {ch.type === 'added' && (
-                                        <span className="text-emerald-600 dark:text-emerald-400">
-                                          {JSON.stringify(ch.after)}
-                                        </span>
-                                      )}
-                                      {ch.type === 'removed' && (
-                                        <span className="text-rose-500/80">{JSON.stringify(ch.before)}</span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                              {selectedVersion.summary || 'Initial baseline snapshot.'}
-                            </p>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {activeTab === 'notes' && (
-                    <div className="space-y-4 text-xs">
-                      <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
-                        <div className="font-semibold text-zinc-900 dark:text-white">Release Notes</div>
-                        <p className="text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap">
-                          {selectedVersion.releaseNotes || selectedVersion.summary || 'No release notes recorded.'}
-                        </p>
-                      </div>
-                      <dl className="grid grid-cols-2 gap-3">
-                        <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                          <dt className="text-[10px] uppercase text-zinc-400">Version Tag</dt>
-                          <dd className="font-semibold text-zinc-900 dark:text-white mt-0.5">{selectedVersion.versionTag}</dd>
-                        </div>
-                        <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                          <dt className="text-[10px] uppercase text-zinc-400">Status</dt>
-                          <dd className="font-semibold text-zinc-900 dark:text-white mt-0.5">{selectedVersion.status}</dd>
-                        </div>
-                        <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                          <dt className="text-[10px] uppercase text-zinc-400">Created By</dt>
-                          <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">{selectedVersion.createdByName || 'Builder'}</dd>
-                        </div>
-                        <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                          <dt className="text-[10px] uppercase text-zinc-400">Created At</dt>
-                          <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">
-                            {new Date(selectedVersion.createdAt).toLocaleString()}
-                          </dd>
-                        </div>
-                        {selectedVersion.deployedAt && (
-                          <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 col-span-2">
-                            <dt className="text-[10px] uppercase text-zinc-400">Deployed At ({selectedVersion.environment})</dt>
-                            <dd className="text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
-                              {new Date(selectedVersion.deployedAt).toLocaleString()}
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                    </div>
-                  )}
-
-                  {activeTab === 'json' && (
-                    <div className="space-y-2">
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={handleCopyJson}
-                          className="h-7 px-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          {copiedJson ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                          {copiedJson ? 'Copied' : 'Copy JSON'}
-                        </button>
-                      </div>
-                      {loadingPayload ? (
-                        <div className="py-12 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
-                          <Loader2 size={14} className="animate-spin" />
-                          Loading snapshot payload...
-                        </div>
-                      ) : (
-                        <pre className="p-3.5 rounded-xl bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-[55vh]">
-                          {JSON.stringify(fullPayloadMap[selectedVersion.id] ?? {}, null, 2)}
-                        </pre>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Footer actions for selected version */}
-                {!lifecycle.readOnly && (
-                  <div className="px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 flex items-center justify-between gap-2 shrink-0">
-                    <div>
-                      {lifecycle.canRestore && (
-                        <button
-                          type="button"
-                          disabled={lifecycle.isBusy}
-                          onClick={async () => {
-                            const ok = await lifecycle.restoreVersionToDraft(selectedVersion.id);
-                            if (ok) onClose();
-                          }}
-                          className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <ArrowDownToLine size={13} />
-                          Restore to Draft
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {lifecycle.config.mode !== 'version_only' && !isSelectedLive && (
-                        isSelectedOlderThanLive ? (
-                          <button
-                            type="button"
-                            disabled={lifecycle.isBusy}
-                            onClick={async () => {
-                              const ok = await lifecycle.rollbackToVersion(selectedVersion.id);
-                              if (ok) onClose();
-                            }}
-                            className="h-8 px-3.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <RotateCcw size={13} />
-                            Rollback to {selectedVersion.versionTag}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={lifecycle.isBusy}
-                            onClick={() => {
-                              if (onOpenDeployModal) {
-                                onClose();
-                                onOpenDeployModal(selectedVersion.id);
-                              } else {
-                                lifecycle.deploy({ versionId: selectedVersion.id });
-                              }
-                            }}
-                            className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <Rocket size={13} />
-                            {lifecycle.config.deployVerb} {selectedVersion.versionTag}
-                          </button>
-                        )
-                      )}
-                      {isSelectedLive && (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 size={14} />
-                          Currently live in {selectedVersion.environment}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={cn(
+                  'w-9 h-9 rounded-lg flex items-center justify-center shrink-0',
+                  hasUnpublishedVersions || lifecycle.isDirty
+                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
                 )}
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-xs text-zinc-400">
-                Select a version to inspect changes and release details.
+              >
+                <History size={18} />
               </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-medium text-zinc-500">Latest Saved Version</span>
+                  {latestVersion && (
+                    <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                      {latestVersion.versionTag}
+                    </span>
+                  )}
+                  {hasUnpublishedVersions && (
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                      Ready to promote
+                    </span>
+                  )}
+                  {lifecycle.isDirty && (
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                      Unsaved edits
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-medium text-zinc-900 dark:text-white truncate mt-0.5">
+                  {latestVersion
+                    ? getVersionTitle(latestVersion)
+                    : 'Save your first version to begin history'}
+                </p>
+              </div>
+            </div>
+            {hasUnpublishedVersions && latestVersion && canDeploy && (
+              <button
+                type="button"
+                onClick={() => triggerDeploy(latestVersion.id)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
+              >
+                <span>Promote</span>
+                <ArrowUpRight size={13} />
+              </button>
             )}
           </div>
         </div>
+
+        {/* Main Split Card: Timeline + Inspector */}
+        {lifecycle.isLoading && versions.length === 0 ? (
+          <div className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
+            <Loader2 size={20} className="animate-spin text-indigo-500" />
+            <span>Loading version history...</span>
+          </div>
+        ) : versions.length === 0 ? (
+          <div className="flex-1 bg-white dark:bg-zinc-900 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-col items-center justify-center py-16 px-6 text-center">
+            <History size={28} className="text-zinc-400 mb-3" />
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">No saved versions yet</h3>
+            <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-1 mb-4">
+              Save your first version snapshot or deploy this {lifecycle.config.artifactNoun.toLowerCase()} to start tracking release history and rollbacks.
+            </p>
+            {!lifecycle.readOnly && (
+              <button
+                type="button"
+                disabled={lifecycle.isBusy}
+                onClick={() => handleCreateSnapshot()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Plus size={14} />
+                <span>Save Initial Version</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0">
+            {/* Left Column: Chronological Version List */}
+            <div className="lg:col-span-5 xl:col-span-4 border-b lg:border-b-0 lg:border-r border-zinc-200 dark:border-zinc-800 flex flex-col min-h-0 overflow-hidden">
+              <div className="p-3.5 border-b border-zinc-100 dark:border-zinc-800 space-y-2.5 shrink-0">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Version History ({filteredVersions.length}
+                    {filteredVersions.length !== versions.length ? ` of ${versions.length}` : ''})
+                  </span>
+                  <span className="text-[11px] text-zinc-400">Newest first</span>
+                </div>
+
+                {/* Search Input */}
+                <div className="relative">
+                  <Search
+                    size={13}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search versions, commits, authors..."
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Filter Pills */}
+                <div className="flex items-center gap-1 flex-wrap">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'live', label: 'Live' },
+                      { id: 'drafts', label: 'Drafts' },
+                      { id: 'rollbacks', label: 'Rollbacks' },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setStatusFilter(pill.id)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                        statusFilter === pill.id
+                          ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                          : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                      )}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-y-auto custom-scrollbar flex-1 min-h-0">
+                {filteredVersions.length === 0 ? (
+                  <div className="py-10 px-4 text-center space-y-2">
+                    <p className="text-xs text-zinc-500">No versions match your filter.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                      }}
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Clear search &amp; filters
+                    </button>
+                  </div>
+                ) : (
+                  filteredVersions.map((ver) => {
+                    const isSelected = selectedVersion?.id === ver.id;
+                    const isLive = ver.status === 'DEPLOYED';
+                    const isRollback = ver.status === 'ROLLED_BACK';
+                    const authorMember = resolveAuthorMember(ver);
+
+                    return (
+                      <div
+                        key={ver.id}
+                        onClick={() => {
+                          setSelectedId(ver.id);
+                          setShowTechnicalDetails(false);
+                        }}
+                        className={cn(
+                          'px-4 py-3.5 cursor-pointer transition-colors relative group',
+                          isSelected
+                            ? 'bg-indigo-50/60 dark:bg-indigo-500/10'
+                            : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+                        )}
+                      >
+                        {isSelected && (
+                          <div className="absolute left-0 inset-y-0 w-0.5 bg-indigo-600 dark:bg-indigo-400" />
+                        )}
+
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-white">
+                              {ver.versionTag}
+                            </span>
+                            {isLive ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Live
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                                Saved
+                              </span>
+                            )}
+                            {isRollback && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                                <RotateCcw size={9} />
+                                Rollback
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-zinc-400 shrink-0">
+                            {formatRelativeTime(ver.createdAt)}
+                          </span>
+                        </div>
+
+                        <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 mt-1.5 line-clamp-1">
+                          {getVersionTitle(ver)}
+                        </p>
+
+                        <div className="flex items-center justify-between text-[11px] text-zinc-400 mt-1.5">
+                          {authorMember ? (
+                            <UserProfileTrigger
+                              memberId={authorMember.id}
+                              userId={authorMember.userId || authorMember.id}
+                              name={authorMember.name}
+                              avatarUrl={authorMember.avatarUrl}
+                              status={authorMember.status}
+                              className="inline-flex items-center gap-1.5 min-w-0 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+                            >
+                              <UserAvatarWithPresence
+                                avatarUrl={authorMember.avatarUrl}
+                                name={authorMember.name}
+                                status={authorMember.status}
+                                size="xs"
+                              />
+                              <span className="truncate font-medium text-zinc-600 dark:text-zinc-300">
+                                {authorMember.name}
+                              </span>
+                            </UserProfileTrigger>
+                          ) : (
+                            <span className="truncate">{ver.createdByName || 'Builder'}</span>
+                          )}
+
+                          {ver.diffSummary && ver.diffSummary.total > 0 && (
+                            <span className="font-mono text-[10px] flex items-center gap-1.5 shrink-0">
+                              {ver.diffSummary.added > 0 && (
+                                <span className="text-emerald-600 dark:text-emerald-400">
+                                  +{ver.diffSummary.added}
+                                </span>
+                              )}
+                              {ver.diffSummary.modified > 0 && (
+                                <span className="text-amber-600 dark:text-amber-400">
+                                  ~{ver.diffSummary.modified}
+                                </span>
+                              )}
+                              {ver.diffSummary.removed > 0 && (
+                                <span className="text-rose-600 dark:text-rose-400">
+                                  -{ver.diffSummary.removed}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Right Column: Selected Version Details */}
+            <div className="lg:col-span-7 xl:col-span-8 flex flex-col min-h-0 overflow-hidden">
+              {selectedVersion ? (
+                <div className="p-6 lg:p-7 space-y-6 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                  {/* Top Title & Action Bar */}
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-zinc-100 dark:border-zinc-800">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-sm font-semibold text-zinc-900 dark:text-white">
+                          {selectedVersion.versionTag}
+                        </span>
+                        {isSelectedLive ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Live in {selectedVersion.environment === 'PROD' ? 'Production' : selectedVersion.environment}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+                            Saved Draft
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                          {lifecycle.config.label}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
+                        {getVersionTitle(selectedVersion)}
+                      </h3>
+
+                      <div className="flex items-center gap-3 text-xs text-zinc-500 flex-wrap">
+                        {(() => {
+                          const authorMember = resolveAuthorMember(selectedVersion);
+                          if (!authorMember) {
+                            return <span>{selectedVersion.createdByName || 'Builder'}</span>;
+                          }
+                          return (
+                            <UserProfileTrigger
+                              memberId={authorMember.id}
+                              userId={authorMember.userId || authorMember.id}
+                              name={authorMember.name}
+                              avatarUrl={authorMember.avatarUrl}
+                              status={authorMember.status}
+                              className="inline-flex items-center gap-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                            >
+                              <UserAvatarWithPresence
+                                avatarUrl={authorMember.avatarUrl}
+                                name={authorMember.name}
+                                status={authorMember.status}
+                                size="xs"
+                              />
+                              <span className="font-medium text-zinc-700 dark:text-zinc-200">
+                                {authorMember.name}
+                              </span>
+                            </UserProfileTrigger>
+                          );
+                        })()}
+                        <span>&middot;</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={12} />
+                          {new Date(selectedVersion.createdAt).toLocaleString([], {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {selectedVersion.checksum && (
+                          <>
+                            <span>&middot;</span>
+                            <span className="font-mono text-[11px] text-zinc-400">
+                              #{selectedVersion.checksum.slice(0, 8)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Clear, Non-Cluttered Actions */}
+                    {!lifecycle.readOnly && (
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        {lifecycle.canRestore && (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreDraftClick(selectedVersion)}
+                            disabled={restoringId === selectedVersion.id || lifecycle.isBusy}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50 cursor-pointer"
+                            title="Load this version into the builder canvas without changing production"
+                          >
+                            <Download size={13} />
+                            <span>
+                              {restoringId === selectedVersion.id ? 'Loading...' : 'Load into Draft'}
+                            </span>
+                          </button>
+                        )}
+
+                        {canDeploy && !isSelectedLive && (
+                          <button
+                            type="button"
+                            disabled={lifecycle.isBusy}
+                            onClick={() => triggerDeploy(selectedVersion.id)}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-50',
+                              isSelectedOlderThanLive
+                                ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+                                : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                            )}
+                          >
+                            {isSelectedOlderThanLive ? (
+                              <>
+                                <RotateCcw size={13} />
+                                <span>Rollback Live to {selectedVersion.versionTag}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Rocket size={13} />
+                                <span>Promote to Production</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Release Notes */}
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-indigo-500" />
+                      <span>Release Notes</span>
+                    </h4>
+                    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/40 p-4">
+                      {releaseNoteLines.length > 0 ? (
+                        <ul className="space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300">
+                          {releaseNoteLines.map((line, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 mt-1.5 shrink-0" />
+                              <span>{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-xs text-zinc-400">No release notes recorded for this version.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Changes from Previous Version */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                        <History size={13} className="text-zinc-400" />
+                        <span>
+                          {previousVersion
+                            ? `Changes from ${previousVersion.versionTag}`
+                            : 'Initial Baseline Changes'}
+                        </span>
+                      </h4>
+                      {selectedVersion.diffSummary && (
+                        <span className="text-[11px] text-zinc-400">
+                          {selectedVersion.diffSummary.total} change
+                          {selectedVersion.diffSummary.total === 1 ? '' : 's'}
+                        </span>
+                      )}
+                    </div>
+
+                    {renderCustomDiff ? (
+                      renderCustomDiff(selectedVersion)
+                    ) : selectedVersion.diffSummary?.changes &&
+                      selectedVersion.diffSummary.changes.length > 0 ? (
+                      <div className="space-y-2">
+                        {selectedVersion.diffSummary.changes.map((ch, idx) => (
+                          <div
+                            key={`${ch.path}-${idx}`}
+                            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 px-3.5 py-2.5 flex items-start gap-3"
+                          >
+                            <div
+                              className={cn(
+                                'w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5',
+                                ch.type === 'added' &&
+                                  'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+                                ch.type === 'modified' &&
+                                  'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+                                ch.type === 'removed' &&
+                                  'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                              )}
+                            >
+                              {ch.type === 'added' ? (
+                                <Plus size={12} />
+                              ) : ch.type === 'removed' ? (
+                                <Minus size={12} />
+                              ) : (
+                                <Pencil size={11} />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-semibold text-zinc-900 dark:text-white font-mono break-all">
+                                {ch.path}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 break-all">
+                                {ch.type === 'added' && (
+                                  <span>Added {JSON.stringify(ch.after)}</span>
+                                )}
+                                {ch.type === 'removed' && (
+                                  <span>Removed {JSON.stringify(ch.before)}</span>
+                                )}
+                                {ch.type === 'modified' && (
+                                  <>
+                                    <span className="line-through text-rose-500/80 mr-1.5">
+                                      {JSON.stringify(ch.before)}
+                                    </span>
+                                    <span>→</span>
+                                    <span className="text-emerald-600 dark:text-emerald-400 ml-1.5">
+                                      {JSON.stringify(ch.after)}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-950/30 px-4 py-3 text-xs text-zinc-500">
+                        {selectedVersion.summary || 'Initial baseline snapshot.'}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Collapsible Technical Details (Snapshot JSON) */}
+                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setShowTechnicalDetails((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      {showTechnicalDetails ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      <FileCode size={13} />
+                      <span>Technical details (Snapshot JSON)</span>
+                    </button>
+
+                    {showTechnicalDetails && (
+                      <div className="mt-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] text-zinc-400">
+                            Immutable snapshot payload ({selectedVersion.versionTag})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyJson}
+                            className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {copiedJson ? (
+                              <Check size={12} className="text-emerald-500" />
+                            ) : (
+                              <Copy size={12} />
+                            )}
+                            <span>{copiedJson ? 'Copied' : 'Copy JSON'}</span>
+                          </button>
+                        </div>
+                        {loadingPayload ? (
+                          <div className="py-8 text-center text-xs text-zinc-400 flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800">
+                            <Loader2 size={14} className="animate-spin" />
+                            <span>Loading snapshot JSON...</span>
+                          </div>
+                        ) : (
+                          <pre className="p-4 rounded-xl bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-80">
+                            {JSON.stringify(fullPayloadMap[selectedVersion.id] ?? {}, null, 2)}
+                          </pre>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-xs text-zinc-400">
+                  Select a version to inspect release notes and changes.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </AuroraModal>
   );
 };

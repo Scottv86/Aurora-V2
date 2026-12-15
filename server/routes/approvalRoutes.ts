@@ -782,6 +782,7 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
       const staged: any[] = Array.isArray(wsSettings.stagedAiActions) ? wsSettings.stagedAiActions : [];
 
       const targetAction = staged.find(a => a.id === targetId);
+      let resumedAgentRun: any = undefined;
       if (targetAction && decision === 'APPROVE' && targetAction.targetRecordId && targetAction.patchData) {
         await db.record.update({
           where: { id: targetAction.targetRecordId },
@@ -789,9 +790,24 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
             data: targetAction.patchData
           }
         });
+      } else if (targetAction && decision === 'APPROVE' && targetAction.agentId && targetAction.prompt) {
+        try {
+          const { runAgentExecution } = await import('../services/agentRunnerService');
+          resumedAgentRun = await runAgentExecution({
+            db,
+            tenantId,
+            agentId: String(targetAction.agentId),
+            prompt: String(targetAction.prompt),
+            trigger: 'MANUAL',
+            userId: actorId,
+            approvedAction: true,
+          });
+        } catch (resumeErr: any) {
+          console.warn('[ApprovalsAPI] Could not auto-resume Agent Studio run:', resumeErr?.message);
+        }
       }
 
-      const updatedStaged = staged.map(a => a.id === targetId ? { ...a, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', decidedBy: actorEmail, notes } : a);
+      const updatedStaged = staged.map(a => a.id === targetId ? { ...a, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', decidedBy: actorEmail, notes, ...(resumedAgentRun ? { resumedRunId: resumedAgentRun.id } : {}) } : a);
       await db.tenant.update({
         where: { id: tenantId },
         data: {
@@ -801,7 +817,7 @@ router.post('/:id/decide', async (req: TenantRequest, res) => {
           }
         }
       });
-      resultPayload.aiAction = { id: targetId, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' };
+      resultPayload.aiAction = { id: targetId, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', ...(resumedAgentRun ? { resumedRunId: resumedAgentRun.id, agentResponse: resumedAgentRun.content } : {}) };
     }
 
     // Record immutable audit log

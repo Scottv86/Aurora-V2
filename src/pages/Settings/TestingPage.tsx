@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
 import { InContextBuilderModal } from '../../components/Builders/Common/InContextBuilderModal';
+import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
 import {
   BuilderLibraryGrid,
   BuilderLibraryCard,
@@ -157,6 +158,15 @@ export const TestingPage: React.FC = () => {
       return true;
     });
   }, [suites, search, filterTab]);
+
+  const testLifecycle = useStudioLifecycle({
+    studioType: 'test',
+    artifactId: isStudioOpen && selectedSuite?.id ? String(selectedSuite.id) : null,
+    artifactName: suiteDraftDetails.name || selectedSuite?.name || 'New Test Suite',
+    isDirty,
+    solutionId: selectedSuite?.solutionId || null,
+    getSnapshot: () => ({ ...(selectedSuite || {}), ...suiteDraftDetails }),
+  });
 
   return (
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
@@ -346,6 +356,7 @@ export const TestingPage: React.FC = () => {
         builderIcon={FlaskConical}
         backLabel="Back to Tests"
         builderContext={{ mode: 'global' }}
+        lifecycle={isStudioOpen ? testLifecycle : undefined}
         artifactDetails={{
           artifactType: 'Test Suite',
           name: suiteDraftDetails.name,

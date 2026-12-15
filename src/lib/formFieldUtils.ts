@@ -101,9 +101,32 @@ export interface FormContextBindings {
 export interface FormPostSubmitConfig {
   validationRulesetId?: string;
   pdfTemplateId?: string;
+  workflowId?: string;
+  connectorId?: string;
+  connectorActionId?: string;
   webhookUrl?: string;
   notifyEmails?: string;
+  sendConfirmationEmail?: boolean;
+  confirmationSubject?: string;
   triggerAutomation?: boolean;
+}
+
+export interface FormPublicAccessConfig {
+  enabled?: boolean;
+  enableCaptcha?: boolean;
+  rateLimitPerHour?: number;
+  themeMode?: 'light' | 'dark' | 'auto';
+  hideHeader?: boolean;
+  allowStatusTracking?: boolean;
+  allowPublicUploads?: boolean;
+}
+
+export interface FormDirectoryMappingConfig {
+  partyType?: 'PERSON' | 'ORGANISATION';
+  emailFieldId?: string;
+  nameFieldId?: string;
+  phoneFieldId?: string;
+  classifications?: string[];
 }
 
 export interface FormThemeConfig {
@@ -139,11 +162,14 @@ export interface FormSettingsConfig {
   redirectUrl?: string;
   requireLogin?: boolean;
   allowSaveDraft?: boolean;
-  // Review & Confirm Step (iApply / Enterprise Grant & Intake Flow)
+  brandId?: string;
+  layoutMode?: 'classic' | 'multistep' | 'conversational';
+  // Review & Confirm Step
   enableReviewStep?: boolean;
   reviewDeclarationText?: string;
-  // Directory Upsert
+  // People & Organisations Directory Upsert
   upsertDirectoryParty?: boolean;
+  directoryMapping?: FormDirectoryMappingConfig;
   // Workspace Create / Edit
   workspaceButtonLabel?: string;
   // Workspace Action Trigger
@@ -152,13 +178,14 @@ export interface FormSettingsConfig {
   actionButtonVariant?: 'primary' | 'secondary' | 'emerald' | 'amber' | 'rose';
   actionTargetMode?: 'create_record' | 'update_record';
   autoTransitionStatus?: string;
-  // Public Link
+  // Public Link & Access
   customerRefPrefix?: string;
   customerRefSuffix?: string;
   customerRefNextNumber?: number;
   rateLimitPerHour?: number;
   enableCaptcha?: boolean;
   routingTarget?: 'direct_module' | 'triage_inbox';
+  publicAccess?: FormPublicAccessConfig;
   // Context & Post-Submit & Payments & Governance
   contextBindings?: FormContextBindings;
   postSubmit?: FormPostSubmitConfig;

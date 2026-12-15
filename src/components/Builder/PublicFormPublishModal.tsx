@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../../config';
+import { useAuth } from '../../hooks/useAuth';
+import { usePlatform } from '../../hooks/usePlatform';
 import {
   X,
   Globe,
@@ -68,37 +71,136 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
   formId,
   formName = 'Standard Intake Form',
 }) => {
+  const { session } = useAuth();
+  const token = (session as any)?.access_token || (typeof window !== 'undefined' ? localStorage.getItem('aurora_token') : '') || '';
+  const { tenant } = usePlatform();
   const [activeTab, setActiveTab] = useState<PublishTab>('link');
   const [isPublicEnabled, setIsPublicEnabled] = useState(true);
   const [enableCaptcha, setEnableCaptcha] = useState(true);
-  const [rateLimitPerHour, setRateLimitPerHour] = useState(30);
+  const [rateLimitPerHour, setRateLimitPerHour] = useState(60);
   const [themeMode, setThemeMode] = useState<ThemeMode>('auto');
   const [hideHeader, setHideHeader] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [loadedFormRow, setLoadedFormRow] = useState<any>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedIframe, setCopiedIframe] = useState(false);
   const [copiedReact, setCopiedReact] = useState(false);
 
+  // Hydrate persisted publicAccess settings from backend when modal opens
+  useEffect(() => {
+    if (!isOpen || !formId || !tenant?.id) return;
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/api/forms/${encodeURIComponent(formId)}`, {
+      headers: {
+        'x-tenant-id': tenant.id,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setLoadedFormRow(data);
+        const pa = data.settings?.publicAccess || data.schema?.settings?.publicAccess || {};
+        setIsPublicEnabled(data.status === 'PUBLISHED' && pa.enabled !== false);
+        setEnableCaptcha(Boolean(pa.enableCaptcha));
+        setRateLimitPerHour(Number(pa.rateLimitPerHour) || 60);
+        setThemeMode((pa.themeMode as ThemeMode) || 'auto');
+        setHideHeader(Boolean(pa.hideHeader));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, formId, tenant?.id, token]);
+
+  const handleSavePublishSettings = async () => {
+    if (!formId || !tenant?.id) {
+      toast.error('Please save the form first before publishing.');
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const existingSchema =
+        loadedFormRow?.schema && typeof loadedFormRow.schema === 'object' ? loadedFormRow.schema : {};
+      const nextSchema = {
+        ...existingSchema,
+        usage: isPublicEnabled ? (existingSchema.usage === 'portal_site' ? 'portal_site' : 'public_link') : existingSchema.usage || 'workspace_create',
+        settings: {
+          ...(existingSchema.settings || {}),
+          publicAccess: {
+            ...((existingSchema.settings || {}).publicAccess || {}),
+            enabled: isPublicEnabled,
+            enableCaptcha,
+            rateLimitPerHour,
+            themeMode,
+            hideHeader,
+          },
+        },
+      };
+
+      const res = await fetch(`${API_BASE_URL}/api/forms/${encodeURIComponent(formId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          name: loadedFormRow?.name || formName,
+          status: isPublicEnabled ? 'PUBLISHED' : 'DRAFT',
+          schema: nextSchema,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to save publishing settings');
+      }
+      toast.success(isPublicEnabled ? 'Form published live!' : 'Public access disabled (saved as Draft).');
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save publishing settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.aurora.io';
-  const publicUrl = moduleId
-    ? `${origin}/portal?moduleId=${encodeURIComponent(moduleId)}${formId ? `&formId=${encodeURIComponent(formId)}` : ''}`
-    : `${origin}/public/forms/${encodeURIComponent(formId || 'default')}`;
+  const publicUrl = formId
+    ? `${origin}/public/forms/${encodeURIComponent(formId)}`
+    : `${origin}/portal?moduleId=${encodeURIComponent(moduleId || '')}`;
 
-  const iframeSnippet =
-    '<iframe\n  src="' +
+  const embedUrl =
     publicUrl +
-    (hideHeader ? (publicUrl.includes('?') ? '&' : '?') + 'minimal=true' : '') +
-    '"\n  width="100%"\n  height="720px"\n  frameBorder="0"\n  allow="camera; microphone; geolocation"\n  style={{ borderRadius: "16px", border: "1px solid rgba(0,0,0,0.1)" }}\n/>';
+    (hideHeader || themeMode !== 'auto'
+      ? (publicUrl.includes('?') ? '&' : '?') +
+        [hideHeader ? 'minimal=true' : '', themeMode !== 'auto' ? `theme=${themeMode}` : '']
+          .filter(Boolean)
+          .join('&')
+      : '');
 
-  const reactSnippet =
-    'import { AuroraPublicForm } from "@aurora/forms-react";\n\nexport default function ContactPage() {\n  return (\n    <AuroraPublicForm\n      moduleId="' +
-    moduleId +
-    '"' +
-    (formId ? '\n      formId="' + formId + '"' : '') +
-    '\n      theme="' +
-    themeMode +
-    '"' +
-    (hideHeader ? '\n      minimal={true}' : '') +
-    '\n      onSuccess={(submissionId) => console.log("Success:", submissionId)}\n    />\n  );\n}';
+  const iframeSnippet = `<iframe
+  src="${embedUrl}"
+  width="100%"
+  height="720"
+  frameborder="0"
+  loading="lazy"
+  allow="camera; microphone; geolocation"
+  style="border-radius: 16px; border: 1px solid rgba(0, 0, 0, 0.1); width: 100%;"
+></iframe>`;
+
+  const reactSnippet = `<!-- Aurora Dynamic Form Embed (HTML / Vanilla JS) -->
+<div id="aurora-form-${formId || 'embed'}"></div>
+<script>
+  (function () {
+    var iframe = document.createElement('iframe');
+    iframe.src = "${embedUrl}";
+    iframe.style.width = "100%";
+    iframe.style.minHeight = "720px";
+    iframe.style.border = "1px solid rgba(0,0,0,0.1)";
+    iframe.style.borderRadius = "16px";
+    document.getElementById("aurora-form-${formId || 'embed'}").appendChild(iframe);
+  })();
+</script>`;
 
   const handleCopy = (text: string, type: 'link' | 'iframe' | 'react') => {
     navigator.clipboard.writeText(text);
@@ -595,14 +697,12 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              toast.success('Public form publishing settings saved!');
-              onClose();
-            }}
-            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={savingSettings}
+            onClick={handleSavePublishSettings}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
           >
             <CheckCircle2 size={14} />
-            <span>Save &amp; Publish Live</span>
+            <span>{savingSettings ? 'Saving...' : 'Save & Publish Live'}</span>
           </button>
         </div>
       </div>

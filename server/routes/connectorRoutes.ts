@@ -7,6 +7,9 @@ import {
   sanitizeConnectorConfig,
   parseCurlCommand,
   parseOpenApiSpec,
+  TENANT_CONFIG_OVERRIDE_KEY,
+  extractTenantConfigOverride,
+  mergeConnectorEffectiveConfig,
 } from '../services/connectorExecutionService';
 
 const router = express.Router();
@@ -25,30 +28,46 @@ async function findAccessibleConnector(connectorId: string, tenantId: string) {
   return connector;
 }
 
-// GET all connectors (Registry + Tenant activations)
+// GET all connectors (Registry + Tenant activations, with official defaults & tenant overrides merged)
 router.get('/', async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
     const db = req.db!;
 
-    const registry = await globalPrisma.nexusConnector.findMany({
+    const rawRegistry = await globalPrisma.nexusConnector.findMany({
       where: {
         OR: [{ tenantId: null }, { tenantId }],
       },
       orderBy: { name: 'asc' },
     });
 
-    const active = await db.tenantConnector.findMany({
+    const rawActive = await db.tenantConnector.findMany({
       where: { tenantId },
       include: {
         connector: true,
-        secrets: {
-          select: {
-            secretKey: true,
-            updatedAt: true,
-          },
-        },
+        secrets: true,
       },
+    });
+
+    const overrideByConnectorId = new Map<string, any>();
+    const active = rawActive.map((ac: any) => {
+      const override = extractTenantConfigOverride(ac.secrets || []);
+      if (override) overrideByConnectorId.set(ac.connectorId, override);
+      return {
+        ...ac,
+        secrets: (ac.secrets || [])
+          .filter((s: any) => s.secretKey !== TENANT_CONFIG_OVERRIDE_KEY)
+          .map((s: any) => ({ secretKey: s.secretKey, updatedAt: s.updatedAt })),
+      };
+    });
+
+    const registry = rawRegistry.map((conn: any) => {
+      const merged = mergeConnectorEffectiveConfig(conn, overrideByConnectorId.get(conn.id));
+      return {
+        ...conn,
+        config: merged.config,
+        ioSchema: merged.ioSchema,
+      };
     });
 
     res.json({ registry, active });
@@ -485,7 +504,7 @@ router.post('/custom', requireTenantAdmin, async (req: TenantRequest, res) => {
   }
 });
 
-// UPDATE a custom connector (endpoint, auth, retryPolicy, actions, ioSchema, SemVer)
+// UPDATE a connector (custom connector directly, or tenant-isolated override for official connectors)
 router.put('/:id', requireTenantAdmin, async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
@@ -493,9 +512,9 @@ router.put('/:id', requireTenantAdmin, async (req: TenantRequest, res) => {
     const { id } = req.params;
     const { name, icon, category, ioSchema, config, edgeFunctionLogic } = req.body || {};
 
-    const existing = await globalPrisma.nexusConnector.findUnique({ where: { id } });
-    if (!existing || existing.tenantId !== tenantId || !existing.isCustom) {
-      return res.status(404).json({ error: 'Custom connector not found or cannot be edited.' });
+    const existing = await findAccessibleConnector(id, tenantId);
+    if (!existing) {
+      return res.status(404).json({ error: 'Connector not found.' });
     }
 
     if (edgeFunctionLogic || config?.edgeFunctionLogic) {
@@ -504,29 +523,82 @@ router.put('/:id', requireTenantAdmin, async (req: TenantRequest, res) => {
       });
     }
 
-    const mergedConfig = config !== undefined
-      ? sanitizeConnectorConfig({ ...(existing.config as any || {}), ...config })
-      : sanitizeConnectorConfig(existing.config);
+    // Tenant-owned custom connector: update NexusConnector directly
+    if (existing.isCustom && existing.tenantId === tenantId) {
+      const mergedConfig =
+        config !== undefined
+          ? sanitizeConnectorConfig({ ...((existing.config as any) || {}), ...config })
+          : sanitizeConnectorConfig(existing.config);
 
-    const updated = await globalPrisma.nexusConnector.update({
-      where: { id },
-      data: {
-        ...(name ? { name: String(name).trim() } : {}),
-        ...(icon ? { icon: String(icon) } : {}),
-        ...(category ? { category: String(category) } : {}),
-        ...(ioSchema !== undefined ? { ioSchema } : {}),
-        config: mergedConfig,
+      const updated = await globalPrisma.nexusConnector.update({
+        where: { id },
+        data: {
+          ...(name ? { name: String(name).trim() } : {}),
+          ...(icon ? { icon: String(icon) } : {}),
+          ...(category ? { category: String(category) } : {}),
+          ...(ioSchema !== undefined ? { ioSchema } : {}),
+          config: mergedConfig,
+        },
+      });
+
+      if (name) {
+        await db.tenantConnector.updateMany({
+          where: { tenantId, connectorId: id },
+          data: { displayName: String(name).trim() },
+        });
+      }
+
+      return res.json(updated);
+    }
+
+    // Global official connector: persist tenant-isolated config/schema override (never mutates global row)
+    const tenantConnector = await db.tenantConnector.upsert({
+      where: { tenantId_connectorId: { tenantId, connectorId: id } },
+      update: {},
+      create: {
+        tenantId,
+        connectorId: id,
+        isActive: false,
+        displayName: existing.name,
+      },
+      include: { secrets: true },
+    });
+
+    const prevOverride = extractTenantConfigOverride(tenantConnector.secrets || []) || {};
+    const nextOverride = {
+      config:
+        config !== undefined
+          ? sanitizeConnectorConfig({ ...(prevOverride.config || {}), ...config })
+          : prevOverride.config,
+      ioSchema:
+        ioSchema !== undefined
+          ? { ...(prevOverride.ioSchema || {}), ...ioSchema }
+          : prevOverride.ioSchema,
+    };
+
+    const encryptedOverride = encryptSecret(JSON.stringify(nextOverride));
+    await db.tenantConnectorSecret.upsert({
+      where: {
+        tenantConnectorId_secretKey: {
+          tenantConnectorId: tenantConnector.id,
+          secretKey: TENANT_CONFIG_OVERRIDE_KEY,
+        },
+      },
+      update: { secretValue: encryptedOverride.encryptedKey },
+      create: {
+        tenantConnectorId: tenantConnector.id,
+        secretKey: TENANT_CONFIG_OVERRIDE_KEY,
+        secretValue: encryptedOverride.encryptedKey,
       },
     });
 
-    if (name) {
-      await db.tenantConnector.updateMany({
-        where: { tenantId, connectorId: id },
-        data: { displayName: String(name).trim() },
-      });
-    }
-
-    res.json(updated);
+    const merged = mergeConnectorEffectiveConfig(existing, nextOverride);
+    res.json({
+      ...existing,
+      config: merged.config,
+      ioSchema: merged.ioSchema,
+      isTenantOverride: true,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

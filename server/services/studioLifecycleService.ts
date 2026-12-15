@@ -214,10 +214,11 @@ export function computeStructuralDiff(
   return { added, modified, removed, total: added + modified + removed, changes };
 }
 
-async function safeAuditLog(
+function safeAuditLog(
   db: PrismaClient,
   tenantId: string,
   action: string,
+  resourceId: string,
   resourceTitle: string,
   resourceKey: string,
   description: string,
@@ -228,18 +229,26 @@ async function safeAuditLog(
   try {
     const anyDb = db as any;
     if (!anyDb.auditLog) return;
-    await anyDb.auditLog.create({
-      data: {
-        tenantId,
-        action,
-        category: 'STUDIO_LIFECYCLE',
-        resourceTitle,
-        resourceKey,
-        description,
-        actorId: actorId || null,
-        actorName: actorName || 'System',
-        metadata: details || undefined,
-      },
+    // Fire-and-forget using exact AuditLog schema so deploy latency is never impacted
+    Promise.resolve(
+      anyDb.auditLog.create({
+        data: {
+          tenantId,
+          actorId: actorId || 'system',
+          action,
+          resourceId,
+          newValue: {
+            category: 'STUDIO_LIFECYCLE',
+            resourceTitle,
+            resourceKey,
+            description,
+            actorName: actorName || 'System',
+            ...(details && typeof details === 'object' ? details : {}),
+          },
+        },
+      })
+    ).catch((err: any) => {
+      console.warn('[StudioLifecycle] Non-blocking audit log warning:', err?.message || err);
     });
   } catch {
     // Non-blocking audit trail
@@ -274,33 +283,32 @@ export class StudioLifecycleService {
 
     for (const dep of due) {
       try {
-        await db.$transaction(async (tx) => {
-          await tx.studioArtifactVersion.updateMany({
-            where: {
-              tenantId,
-              studioType: dep.studioType,
-              artifactId: dep.artifactId,
-              environment: dep.environment,
-              status: 'DEPLOYED',
-            },
-            data: { status: 'SUPERSEDED' },
-          });
-
-          await tx.studioArtifactVersion.update({
-            where: { id: dep.versionId },
-            data: { status: 'DEPLOYED', deployedAt: now },
-          });
-
-          await tx.studioDeployment.update({
-            where: { id: dep.id },
-            data: { status: 'DEPLOYED', executedAt: now },
-          });
+        await db.studioArtifactVersion.updateMany({
+          where: {
+            tenantId,
+            studioType: dep.studioType,
+            artifactId: dep.artifactId,
+            environment: dep.environment,
+            status: 'DEPLOYED',
+          },
+          data: { status: 'SUPERSEDED' },
         });
 
-        await safeAuditLog(
+        await db.studioArtifactVersion.update({
+          where: { id: dep.versionId },
+          data: { status: 'DEPLOYED', deployedAt: now },
+        });
+
+        await db.studioDeployment.update({
+          where: { id: dep.id },
+          data: { status: 'DEPLOYED', executedAt: now },
+        });
+
+        safeAuditLog(
           db,
           tenantId,
           'STUDIO_SCHEDULED_DEPLOY_EXECUTED',
+          dep.artifactId,
           dep.artifactName,
           `${dep.studioType}:${dep.artifactId}`,
           `Scheduled deployment of ${dep.studioType} "${dep.artifactName}" (${dep.versionTag}) executed for ${dep.environment}.`,
@@ -537,10 +545,11 @@ export class StudioLifecycleService {
       },
     });
 
-    await safeAuditLog(
+    safeAuditLog(
       db,
       tenantId,
       'STUDIO_VERSION_CREATED',
+      params.artifactId,
       params.artifactName,
       `${params.studioType}:${params.artifactId}`,
       `Created snapshot ${versionTag} for ${params.studioType} "${params.artifactName}".`,
@@ -758,10 +767,11 @@ export class StudioLifecycleService {
         },
       });
 
-      await safeAuditLog(
+      safeAuditLog(
         db,
         tenantId,
         'STUDIO_DEPLOY_SCHEDULED',
+        params.artifactId,
         params.artifactName,
         `${params.studioType}:${params.artifactId}`,
         `Scheduled ${params.studioType} "${params.artifactName}" (${targetVersion.versionTag}) for ${scheduledDate.toISOString()}.`,
@@ -773,58 +783,89 @@ export class StudioLifecycleService {
     }
 
     const now = new Date();
-    const deployment = await db.$transaction(async (tx) => {
-      await tx.studioArtifactVersion.updateMany({
-        where: {
-          tenantId,
-          studioType: params.studioType,
-          artifactId: params.artifactId,
-          environment,
-          status: 'DEPLOYED',
-          id: { not: targetVersion!.id },
-        },
-        data: { status: 'SUPERSEDED' },
-      });
-
-      await tx.studioArtifactVersion.update({
-        where: { id: targetVersion!.id },
-        data: {
-          status: 'DEPLOYED',
-          environment,
-          deployedAt: now,
-          ...(params.releaseNotes?.trim() ? { releaseNotes: params.releaseNotes.trim() } : {}),
-        },
-      });
-
-      return tx.studioDeployment.create({
-        data: {
-          tenantId,
-          studioType: params.studioType,
-          artifactId: params.artifactId,
-          artifactName: params.artifactName || targetVersion!.artifactName,
-          versionId: targetVersion!.id,
-          versionTag: targetVersion!.versionTag,
-          previousVersionId: currentLive?.id || null,
-          environment,
-          status: 'DEPLOYED',
-          mode,
-          executedAt: now,
-          releaseNotes: params.releaseNotes?.trim() || targetVersion!.releaseNotes || null,
-          testGateStatus: testGates as any,
-          deployedById: params.deployedById || null,
-          deployedByName: params.deployedByName || 'Builder',
-        },
-      });
+    // Avoid nested db.$transaction on the RLS-extended Prisma client (which already wraps writes)
+    await db.studioArtifactVersion.updateMany({
+      where: {
+        tenantId,
+        studioType: params.studioType,
+        artifactId: params.artifactId,
+        environment,
+        status: 'DEPLOYED',
+        id: { not: targetVersion.id },
+      },
+      data: { status: 'SUPERSEDED' },
     });
 
-    const refreshedVersion = await db.studioArtifactVersion.findUnique({
+    const refreshedVersion = await db.studioArtifactVersion.update({
       where: { id: targetVersion.id },
+      data: {
+        status: 'DEPLOYED',
+        environment,
+        deployedAt: now,
+        ...(params.releaseNotes?.trim() ? { releaseNotes: params.releaseNotes.trim() } : {}),
+      },
     });
 
-    await safeAuditLog(
+    const deployment = await db.studioDeployment.create({
+      data: {
+        tenantId,
+        studioType: params.studioType,
+        artifactId: params.artifactId,
+        artifactName: params.artifactName || targetVersion.artifactName,
+        versionId: targetVersion.id,
+        versionTag: targetVersion.versionTag,
+        previousVersionId: currentLive?.id || null,
+        environment,
+        status: 'DEPLOYED',
+        mode,
+        executedAt: now,
+        releaseNotes: params.releaseNotes?.trim() || targetVersion.releaseNotes || null,
+        testGateStatus: testGates as any,
+        deployedById: params.deployedById || null,
+        deployedByName: params.deployedByName || 'Builder',
+      },
+    });
+
+    // Write back live Form definition when deploying or rolling back a Form Studio version
+    if (params.studioType === 'form' && targetVersion.payload && typeof targetVersion.payload === 'object') {
+      try {
+        const existingForm = await (db as any).form.findFirst({
+          where: { id: params.artifactId, tenantId },
+        });
+        if (existingForm) {
+          const payloadObj = targetVersion.payload as any;
+          const nextSchema =
+            payloadObj.schema && typeof payloadObj.schema === 'object'
+              ? payloadObj.schema
+              : payloadObj;
+          const nextModuleId =
+            payloadObj.moduleId !== undefined ? (payloadObj.moduleId || null) : existingForm.moduleId;
+          await (db as any).form.update({
+            where: { id: existingForm.id },
+            data: {
+              name: payloadObj.name || existingForm.name,
+              description: payloadObj.description !== undefined ? payloadObj.description : existingForm.description,
+              moduleId: nextModuleId,
+              schema: nextSchema,
+              status: 'PUBLISHED',
+              version: existingForm.version + 1,
+            },
+          });
+          if (nextModuleId) {
+            const { syncStandaloneToModuleConfig } = await import('./builderSyncService');
+            await syncStandaloneToModuleConfig(db as any, tenantId, nextModuleId);
+          }
+        }
+      } catch (wbErr: any) {
+        console.warn('[StudioLifecycle] Non-blocking form write-back warning:', wbErr?.message || wbErr);
+      }
+    }
+
+    safeAuditLog(
       db,
       tenantId,
       mode === 'ROLLBACK' ? 'STUDIO_ROLLBACK' : 'STUDIO_DEPLOYED',
+      params.artifactId,
       params.artifactName,
       `${params.studioType}:${params.artifactId}`,
       `${mode === 'ROLLBACK' ? 'Rolled back' : 'Deployed'} ${params.studioType} "${params.artifactName}" to ${targetVersion.versionTag} (${environment}).`,

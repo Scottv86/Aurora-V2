@@ -361,6 +361,57 @@ export class AutomationEngine {
         attempt++;
         try {
       switch (action.type) {
+        case 'AI_AGENT':
+        case 'INVOKE_AGENT': {
+          const agentId = action.config?.agentId;
+          if (!agentId) {
+            throw new Error(`${action.type} requires an agentId.`);
+          }
+          const { runAgentExecution } = await import('./agentRunnerService');
+          const triggerRec = context.trigger?.record || {};
+          const recFields = triggerRec?.data && typeof triggerRec.data === 'object'
+            ? { ...triggerRec.data, id: triggerRec.id, status: triggerRec.status }
+            : triggerRec;
+          const rawPrompt = String(
+            action.config?.promptTemplate ||
+            action.config?.prompt ||
+            `Review record ${triggerRec?.id || ''} and provide next actions.`
+          );
+          const resolvedPrompt = rawPrompt.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, path) => {
+            const clean = path.trim().replace(/^(trigger\.record\.|record\.)/, '');
+            const parts = clean.split('.');
+            let val: any = recFields;
+            for (const part of parts) {
+              if (val == null || part === '__proto__' || part === 'constructor' || part === 'prototype') {
+                val = undefined;
+                break;
+              }
+              val = val[part];
+            }
+            return val !== undefined && val !== null ? String(val) : '';
+          });
+          const agentRes = await runAgentExecution({
+            db: scopedDb,
+            tenantId,
+            agentId: String(agentId),
+            prompt: resolvedPrompt,
+            trigger: 'WORKFLOW',
+          });
+          output = {
+            agentId: agentRes.agentId,
+            runId: agentRes.id,
+            status: agentRes.status,
+            content: agentRes.content,
+            confidenceScore: agentRes.confidenceScore,
+            requiresApproval: agentRes.requiresApproval,
+            tokensUsed: agentRes.tokensUsed,
+            latencyMs: agentRes.latencyMs,
+          };
+          if (action.config?.outputVariable) {
+            (context as any)[action.config.outputVariable] = agentRes.content;
+          }
+          break;
+        }
         case 'CALL_CONNECTOR': {
           const connectorId = action.config?.connectorId;
           if (!connectorId) {

@@ -267,25 +267,52 @@ function normalizeAndWireResult(
         art.linkedModuleId = primaryCustomMod.id;
       }
       const targetMod = allModules.find((m) => m.id === art.linkedModuleId);
-      let rawFields = Array.isArray(content.fields)
-        ? content.fields
-        : Array.isArray(content.layout)
-        ? content.layout
-        : [];
-      if (rawFields.length === 0 && targetMod && targetMod.layout.length > 0) {
-        rawFields = targetMod.layout.slice(0, 6);
-      }
-      content.id = content.id || art.id;
-      content.name = content.name || art.name;
-      content.title = content.title || art.name;
-      content.fields = rawFields.map((f: any, idx: number) => ({
+      const targetModFieldIds = new Set((targetMod?.layout || []).map((f: any) => f.id));
+      const normalizePlacement = (f: any, idx: number) => ({
         ...f,
         id: f.id || `f_${idx + 1}`,
         label: f.label || f.name || `Field ${idx + 1}`,
         type: coerceAuroraFieldType(f.type),
-        width: f.width || (f.colSpan === 12 ? 'full' : 'half'),
-      }));
-      content.customFields = content.fields;
+        width:
+          f.width && ['full', 'half', 'two-thirds', 'one-third', 'one-quarter'].includes(f.width)
+            ? f.width
+            : f.colSpan === 12
+              ? 'full'
+              : 'half',
+      });
+
+      const hasSteps = Array.isArray(content.steps) && content.steps.length > 0;
+      if (hasSteps) {
+        content.steps = content.steps.map((st: any, sIdx: number) => ({
+          ...st,
+          id: st.id || `step_${sIdx + 1}`,
+          title: st.title || `Step ${sIdx + 1}`,
+          fields: Array.isArray(st.fields) ? st.fields.map(normalizePlacement) : [],
+        }));
+      }
+
+      let rawFields = Array.isArray(content.fields)
+        ? content.fields
+        : Array.isArray(content.layout)
+        ? content.layout
+        : hasSteps
+        ? content.steps.flatMap((s: any) => s.fields || [])
+        : [];
+      if (rawFields.length === 0 && targetMod && targetMod.layout.length > 0) {
+        rawFields = targetMod.layout.slice(0, 6);
+      }
+      const normalizedFields = rawFields.map(normalizePlacement);
+
+      content.id = content.id || art.id;
+      content.name = content.name || art.name;
+      content.title = content.title || art.name;
+      content.usage = content.usage || 'public_link';
+      content.isMultistep = content.isMultistep !== undefined ? Boolean(content.isMultistep) : hasSteps && content.steps.length > 1;
+      content.fields = normalizedFields;
+      // Only include non-module fields in customFields so module-bound fields remain cleanly linked
+      content.customFields = Array.isArray(content.customFields)
+        ? content.customFields
+        : normalizedFields.filter((f: any) => !targetModFieldIds.has(f.id));
       art.content = content;
     }
 
