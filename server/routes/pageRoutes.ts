@@ -473,16 +473,70 @@ router.delete('/:id', authorize('manage:pages'), requireApiScope('write:pages'),
 
     await db.module.delete({ where: { id: page.id } });
 
-    // Clear homePageId if this page was the home page
+    // Clear homePageId and prune stale navigation items referencing this page
     const tenant = await globalPrisma.tenant.findUnique({ where: { id: tenantId } });
     if (tenant) {
       const ws = (tenant.workspaceSettings as any) || {};
+      const tenantUpdate: Record<string, any> = {};
+
       if (ws.homePageId === page.id) {
         const updatedSettings = { ...ws };
         delete updatedSettings.homePageId;
+        tenantUpdate.workspaceSettings = updatedSettings;
+      }
+
+      const pageSlug = slugify(page.name);
+      const pagePath = `/workspace/pages/${pageSlug}`;
+      const pruneItems = (items: any[]): { next: any[]; changed: boolean } => {
+        if (!Array.isArray(items)) return { next: items, changed: false };
+        let changed = false;
+        const next: any[] = [];
+        for (const item of items) {
+          const to = String(item?.to || item?.path || '');
+          const isMatch =
+            item?.pageId === page.id ||
+            item?.moduleId === page.id ||
+            to === pagePath ||
+            to === `/workspace/pages/${page.id}`;
+          if (isMatch) {
+            changed = true;
+            continue;
+          }
+          if (Array.isArray(item?.children)) {
+            const childRes = pruneItems(item.children);
+            if (childRes.changed) changed = true;
+            next.push({ ...item, children: childRes.next });
+          } else {
+            next.push(item);
+          }
+        }
+        return { next, changed };
+      };
+
+      const menuCfg = tenant.menuConfig ? JSON.parse(JSON.stringify(tenant.menuConfig)) : null;
+      if (menuCfg) {
+        let menuChanged = false;
+        const sections: any[] | undefined = menuCfg.sections || menuCfg.default?.sections;
+        if (Array.isArray(sections)) {
+          for (const sec of sections) {
+            if (Array.isArray(sec?.items)) {
+              const res = pruneItems(sec.items);
+              if (res.changed) {
+                sec.items = res.next;
+                menuChanged = true;
+              }
+            }
+          }
+        }
+        if (menuChanged) {
+          tenantUpdate.menuConfig = menuCfg;
+        }
+      }
+
+      if (Object.keys(tenantUpdate).length > 0) {
         await globalPrisma.tenant.update({
           where: { id: tenantId },
-          data: { workspaceSettings: updatedSettings },
+          data: tenantUpdate,
         });
       }
     }

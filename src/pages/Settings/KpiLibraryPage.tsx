@@ -23,8 +23,13 @@ import { TrashService } from '../../services/trashService';
 import { cn } from '../../lib/utils';
 
 export const KpiLibraryPage: React.FC = () => {
-  const { tenant, currentUser } = usePlatform() as any;
+  const { tenant, currentUser, isSuperAdmin, currentRoleId } = usePlatform() as any;
   const tenantId = tenant?.id || '';
+
+  const canManageMetrics = useMemo(() => {
+    const role = String(currentRoleId || currentUser?.role || '').toLowerCase();
+    return Boolean(isSuperAdmin) || ['admin', 'superadmin', 'super_admin', 'tenant_admin', 'owner', ''].includes(role);
+  }, [isSuperAdmin, currentRoleId, currentUser?.role]);
 
   // Top-level Library View: Metrics Dictionary vs Executive Scorecards
   const [viewMode, setViewMode] = useState<'metrics' | 'scorecards'>('metrics');
@@ -340,22 +345,28 @@ export const KpiLibraryPage: React.FC = () => {
               </button>
             </div>
 
-            {viewMode === 'metrics' ? (
-              <Button
-                onClick={() => { setSelectedKpi(null); setIsBuilderOpen(true); }}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
-              >
-                <Plus size={15} />
-                <span>Create Metric</span>
-              </Button>
+            {canManageMetrics ? (
+              viewMode === 'metrics' ? (
+                <Button
+                  onClick={() => { setSelectedKpi(null); setIsBuilderOpen(true); }}
+                  className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>Create Metric</span>
+                </Button>
+              ) : (
+                <Button
+                  onClick={() => setEditingScorecard({ name: '', description: '', items: [] })}
+                  className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>New Scorecard</span>
+                </Button>
+              )
             ) : (
-              <Button
-                onClick={() => setEditingScorecard({ name: '', description: '', items: [] })}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
-              >
-                <Plus size={15} />
-                <span>New Scorecard</span>
-              </Button>
+              <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+                View Only
+              </span>
             )}
           </div>
         }
@@ -506,7 +517,11 @@ export const KpiLibraryPage: React.FC = () => {
                       title={kpi.name}
                       subtitle={kpi.ownerName ? `${kpi.category} · ${kpi.ownerName}` : kpi.category || kpi.format}
                       description={kpi.description || 'No description provided.'}
-                      onClick={() => { setSelectedKpi(kpi); setIsBuilderOpen(true); }}
+                      onClick={() => {
+                        if (!canManageMetrics) return;
+                        setSelectedKpi(kpi);
+                        setIsBuilderOpen(true);
+                      }}
                       badge={
                         <div className="flex items-center gap-1">
                           {kpi.certified && (
@@ -547,30 +562,34 @@ export const KpiLibraryPage: React.FC = () => {
                           >
                             <Share2 size={13} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); setSelectedKpi(kpi); setIsBuilderOpen(true); }}
-                            title="Edit Metric"
-                            className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleClone(kpi); }}
-                            title="Duplicate Metric"
-                            className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                          >
-                            <Copy size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleOpenDelete(kpi); }}
-                            title="Delete Metric"
-                            className="p-1 rounded-md text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                          {canManageMetrics && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setSelectedKpi(kpi); setIsBuilderOpen(true); }}
+                                title="Edit Metric"
+                                className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleClone(kpi); }}
+                                title="Duplicate Metric"
+                                className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleOpenDelete(kpi); }}
+                                title="Delete Metric"
+                                className="p-1 rounded-md text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </>
+                          )}
                         </>
                       }
                       meta={
@@ -633,28 +652,32 @@ export const KpiLibraryPage: React.FC = () => {
                         >
                           <MonitorPlay size={13} /> Wallboard
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => setDigestScorecard(sc)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 cursor-pointer"
-                          title="Schedule recurring email digest"
-                        >
-                          <Mail size={13} /> Schedule Digest
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingScorecard(sc)}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteScorecard(sc.id)}
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {canManageMetrics && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setDigestScorecard(sc)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 cursor-pointer"
+                              title="Schedule recurring email digest"
+                            >
+                              <Mail size={13} /> Schedule Digest
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingScorecard(sc)}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteScorecard(sc.id)}
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 

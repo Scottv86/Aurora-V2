@@ -3,6 +3,7 @@ import { TenantRequest, requireTenantAdmin } from '../middleware/tenantMiddlewar
 import { globalPrisma } from '../lib/prisma';
 import {
   compileVisualQueryToSql,
+  executeConnectorQuery,
   executeSavedQuery,
   getSavedQueryDependencies,
   invalidateQueryCache,
@@ -92,6 +93,38 @@ router.delete('/snippets/:snippetId', requireTenantAdmin, async (req: TenantRequ
   } catch (err: any) {
     console.error('[SavedQueriesAPI] DELETE /snippets/:snippetId Error:', err);
     res.status(500).json({ error: 'Failed to delete SQL snippet.' });
+  }
+});
+
+// POST /api/saved-queries/test-connector - Test an unsaved external connector query
+router.post('/test-connector', requireTenantAdmin, async (req: TenantRequest, res: Response) => {
+  try {
+    const tenantId = req.tenantId!;
+    const { connectorId, connectorEndpoint, parameters, maxRows } = req.body || {};
+    if (!connectorId) {
+      return res.status(400).json({ error: 'A connectorId is required to test a connector query.' });
+    }
+    const result = await executeConnectorQuery({
+      tenantId,
+      connectorId: String(connectorId),
+      connectorEndpoint: String(connectorEndpoint || ''),
+      runtimeParams: parameters && typeof parameters === 'object' ? parameters : {},
+      maxRows: typeof maxRows === 'number' ? Math.min(Math.max(maxRows, 1), 1000) : 1000,
+    });
+    res.json({
+      success: true,
+      rows: result.rows,
+      results: result.rows,
+      rowCount: result.rowCount,
+      truncated: result.truncated,
+      durationMs: result.durationMs,
+      advisories: result.advisories,
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err.message || 'Failed to test connector query.',
+    });
   }
 });
 

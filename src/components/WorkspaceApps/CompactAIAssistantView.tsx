@@ -1324,6 +1324,31 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                           </div>
                         );
                       })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const queryProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_query_changes' && s?.result?.proposed && s?.result?.sql
+                        );
+                        if (!queryProposalStep) return null;
+                        const prop = queryProposalStep.result;
+                        const paramCount = Array.isArray(prop.parameters) ? prop.parameters.length : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed SQL update'}
+                              {paramCount > 0 ? ` · ${paramCount} ${paramCount === 1 ? 'param' : 'params'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:apply_query_changes', { detail: prop }));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Apply to Queries Studio
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

@@ -66,7 +66,7 @@ export async function executeRuleOutcomeActions(params: {
   let routedQueueId: string | undefined;
 
   for (const rule of rules || []) {
-    if (!rule || !rule.isActive || rule.status === 'DRAFT' || rule.status === 'ARCHIVED') continue;
+    if (!rule || !rule.isActive || rule.status === 'DRAFT' || rule.status === 'PAUSED' || rule.status === 'ARCHIVED') continue;
     const hasActions =
       (Array.isArray(rule.onPassActions) && rule.onPassActions.length > 0) ||
       (Array.isArray(rule.onFailActions) && rule.onFailActions.length > 0) ||

@@ -502,13 +502,53 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     return modules?.find((m: any) => m.id === targetModuleId) || null;
   }, [activeQueue, targetModuleIds, modules]);
 
-  // Fetch records across all target modules
+  // Fetch records: use server-side GET /api/queues/:id/items for live persisted queues (scales past 100 records/module),
+  // with automatic fallback to multi-module fetchRecords for draft/unsaved studio previews.
+  const isPersistedLiveQueue = Boolean(
+    !readOnly &&
+      activeQueue?.id &&
+      activeQueue.id !== 'temp-preview-queue' &&
+      activeQueue.id !== 'custom-queue'
+  );
+
   const { data: rawRecords = [], isLoading: recordsQueryLoading } = useQuery<any[]>({
-    queryKey: ['queue-renderer-records', tenant?.id, targetModuleIds.sort().join(','), session?.access_token],
+    queryKey: [
+      'queue-renderer-records',
+      tenant?.id,
+      isPersistedLiveQueue ? `server:${activeQueue?.id}` : targetModuleIds.slice().sort().join(','),
+      session?.access_token,
+    ],
     queryFn: async () => {
       if (!tenant?.id || targetModuleIds.length === 0) return [];
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      
+
+      if (isPersistedLiveQueue && activeQueue?.id) {
+        try {
+          const res = await fetch(
+            `${API_BASE_URL}/api/queues/${encodeURIComponent(activeQueue.id)}/items?limit=200`,
+            {
+              headers: {
+                'x-tenant-id': tenant.id,
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+            }
+          );
+          if (res.ok) {
+            const payload = await res.json();
+            if (Array.isArray(payload?.items)) {
+              return payload.items.map((r: any) => ({
+                ...r,
+                moduleId: r.moduleId || targetModuleIds[0],
+                moduleName: getRecordModuleName(r.moduleId || targetModuleIds[0]),
+                moduleIcon: getRecordModuleIcon(r.moduleId || targetModuleIds[0]),
+              }));
+            }
+          }
+        } catch {
+          // Fall back to client-side module fetch if server endpoint unavailable
+        }
+      }
+
       const promises = targetModuleIds.map(async (mId) => {
         try {
           const res = await fetchRecords(mId, tenant.id, token, 1, 100);
@@ -1066,6 +1106,79 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     return [...systemFields, ...Array.from(customFieldsMap.values())];
   }, [targetModuleIds, activeQueue, modules, members]);
 
+  const renderSlaBadge = (record: any) => {
+    const sla = record?._sla;
+    if (!sla || sla.slaStatus === 'none') return null;
+    const rem = Number(sla.slaRemainingMinutes ?? 0);
+    const fmtMins = (m: number) => {
+      const abs = Math.abs(m);
+      if (abs >= 60) return `${Math.round(abs / 60)}h`;
+      return `${abs}m`;
+    };
+    if (sla.slaStatus === 'completed') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+          <LucideIcons.CheckCircle2 size={10} /> Met
+        </span>
+      );
+    }
+    if (sla.slaStatus === 'breached') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30">
+          <LucideIcons.AlertTriangle size={10} /> Overdue {fmtMins(rem)}
+        </span>
+      );
+    }
+    if (sla.slaStatus === 'at_risk') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30">
+          <LucideIcons.Clock size={10} /> {fmtMins(rem)} left
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/20">
+        <LucideIcons.Clock size={10} /> {fmtMins(rem)} left
+      </span>
+    );
+  };
+
+  const configuredCardFields: string[] = useMemo(() => {
+    const cf = activeQueue?.queueConfig?.listSettings?.cardFields;
+    return Array.isArray(cf) ? cf : [];
+  }, [activeQueue?.queueConfig?.listSettings?.cardFields]);
+
+  const renderExtraCardFields = (rec: any) => {
+    const extras = configuredCardFields.filter(
+      (f) => !['id', 'title', 'status', 'priority', 'assigneeId', 'createdAt'].includes(f)
+    );
+    if (extras.length === 0) return null;
+    return (
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {extras.slice(0, 4).map((fieldId) => {
+          const rawVal = getFieldValue(rec, fieldId) ?? rec[fieldId] ?? rec.data?.[fieldId];
+          if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+          const displayVal =
+            fieldId === 'moduleId'
+              ? getRecordModuleName(rec)
+              : fieldId === 'updatedAt'
+                ? new Date(rawVal).toLocaleDateString()
+                : String(rawVal);
+          return (
+            <span
+              key={fieldId}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800/70 text-[10px] text-zinc-600 dark:text-zinc-300 max-w-[160px] truncate"
+              title={`${columnLabel(fieldId)}: ${displayVal}`}
+            >
+              <span className="text-zinc-400">{columnLabel(fieldId)}:</span>
+              <span className="font-medium truncate">{displayVal}</span>
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
   const tableColumns: Column<any>[] = useMemo(() => {
     const cols: Column<any>[] = columnsToRender.map((colId: string) => ({
       header: columnLabel(colId),
@@ -1075,6 +1188,15 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
       filterKey: colId,
       className: densityClass
     }));
+
+    if (Number(activeQueue?.queueConfig?.slaMinutes) > 0) {
+      cols.push({
+        header: 'SLA',
+        accessor: (record: any) => renderSlaBadge(record) || <span className="text-zinc-400 text-xs">—</span>,
+        sortable: false,
+        className: densityClass,
+      });
+    }
 
     if (!readOnly) {
       cols.push({
@@ -1187,7 +1309,7 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
     }
 
     return cols;
-  }, [columnsToRender, members, platformUser, readOnly, densityClass]);
+  }, [columnsToRender, members, platformUser, readOnly, densityClass, activeQueue?.queueConfig?.slaMinutes]);
 
   // Layout & Detail Presentation State
   const configuredListLayout = activeQueue?.queueConfig?.listLayout || 'table';
@@ -1986,6 +2108,9 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                         {recTitle}
                       </h4>
 
+                      {renderSlaBadge(rec) && <div className="pt-0.5">{renderSlaBadge(rec)}</div>}
+                      {renderExtraCardFields(rec)}
+
                       <div className="flex items-center justify-between pt-1 border-t border-zinc-100 dark:border-zinc-800/60 text-[10px] text-zinc-400">
                         {assignedMember ? (
                           <div className="flex items-center gap-1.5">
@@ -2149,11 +2274,15 @@ export const QueueRenderer: React.FC<QueueRendererProps> = ({
                     {recTitle}
                   </h4>
 
-                  {rec.moduleName && (
-                    <span className="inline-block text-[10px] font-medium text-zinc-400 bg-zinc-100 dark:bg-zinc-800/60 px-2 py-0.5 rounded-md">
-                      {rec.moduleName}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {rec.moduleName && (
+                      <span className="inline-block text-[10px] font-medium text-zinc-400 bg-zinc-100 dark:bg-zinc-800/60 px-2 py-0.5 rounded-md">
+                        {rec.moduleName}
+                      </span>
+                    )}
+                    {renderSlaBadge(rec)}
+                  </div>
+                  {renderExtraCardFields(rec)}
                 </div>
 
                 <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">

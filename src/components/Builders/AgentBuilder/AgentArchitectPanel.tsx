@@ -721,13 +721,34 @@ export const AgentArchitectPanel: React.FC<AgentArchitectPanelProps> = ({
                 </div>
 
                 {channels.inboxAutoReply?.enabled && (
-                  <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs">
-                    <span className="text-zinc-600 dark:text-zinc-400">
-                      Auto-send replies only when confidence is at least:
-                    </span>
-                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                      {Math.round((channels.inboxAutoReply.autoSendAboveConfidence ?? 0.92) * 100)}%
-                    </span>
+                  <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-600 dark:text-zinc-400">
+                        Auto-send replies only when confidence is at least:
+                      </span>
+                      <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                        {Math.round((channels.inboxAutoReply.autoSendAboveConfidence ?? 0.92) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.5"
+                      max="0.99"
+                      step="0.01"
+                      value={channels.inboxAutoReply.autoSendAboveConfidence ?? 0.92}
+                      onChange={(e) =>
+                        onChange({
+                          channels: {
+                            ...channels,
+                            inboxAutoReply: {
+                              ...channels.inboxAutoReply,
+                              autoSendAboveConfidence: parseFloat(e.target.value),
+                            },
+                          },
+                        })
+                      }
+                      className="w-full accent-indigo-600"
+                    />
                   </div>
                 )}
               </section>

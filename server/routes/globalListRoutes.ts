@@ -866,56 +866,72 @@ router.post('/:id/items/:itemId/restore', requireTenantAdmin, async (req: Tenant
   }
 });
 
-// POST /api/global-lists/:id/sync-connector — Sync external connector rows into a List while locking synced columns & preserving local custom columns
-router.post('/:id/sync-connector', requireTenantAdmin, async (req: TenantRequest, res: Response) => {
+export async function executeGlobalListConnectorSync(params: {
+  listId: string;
+  tenantId: string;
+  overrideConfig?: Record<string, any>;
+  rows?: Record<string, any>[];
+  db?: any;
+}) {
+  await ensurePhase2ColumnsOnce();
+  const { listId: id, tenantId, overrideConfig = {}, rows: directRows, db = globalPrisma } = params;
+
+  const list = await globalPrisma.globalList.findFirst({ where: { id, tenantId } });
+  if (!list) {
+    const err: any = new Error('List not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const existingConfig = normalizeConfig(list.config, list);
+  const syncCfg = {
+    ...(existingConfig.connectorSync || {}),
+    ...overrideConfig,
+  };
+
+  if (!syncCfg.tenantConnectorId && !syncCfg.endpointUrl && !Array.isArray(directRows)) {
+    const err: any = new Error('Please select a Connector or provide a source endpoint URL first.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let connectorName = syncCfg.connectorName || 'External Connector';
+  let targetUrl = typeof syncCfg.endpointUrl === 'string' ? syncCfg.endpointUrl.trim() : '';
+
+  if (syncCfg.tenantConnectorId) {
+    const tc = await globalPrisma.tenantConnector.findFirst({
+      where: { id: syncCfg.tenantConnectorId, tenantId },
+      include: { connector: true },
+    });
+    if (!tc) {
+      const err: any = new Error('Selected tenant connector not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    connectorName = tc.displayName || tc.connector?.name || connectorName;
+    if (!targetUrl && tc.connector?.edgeFunctionUrl) {
+      targetUrl = tc.connector.edgeFunctionUrl;
+    }
+  }
+
+  let sourceRows: Record<string, any>[] = [];
   try {
-    await ensurePhase2ColumnsOnce();
-    const tenantId = req.tenantId;
-    const { id } = req.params;
-    if (!tenantId) return res.status(400).json({ error: 'Tenant context is required' });
-    if (!isValidUuid(id)) return res.status(400).json({ error: 'Invalid list ID' });
-
-    const list = await globalPrisma.globalList.findFirst({ where: { id, tenantId } });
-    if (!list) return res.status(404).json({ error: 'List not found' });
-
-    const existingConfig = normalizeConfig(list.config, list);
-    const syncCfg = {
-      ...(existingConfig.connectorSync || {}),
-      ...(req.body || {}),
-    };
-
-    if (!syncCfg.tenantConnectorId && !syncCfg.endpointUrl && !Array.isArray(req.body?.rows)) {
-      return res.status(400).json({ error: 'Please select a Connector or provide a source endpoint URL first.' });
-    }
-
-    let connectorName = syncCfg.connectorName || 'External Connector';
-    let targetUrl = typeof syncCfg.endpointUrl === 'string' ? syncCfg.endpointUrl.trim() : '';
-
-    if (syncCfg.tenantConnectorId) {
-      const tc = await globalPrisma.tenantConnector.findFirst({
-        where: { id: syncCfg.tenantConnectorId, tenantId },
-        include: { connector: true },
-      });
-      if (!tc) return res.status(404).json({ error: 'Selected tenant connector not found' });
-      connectorName = tc.displayName || tc.connector?.name || connectorName;
-      if (!targetUrl && tc.connector?.edgeFunctionUrl) {
-        targetUrl = tc.connector.edgeFunctionUrl;
-      }
-    }
-
-    let sourceRows: Record<string, any>[] = [];
-    if (Array.isArray(req.body?.rows)) {
-      sourceRows = req.body.rows.filter((r: any) => r && typeof r === 'object');
+    if (Array.isArray(directRows)) {
+      sourceRows = directRows.filter((r: any) => r && typeof r === 'object');
     } else if (targetUrl) {
       // SSRF guard: only allow public https:// (or http://) URLs, block loopback/private hosts
       let parsed: URL;
       try {
         parsed = new URL(targetUrl);
       } catch {
-        return res.status(400).json({ error: 'Invalid source endpoint URL.' });
+        const err: any = new Error('Invalid source endpoint URL.');
+        err.statusCode = 400;
+        throw err;
       }
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        return res.status(400).json({ error: 'Only https:// or http:// source URLs are allowed.' });
+        const err: any = new Error('Only https:// or http:// source URLs are allowed.');
+        err.statusCode = 400;
+        throw err;
       }
       const host = parsed.hostname.toLowerCase();
       if (
@@ -927,7 +943,9 @@ router.post('/:id/sync-connector', requireTenantAdmin, async (req: TenantRequest
         host.startsWith('169.254.') ||
         /^172\.(1[6-9]|2\d|3[01])\./.test(host)
       ) {
-        return res.status(400).json({ error: 'Private or localhost URLs are blocked for security.' });
+        const err: any = new Error('Private or localhost URLs are blocked for security.');
+        err.statusCode = 400;
+        throw err;
       }
 
       const fetchRes = await fetch(parsed.toString(), {
@@ -967,159 +985,200 @@ router.post('/:id/sync-connector', requireTenantAdmin, async (req: TenantRequest
         }
       }
     } else {
-      return res.status(400).json({ error: 'Provide a source JSON/CSV endpoint URL on this connector sync configuration.' });
+      const err: any = new Error('Provide a source JSON/CSV endpoint URL on this connector sync configuration.');
+      err.statusCode = 400;
+      throw err;
     }
 
     if (sourceRows.length === 0) {
-      return res.status(400).json({ error: 'No rows were returned by the source endpoint.' });
+      const err: any = new Error('No rows were returned by the source endpoint.');
+      err.statusCode = 400;
+      throw err;
+    }
+  } catch (fetchErr: any) {
+    // Persist error status on the list's connectorSync metadata so admins see it in Lists Studio
+    const errConfig = {
+      ...existingConfig,
+      connectorSync: {
+        ...syncCfg,
+        connectorName,
+        endpointUrl: targetUrl || syncCfg.endpointUrl,
+        lastSyncedAt: new Date().toISOString(),
+        lastSyncStatus: 'error',
+        lastSyncMessage: fetchErr?.message || 'Connector sync failed',
+      },
+    };
+    await globalPrisma.globalList.update({
+      where: { id_tenantId: { id, tenantId } },
+      data: { config: errConfig },
+    }).catch(() => {});
+    throw fetchErr;
+  }
+
+  // Build / merge synced columns (locked) while preserving all existing local custom columns
+  const existingCols: any[] = Array.isArray(list.columns) ? (list.columns as any[]) : [];
+  const customCols = existingCols.filter((c) => !c.is_synced && (c.is_custom || String(c.id || '').startsWith('col_')));
+  const sampleKeys = Object.keys(sourceRows[0]).slice(0, 20);
+  const keyField = syncCfg.externalIdField && sampleKeys.includes(syncCfg.externalIdField)
+    ? syncCfg.externalIdField
+    : sampleKeys[0];
+
+  const syncedCols = sampleKeys.map((k) => {
+    const existingMatch = existingCols.find((c) => c.id === k || c.name.toLowerCase() === k.toLowerCase());
+    return {
+      id: existingMatch?.id || k,
+      name: existingMatch?.name || k.replace(/[_-]+/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+      type: existingMatch?.type || (typeof sourceRows[0][k] === 'number' ? 'number' : typeof sourceRows[0][k] === 'boolean' ? 'boolean' : 'text'),
+      required: k === keyField,
+      unique: k === keyField,
+      is_locked: true,
+      is_synced: true,
+    };
+  });
+  const mergedCols = [...syncedCols, ...customCols.filter((cc) => !syncedCols.some((sc) => sc.id === cc.id))];
+  const now = new Date();
+  const actor = `Connector: ${connectorName}`;
+
+  const stats = await globalPrisma.$transaction(async (tx) => {
+    const currentLive = await tx.globalListItem.findMany({
+      where: { listId: id, tenantId, isActive: true, OR: [{ validTo: null }, { validTo: { gt: now } }] },
+    });
+    const existingByKey = new Map<string, any>();
+    for (const row of currentLive) {
+      const kVal = (row.data as any)?.[keyField];
+      if (kVal !== undefined && kVal !== null && String(kVal).trim() !== '') {
+        existingByKey.set(String(kVal).trim(), row);
+      }
     }
 
-    // Build / merge synced columns (locked) while preserving all existing local custom columns
-    const existingCols: any[] = Array.isArray(list.columns) ? (list.columns as any[]) : [];
-    const customCols = existingCols.filter((c) => !c.is_synced && (c.is_custom || String(c.id || '').startsWith('col_')));
-    const sampleKeys = Object.keys(sourceRows[0]).slice(0, 20);
-    const keyField = syncCfg.externalIdField && sampleKeys.includes(syncCfg.externalIdField)
-      ? syncCfg.externalIdField
-      : sampleKeys[0];
+    const seenIds = new Set<string>();
+    let created = 0;
+    let updated = 0;
 
-    const syncedCols = sampleKeys.map((k) => {
-      const existingMatch = existingCols.find((c) => c.id === k || c.name.toLowerCase() === k.toLowerCase());
-      return {
-        id: existingMatch?.id || k,
-        name: existingMatch?.name || k.replace(/[_-]+/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
-        type: existingMatch?.type || (typeof sourceRows[0][k] === 'number' ? 'number' : typeof sourceRows[0][k] === 'boolean' ? 'boolean' : 'text'),
-        required: k === keyField,
-        unique: k === keyField,
-        is_locked: true,
-        is_synced: true,
-      };
-    });
-    const mergedCols = [...syncedCols, ...customCols.filter((cc) => !syncedCols.some((sc) => sc.id === cc.id))];
-    const now = new Date();
-    const actor = `Connector: ${connectorName}`;
+    for (let idx = 0; idx < sourceRows.length; idx++) {
+      const src = sourceRows[idx];
+      const kVal = String(src[keyField] ?? '').trim();
+      const existing = kVal ? existingByKey.get(kVal) : undefined;
 
-    const stats = await globalPrisma.$transaction(async (tx) => {
-      const currentLive = await tx.globalListItem.findMany({
-        where: { listId: id, tenantId, isActive: true, OR: [{ validTo: null }, { validTo: { gt: now } }] },
+      // Map synced keys cleanly while preserving existing custom column values!
+      const nextData: Record<string, any> = existing?.data ? { ...(existing.data as any) } : {};
+      syncedCols.forEach((sc, sIdx) => {
+        nextData[sc.id] = src[sampleKeys[sIdx]];
       });
-      const existingByKey = new Map<string, any>();
-      for (const row of currentLive) {
-        const kVal = (row.data as any)?.[keyField];
-        if (kVal !== undefined && kVal !== null && String(kVal).trim() !== '') {
-          existingByKey.set(String(kVal).trim(), row);
-        }
-      }
 
-      const seenIds = new Set<string>();
-      let created = 0;
-      let updated = 0;
-
-      for (let idx = 0; idx < sourceRows.length; idx++) {
-        const src = sourceRows[idx];
-        const kVal = String(src[keyField] ?? '').trim();
-        const existing = kVal ? existingByKey.get(kVal) : undefined;
-
-        // Map synced keys cleanly while preserving existing custom column values!
-        const nextData: Record<string, any> = existing?.data ? { ...(existing.data as any) } : {};
-        syncedCols.forEach((sc, sIdx) => {
-          nextData[sc.id] = src[sampleKeys[sIdx]];
+      if (!existing) {
+        const newId = crypto.randomUUID();
+        await tx.globalListItem.create({
+          data: {
+            id: newId,
+            lineageId: newId,
+            listId: id,
+            tenantId,
+            data: nextData,
+            sortOrder: idx,
+            isActive: true,
+            isSystemRow: false,
+            validFrom: now,
+            changedBy: actor,
+            changeNote: `Synced from ${connectorName}`,
+          },
         });
-
-        if (!existing) {
-          const newId = crypto.randomUUID();
+        created++;
+      } else {
+        seenIds.add(existing.id);
+        if (stableJsonStringify(existing.data) !== stableJsonStringify(nextData)) {
+          await tx.globalListItem.update({
+            where: { id: existing.id },
+            data: { isActive: false, validTo: now, changedBy: actor },
+          });
           await tx.globalListItem.create({
             data: {
-              id: newId,
-              lineageId: newId,
               listId: id,
               tenantId,
+              lineageId: existing.lineageId || existing.id,
               data: nextData,
               sortOrder: idx,
               isActive: true,
-              isSystemRow: false,
+              isSystemRow: existing.isSystemRow,
               validFrom: now,
               changedBy: actor,
-              changeNote: `Synced from ${connectorName}`,
+              changeNote: `Updated by ${connectorName} sync`,
             },
           });
-          created++;
-        } else {
-          seenIds.add(existing.id);
-          if (stableJsonStringify(existing.data) !== stableJsonStringify(nextData)) {
-            await tx.globalListItem.update({
-              where: { id: existing.id },
-              data: { isActive: false, validTo: now, changedBy: actor },
-            });
-            await tx.globalListItem.create({
-              data: {
-                listId: id,
-                tenantId,
-                lineageId: existing.lineageId || existing.id,
-                data: nextData,
-                sortOrder: idx,
-                isActive: true,
-                isSystemRow: existing.isSystemRow,
-                validFrom: now,
-                changedBy: actor,
-                changeNote: `Updated by ${connectorName} sync`,
-              },
-            });
-            updated++;
-          }
+          updated++;
         }
       }
+    }
 
-      const staleIds = currentLive.filter((r) => !seenIds.has(r.id) && !r.isSystemRow).map((r) => r.id);
-      if (staleIds.length > 0) {
-        await tx.globalListItem.updateMany({
-          where: { id: { in: staleIds }, listId: id, tenantId, isActive: true },
-          data: { isActive: false, validTo: now, changedBy: actor, changeNote: `Removed in ${connectorName} sync` },
-        });
-      }
-
-      const nextConfig = {
-        ...existingConfig,
-        connectorSync: {
-          ...syncCfg,
-          enabled: true,
-          connectorName,
-          endpointUrl: targetUrl || syncCfg.endpointUrl,
-          externalIdField: keyField,
-          lastSyncedAt: now.toISOString(),
-          lastSyncStatus: 'success',
-          lastSyncMessage: `Synced ${sourceRows.length} rows (${created} added, ${updated} updated, ${staleIds.length} retired)`,
-          syncedColumnIds: syncedCols.map((c) => c.id),
-        },
-      };
-
-      await tx.globalList.update({
-        where: { id_tenantId: { id, tenantId } },
-        data: { columns: mergedCols, config: nextConfig },
+    const staleIds = currentLive.filter((r) => !seenIds.has(r.id) && !r.isSystemRow).map((r) => r.id);
+    if (staleIds.length > 0) {
+      await tx.globalListItem.updateMany({
+        where: { id: { in: staleIds }, listId: id, tenantId, isActive: true },
+        data: { isActive: false, validTo: now, changedBy: actor, changeNote: `Removed in ${connectorName} sync` },
       });
+    }
 
-      return { total: sourceRows.length, created, updated, retired: staleIds.length, nextConfig };
-    });
-
-    // Fire LIST_CONNECTOR_SYNCED automation trigger
-    AutomationEngine.handleListEvent(
-      {
-        type: 'LIST_CONNECTOR_SYNCED',
-        tenantId,
-        listId: id,
-        listName: list.name,
-        metadata: { connectorName, ...stats },
+    const nextConfig = {
+      ...existingConfig,
+      connectorSync: {
+        ...syncCfg,
+        enabled: true,
+        connectorName,
+        endpointUrl: targetUrl || syncCfg.endpointUrl,
+        externalIdField: keyField,
+        lastSyncedAt: now.toISOString(),
+        lastSyncStatus: 'success',
+        lastSyncMessage: `Synced ${sourceRows.length} rows (${created} added, ${updated} updated, ${staleIds.length} retired)`,
+        syncedColumnIds: syncedCols.map((c) => c.id),
       },
-      req.db || globalPrisma
-    ).catch(() => {});
+    };
 
-    res.json({
-      success: true,
-      message: stats.nextConfig.connectorSync.lastSyncMessage,
-      ...stats,
+    await tx.globalList.update({
+      where: { id_tenantId: { id, tenantId } },
+      data: { columns: mergedCols, config: nextConfig },
     });
+
+    return { total: sourceRows.length, created, updated, retired: staleIds.length, nextConfig };
+  });
+
+  // Fire LIST_CONNECTOR_SYNCED automation trigger
+  AutomationEngine.handleListEvent(
+    {
+      type: 'LIST_CONNECTOR_SYNCED',
+      tenantId,
+      listId: id,
+      listName: list.name,
+      metadata: { connectorName, ...stats },
+    },
+    db
+  ).catch(() => {});
+
+  return {
+    success: true,
+    message: stats.nextConfig.connectorSync.lastSyncMessage,
+    ...stats,
+  };
+}
+
+// POST /api/global-lists/:id/sync-connector — Sync external connector rows into a List while locking synced columns & preserving local custom columns
+router.post('/:id/sync-connector', requireTenantAdmin, async (req: TenantRequest, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const { id } = req.params;
+    if (!tenantId) return res.status(400).json({ error: 'Tenant context is required' });
+    if (!isValidUuid(id)) return res.status(400).json({ error: 'Invalid list ID' });
+
+    const result = await executeGlobalListConnectorSync({
+      listId: id,
+      tenantId,
+      overrideConfig: req.body || {},
+      rows: Array.isArray(req.body?.rows) ? req.body.rows : undefined,
+      db: req.db || globalPrisma,
+    });
+    res.json(result);
   } catch (err: any) {
     console.error('[GlobalListRoutes] sync-connector error:', err);
-    res.status(500).json({ error: err.message || 'Connector sync failed' });
+    res.status(err.statusCode || 500).json({ error: err.message || 'Connector sync failed' });
   }
 });
 

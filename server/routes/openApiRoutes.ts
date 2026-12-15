@@ -622,6 +622,9 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/saved-queries/compile-visual': {
         post: { summary: 'Compile Visual Query Config to Preview SQL', tags: ['Analytics & Search'], responses: okResp },
       },
+      '/api/saved-queries/test-connector': {
+        post: { summary: 'Test Unsaved External Connector Query', tags: ['Analytics & Search'], responses: okResp },
+      },
 
       // Builders, Portals & Branding
       '/api/sites': {

@@ -85,6 +85,41 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedIframe, setCopiedIframe] = useState(false);
   const [copiedReact, setCopiedReact] = useState(false);
+  const [prefillEmail, setPrefillEmail] = useState('');
+  const [mintingPrefill, setMintingPrefill] = useState(false);
+  const [mintedPrefillUrl, setMintedPrefillUrl] = useState<string | null>(null);
+
+  const handleMintPrefillLink = async () => {
+    if (!formId || !tenant?.id) {
+      toast.error('Please save the form first.');
+      return;
+    }
+    setMintingPrefill(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/forms/${encodeURIComponent(formId)}/prefill-token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenant.id,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          prefillData: prefillEmail.trim() ? { email: prefillEmail.trim() } : {},
+          ttlSeconds: 7 * 24 * 60 * 60,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to generate prefill link');
+      const data = await res.json();
+      const fullUrl = `${origin}${data.publicPath}`;
+      setMintedPrefillUrl(fullUrl);
+      navigator.clipboard.writeText(fullUrl).catch(() => {});
+      toast.success('Signed 7-day prefill link copied to clipboard!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not generate prefill link');
+    } finally {
+      setMintingPrefill(false);
+    }
+  };
 
   // Hydrate persisted publicAccess settings from backend when modal opens
   useEffect(() => {
@@ -462,6 +497,40 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
                   ariaLabel="Toggle public access"
                 />
               </div>
+
+              {/* Signed Prefill Link Generator */}
+              <div className="p-5 bg-zinc-50/70 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-3">
+                <div>
+                  <h4 className="text-xs font-semibold text-zinc-900 dark:text-white">
+                    Create Signed Prefill Link (7-Day Expiry)
+                  </h4>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Generate a tamper-proof prefilled link to send to a specific contact or customer.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="email"
+                    value={prefillEmail}
+                    onChange={(e) => setPrefillEmail(e.target.value)}
+                    placeholder="Optional recipient email to prefill (e.g. jane@example.com)"
+                    className="flex-1 h-9 px-3 rounded-xl text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={mintingPrefill || !formId}
+                    onClick={handleMintPrefillLink}
+                    className="h-9 px-3.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white transition-colors shrink-0 cursor-pointer"
+                  >
+                    {mintingPrefill ? 'Creating...' : 'Create & Copy'}
+                  </button>
+                </div>
+                {mintedPrefillUrl && (
+                  <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 truncate bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 rounded-lg px-3 py-1.5">
+                    {mintedPrefillUrl}
+                  </div>
+                )}
+              </div>
             </>
           )}
 
@@ -472,7 +541,7 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
                   Embed in Website or App
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Drop the responsive HTML iframe onto any web page or use our React SDK component.
+                  Drop the responsive HTML iframe onto any web page or use the JavaScript embed snippet.
                 </p>
               </div>
 

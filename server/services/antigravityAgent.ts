@@ -304,6 +304,34 @@ const agentTools = [
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
+        name: "propose_query_changes",
+        description: "When the user is in Queries Studio (activeEntity.domain === 'query') and asks to write, fix, optimize, or add parameters to a SQL query, call this tool to stage a structured proposal with a one-click Apply button directly in Queries Studio. Always use PostgreSQL read-only SELECT/WITH syntax and colon :param_name parameters.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Short plain-English summary of what the proposed SQL change does." },
+            sql: { type: Type.STRING, description: "Complete, formatted PostgreSQL read-only SELECT or WITH query using :param_name parameter syntax." },
+            name: { type: Type.STRING, description: "Optional updated query name." },
+            description: { type: Type.STRING, description: "Optional plain-English query description." },
+            parameters: {
+              type: Type.ARRAY,
+              description: "Optional list of query parameters referenced as :name in the SQL.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  label: { type: Type.STRING },
+                  type: { type: Type.STRING, description: "string|number|boolean|date|date_range|user_id|module_record" },
+                  defaultValue: { type: Type.STRING }
+                },
+                required: ["name", "label", "type"]
+              }
+            }
+          },
+          required: ["summary", "sql"]
+        }
+      },
+      {
         name: "propose_list_changes",
         description: "When the user is in Lists Studio and asks to add columns, generate rows, or update rows in the open list, call this tool to stage a structured proposal with a one-click Apply button directly in Lists Studio.",
         parameters: {
@@ -514,6 +542,25 @@ const agentTools = [
             }
           },
           required: ["moduleId", "action"]
+        }
+      },
+      {
+        name: "manage_form",
+        description: "Create or modify an Aurora Form Studio form (add/update/remove fields or steps, update layoutMode, appearance/Brand Kit, People & Organisations mapping, publicAccess/anti-spam, governance, or postSubmit settings).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            formId: { type: Type.STRING, description: "Target Form ID (omit when action is CREATE)." },
+            action: { type: Type.STRING, description: "Action: CREATE, UPDATE_SETTINGS, ADD_FIELD, UPDATE_FIELD, REMOVE_FIELD, ADD_STEP, or REMOVE_STEP." },
+            name: { type: Type.STRING, description: "Form name (for CREATE or rename)." },
+            description: { type: Type.STRING, description: "Form description." },
+            moduleId: { type: Type.STRING, description: "Optional bound Module ID." },
+            usage: { type: Type.STRING, description: "Usage mode: workspace_create, workspace_edit, action_trigger, public_link, or portal_site." },
+            fieldConfig: { type: Type.OBJECT, description: "Field definition/placement: { id?, label, type, required?, width?, placeholder?, options?, validation?, stepId? }." },
+            stepConfig: { type: Type.OBJECT, description: "Wizard step definition: { id?, title, subtitle?, fields? }." },
+            settingsPatch: { type: Type.OBJECT, description: "Partial FormSettingsConfig to merge (layoutMode, brandId, theme, allowSaveDraft, upsertDirectoryParty, directoryMapping, publicAccess, governance, postSubmit)." }
+          },
+          required: ["action"]
         }
       },
       {
@@ -1228,7 +1275,7 @@ SYSTEM DATABASE SCHEMAS (PHYSICAL TABLES Whitelisted for "execute_read_only_quer
   - audit_logs (id, tenant_id, action, entity_type, entity_id, user_id, metadata, created_at)
   - permission_groups (id, tenant_id, name, description, parent_group_id)
   - member_permission_groups (id, tenant_id, member_id, permission_group_id)
-  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_CONNECTOR_SYNCED).
+  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_REPLACEMENT_ACTIVATED, LIST_CONNECTOR_SYNCED).
   - global_list_items (id, list_id, tenant_id, lineage_id, data, sort_order, is_active, is_system_row, valid_from, valid_to, changed_by, change_note) — JSONB row data keyed by column id; SCD Type 2 + Effective Dated. IMPORTANT: Active rows have is_active = true AND valid_from <= NOW() AND (valid_to IS NULL OR valid_to > NOW()); Scheduled rows have is_active = true AND valid_from > NOW(); Retired/history rows have is_active = false OR valid_to <= NOW(). Always report active, scheduled, and version-history counts separately. When in list_studio and asked to add/generate/edit rows or columns, call propose_list_changes so the user gets a one-click Apply button.
 
 ENTITY RELATIONSHIPS & JOIN PATHS:
@@ -1260,7 +1307,7 @@ CORE GUIDELINES:
    - Agent Studio: configures workforce AI members (Agent model).
    - Org Graph: workforce TenantMember, Team, Position structures.
    - Validation Builder: validation criteria in Module.config.validations.
-   - Query Explorer & Schema Builder: SQL data queries and schema charts.
+   - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
    - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.
@@ -1403,6 +1450,7 @@ CORE GUIDELINES:
           'manage_module_interface',
           'manage_module_validation',
           'manage_module_workflow',
+          'manage_form',
           'manage_page_widget',
           'manage_document_template',
           'manage_org_graph',
@@ -1619,6 +1667,16 @@ export const executeAgentTool = async (
               addColumns: Array.isArray(args?.addColumns) ? args.addColumns : [],
               addRows: Array.isArray(args?.addRows) ? args.addRows : [],
               updateRows: Array.isArray(args?.updateRows) ? args.updateRows : [],
+            };
+          }
+          else if (name === 'propose_query_changes') {
+            toolResult = {
+              proposed: true,
+              summary: String(args?.summary || 'Updated SQL query'),
+              sql: String(args?.sql || '').trim(),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              parameters: Array.isArray(args?.parameters) ? args.parameters : undefined,
             };
           }
           else if (name === 'get_workspace_schema') {
@@ -2304,6 +2362,112 @@ export const executeAgentTool = async (
               result = { success: true, module: updatedModule };
             }
           }
+          else if (name === 'manage_form') {
+            const { formId, action, name: formName, description, moduleId, usage, fieldConfig, stepConfig, settingsPatch } = args;
+            if (action === 'CREATE') {
+              const resolvedModuleId = moduleId || null;
+              const created = await db.form.create({
+                data: {
+                  tenantId,
+                  name: formName || 'Untitled Form',
+                  description: description || '',
+                  moduleId: resolvedModuleId,
+                  isGlobal: !resolvedModuleId,
+                  status: 'PUBLISHED',
+                  version: 1,
+                  schema: {
+                    usage: usage || 'public_link',
+                    isMultistep: Boolean(stepConfig),
+                    fields: fieldConfig ? [fieldConfig] : [],
+                    steps: stepConfig ? [{ id: stepConfig.id || 'step_1', title: stepConfig.title || 'Step 1', fields: stepConfig.fields || [] }] : [{ id: 'step_1', title: 'Step 1', fields: [] }],
+                    customFields: fieldConfig ? [fieldConfig] : [],
+                    settings: settingsPatch || { submitLabel: 'Submit', allowSaveDraft: true },
+                  },
+                },
+              });
+              if (resolvedModuleId) {
+                const { syncStandaloneToModuleConfig } = await import('./builderSyncService');
+                await syncStandaloneToModuleConfig(db, tenantId, resolvedModuleId).catch(() => {});
+              }
+              result = { success: true, formId: created.id, name: created.name, message: `Created form "${created.name}".` };
+            } else {
+              const targetForm = await db.form.findFirst({ where: { id: String(formId || ''), tenantId } });
+              if (!targetForm) {
+                result = { error: `Form '${formId}' not found.` };
+              } else {
+                const sc: any = targetForm.schema && typeof targetForm.schema === 'object' ? { ...(targetForm.schema as any) } : {};
+                let fields: any[] = Array.isArray(sc.fields) ? [...sc.fields] : [];
+                let customFields: any[] = Array.isArray(sc.customFields) ? [...sc.customFields] : [];
+                let steps: any[] = Array.isArray(sc.steps) && sc.steps.length > 0 ? [...sc.steps] : [{ id: 'step_1', title: 'Step 1', fields: [...fields] }];
+                let settings: any = sc.settings && typeof sc.settings === 'object' ? { ...sc.settings } : {};
+
+                if (action === 'ADD_FIELD' && fieldConfig) {
+                  const newField = {
+                    id: fieldConfig.id || `cf_${fieldConfig.type || 'text'}_${Date.now().toString(36)}`,
+                    label: fieldConfig.label || 'New Field',
+                    type: fieldConfig.type || 'text',
+                    required: Boolean(fieldConfig.required),
+                    width: fieldConfig.width || 'full',
+                    ...fieldConfig,
+                  };
+                  fields.push(newField);
+                  customFields.push(newField);
+                  const targetStepIdx = fieldConfig.stepId ? steps.findIndex((s) => s.id === fieldConfig.stepId) : 0;
+                  const idx = targetStepIdx >= 0 ? targetStepIdx : 0;
+                  steps[idx] = { ...steps[idx], fields: [...(steps[idx].fields || []), newField] };
+                } else if (action === 'UPDATE_FIELD' && fieldConfig?.id) {
+                  fields = fields.map((f) => (f.id === fieldConfig.id ? { ...f, ...fieldConfig } : f));
+                  customFields = customFields.map((f) => (f.id === fieldConfig.id ? { ...f, ...fieldConfig } : f));
+                  steps = steps.map((s) => ({
+                    ...s,
+                    fields: (s.fields || []).map((f: any) => (f.id === fieldConfig.id ? { ...f, ...fieldConfig } : f)),
+                  }));
+                } else if (action === 'REMOVE_FIELD' && fieldConfig?.id) {
+                  fields = fields.filter((f) => f.id !== fieldConfig.id);
+                  customFields = customFields.filter((f) => f.id !== fieldConfig.id);
+                  steps = steps.map((s) => ({
+                    ...s,
+                    fields: (s.fields || []).filter((f: any) => f.id !== fieldConfig.id),
+                  }));
+                } else if (action === 'ADD_STEP' && stepConfig) {
+                  steps.push({
+                    id: stepConfig.id || `step_${Date.now().toString(36)}`,
+                    title: stepConfig.title || `Step ${steps.length + 1}`,
+                    subtitle: stepConfig.subtitle || '',
+                    fields: Array.isArray(stepConfig.fields) ? stepConfig.fields : [],
+                  });
+                  sc.isMultistep = true;
+                } else if (action === 'REMOVE_STEP' && stepConfig?.id && steps.length > 1) {
+                  steps = steps.filter((s) => s.id !== stepConfig.id);
+                  fields = steps.flatMap((s) => s.fields || []);
+                } else if (action === 'UPDATE_SETTINGS' && settingsPatch) {
+                  settings = { ...settings, ...settingsPatch };
+                }
+
+                const updated = await db.form.update({
+                  where: { id: targetForm.id },
+                  data: {
+                    name: formName || targetForm.name,
+                    description: description !== undefined ? description : targetForm.description,
+                    version: targetForm.version + 1,
+                    schema: {
+                      ...sc,
+                      ...(usage ? { usage } : {}),
+                      fields,
+                      customFields,
+                      steps,
+                      settings,
+                    },
+                  },
+                });
+                if (updated.moduleId) {
+                  const { syncStandaloneToModuleConfig } = await import('./builderSyncService');
+                  await syncStandaloneToModuleConfig(db, tenantId, updated.moduleId).catch(() => {});
+                }
+                result = { success: true, formId: updated.id, version: updated.version, message: `Updated form "${updated.name}" (${action}).` };
+              }
+            }
+          }
           else if (name === 'manage_module_tab') {
             const { moduleId, action, tabId, tabConfig } = args;
             const targetModule = await db.module.findFirst({
@@ -2521,6 +2685,18 @@ export const executeAgentTool = async (
               const updatedModule = await db.module.update({
                 where: { id: pageId },
                 data: { config: { ...config, widgets } }
+              });
+              emitTenantUpdate(tenantId, 'page_updated', {
+                id: pageId,
+                name: updatedModule.name,
+                widgets,
+                config: updatedModule.config,
+              });
+              emitTenantUpdate(tenantId, 'module_updated', {
+                id: pageId,
+                name: updatedModule.name,
+                type: 'PAGE',
+                config: updatedModule.config,
               });
               result = { success: true, widgetCount: widgets.length, module: updatedModule };
             }
@@ -3507,7 +3683,7 @@ SYSTEM DATABASE SCHEMAS (PHYSICAL TABLES Whitelisted for "execute_read_only_quer
   - audit_logs (id, tenant_id, action, entity_type, entity_id, user_id, metadata, created_at)
   - permission_groups (id, tenant_id, name, description, parent_group_id)
   - member_permission_groups (id, tenant_id, member_id, permission_group_id)
-  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_CONNECTOR_SYNCED).
+  - global_lists (id, tenant_id, name, description, columns, config, is_system) — config holds governanceMode ('standard'|'append_only'|'locked'), allowRetireSystemRows, displayColumnId, subtitleColumnId, defaultItemId, parentListId, and connectorSync ({ enabled, tenantConnectorId, connectorName, endpointUrl, externalIdField, schedule: 'manual'|'hourly'|'daily'|'weekly', lastSyncedAt, lastSyncStatus, lastSyncMessage }). Columns support 17 types including linked_list (with linked_list_id, linked_display_column_id) and is_synced/is_locked flags. List events also fire Automations (LIST_ROW_CREATED, LIST_ROW_UPDATED, LIST_ROW_RETIRED, LIST_REPLACEMENT_SCHEDULED, LIST_REPLACEMENT_ACTIVATED, LIST_CONNECTOR_SYNCED).
   - global_list_items (id, list_id, tenant_id, lineage_id, data, sort_order, is_active, is_system_row, valid_from, valid_to, changed_by, change_note) — JSONB row data keyed by column id; SCD Type 2 + Effective Dated. IMPORTANT: Active rows have is_active = true AND valid_from <= NOW() AND (valid_to IS NULL OR valid_to > NOW()); Scheduled rows have is_active = true AND valid_from > NOW(); Retired/history rows have is_active = false OR valid_to <= NOW(). Always report active, scheduled, and version-history counts separately. When in list_studio and asked to add/generate/edit rows or columns, call propose_list_changes so the user gets a one-click Apply button.
 
 ENTITY RELATIONSHIPS & JOIN PATHS:
@@ -3539,7 +3715,7 @@ CORE GUIDELINES:
    - Agent Studio: configures workforce AI members (Agent model).
    - Org Graph: workforce TenantMember, Team, Position structures.
    - Validation Builder: validation criteria in Module.config.validations.
-   - Query Explorer & Schema Builder: SQL data queries and schema charts.
+   - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
    - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.
@@ -3624,6 +3800,7 @@ CORE GUIDELINES:
           'manage_module_interface',
           'manage_module_validation',
           'manage_module_workflow',
+          'manage_form',
           'manage_page_widget',
           'manage_document_template',
           'manage_org_graph',

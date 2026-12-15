@@ -601,6 +601,63 @@ export const GlobalListsSettings: React.FC<GlobalListsSettingsProps> = ({
     }
   };
 
+  // Resolve human-readable labels for linked_list columns (used by Row Inspector & CSV Export)
+  const [linkedListRowsCache, setLinkedListRowsCache] = useState<
+    Record<string, { defaultColId?: string; rowsById: Record<string, Record<string, any>> }>
+  >({});
+
+  const linkedListIdsKey = useMemo(() => {
+    const ids = Array.from(
+      new Set(
+        localColumns
+          .filter((c) => c.type === 'linked_list' && c.linked_list_id)
+          .map((c) => c.linked_list_id as string)
+      )
+    ).sort();
+    return ids.join(',');
+  }, [localColumns]);
+
+  useEffect(() => {
+    if (!linkedListIdsKey || !tenant?.id) return;
+    const ids = linkedListIdsKey.split(',').filter(Boolean);
+    const missingIds = ids.filter((id) => !linkedListRowsCache[id]);
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-tenant-id': tenant.id };
+        if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+        const updates: Record<string, { defaultColId?: string; rowsById: Record<string, Record<string, any>> }> = {};
+        await Promise.all(
+          missingIds.map(async (targetId) => {
+            const res = await fetch(`${API_BASE_URL}/api/global-lists/${targetId}`, { headers });
+            if (!res.ok) return;
+            const json = await res.json();
+            const targetList = json.list || json;
+            const targetItems: any[] = Array.isArray(json.items) ? json.items : [];
+            const defaultColId = targetList?.config?.displayColumnId || targetList?.columns?.[0]?.id;
+            const rowsById: Record<string, Record<string, any>> = {};
+            for (const item of targetItems) {
+              if (item?.id && item?.data) {
+                rowsById[item.id] = item.data;
+              }
+            }
+            updates[targetId] = { defaultColId, rowsById };
+          })
+        );
+        if (!cancelled && Object.keys(updates).length > 0) {
+          setLinkedListRowsCache((prev) => ({ ...prev, ...updates }));
+        }
+      } catch {
+        // Non-blocking: fallback renders raw ID if target list cannot be fetched
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [linkedListIdsKey, tenant?.id]);
+
   const effectiveGovernanceMode: ListGovernanceMode =
     localConfig.governanceMode || (activeList?.is_system ? 'append_only' : 'standard');
   const isListLocked = effectiveGovernanceMode === 'locked';
@@ -1686,6 +1743,21 @@ export const GlobalListsSettings: React.FC<GlobalListsSettingsProps> = ({
       if (!value) return '-';
       const member = members.find((m: any) => m.id === value || m.email === value);
       return member ? `${member.firstName || ''} ${member.familyName || ''}`.trim() || member.email : String(value);
+    }
+    if (column.type === 'linked_list') {
+      if (!value) return '-';
+      const targetId = column.linked_list_id;
+      const cacheEntry = targetId ? linkedListRowsCache[targetId] : undefined;
+      const linkedData = cacheEntry?.rowsById?.[String(value)];
+      if (linkedData) {
+        const displayCol = column.linked_display_column_id || cacheEntry?.defaultColId;
+        if (displayCol && linkedData[displayCol] !== undefined && linkedData[displayCol] !== null && String(linkedData[displayCol]).trim() !== '') {
+          return String(linkedData[displayCol]);
+        }
+        const firstVal = Object.values(linkedData).find((v) => v !== null && v !== undefined && String(v).trim() !== '');
+        if (firstVal !== undefined) return String(firstVal);
+      }
+      return String(value);
     }
     if (value === undefined || value === null) return '';
     if (column.type === 'boolean') return value ? 'Yes' : 'No';

@@ -457,18 +457,6 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
               <span className="hidden 2xl:inline">AI</span>
             </button>
 
-            {!draftMode && isExistingPersistedId && (
-              <button
-                type="button"
-                onClick={handleOpenPublishModal}
-                className="h-8 flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                title="Publish a new version"
-              >
-                <Rocket size={13} className="text-indigo-500" />
-                <span className="hidden md:inline">Publish</span>
-              </button>
-            )}
-
             <BuilderSaveButton
               onClick={() => handleSaveWorkflow()}
               isSaving={saving}

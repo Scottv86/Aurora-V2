@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './useAuth';
 import { usePlatform } from './usePlatform';
 import { BrandKitService, type BrandKit, type AIPaletteSuggestion } from '../services/brandKitService';
+import { getSharedSocket } from '../lib/socketClient';
 import { toast } from 'sonner';
 
 export function useBrandKits() {
@@ -38,6 +39,26 @@ export function useBrandKits() {
   useEffect(() => {
     fetchBrandKits();
   }, [fetchBrandKits]);
+
+  // Real-time cross-tab / cross-user brand sync
+  useEffect(() => {
+    if (authLoading) return;
+    const effectiveToken = session?.access_token || (typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_token') || undefined : undefined);
+    const effectiveTenantId = tenant?.id || (typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_tenant_id') || undefined : undefined);
+    if (!effectiveToken || !effectiveTenantId) return;
+
+    const socket = getSharedSocket(effectiveToken, effectiveTenantId);
+    if (!socket) return;
+
+    const handleBrandUpdated = () => {
+      fetchBrandKits(true);
+    };
+
+    socket.on('brand_updated', handleBrandUpdated);
+    return () => {
+      socket.off('brand_updated', handleBrandUpdated);
+    };
+  }, [session?.access_token, tenant?.id, authLoading, fetchBrandKits]);
 
   const defaultBrandKit = useMemo(() => {
     return brandKits.find(b => b.isDefault) || brandKits[0] || null;

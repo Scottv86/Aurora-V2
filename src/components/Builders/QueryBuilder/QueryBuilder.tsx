@@ -635,6 +635,20 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
           },
           body: JSON.stringify({ parameters: testParamValues, skipCache: true }),
         });
+      } else if (connectorId) {
+        res = await fetch(`${API_BASE_URL}/api/saved-queries/test-connector`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${activeToken}`,
+            'x-tenant-id': tenantId,
+          },
+          body: JSON.stringify({
+            connectorId,
+            connectorEndpoint,
+            parameters: testParamValues,
+          }),
+        });
       } else {
         res = await fetch(`${API_BASE_URL}/api/query-explorer/query`, {
           method: 'POST',
@@ -732,7 +746,45 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [sqlQuery, testParamValues, parameters, connectorId]);
+  }, [sqlQuery, testParamValues, parameters, connectorId, connectorEndpoint]);
+
+  // Listen for 1-click "Apply to Queries Studio" events from the unified AI Copilot
+  useEffect(() => {
+    const handleApplyAiProposal = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail || {};
+      if (detail.sql && typeof detail.sql === 'string') {
+        setQueryMode('sql');
+        setSqlQuery(detail.sql);
+      }
+      if (detail.name && typeof detail.name === 'string') {
+        setName(detail.name);
+      }
+      if (detail.description && typeof detail.description === 'string') {
+        setDescription(detail.description);
+      }
+      if (Array.isArray(detail.parameters)) {
+        const normalized: QueryParameter[] = detail.parameters.map((p: any, idx: number) => ({
+          id: p.id || `param_${Date.now()}_${idx}`,
+          name: String(p.name || `param_${idx + 1}`).replace(/[^a-zA-Z0-9_]/g, ''),
+          label: String(p.label || p.name || `Parameter ${idx + 1}`),
+          type: p.type || 'string',
+          defaultValue: p.defaultValue ?? '',
+          required: Boolean(p.required),
+        }));
+        setParameters(normalized);
+        setTestParamValues((prev) => {
+          const next = { ...prev };
+          normalized.forEach((p) => {
+            if (next[p.name] === undefined) next[p.name] = p.defaultValue ?? '';
+          });
+          return next;
+        });
+      }
+      toast.success(detail.summary ? `Applied AI update: ${detail.summary}` : 'Applied SQL proposal to editor');
+    };
+    window.addEventListener('aurora:apply_query_changes', handleApplyAiProposal);
+    return () => window.removeEventListener('aurora:apply_query_changes', handleApplyAiProposal);
+  }, []);
 
   const detailsGuard = useArtifactDetailsGuard('Query', name);
 

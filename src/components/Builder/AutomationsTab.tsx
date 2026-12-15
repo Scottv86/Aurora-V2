@@ -729,6 +729,7 @@ const TRIGGER_CATALOG = [
   { id: 'LIST_ROW_UPDATED', label: 'List Row Updated', category: 'Lists & Reference Data', desc: 'When an existing row in a Global List is modified' },
   { id: 'LIST_ROW_RETIRED', label: 'List Row Retired / Hidden', category: 'Lists & Reference Data', desc: 'When a row is retired or hidden from active selections' },
   { id: 'LIST_REPLACEMENT_SCHEDULED', label: 'List Replacement Scheduled', category: 'Lists & Reference Data', desc: 'When a future effective-dated replacement is scheduled for a list row' },
+  { id: 'LIST_REPLACEMENT_ACTIVATED', label: 'List Replacement Went Live', category: 'Lists & Reference Data', desc: 'When a scheduled effective-dated replacement cuts over and becomes active' },
   { id: 'LIST_CONNECTOR_SYNCED', label: 'List Synced from Connector', category: 'Lists & Reference Data', desc: 'When a connector-bound list completes syncing external data' },
   { id: 'KPI_THRESHOLD_BREACH', label: 'Metric Threshold Breached', category: 'Metrics & Governance', desc: 'When a KPI crosses its warning or critical threshold' },
   { id: 'INBOUND_WEBHOOK', label: 'Inbound Webhook', category: 'Manual & API', desc: 'Triggered by an external HTTP POST with HMAC-SHA256 signature' },
@@ -1014,6 +1015,7 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
       newType === 'LIST_ROW_UPDATED' ||
       newType === 'LIST_ROW_RETIRED' ||
       newType === 'LIST_REPLACEMENT_SCHEDULED' ||
+      newType === 'LIST_REPLACEMENT_ACTIVATED' ||
       newType === 'LIST_CONNECTOR_SYNCED'
     ) {
       triggersPayload.push({

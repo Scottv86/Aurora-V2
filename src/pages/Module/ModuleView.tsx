@@ -2755,8 +2755,31 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
     return map;
   }, [activeWorkflow]);
 
+  const urlFilterField = searchParams.get('filterField') || '';
+  const urlFilterValue = searchParams.get('filterValue') || '';
+  const clearUrlDrilldownFilter = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('filterField');
+      next.delete('filterValue');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   const filteredRecords = useMemo(() => {
     let result = records;
+
+    // Apply URL drill-down filter from Metrics Studio dimension breakdowns
+    if (urlFilterField && urlFilterValue) {
+      const targetLower = urlFilterValue.toLowerCase();
+      result = result.filter((record: any) => {
+        const raw = record[urlFilterField] !== undefined ? record[urlFilterField] : record.data?.[urlFilterField];
+        if (targetLower === 'unassigned') {
+          return raw === null || raw === undefined || String(raw).trim() === '';
+        }
+        return String(raw ?? '').toLowerCase() === targetLower;
+      });
+    }
 
     // Apply Queue conditions
     if (activeQueue?.queueConfig?.conditions) {
@@ -2818,7 +2841,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         return matchesValue(val, 0);
       });
     });
-  }, [records, searchQuery, syncedSearchQuery, isPreview, queueId, activeQueue, visibilityContext, memberSearchMap, workflowNodeNameMap]);
+  }, [records, searchQuery, syncedSearchQuery, isPreview, queueId, activeQueue, visibilityContext, memberSearchMap, workflowNodeNameMap, urlFilterField, urlFilterValue]);
 
   // Record Multi-selection for bulk operations across all views
   const selection = useRecordSelection(filteredRecords);
@@ -3485,6 +3508,22 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                 </button>
               )}
             </div>
+
+            {urlFilterField && urlFilterValue && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 shrink-0">
+                <span>
+                  {allFields.find((f: any) => f.id === urlFilterField)?.label || urlFilterField}: <strong>{urlFilterValue}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={clearUrlDrilldownFilter}
+                  className="p-0.5 rounded-full hover:bg-indigo-200/60 dark:hover:bg-indigo-500/30 cursor-pointer"
+                  title="Clear metric breakdown filter"
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            )}
 
             <div className="flex items-center gap-0.5 shrink-0">
               {splitRecords.length > 0 && (

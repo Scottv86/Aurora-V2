@@ -72,6 +72,9 @@ export class AutomationScheduler {
 
       // Check automated Directory Deduplication procedures (5-minute cadence)
       await DedupeService.checkScheduledDedupe();
+
+      // Check Scheduled Compliance Sweeps for Rules Studio (daily / weekly / monthly)
+      await this.checkScheduledRuleSweeps();
     }
 
     // Process due jobs in DurableJobQueue every minute
@@ -80,6 +83,14 @@ export class AutomationScheduler {
       await DurableJobQueue.processDueJobs();
     } catch (dqErr) {
       console.error('[Scheduler] DurableJobQueue processing error:', dqErr);
+    }
+
+    // Run Agent Studio Queue Auto-Pilot worker for active agents
+    try {
+      const { runQueueAutoPilotTick } = await import('./agentRunnerService');
+      await runQueueAutoPilotTick(globalPrisma);
+    } catch (agentQErr) {
+      console.error('[Scheduler] Agent Queue Auto-Pilot error:', agentQErr);
     }
 
     // Fetch and execute active Antigravity scheduled tasks
@@ -913,6 +924,123 @@ export class AutomationScheduler {
       }
     } catch (err) {
       console.warn('[Scheduler] Check due reminders notice:', err);
+    }
+  }
+
+  /**
+   * Executes due Scheduled Compliance Sweeps (daily / weekly / monthly) for active Rules Studio policies.
+   */
+  private static async checkScheduledRuleSweeps() {
+    try {
+      const dueRulesets = await (globalPrisma as any).validationRuleset.findMany({
+        where: {
+          status: 'ACTIVE',
+          ruleType: { not: 'FUNCTION' },
+          sweepSchedule: { in: ['daily', 'weekly', 'monthly'] },
+          moduleId: { not: null },
+        },
+      });
+
+      if (!Array.isArray(dueRulesets) || dueRulesets.length === 0) return;
+
+      const { validateRecordRules } = await import('../../src/lib/validationEngine');
+      const { loadGlobalListsForValidation, loadCallableRulesRegistry } = await import('./builderSyncService');
+
+      const now = Date.now();
+      const INTERVAL_MS: Record<string, number> = {
+        daily: 24 * 60 * 60 * 1000,
+        weekly: 7 * 24 * 60 * 60 * 1000,
+        monthly: 30 * 24 * 60 * 60 * 1000,
+      };
+
+      for (const rs of dueRulesets) {
+        try {
+          const stats = (rs.executionStats && typeof rs.executionStats === 'object' ? rs.executionStats : {}) as any;
+          const lastRanAt = stats.lastSweep?.ranAt ? new Date(stats.lastSweep.ranAt).getTime() : 0;
+          const requiredMs = INTERVAL_MS[rs.sweepSchedule] || INTERVAL_MS.daily;
+          if (lastRanAt && now - lastRanAt < requiredMs) continue;
+
+          const mod = await globalPrisma.module.findFirst({ where: { id: rs.moduleId, tenantId: rs.tenantId } });
+          if (!mod) continue;
+
+          const [globalListData, callableRules, records] = await Promise.all([
+            loadGlobalListsForValidation(globalPrisma, rs.tenantId),
+            loadCallableRulesRegistry(globalPrisma, rs.tenantId),
+            globalPrisma.record.findMany({
+              where: { moduleId: rs.moduleId, tenantId: rs.tenantId },
+              orderBy: { updatedAt: 'desc' },
+              take: 500,
+            }),
+          ]);
+
+          const rawRules = Array.isArray(rs.rules) ? (rs.rules as any[]) : [];
+          const normalizedRules = rawRules.map((r) => ({ ...r, isActive: true, status: 'ACTIVE' as const }));
+          let failedCount = 0;
+
+          for (const rec of records) {
+            const raw = (rec.data && typeof rec.data === 'object' ? rec.data : {}) as Record<string, any>;
+            const recData = {
+              ...raw,
+              id: rec.id,
+              status: rec.status ?? raw.status,
+              slaDeadline: rec.slaDeadline ? new Date(rec.slaDeadline).toISOString().slice(0, 10) : raw.slaDeadline ?? '',
+              slaStatus: rec.slaStatus ?? raw.slaStatus ?? 'MET',
+              _record_key: raw._record_key ?? rec.id,
+              createdAt: rec.createdAt ? new Date(rec.createdAt).toISOString().slice(0, 10) : '',
+              updatedAt: rec.updatedAt ? new Date(rec.updatedAt).toISOString().slice(0, 10) : '',
+            };
+            const errors = validateRecordRules(recData, normalizedRules, [], globalListData, undefined, {
+              isNewRecord: false,
+              crossRecordContext: { existingRecords: records, currentRecordId: rec.id, callableRules },
+            });
+            if (errors.length > 0) failedCount++;
+          }
+
+          const nowIso = new Date().toISOString();
+          await (globalPrisma as any).validationRuleset.update({
+            where: { id: rs.id },
+            data: {
+              executionStats: {
+                ...stats,
+                lastSweep: {
+                  ranAt: nowIso,
+                  ranBy: 'Scheduled Sweep',
+                  totalScanned: records.length,
+                  passedCount: records.length - failedCount,
+                  failedCount,
+                },
+                totalEvaluations: (stats.totalEvaluations || 0) + records.length,
+                totalViolations: (stats.totalViolations || 0) + failedCount,
+                lastTriggeredAt: failedCount > 0 ? nowIso : stats.lastTriggeredAt || null,
+              },
+            },
+          });
+
+          if (failedCount > 0) {
+            await (globalPrisma as any).auditLog
+              .create({
+                data: {
+                  tenantId: rs.tenantId,
+                  action: 'RULE_SCHEDULED_SWEEP_VIOLATIONS',
+                  entityType: 'VALIDATION_RULESET',
+                  entityId: rs.id,
+                  details: {
+                    ruleName: rs.name,
+                    moduleId: rs.moduleId,
+                    schedule: rs.sweepSchedule,
+                    totalScanned: records.length,
+                    failedCount,
+                  },
+                },
+              })
+              .catch(() => {});
+          }
+        } catch (rsErr) {
+          console.warn(`[Scheduler] Compliance sweep notice for rule ${rs.id}:`, rsErr);
+        }
+      }
+    } catch (err) {
+      console.warn('[Scheduler] Check scheduled rule sweeps notice:', err);
     }
   }
 }

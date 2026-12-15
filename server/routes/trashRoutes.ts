@@ -293,6 +293,7 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
               metadata: payload.metadata || {}
             }
           });
+          emitTenantUpdate(tenantId, 'brand_updated', { id: item.itemId, action: 'restored' });
         }
       } else if (item.itemType === 'GLOBAL_LIST') {
         const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

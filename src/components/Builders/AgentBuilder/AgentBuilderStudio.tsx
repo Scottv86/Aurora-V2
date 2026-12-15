@@ -260,6 +260,11 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
     },
     onAfterDeploy: async (ver) => {
       try {
+        if (blueprint.lastEvalSummary && blueprint.lastEvalSummary.passRate < 100) {
+          toast.warning(
+            `Published with ${blueprint.lastEvalSummary.passedCases}/${blueprint.lastEvalSummary.totalCases} eval tests passing — review failing cases in the Evals tab.`
+          );
+        }
         const activeBlueprint: AgentBlueprint = {
           ...blueprint,
           status: 'ACTIVE',

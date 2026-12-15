@@ -46,12 +46,15 @@ import { SavedSearchEntity } from '../../types/searchBuilder';
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
 import { WorkspaceWidgetRenderer } from '../../components/Pages/WorkspaceWidgetRenderer';
 import { PagePropertiesInspector } from '../../components/Pages/PagePropertiesInspector';
+import { PageGlobalFilterBar } from '../../components/Pages/PageGlobalFilterBar';
+import { getSharedSocket } from '../../lib/socketClient';
 import {
   WIDGET_CATALOG,
   WIDGET_CATEGORIES,
   getWidgetDefaultDimensions,
   getWidgetLabel,
   normalizeWidgetLayout,
+  PageGlobalFilterState,
 } from '../../components/Pages/widgetCatalog';
 
 export { PageBuilderEngine } from '../../components/PageEngine';
@@ -172,6 +175,55 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
   const [zoom, setZoom] = useState(1);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
+  const iconPickerRef = useRef<HTMLDivElement>(null);
+  const [previewFilterState, setPreviewFilterState] = useState<PageGlobalFilterState>({
+    search: '',
+    dateRange: 'all',
+    status: 'all',
+  });
+
+  // Close icon picker on outside click or Escape
+  useEffect(() => {
+    if (!showIconPicker) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (iconPickerRef.current && !iconPickerRef.current.contains(e.target as Node)) {
+        setShowIconPicker(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowIconPicker(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showIconPicker]);
+
+  // Real-time AI / backend canvas sync via shared WebSocket
+  useEffect(() => {
+    if (draftMode || !tenant?.id || !id || id === 'new') return;
+    const token = (import.meta as any).env?.VITE_DEV_TOKEN || session?.access_token;
+    const socket = getSharedSocket(token, tenant.id);
+    const onPageUpdated = (payload: any) => {
+      if (!payload) return;
+      const matches =
+        payload.id === id ||
+        (name && slugify(payload.name || '') === slugify(name));
+      if (!matches) return;
+      const incoming = payload.widgets || payload.config?.widgets;
+      if (Array.isArray(incoming)) {
+        pendingBaselineSyncRef.current = true;
+        setWidgets(incoming.map((w: any, idx: number) => normalizeWidgetLayout(w, idx)));
+        toast.info('Canvas synced with AI update.');
+      }
+    };
+    socket.on('page_updated', onPageUpdated);
+    return () => {
+      socket.off('page_updated', onPageUpdated);
+    };
+  }, [draftMode, tenant?.id, id, name, session?.access_token]);
 
   // Undo / Redo stacks
   const [past, setPast] = useState<any[][]>([]);
@@ -692,7 +744,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
         lifecycle={draftMode ? undefined : lifecycle}
         builderIconNode={
           !draftMode ? (
-            <div className="relative">
+            <div ref={iconPickerRef} className="relative">
               <button
                 type="button"
                 onClick={() => setShowIconPicker((v) => !v)}
@@ -973,6 +1025,14 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
               desktopClassName="max-w-[1440px] mx-auto w-full"
               style={{ zoom }}
             >
+              {globalFilters.length > 0 && (
+                <PageGlobalFilterBar
+                  enabledFilters={globalFilters}
+                  value={previewFilterState}
+                  onChange={setPreviewFilterState}
+                  className="mb-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800 px-4"
+                />
+              )}
               <div ref={containerRef} className="w-full min-h-[420px]">
                 {widgets.length === 0 ? (
                   <div className="h-72 flex flex-col items-center justify-center border border-dashed border-zinc-300 dark:border-zinc-800 rounded-xl text-center space-y-3 p-6 bg-white/90 dark:bg-zinc-900/90 mt-6">
@@ -1083,6 +1143,7 @@ export const PageBuilder: React.FC<PageBuilderProps> = ({
                                 session={session}
                                 activePage={{ id, name }}
                                 isBuilderCanvas={!isPreviewMode}
+                                globalFilters={previewFilterState}
                               />
                             </div>
                           </div>

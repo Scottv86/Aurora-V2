@@ -300,17 +300,63 @@ async function executeSingleTool(
         };
       }
       const workflowId = tool.config?.workflowId;
-      const workflow = workflowId
-        ? await db.workflow.findFirst({ where: { id: workflowId, tenantId }, select: { id: true, name: true, status: true } })
-        : await db.workflow.findFirst({ where: { tenantId }, select: { id: true, name: true, status: true } });
+      const wf = workflowId
+        ? await db.workflow.findFirst({ where: { id: workflowId, tenantId } })
+        : await db.workflow.findFirst({ where: { tenantId, status: { not: 'ARCHIVED' } } });
+
+      if (!wf) {
+        return {
+          input: { workflowId: workflowId || 'none', query },
+          output: { dispatched: false, message: 'No active workflow found in this workspace.' },
+          latencyMs: Date.now() - start,
+          status: 'warning',
+        };
+      }
+
+      const { WorkflowEngine } = await import('./workflowEngine');
+      const wfDef = {
+        id: wf.id,
+        name: wf.name,
+        nodes: (wf.nodes as any[]) || [],
+        edges: (wf.edges as any[]) || [],
+      };
+      const evaluated = await WorkflowEngine.evaluate(
+        { tenantId, moduleId: wf.moduleId || undefined, agentQuery: query },
+        wfDef
+      );
+      const finalNode = wfDef.nodes.find((n: any) => n.id === evaluated.currentNodeId);
+      const runStatus = evaluated.status || (finalNode?.type === 'END' ? 'COMPLETED' : 'RUNNING');
+
+      let runId: string | undefined;
+      if (db.workflowRun) {
+        const createdRun = await db.workflowRun.create({
+          data: {
+            workflowId: wf.id,
+            tenantId,
+            workflowVersion: wf.version || 1,
+            moduleId: wf.moduleId || null,
+            status: runStatus,
+            triggerSource: 'AI_AGENT',
+            currentNodeId: evaluated.currentNodeId,
+            activeNodeIds: (evaluated.activeNodeIds || [evaluated.currentNodeId]) as any,
+            inputData: { query } as any,
+            stepLogs: (evaluated.history || []) as any,
+          },
+        });
+        runId = createdRun.id;
+      }
 
       return {
-        input: { workflowId: workflow?.id || workflowId || 'none', query },
-        output: workflow
-          ? { workflowId: workflow.id, workflowName: workflow.name, workflowStatus: workflow.status, dispatched: true }
-          : { dispatched: false, message: 'No matching workflow found in this workspace.' },
+        input: { workflowId: wf.id, query },
+        output: {
+          workflowId: wf.id,
+          workflowName: wf.name,
+          workflowRunId: runId,
+          status: runStatus,
+          dispatched: true,
+        },
         latencyMs: Date.now() - start,
-        status: workflow ? 'success' : 'warning',
+        status: 'success',
       };
     }
 
@@ -413,23 +459,40 @@ async function executeSingleTool(
     }
 
     if (tool.type === 'REST_API' || tool.type === 'WEBHOOK' || tool.type === 'CONNECTOR') {
-      const targetUrl = tool.customConfig?.url || tool.endpoint || tool.config?.url;
-      if (!targetUrl) {
-        // Check if linked to a real TenantConnector
-        if (tool.config?.connectorId && db.tenantConnector) {
-          const conn = await db.tenantConnector.findFirst({
-            where: { id: tool.config.connectorId, tenantId },
-            select: { id: true, name: true, provider: true, status: true },
-          });
+      // If linked to a real TenantConnector, execute via Aurora's unified connectorExecutionService
+      if (tool.type === 'CONNECTOR' && tool.config?.connectorId) {
+        if (guardrails?.readOnlyMode && tool.method && String(tool.method).toUpperCase() !== 'GET') {
           return {
             input: { connectorId: tool.config.connectorId, query },
-            output: conn
-              ? { connector: conn.name, provider: conn.provider, status: conn.status, connected: true }
-              : { error: 'Linked connector not found in this workspace.' },
+            output: { blocked: true, reason: 'Mutating connector call blocked by Read-Only Mode.' },
             latencyMs: Date.now() - start,
-            status: conn ? 'success' : 'warning',
+            status: 'warning',
           };
         }
+        const { executeConnectorRequest } = await import('./connectorExecutionService');
+        const connRes = await executeConnectorRequest({
+          db,
+          tenantId,
+          connectorId: String(tool.config.connectorId),
+          actionId: tool.config.actionId,
+          payload: { query },
+          source: 'agent',
+        });
+        return {
+          input: { connectorId: tool.config.connectorId, query },
+          output: {
+            connectorName: connRes.connectorName,
+            httpStatus: connRes.httpStatus,
+            durationMs: connRes.durationMs,
+            data: connRes.data,
+          },
+          latencyMs: Date.now() - start,
+          status: connRes.httpStatus >= 200 && connRes.httpStatus < 300 ? 'success' : 'warning',
+        };
+      }
+
+      const targetUrl = tool.customConfig?.url || tool.endpoint || tool.config?.url;
+      if (!targetUrl) {
         return {
           input: { tool: tool.name, query },
           output: { error: 'No endpoint URL or Connector configured for this tool.' },
@@ -1145,5 +1208,122 @@ export async function runAgentEvalSuite(params: {
   }
 
   return summary;
+}
+
+const agentQueueLastPollMs = new Map<string, number>();
+const agentProcessedQueueRecords = new Set<string>();
+
+/**
+ * Background Queue Auto-Pilot worker called by AutomationScheduler.
+ * Finds ACTIVE agents with queueAutoPilot.enabled = true and processes newly arrived unassigned records.
+ */
+export async function runQueueAutoPilotTick(db: any = globalPrisma): Promise<void> {
+  try {
+    const agents = await db.agent.findMany({
+      take: 100,
+    });
+    const now = Date.now();
+
+    for (const agent of agents) {
+      const cfg = (agent.config && typeof agent.config === 'object' ? agent.config : {}) as any;
+      if (cfg.status !== 'ACTIVE' || !cfg.queueAutoPilot?.enabled || !cfg.queueAutoPilot?.queueId) {
+        continue;
+      }
+
+      const intervalMs = Math.max(1, Number(cfg.queueAutoPilot.pollingIntervalMinutes || 5)) * 60_000;
+      const lastPoll = agentQueueLastPollMs.get(agent.id) || 0;
+      if (now - lastPoll < intervalMs) continue;
+      agentQueueLastPollMs.set(agent.id, now);
+
+      const queue = db.workQueue
+        ? await db.workQueue.findFirst({
+            where: { id: String(cfg.queueAutoPilot.queueId), tenantId: agent.tenantId },
+            select: { id: true, name: true, moduleId: true },
+          })
+        : null;
+      if (!queue) continue;
+
+      const recWhere: any = { tenantId: agent.tenantId };
+      if (queue.moduleId) recWhere.moduleId = queue.moduleId;
+
+      const recentRecords = await db.record.findMany({
+        where: recWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: { id: true, status: true, data: true },
+      });
+
+      for (const rec of recentRecords) {
+        const dedupeKey = `${agent.id}:${rec.id}`;
+        if (agentProcessedQueueRecords.has(dedupeKey)) continue;
+        agentProcessedQueueRecords.add(dedupeKey);
+        if (agentProcessedQueueRecords.size > 2000) agentProcessedQueueRecords.clear();
+
+        await runAgentExecution({
+          db,
+          tenantId: agent.tenantId,
+          agentId: agent.id,
+          prompt: `Triage queue "${queue.name}" record ${rec.id} (status: ${rec.status}). Data: ${JSON.stringify(rec.data || {}).slice(0, 800)}`,
+          trigger: 'QUEUE',
+        }).catch((err) => {
+          console.warn(`[QueueAutoPilot] Agent ${agent.id} failed on record ${rec.id}:`, err?.message);
+        });
+      }
+    }
+  } catch (err: any) {
+    console.warn('[QueueAutoPilot] Tick error:', err?.message);
+  }
+}
+
+/**
+ * Inbox Auto-Responder hook invoked when new inbound messages arrive.
+ * Runs ACTIVE agents with channels.inboxAutoReply.enabled = true and attaches an internal draft or auto-reply note.
+ */
+export async function triggerInboxAutoReplyAgents(params: {
+  db?: any;
+  tenantId: string;
+  threadId: string;
+  subject: string;
+  bodyText: string;
+  senderEmail?: string;
+}): Promise<void> {
+  const db = params.db || globalPrisma;
+  const { tenantId, threadId, subject, bodyText, senderEmail } = params;
+  try {
+    const agents = await db.agent.findMany({
+      where: { tenantId },
+      take: 25,
+    });
+
+    for (const agent of agents) {
+      const cfg = (agent.config && typeof agent.config === 'object' ? agent.config : {}) as any;
+      if (cfg.status !== 'ACTIVE' || !cfg.channels?.inboxAutoReply?.enabled) continue;
+
+      const minConf = Number(cfg.channels.inboxAutoReply.autoSendAboveConfidence ?? 0.92);
+      const res = await runAgentExecution({
+        db,
+        tenantId,
+        agentId: agent.id,
+        prompt: `Inbound message from ${senderEmail || 'customer'}\nSubject: ${subject}\n\n${bodyText.slice(0, 1500)}`,
+        trigger: 'WORKFLOW',
+      });
+
+      const autoSent = !res.requiresApproval && res.confidenceScore >= minConf;
+      if (db.inboxNote) {
+        await db.inboxNote.create({
+          data: {
+            id: `note_agent_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            threadId,
+            authorId: agent.id,
+            authorName: `${agent.name} (AI Agent)`,
+            authorEmail: 'agent@aurora.internal',
+            content: `[${autoSent ? 'Auto-Reply Ready' : 'Draft Suggestion'} • ${Math.round(res.confidenceScore * 100)}% confidence]\n\n${res.content}`,
+          },
+        }).catch(() => {});
+      }
+    }
+  } catch (err: any) {
+    console.warn('[InboxAutoReply] Error:', err?.message);
+  }
 }
 

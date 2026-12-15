@@ -279,7 +279,7 @@ export const ValidationsLibraryPage: React.FC = () => {
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       <PageHeader
         title="Rules"
-        description="Set data quality and business rules that run automatically when records or forms are saved."
+        description="Create validation policies, decision tables, scoring models, and reusable functions across your workspace."
         actions={
           <Button
             onClick={() => {

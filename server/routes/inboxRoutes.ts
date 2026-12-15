@@ -1816,6 +1816,20 @@ router.post('/webhook/incoming', async (req: Request, res: Response) => {
       }
     });
 
+    // Trigger active Agent Studio Inbox Auto-Responder agents asynchronously
+    import('../services/agentRunnerService')
+      .then(({ triggerInboxAutoReplyAgents }) =>
+        triggerInboxAutoReplyAgents({
+          db: globalPrisma,
+          tenantId,
+          threadId: newThread.id,
+          subject,
+          bodyText,
+          senderEmail,
+        })
+      )
+      .catch(() => {});
+
     res.json({
       success: true,
       message: 'Inbound email parsed and saved to Aurora Inbox',

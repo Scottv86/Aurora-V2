@@ -1351,16 +1351,136 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
       const existing = await db.record.findFirst({ where: { id: recordId, tenantId } });
       if (!existing) throw new Error(`Record ${recordId} not found in this workspace.`);
 
+      // Resolve target WorkQueue to apply configured Push Routing (ROUND_ROBIN / LEAST_LOADED)
+      let targetQueue: any = null;
+      const lookupKey = queueId || queueName;
+      if (lookupKey) {
+        try {
+          targetQueue = await db.workQueue?.findFirst({
+            where: {
+              tenantId,
+              OR: [{ id: lookupKey }, { slug: lookupKey }, { name: lookupKey }],
+            },
+          });
+        } catch {
+          // Graceful fallback to legacy workspaceSettings.queues if work_queues table not yet migrated
+          try {
+            const tenantRow = await db.tenant.findUnique({
+              where: { id: tenantId },
+              select: { workspaceSettings: true },
+            });
+            const legacyQueues: any[] = Array.isArray((tenantRow?.workspaceSettings as any)?.queues)
+              ? (tenantRow!.workspaceSettings as any).queues
+              : [];
+            targetQueue =
+              legacyQueues.find((q) => q.id === lookupKey || q.slug === lookupKey || q.name === lookupKey) ||
+              null;
+          } catch {
+            targetQueue = null;
+          }
+        }
+      }
+
+      let resolvedAssigneeId: string | null = existing.assigneeId || null;
+      const strategy = String(targetQueue?.routingStrategy || 'MANUAL').toUpperCase();
+      if (
+        targetQueue &&
+        (strategy === 'ROUND_ROBIN' || strategy === 'LEAST_LOADED') &&
+        (!resolvedAssigneeId || config.overrideAssignee)
+      ) {
+        try {
+          const teamIds: string[] = Array.isArray(targetQueue.assignedTeamIds)
+            ? targetQueue.assignedTeamIds
+            : [];
+          let eligibleMembers: Array<{ id: string }> = [];
+          if (teamIds.length > 0 && db.teamMember) {
+            const tms = await db.teamMember.findMany({
+              where: { teamId: { in: teamIds } },
+              select: { memberId: true },
+            });
+            const mIds = Array.from(new Set(tms.map((tm: any) => tm.memberId)));
+            if (mIds.length > 0) {
+              eligibleMembers = await db.tenantMember.findMany({
+                where: { tenantId, id: { in: mIds }, status: 'ACTIVE' },
+                select: { id: true },
+                orderBy: { id: 'asc' },
+              });
+            }
+          }
+          if (eligibleMembers.length === 0) {
+            eligibleMembers = await db.tenantMember.findMany({
+              where: { tenantId, status: 'ACTIVE' },
+              select: { id: true },
+              orderBy: { id: 'asc' },
+              take: 50,
+            });
+          }
+
+          if (eligibleMembers.length > 0) {
+            if (strategy === 'ROUND_ROBIN') {
+              const idx = (Number(targetQueue.lastAssignedIndex) || 0) % eligibleMembers.length;
+              resolvedAssigneeId = eligibleMembers[idx].id;
+              const nextIdx = (idx + 1) % eligibleMembers.length;
+              await db.workQueue?.update({
+                where: { id: targetQueue.id },
+                data: { lastAssignedIndex: nextIdx },
+              }).catch(() => {});
+            } else if (strategy === 'LEAST_LOADED') {
+              const mIds = eligibleMembers.map((m) => m.id);
+              const openRecs = await db.record.findMany({
+                where: {
+                  tenantId,
+                  assigneeId: { in: mIds },
+                  NOT: { status: { in: ['Completed', 'Closed', 'Resolved', 'Cancelled'] } },
+                },
+                select: { assigneeId: true },
+              });
+              const loads = new Map<string, number>();
+              mIds.forEach((id) => loads.set(id, 0));
+              openRecs.forEach((r: any) => {
+                if (r.assigneeId) loads.set(r.assigneeId, (loads.get(r.assigneeId) || 0) + 1);
+              });
+              let bestId = mIds[0];
+              let bestLoad = loads.get(bestId) ?? 0;
+              for (const id of mIds) {
+                const c = loads.get(id) ?? 0;
+                if (c < bestLoad) {
+                  bestLoad = c;
+                  bestId = id;
+                }
+              }
+              resolvedAssigneeId = bestId;
+            }
+          }
+        } catch (routeErr) {
+          console.warn('[ROUTE_TO_QUEUE] Push routing fallback:', routeErr);
+        }
+      }
+
       const mergedData = {
         ...((existing.data as Record<string, any>) || {}),
-        ...(queueId ? { queueId } : {}),
-        ...(queueName ? { queueName } : {}),
+        ...(targetQueue?.id || queueId ? { queueId: targetQueue?.id || queueId } : {}),
+        ...(targetQueue?.name || queueName ? { queueName: targetQueue?.name || queueName } : {}),
         ...(priority ? { priority } : {}),
         routedToQueueAt: new Date().toISOString()
       };
-      await db.record.update({ where: { id: existing.id }, data: { data: mergedData } });
+      await db.record.update({
+        where: { id: existing.id },
+        data: {
+          data: mergedData,
+          ...(resolvedAssigneeId ? { assigneeId: resolvedAssigneeId } : {}),
+        },
+      });
       emitTenantUpdate(tenantId, 'record_updated', { id: existing.id, moduleId: existing.moduleId });
-      return { success: true, recordId: existing.id, queueId, queueName, priority };
+      return {
+        success: true,
+        recordId: existing.id,
+        queueId: targetQueue?.id || queueId,
+        queueName: targetQueue?.name || queueName,
+        priority,
+        assigneeId: resolvedAssigneeId,
+        routingStrategy: strategy,
+      };
     }
   },
   'REQUEST_APPROVAL': {

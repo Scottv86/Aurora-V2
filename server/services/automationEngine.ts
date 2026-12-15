@@ -68,7 +68,7 @@ export class AutomationEngine {
    */
   static async handleListEvent(
     event: {
-      type: 'LIST_ROW_CREATED' | 'LIST_ROW_UPDATED' | 'LIST_ROW_RETIRED' | 'LIST_REPLACEMENT_SCHEDULED' | 'LIST_CONNECTOR_SYNCED';
+      type: 'LIST_ROW_CREATED' | 'LIST_ROW_UPDATED' | 'LIST_ROW_RETIRED' | 'LIST_REPLACEMENT_SCHEDULED' | 'LIST_REPLACEMENT_ACTIVATED' | 'LIST_CONNECTOR_SYNCED';
       tenantId: string;
       listId: string;
       listName: string;

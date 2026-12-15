@@ -1008,10 +1008,11 @@ router.post('/forms/:formId/submit', async (req, res) => {
       trustedPrefill?.partyId
     );
 
-    // 3. Payment tracking: compute amount strictly server-side from form payment settings (never trust client _paymentStatus)
+    // 3. Payment tracking: compute amount strictly server-side; create real Stripe Checkout Session if gateway active
     let invoiceNumber: string | undefined = undefined;
     let serverPaymentAmount: number | null = null;
     let serverPaymentStatus: string | null = null;
+    let checkoutUrl: string | undefined = undefined;
     if (formatted.settings?.payment?.enabled) {
       const payCfg = formatted.settings.payment;
       const computedAmt =
@@ -1022,6 +1023,45 @@ router.post('/forms/:formId/submit', async (req, res) => {
         serverPaymentAmount = computedAmt;
         serverPaymentStatus = 'PENDING';
         invoiceNumber = `INV-${Date.now().toString(36).toUpperCase().slice(-5)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+        if (req.body?.data?._paymentMethod === 'CARD') {
+          try {
+            const stripeConn = await (globalPrisma as any).paymentGatewayConnection?.findFirst({
+              where: { tenantId, provider: 'STRIPE', isActive: true },
+            });
+            if (stripeConn?.credentials) {
+              const { PaymentGatewayService } = await import('../services/paymentGatewayService');
+              const creds = PaymentGatewayService.decryptCredentials('STRIPE', stripeConn.credentials as any);
+              if (creds?.secretKey) {
+                const origin = req.headers.origin || process.env.APP_URL || 'http://localhost:3000';
+                const params = new URLSearchParams();
+                params.set('mode', 'payment');
+                params.set('success_url', `${origin}/public/forms/${encodeURIComponent(formatted.id)}?paid=true&ref=${encodeURIComponent(customerRef)}`);
+                params.set('cancel_url', `${origin}/public/forms/${encodeURIComponent(formatted.id)}?cancelled=true`);
+                params.set('line_items[0][quantity]', '1');
+                params.set('line_items[0][price_data][currency]', String(payCfg.currency || 'aud').toLowerCase());
+                params.set('line_items[0][price_data][unit_amount]', String(Math.round(computedAmt * 100)));
+                params.set('line_items[0][price_data][product_data][name]', String(payCfg.itemTitle || formatted.name));
+                params.set('metadata[customerRef]', customerRef);
+                params.set('metadata[formId]', formatted.id);
+                const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${creds.secretKey}`,
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                  },
+                  body: params.toString(),
+                });
+                if (stripeRes.ok) {
+                  const stripeJson = (await stripeRes.json()) as any;
+                  if (stripeJson?.url) checkoutUrl = stripeJson.url;
+                }
+              }
+            }
+          } catch (payErr: any) {
+            console.warn('[PublicAPI] Stripe checkout session fallback to PENDING invoice:', payErr?.message || payErr);
+          }
+        }
       }
     }
 
@@ -1171,6 +1211,7 @@ router.post('/forms/:formId/submit', async (req, res) => {
       invoiceNumber,
       paymentStatus: serverPaymentStatus || undefined,
       paymentAmount: serverPaymentAmount || undefined,
+      checkoutUrl,
       partyId: resolvedPartyId,
       pdfTemplateId: formatted.settings?.postSubmit?.pdfTemplateId || undefined,
       redirectUrl: formatted.settings?.redirectUrl || undefined,

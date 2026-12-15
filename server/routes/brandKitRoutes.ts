@@ -3,8 +3,37 @@ import { TenantRequest, requireTenantAdmin } from '../middleware/tenantMiddlewar
 import { globalPrisma } from '../lib/prisma';
 import { GoogleGenAI } from '@google/genai';
 import { checkAIFeatureOrThrow } from '../lib/aiPermissions';
+import { emitTenantUpdate } from '../socket';
 
 const router = Router();
+
+async function recordBrandAudit(
+  db: any,
+  req: TenantRequest,
+  tenantId: string,
+  action: string,
+  resourceId: string,
+  oldValue?: any,
+  newValue?: any
+) {
+  try {
+    const auditModel = db?.auditLog || (globalPrisma as any).auditLog;
+    if (!auditModel) return;
+    const actorId = (req as any).user?.email || (req as any).user?.id || (req as any).user?.uid || 'system';
+    await auditModel.create({
+      data: {
+        tenantId,
+        actorId: String(actorId),
+        action,
+        resourceId,
+        ...(oldValue !== undefined ? { oldValue } : {}),
+        ...(newValue !== undefined ? { newValue } : {}),
+      }
+    });
+  } catch (err: any) {
+    console.warn('[BrandKitsAPI] Audit log write skipped:', err?.message);
+  }
+}
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -456,6 +485,9 @@ router.post('/:id/reassign-sites', requireTenantAdmin, async (req: TenantRequest
       data: { brandId: targetBrandId }
     });
 
+    await recordBrandAudit(db, req, tenantId, 'BRAND_KIT_SITES_REASSIGNED', id, { brandId: id }, { targetBrandId, targetBrandName: target.name, reassignedCount: result.count || 0 });
+    emitTenantUpdate(tenantId, 'brand_updated', { id, targetBrandId, action: 'reassign_sites', reassignedCount: result.count || 0 });
+
     res.json({
       success: true,
       reassignedCount: result.count || 0,
@@ -531,6 +563,8 @@ router.post('/:id/sync-signature', requireTenantAdmin, async (req: TenantRequest
             isDefault: Boolean(brandKit.isDefault)
           }
         });
+
+    await recordBrandAudit(db, req, tenantId, 'BRAND_KIT_SIGNATURE_SYNCED', id, undefined, { signatureId: signature?.id, signatureName: sigName });
 
     res.json({ success: true, signature });
   } catch (err: any) {
@@ -652,6 +686,9 @@ router.post('/', requireTenantAdmin, async (req: TenantRequest, res: Response) =
       await syncDefaultBrandToTenant(db, tenantId, newBrandKit);
     }
 
+    await recordBrandAudit(db, req, tenantId, 'BRAND_KIT_CREATED', newBrandKit.id, undefined, { name: newBrandKit.name, slug: newBrandKit.slug, isDefault: newBrandKit.isDefault });
+    emitTenantUpdate(tenantId, 'brand_updated', { id: newBrandKit.id, action: 'created', isDefault: newBrandKit.isDefault });
+
     res.status(201).json(newBrandKit);
   } catch (err: any) {
     console.error('[BrandKitsAPI] POST / Error:', err);
@@ -722,6 +759,17 @@ router.put('/:id', requireTenantAdmin, async (req: TenantRequest, res: Response)
       await syncDefaultBrandToTenant(db, tenantId, updated);
     }
 
+    await recordBrandAudit(
+      db,
+      req,
+      tenantId,
+      'BRAND_KIT_UPDATED',
+      updated.id,
+      { name: existing.name, isDefault: existing.isDefault, colors: existing.colors },
+      { name: updated.name, isDefault: updated.isDefault, colors: updated.colors }
+    );
+    emitTenantUpdate(tenantId, 'brand_updated', { id: updated.id, action: 'updated', isDefault: updated.isDefault });
+
     res.json(updated);
   } catch (err: any) {
     console.error('[BrandKitsAPI] PUT /:id Error:', err);
@@ -754,6 +802,9 @@ router.post('/:id/set-default', requireTenantAdmin, async (req: TenantRequest, r
     });
 
     await syncDefaultBrandToTenant(db, tenantId, updated);
+
+    await recordBrandAudit(db, req, tenantId, 'BRAND_KIT_SET_DEFAULT', updated.id, { isDefault: existing.isDefault }, { isDefault: true, name: updated.name });
+    emitTenantUpdate(tenantId, 'brand_updated', { id: updated.id, action: 'set_default', isDefault: true });
 
     res.json(updated);
   } catch (err: any) {
@@ -802,11 +853,37 @@ router.delete('/:id', requireTenantAdmin, async (req: TenantRequest, res: Respon
       data: { brandId: null }
     });
 
+    // Archive snapshot into Recycling Bin for 30-day recovery before removing
+    try {
+      const trashModel = (db as any).recyclingBinItem || (globalPrisma as any).recyclingBinItem;
+      if (trashModel) {
+        const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        await trashModel.create({
+          data: {
+            tenantId,
+            itemType: 'BRAND_KIT',
+            itemId: brandKit.id,
+            title: brandKit.name,
+            subtitle: brandKit.description || 'Brand Kit',
+            payload: brandKit as any,
+            deletedBy: (req as any).user?.email || (req as any).user?.id || 'Admin',
+            expiresAt,
+          }
+        });
+      }
+    } catch (trashErr: any) {
+      console.warn('[BrandKitsAPI] Recycling Bin archive skipped:', trashErr?.message);
+    }
+
     await (db as any).brandKit.delete({
       where: { id }
     });
 
-    res.json({ success: true, message: 'Brand deleted successfully.' });
+    await recordBrandAudit(db, req, tenantId, 'BRAND_KIT_DELETED', id, { name: brandKit.name, slug: brandKit.slug, isDefault: brandKit.isDefault }, undefined);
+    emitTenantUpdate(tenantId, 'brand_updated', { id, action: 'deleted' });
+    emitTenantUpdate(tenantId, 'recycling_bin_updated', { action: 'add', itemType: 'BRAND_KIT', itemId: id });
+
+    res.json({ success: true, message: 'Brand moved to Recycling Bin.' });
   } catch (err: any) {
     console.error('[BrandKitsAPI] DELETE /:id Error:', err);
     res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Unable to delete brand.' });

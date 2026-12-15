@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
 import { authorize } from '../middleware/authorize';
 import { globalPrisma, getScopedPrisma } from '../lib/prisma';
+import { recordAudit } from '../lib/audit';
 import { KPI_AGENT_TOOL_DECLARATIONS } from '../services/kpiAgentTools';
 import { executeSavedQuery } from '../services/queryExecutionService';
 
@@ -1473,6 +1474,11 @@ router.post('/scorecards', authorize('manage:settings'), async (req: TenantReque
       data: { workspaceSettings: settings }
     });
 
+    recordAudit(req, idx >= 0 ? 'SCORECARD_UPDATED' : 'SCORECARD_CREATED', 'KPI_SCORECARD', saved.id, {
+      name: saved.name,
+      itemCount: saved.items.length
+    }).catch(() => {});
+
     res.json(saved);
   } catch (err: any) {
     console.error('[KpiAPI] POST /scorecards Error:', err);
@@ -1500,6 +1506,8 @@ router.delete('/scorecards/:scorecardId', authorize('manage:settings'), async (r
       where: { id: tenantId },
       data: { workspaceSettings: settings }
     });
+
+    recordAudit(req, 'SCORECARD_DELETED', 'KPI_SCORECARD', scorecardId, { scorecardId }).catch(() => {});
 
     res.json({ success: true });
   } catch (err: any) {
@@ -1567,6 +1575,13 @@ router.post('/scorecards/:scorecardId/schedule-digest', authorize('manage:settin
         ]
       }
     });
+
+    recordAudit(req, 'SCORECARD_DIGEST_SCHEDULED', 'KPI_SCORECARD', scorecardId, {
+      scorecardName: sc.name,
+      automationId: automation.id,
+      recipients,
+      schedule
+    }).catch(() => {});
 
     res.json({ success: true, automationId: automation.id, automationName: automation.name, schedule });
   } catch (err: any) {
@@ -1864,6 +1879,10 @@ router.post('/:id/rollback', authorize('manage:settings'), async (req: TenantReq
     });
 
     invalidateKpiCache(tenantId, updated.id);
+    recordAudit(req, 'KPI_ROLLED_BACK', 'KPI', updated.id, {
+      name: updated.name,
+      restoredVersion: targetVersion
+    }).catch(() => {});
     res.json(normalizeKpiOut(updated));
   } catch (err: any) {
     console.error('[KpiAPI] POST /:id/rollback Error:', err);
@@ -2115,6 +2134,12 @@ router.post('/', authorize('manage:settings'), async (req: TenantRequest, res: R
         }
       });
       invalidateKpiCache(tenantId, updated.id);
+      recordAudit(req, 'KPI_UPDATED', 'KPI', updated.id, {
+        name: updated.name,
+        slug: updated.slug,
+        sourceType: updated.sourceType,
+        status: updated.status
+      }).catch(() => {});
       return res.json(normalizeKpiOut(updated));
     }
 
@@ -2146,6 +2171,13 @@ router.post('/', authorize('manage:settings'), async (req: TenantRequest, res: R
         downstreamUsagesCount: 0
       }
     });
+
+    recordAudit(req, 'KPI_CREATED', 'KPI', created.id, {
+      name: created.name,
+      slug: created.slug,
+      sourceType: created.sourceType,
+      status: created.status
+    }).catch(() => {});
 
     res.json(normalizeKpiOut(created, 0));
   } catch (err: any) {
@@ -2208,6 +2240,11 @@ router.put('/:id', authorize('manage:settings'), async (req: TenantRequest, res:
     });
 
     invalidateKpiCache(tenantId, updated.id);
+    recordAudit(req, 'KPI_UPDATED', 'KPI', updated.id, {
+      name: updated.name,
+      slug: updated.slug,
+      status: updated.status
+    }).catch(() => {});
     res.json(normalizeKpiOut(updated));
   } catch (err: any) {
     console.error('[KpiAPI] PUT /:id Error:', err);
@@ -2243,6 +2280,11 @@ router.delete('/:id', authorize('manage:settings'), async (req: TenantRequest, r
 
     const removed = await db.kpiDefinition.delete({ where: { id: existing.id } });
     invalidateKpiCache(tenantId, existing.id);
+    recordAudit(req, 'KPI_DELETED', 'KPI', existing.id, {
+      name: existing.name,
+      slug: existing.slug,
+      force
+    }).catch(() => {});
     res.json({ success: true, removed });
   } catch (err: any) {
     console.error('[KpiAPI] DELETE /:id Error:', err);

@@ -94,6 +94,7 @@ import http from 'http';
 import { initSocket } from './socket';
 import { AutomationScheduler } from './services/scheduler';
 import { EmailWorker } from './services/emailWorker';
+import { ListSchedulerService } from './services/listSchedulerService';
 
 dotenv.config();
 
@@ -210,6 +211,9 @@ app.use('/api/public', publicRateLimiter);
 app.use('/api/auth', authRateLimiter);
 app.use('/api/antigravity', aiRateLimiter);
 app.use('/api/ai', aiRateLimiter);
+app.use('/api/agents/:id/run', aiRateLimiter);
+app.use('/api/agents/:id/evals/run', aiRateLimiter);
+app.use('/api/public/agents/:id/chat', aiRateLimiter);
 app.use('/api/documents/upload', uploadRateLimiter);
 
 app.use(express.json({ limit: '10mb' }));
@@ -355,5 +359,6 @@ httpServer.listen(PORT, () => {
   console.log(`🚀 Aurora Platform Server (with Real-time) running on http://localhost:${PORT}`);
   AutomationScheduler.start();
   EmailWorker.start();
+  ListSchedulerService.start();
 });
 // Server reload trigger timestamp: 2026-08-17T22:30:00Z

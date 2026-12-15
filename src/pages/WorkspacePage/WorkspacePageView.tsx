@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Layout, SlidersHorizontal, Search, Calendar, X, ShieldAlert } from 'lucide-react';
+import { Layout, SlidersHorizontal, ShieldAlert } from 'lucide-react';
 import ReactGridLayout from 'react-grid-layout';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
@@ -15,6 +15,7 @@ import {
   WorkspaceWidgetRenderer,
   ReportWidgetEmbed,
 } from '../../components/Pages/WorkspaceWidgetRenderer';
+import { PageGlobalFilterBar } from '../../components/Pages/PageGlobalFilterBar';
 import {
   getWidgetDefaultDimensions,
   normalizeWidgetLayout,
@@ -171,11 +172,6 @@ export const WorkspacePageView = () => {
     return Array.isArray(gf) ? gf : [];
   }, [activePage]);
 
-  const hasActiveFilter =
-    Boolean(globalFilters.search.trim()) ||
-    globalFilters.dateRange !== 'all' ||
-    globalFilters.status !== 'all';
-
   const { width, containerRef, mounted } = useContainerWidth();
 
   const layout = useMemo(
@@ -257,55 +253,12 @@ export const WorkspacePageView = () => {
         )}
       </div>
 
-      {/* Optional Page-Level Global Filter Bar */}
-      {enabledGlobalFilters.length > 0 && (
-        <div className="px-6 py-2.5 bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center gap-2.5 shrink-0">
-          {enabledGlobalFilters.includes('search') && (
-            <div className="relative w-56">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                value={globalFilters.search}
-                onChange={(e) => setGlobalFilters((prev) => ({ ...prev, search: e.target.value }))}
-                placeholder="Filter widgets..."
-                className="w-full h-8 pl-8 pr-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500"
-              />
-            </div>
-          )}
-
-          {enabledGlobalFilters.includes('dateRange') && (
-            <div className="inline-flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 h-8">
-              <Calendar size={13} className="text-zinc-400" />
-              <select
-                value={globalFilters.dateRange}
-                onChange={(e) =>
-                  setGlobalFilters((prev) => ({
-                    ...prev,
-                    dateRange: e.target.value as PageGlobalFilterState['dateRange'],
-                  }))
-                }
-                className="bg-transparent text-xs text-zinc-700 dark:text-zinc-200 outline-none cursor-pointer"
-              >
-                <option value="all">All dates</option>
-                <option value="7d">Last 7 days</option>
-                <option value="30d">Last 30 days</option>
-                <option value="90d">Last 90 days</option>
-              </select>
-            </div>
-          )}
-
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={() => setGlobalFilters({ search: '', dateRange: 'all', status: 'all' })}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white px-2 py-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-            >
-              <X size={12} />
-              <span>Reset filters</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* Shared Page-Level Global Filter Bar */}
+      <PageGlobalFilterBar
+        enabledFilters={enabledGlobalFilters}
+        value={globalFilters}
+        onChange={setGlobalFilters}
+      />
 
       {/* Widgets Grid / Viewport */}
       <div

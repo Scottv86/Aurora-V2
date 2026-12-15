@@ -1782,6 +1782,19 @@ router.put('/records/:id', async (req: TenantRequest, res) => {
             error: `Validation failed: ${hardErrors.map(e => e.message).join(' | ')}` 
           });
         }
+        const outcomeRes = await executeRuleOutcomeActions({
+          db,
+          tenantId,
+          moduleId: module.id,
+          recordId: existing.id,
+          data: updatedData,
+          rules: activeRules,
+          fields: allFields,
+          globalListData,
+          crossRecordContext,
+          actorId: (req as any).user?.id,
+        });
+        Object.assign(updatedData, outcomeRes.mutatedData);
       }
     }
 
@@ -2466,6 +2479,19 @@ router.patch('/records/:id', async (req: TenantRequest, res) => {
             error: `Validation failed: ${hardErrors.map(e => e.message).join(' | ')}` 
           });
         }
+        const outcomeRes = await executeRuleOutcomeActions({
+          db,
+          tenantId,
+          moduleId: module.id,
+          recordId: existing.id,
+          data: updatedData,
+          rules: activeRules,
+          fields: allFields,
+          globalListData,
+          crossRecordContext,
+          actorId: (req as any).user?.id,
+        });
+        Object.assign(updatedData, outcomeRes.mutatedData);
       }
     }
 

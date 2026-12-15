@@ -52,6 +52,20 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
         'Client Portal (type: PORTAL, rowScope: OWNED, internal_margin_pct: hidden)',
       ],
       validations: ['Minimum 1 kW system size', 'Minimum 20% internal margin check'],
+      forms: [
+        {
+          id: 'art_form_solar_quote',
+          name: 'Solar Quote Intake',
+          linkedModuleId: 'art_mod_jobs',
+          usage: 'public_link',
+          isMultistep: true,
+          steps: [
+            { id: 'step_contact', title: 'Contact Details', fields: ['client_name (half, required)', 'email (half, required)', 'site_address (full, required)'] },
+            { id: 'step_system', title: 'System Requirements', fields: ['system_size_kw (half, required, min: 1)', 'unit_rate (half)'] },
+          ],
+          settings: { layoutMode: 'multistep', allowSaveDraft: true, upsertDirectoryParty: true, directoryMapping: { partyType: 'PERSON', emailFieldId: 'email', nameFieldId: 'client_name' }, publicAccess: { enabled: true, enableCaptcha: true, rateLimitPerHour: 60, allowStatusTracking: true }, postSubmit: { sendConfirmationEmail: true, triggerAutomation: true } },
+        },
+      ],
       workflow: 'New -> Site Survey -> Quoted -> Approved -> Installed (matching Solar Jobs status options)',
       navigation: 'Home Overview, Solar Jobs, Site Surveys, Solar Quote Intake, Jobs by Stage Report',
     },
@@ -77,6 +91,20 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
         'Public Applicant (type: PORTAL, rowScope: OWNED)',
       ],
       agent: 'Completeness Assessment Copilot (validates mandatory fields and supporting docs on submission)',
+      forms: [
+        {
+          id: 'art_form_public_reg',
+          name: 'Public Registration Application',
+          linkedModuleId: 'art_mod_registrations',
+          usage: 'portal_site',
+          isMultistep: true,
+          steps: [
+            { id: 'step_applicant', title: 'Subject & Identity', fields: ['subject_full_name (full, required)', 'date_of_birth (half, required)', 'identity_doc_number (half, required)'] },
+            { id: 'step_docs', title: 'Supporting Evidence', fields: ['supporting_docs (full, file)'] },
+          ],
+          settings: { layoutMode: 'multistep', allowSaveDraft: true, enableReviewStep: true, publicAccess: { enabled: true, enableCaptcha: true, allowStatusTracking: true, allowPublicUploads: true }, postSubmit: { sendConfirmationEmail: true, pdfTemplateId: 'art_content_cert' } },
+        },
+      ],
       content: 'Official Certificate Notice (letter/PDF template with {{subject_full_name}}, {{reference_number}})',
       site: 'Public Registration Portal (Public access, embeds Registration Intake Form)',
     },

@@ -77,7 +77,7 @@ router.get('/', async (req: TenantRequest, res) => {
   }
 });
 
-// GET single connector details + tenant activation state
+// GET single connector details + tenant activation state (with official defaults & tenant overrides merged)
 router.get('/:id', async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
@@ -89,19 +89,27 @@ router.get('/:id', async (req: TenantRequest, res) => {
       return res.status(404).json({ error: 'Connector not found' });
     }
 
-    const activation = await db.tenantConnector.findUnique({
+    const rawActivation = await db.tenantConnector.findUnique({
       where: { tenantId_connectorId: { tenantId, connectorId: id } },
-      include: {
-        secrets: {
-          select: {
-            secretKey: true,
-            updatedAt: true,
-          },
-        },
-      },
+      include: { secrets: true },
     });
 
-    res.json({ connector, activation });
+    const override = rawActivation ? extractTenantConfigOverride(rawActivation.secrets || []) : null;
+    const merged = mergeConnectorEffectiveConfig(connector, override);
+
+    const activation = rawActivation
+      ? {
+          ...rawActivation,
+          secrets: (rawActivation.secrets || [])
+            .filter((s: any) => s.secretKey !== TENANT_CONFIG_OVERRIDE_KEY)
+            .map((s: any) => ({ secretKey: s.secretKey, updatedAt: s.updatedAt })),
+        }
+      : null;
+
+    res.json({
+      connector: { ...connector, config: merged.config, ioSchema: merged.ioSchema },
+      activation,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load connector' });
   }
@@ -231,6 +239,7 @@ router.put('/:id/config', requireTenantAdmin, async (req: TenantRequest, res) =>
 
     if (secrets && typeof secrets === 'object') {
       for (const [key, value] of Object.entries(secrets)) {
+        if (key === TENANT_CONFIG_OVERRIDE_KEY) continue;
         if (value === undefined || value === null || String(value).trim() === '') continue;
         const encrypted = encryptSecret(String(value));
         await db.tenantConnectorSecret.upsert({
@@ -253,7 +262,10 @@ router.put('/:id/config', requireTenantAdmin, async (req: TenantRequest, res) =>
     const refreshed = await db.tenantConnector.findUnique({
       where: { id: tenantConnector.id },
       include: {
-        secrets: { select: { secretKey: true, updatedAt: true } },
+        secrets: {
+          where: { secretKey: { not: TENANT_CONFIG_OVERRIDE_KEY } },
+          select: { secretKey: true, updatedAt: true },
+        },
       },
     });
 
@@ -269,6 +281,10 @@ router.delete('/:id/secrets/:secretKey', requireTenantAdmin, async (req: TenantR
     const db = req.db!;
     const tenantId = req.tenantId!;
     const { id, secretKey } = req.params;
+
+    if (secretKey === TENANT_CONFIG_OVERRIDE_KEY) {
+      return res.status(400).json({ error: 'Reserved internal key cannot be revoked directly.' });
+    }
 
     const tenantConnector = await db.tenantConnector.findUnique({
       where: { tenantId_connectorId: { tenantId, connectorId: id } },

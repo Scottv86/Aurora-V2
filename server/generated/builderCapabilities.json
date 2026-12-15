@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T12:18:57.527Z",
+  "generatedAt": "2026-12-15T08:41:20.193Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
@@ -396,8 +396,13 @@
       "postSubmitProperties": {
         "validationRulesetId": "string",
         "pdfTemplateId": "string",
+        "workflowId": "string",
+        "connectorId": "string",
+        "connectorActionId": "string",
         "webhookUrl": "string",
         "notifyEmails": "string",
+        "sendConfirmationEmail": "boolean",
+        "confirmationSubject": "string",
         "triggerAutomation": "boolean"
       },
       "themeProperties": {
@@ -516,6 +521,7 @@
         "REQUEST_APPROVAL",
         "START_WORKFLOW",
         "TRANSITION_WORKFLOW",
+        "INVOKE_AGENT",
         "RUN_SAVED_QUERY",
         "EVALUATE_RULE",
         "IF_CONDITION",

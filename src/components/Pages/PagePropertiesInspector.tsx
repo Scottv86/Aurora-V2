@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Settings2,
   SlidersHorizontal,
@@ -72,7 +71,9 @@ export const PagePropertiesInspector: React.FC<PagePropertiesInspectorProps> = (
   onChangeGlobalFilters,
   onCollapse,
 }) => {
-  const navigate = useNavigate();
+  const openSubStudioSafe = (path: string) => {
+    window.open(path, '_blank', 'noopener,noreferrer');
+  };
   const [automations, setAutomations] = useState<any[]>([]);
   const [savedQueries, setSavedQueries] = useState<any[]>([]);
 
@@ -411,7 +412,7 @@ export const PagePropertiesInspector: React.FC<PagePropertiesInspectorProps> = (
                     <label className={LABEL_CLS}>Work Queue</label>
                     <button
                       type="button"
-                      onClick={() => navigate('/workspace/settings/platform-modules/queues-management')}
+                      onClick={() => openSubStudioSafe('/workspace/settings/platform-modules/queues-management')}
                       className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
                       Open Queue Studio
@@ -612,7 +613,7 @@ export const PagePropertiesInspector: React.FC<PagePropertiesInspectorProps> = (
                     <label className={LABEL_CLS}>Saved Search</label>
                     <button
                       type="button"
-                      onClick={() => navigate('/workspace/settings/searches')}
+                      onClick={() => openSubStudioSafe('/workspace/settings/searches')}
                       className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
                       Open Search Studio
@@ -1011,7 +1012,7 @@ export const PagePropertiesInspector: React.FC<PagePropertiesInspectorProps> = (
                     <label className={LABEL_CLS}>Saved Query</label>
                     <button
                       type="button"
-                      onClick={() => navigate('/workspace/settings/queries')}
+                      onClick={() => openSubStudioSafe('/workspace/settings/queries')}
                       className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
                       Open Query Studio
@@ -1281,7 +1282,6 @@ const SafeReportSelector: React.FC<{ selectedWidget: any; setWidgets: any; tenan
   tenant,
   session,
 }) => {
-  const navigate = useNavigate();
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
@@ -1323,7 +1323,7 @@ const SafeReportSelector: React.FC<{ selectedWidget: any; setWidgets: any; tenan
         <label className={LABEL_CLS}>Report</label>
         <button
           type="button"
-          onClick={() => navigate('/workspace/settings/reports')}
+          onClick={() => window.open('/workspace/settings/reports', '_blank', 'noopener,noreferrer')}
           className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
         >
           Open Report Studio

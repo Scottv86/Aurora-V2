@@ -130,8 +130,8 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   initialValues = {},
   initialPrefillData,
   prefillToken,
-  brand: _brand,
-  globalLists: _globalLists,
+  brand,
+  globalLists,
   context,
   isPreviewMode = false,
   disableAutoBackendSubmit = false,
@@ -141,9 +141,14 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   const isDesignMode = Boolean(designMode?.enabled);
   const mountedAtRef = useRef<number>(Date.now());
   const [honeypotValue, setHoneypotValue] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string>('');
+  const [uploadingFieldId, setUploadingFieldId] = useState<string | null>(null);
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const [remoteForm, setRemoteForm] = useState<any | null>(null);
   const [remoteModule, setRemoteModule] = useState<any | null>(null);
   const [loadingForm, setLoadingForm] = useState<boolean>(Boolean(formId && !propForm));
+
+  const turnstileSiteKey = (import.meta as any).env?.VITE_TURNSTILE_SITE_KEY || '';
 
   // Fetch remote form if only formId was passed
   useEffect(() => {
@@ -321,6 +326,89 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       } catch {}
     }
   }, [canonicalForm.id, canonicalForm.settings?.allowSaveDraft, isPreviewMode]);
+
+  // Mount Cloudflare Turnstile widget when enabled on form & VITE_TURNSTILE_SITE_KEY is configured
+  const requiresTurnstile = Boolean(
+    !isDesignMode &&
+      !isPreviewMode &&
+      turnstileSiteKey &&
+      canonicalForm.settings?.publicAccess?.enableCaptcha
+  );
+
+  useEffect(() => {
+    if (!requiresTurnstile || !turnstileContainerRef.current) return;
+    let widgetId: any = null;
+    const renderWidget = () => {
+      const ts = (window as any).turnstile;
+      if (ts && turnstileContainerRef.current) {
+        widgetId = ts.render(turnstileContainerRef.current, {
+          sitekey: turnstileSiteKey,
+          callback: (tok: string) => setCaptchaToken(tok),
+          'expired-callback': () => setCaptchaToken(''),
+        });
+      }
+    };
+    if ((window as any).turnstile) {
+      renderWidget();
+    } else if (!document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = renderWidget;
+      document.head.appendChild(script);
+    }
+    return () => {
+      try {
+        if (widgetId && (window as any).turnstile) {
+          (window as any).turnstile.remove(widgetId);
+        }
+      } catch {}
+    };
+  }, [requiresTurnstile, turnstileSiteKey]);
+
+  const resolvedAccentColor =
+    brand?.primaryColor || canonicalForm.settings?.theme?.accentColor || '#4f46e5';
+
+  const handlePublicFileUpload = async (fieldId: string, file: File) => {
+    if (!canonicalForm.id) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingFieldId(fieldId);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/public/forms/${encodeURIComponent(canonicalForm.id)}/upload`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileName: file.name,
+            mimeType: file.type,
+            contentBase64: base64,
+          }),
+        }
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Upload failed');
+      }
+      const uploaded = await res.json();
+      handleFieldChange(fieldId, uploaded);
+      toast.success(`Uploaded "${uploaded.fileName}"`);
+    } catch (err: any) {
+      toast.error(err?.message || 'File upload failed');
+    } finally {
+      setUploadingFieldId(null);
+    }
+  };
 
   const handleFieldChange = (fieldId: string, value: any) => {
     setFormValues((prev) => {
@@ -600,8 +688,9 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             body: JSON.stringify({
               data: finalValues,
               prefillToken,
+              captchaToken: captchaToken || undefined,
               durationSeconds,
-              completedSteps: canonicalForm.isMultistep ? visibleSteps.length : 1,
+              completedSteps: effectiveIsMultistep ? visibleSteps.length : 1,
               context: {
                 siteId: context?.siteId,
                 source: context?.source || (canonicalForm.usage === 'portal_site' ? 'Portal Site' : 'Form Submission'),
@@ -628,6 +717,11 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
       if (typeof window !== 'undefined' && canonicalForm.id) {
         localStorage.removeItem(`aurora_form_draft_${canonicalForm.id}`);
+      }
+
+      if (serverResponse?.checkoutUrl && !isPreviewMode && isSafeRedirectUrl(serverResponse.checkoutUrl)) {
+        window.location.href = serverResponse.checkoutUrl;
+        return;
       }
 
       if (canonicalForm.settings?.redirectUrl && !isPreviewMode && isSafeRedirectUrl(canonicalForm.settings.redirectUrl)) {
@@ -1152,15 +1246,47 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
                 )}
               </label>
 
-              <FieldInput
-                field={fieldForInput}
-                value={formValues[fObj.id]}
-                onChange={(val) => handleFieldChange(fObj.id, val)}
-                readonly={isFieldReadOnly}
-                recordData={formValues}
-                allFields={allResolvedFields}
-                error={Boolean(err)}
-              />
+              {effectiveType === 'file' && !isDesignMode && !isPreviewMode && canonicalForm.id ? (
+                <div className="space-y-1.5">
+                  <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:border-indigo-400 cursor-pointer text-xs text-zinc-600 dark:text-zinc-300">
+                    <span className="truncate">
+                      {uploadingFieldId === fObj.id
+                        ? 'Scanning & uploading...'
+                        : formValues[fObj.id]?.fileName
+                          ? `Uploaded: ${formValues[fObj.id].fileName}`
+                          : 'Choose a file (PDF, image, doc — max 5 MB)'}
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      disabled={isFieldReadOnly || uploadingFieldId === fObj.id}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handlePublicFileUpload(fObj.id, file);
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <FieldInput
+                  field={(() => {
+                    const glId = (fieldForInput as any).globalListId || (fieldForInput as any).listId;
+                    if (glId && globalLists && Array.isArray(globalLists[glId]) && globalLists[glId].length > 0) {
+                      return {
+                        ...fieldForInput,
+                        options: globalLists[glId].map((it) => it.label || it.value),
+                      };
+                    }
+                    return fieldForInput;
+                  })()}
+                  value={formValues[fObj.id]}
+                  onChange={(val) => handleFieldChange(fObj.id, val)}
+                  readonly={isFieldReadOnly}
+                  recordData={formValues}
+                  allFields={allResolvedFields}
+                  error={Boolean(err)}
+                />
+              )}
 
               {err ? (
                 <p className="text-[10px] font-semibold text-rose-500">{err}</p>
@@ -1532,7 +1658,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
                 <span>Back to Edit</span>
               </Button>
             ) : (
-              canonicalForm.isMultistep &&
+              effectiveIsMultistep &&
               currentStepIndex > 0 && (
                 <Button
                   type="button"
@@ -1560,12 +1686,17 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             )}
           </div>
 
+          {requiresTurnstile && (
+            <div ref={turnstileContainerRef} className="w-full pt-1" />
+          )}
+
           <Button
             type="submit"
             loading={submitting}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs px-6 py-2.5 rounded-xl shadow-md transition-all cursor-pointer ml-auto"
+            style={{ backgroundColor: resolvedAccentColor }}
+            className="flex items-center gap-2 text-white font-semibold text-xs px-6 py-2.5 rounded-xl shadow-md hover:opacity-95 transition-all cursor-pointer ml-auto"
           >
-            {!isReviewStep && canonicalForm.isMultistep && currentStepIndex < visibleSteps.length - 1 ? (
+            {!isReviewStep && effectiveIsMultistep && currentStepIndex < visibleSteps.length - 1 ? (
               <>
                 <span>Continue</span>
                 <ChevronRight size={14} />

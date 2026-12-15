@@ -2380,6 +2380,13 @@ export const API_CATALOG: APICatalogEntry[] = [
         summary: 'Compile a Visual Query Builder configuration into preview SQL',
         sampleBody: { sourceType: 'table', sourceName: 'records', selectedFields: ['id', 'status', 'created_at'], filters: [], filterConjunction: 'AND', groupBy: [], aggregations: [], limit: 50 },
       },
+      {
+        id: 'test-connector-query',
+        method: 'POST',
+        path: '/api/saved-queries/test-connector',
+        summary: 'Test an unsaved external connector query before publishing',
+        sampleBody: { connectorId: 'conn_123', connectorEndpoint: '/v1/records?status=:status', parameters: { status: 'active' } },
+      },
       { id: 'qe-schema', method: 'GET', path: '/api/query-explorer/schema', summary: 'Introspect queryable workspace tables, flattened modules, and foreign keys', sandboxSafe: true },
       {
         id: 'qe-query',

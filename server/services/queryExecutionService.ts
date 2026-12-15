@@ -955,6 +955,61 @@ export function canUserExecuteSavedQuery(savedQuery: any, user?: QueryExecutionU
 }
 
 /**
+ * Executes a read-only query against an active tenant external Connector.
+ */
+export async function executeConnectorQuery(opts: {
+  tenantId: string;
+  connectorId: string;
+  connectorEndpoint: string;
+  runtimeParams?: Record<string, any>;
+  maxRows?: number;
+}): Promise<QueryExecutionResponse> {
+  const { tenantId, connectorId, connectorEndpoint, runtimeParams = {}, maxRows = 1000 } = opts;
+  const startTime = Date.now();
+  const connector = await globalPrisma.tenantConnector.findFirst({
+    where: { id: String(connectorId), tenantId, isActive: true },
+  });
+  if (!connector) {
+    throw new Error('The linked external connector is inactive or no longer exists.');
+  }
+  const connConfig = ((connector.config || {}) as Record<string, any>) || {};
+  const baseUrl = String(connConfig.baseUrl || connConfig.endpoint || '').replace(/\/+$/, '');
+  const endpointPath = String(connectorEndpoint || '').trim();
+  if (!baseUrl) {
+    throw new Error(`Connector "${connector.name}" does not have a base URL configured.`);
+  }
+  let resolvedUrl = endpointPath.startsWith('http') ? endpointPath : `${baseUrl}/${endpointPath.replace(/^\/+/, '')}`;
+  for (const [k, v] of Object.entries(runtimeParams)) {
+    resolvedUrl = resolvedUrl.replace(new RegExp(`:${k}\\b`, 'g'), encodeURIComponent(String(v ?? '')));
+  }
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (connConfig.apiKey) headers['Authorization'] = `Bearer ${connConfig.apiKey}`;
+  const res = await fetch(resolvedUrl, { method: 'GET', headers });
+  if (!res.ok) {
+    throw new Error(`External connector "${connector.name}" returned HTTP ${res.status}.`);
+  }
+  const payload: any = await res.json();
+  const rows = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload?.rows)
+        ? payload.rows
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : [payload];
+
+  return {
+    rows: rows.slice(0, maxRows),
+    rowCount: Math.min(rows.length, maxRows),
+    truncated: rows.length > maxRows,
+    durationMs: Date.now() - startTime,
+    advisories: [`Executed via external connector: ${connector.name}`],
+  };
+}
+
+/**
  * Executes a Saved Query by ID or slug with RBAC, optional external connector support,
  * TTL caching, and execution history recording.
  */
@@ -1006,48 +1061,13 @@ export async function executeSavedQuery(opts: {
 
   // Support External Connector REST/Query execution if connectorId is configured
   if (searchCfg.connectorId) {
-    const startTime = Date.now();
-    const connector = await globalPrisma.tenantConnector.findFirst({
-      where: { id: String(searchCfg.connectorId), tenantId, isActive: true },
+    execResult = await executeConnectorQuery({
+      tenantId,
+      connectorId: String(searchCfg.connectorId),
+      connectorEndpoint: String(searchCfg.connectorEndpoint || savedQuery.sql || ''),
+      runtimeParams,
+      maxRows,
     });
-    if (!connector) {
-      throw new Error('The linked external connector is inactive or no longer exists.');
-    }
-    const connConfig = ((connector.config || {}) as Record<string, any>) || {};
-    const baseUrl = String(connConfig.baseUrl || connConfig.endpoint || '').replace(/\/+$/, '');
-    const endpointPath = String(searchCfg.connectorEndpoint || savedQuery.sql || '').trim();
-    if (!baseUrl) {
-      throw new Error(`Connector "${connector.name}" does not have a base URL configured.`);
-    }
-    let resolvedUrl = endpointPath.startsWith('http') ? endpointPath : `${baseUrl}/${endpointPath.replace(/^\/+/, '')}`;
-    for (const [k, v] of Object.entries(runtimeParams)) {
-      resolvedUrl = resolvedUrl.replace(new RegExp(`:${k}\\b`, 'g'), encodeURIComponent(String(v ?? '')));
-    }
-
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (connConfig.apiKey) headers['Authorization'] = `Bearer ${connConfig.apiKey}`;
-    const res = await fetch(resolvedUrl, { method: 'GET', headers });
-    if (!res.ok) {
-      throw new Error(`External connector "${connector.name}" returned HTTP ${res.status}.`);
-    }
-    const payload: any = await res.json();
-    const rows = Array.isArray(payload)
-      ? payload
-      : Array.isArray(payload?.data)
-        ? payload.data
-        : Array.isArray(payload?.rows)
-          ? payload.rows
-          : Array.isArray(payload?.items)
-            ? payload.items
-            : [payload];
-
-    execResult = {
-      rows: rows.slice(0, maxRows),
-      rowCount: Math.min(rows.length, maxRows),
-      truncated: rows.length > maxRows,
-      durationMs: Date.now() - startTime,
-      advisories: [`Executed via external connector: ${connector.name}`],
-    };
   } else {
     execResult = await executeRawTenantQuery({
       db,
