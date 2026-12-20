@@ -10,6 +10,8 @@ import {
   Share2,
   GitBranch,
   X,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 import { FormEntity } from '../../types/platform';
@@ -51,6 +53,7 @@ export const FormsLibraryPage: React.FC = () => {
   );
   const [sites, setSites] = useState<any[]>([]);
   const [loading, setLoading] = useState(() => !builderCache.has(cacheKey));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'global' | 'module'>('all');
 
@@ -66,6 +69,7 @@ export const FormsLibraryPage: React.FC = () => {
     if (!builderCache.has(cacheKey)) {
       setLoading(true);
     }
+    setLoadError(null);
     try {
       const headers: Record<string, string> = {
         'x-tenant-id': tenant?.id || '',
@@ -80,8 +84,12 @@ export const FormsLibraryPage: React.FC = () => {
         const next = Array.isArray(data) ? data : [];
         setForms(next);
         builderCache.set(cacheKey, next);
-      } else if (!builderCache.has(cacheKey)) {
-        setForms([]);
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        setLoadError(errBody.error || `Could not load forms (HTTP ${res.status}).`);
+        if (!builderCache.has(cacheKey)) {
+          setForms([]);
+        }
       }
       if (sitesRes && sitesRes.ok) {
         const sitesData = await sitesRes.json();
@@ -89,6 +97,7 @@ export const FormsLibraryPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to fetch forms:', err);
+      setLoadError('Unable to reach the server. Please check your connection and try again.');
       if (!builderCache.has(cacheKey)) setForms([]);
     } finally {
       setLoading(false);
@@ -378,6 +387,23 @@ export const FormsLibraryPage: React.FC = () => {
       />
 
       <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
+        {loadError && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-rose-700 dark:text-rose-300">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchForms}
+              className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-500/30 font-medium flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw size={12} />
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Compact Search & Scope Filters */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative w-full sm:w-64">
