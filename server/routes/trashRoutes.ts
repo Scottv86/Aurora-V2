@@ -183,13 +183,16 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
             data: {
               id: item.itemId,
               tenantId,
+              brandId: payload.brandId || null,
               name: payload.name || item.title,
               description: payload.description || '',
               domain: payload.domain || '',
               category: payload.category || 'public',
               type: payload.type || 'Customer Portal',
               status: payload.status || 'draft',
+              access: payload.access || 'Public',
               branding: payload.branding || payload.theme || {},
+              navConfig: payload.navConfig || [],
               pagesConfig: payload.pagesConfig || payload.pages || []
             }
           });

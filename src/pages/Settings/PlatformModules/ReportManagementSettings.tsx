@@ -1,3080 +1,2652 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  BarChart2, Plus, Trash2, Edit2, Eye, 
-  Save, Check, BarChart, LineChart, 
-  PieChart, Layers, Table, Activity, TrendingUp, Info, Printer,
-  GripVertical, Search, Layout, X
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+  BarChart3,
+  Plus,
+  Trash2,
+  Eye,
+  BarChart,
+  LineChart,
+  PieChart,
+  Layers,
+  Table,
+  Activity,
+  TrendingUp,
+  Printer,
+  Search,
+  Layout,
+  X,
+  Copy,
+  Download,
+  Sparkles,
+  Undo2,
+  Redo2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Link2,
+  RefreshCw,
+  AlertCircle,
+  MoreHorizontal,
+  Share2,
+  Database,
+  Filter,
+  SlidersHorizontal,
+  Calculator,
+  Calendar,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 
-
-
-
-import { 
-  ResponsiveContainer, BarChart as ReBarChart, Bar, 
-  LineChart as ReLineChart, Line, AreaChart as ReAreaChart, Area,
-  PieChart as RePieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend 
-} from 'recharts';
-import ReactGridLayout, { useContainerWidth } from 'react-grid-layout';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBrandKits } from '../../../hooks/useBrandKits';
+import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+import { API_BASE_URL } from '../../../config';
+import { cn } from '../../../lib/utils';
+import { validateReportFormula } from '../../../lib/safeReportFormula';
+import { TrashService } from '../../../services/trashService';
+
 import { Button } from '../../../components/UI/Primitives';
 import { PageHeader } from '../../../components/UI/PageHeader';
 import { EmptyState } from '../../../components/UI/EmptyState';
-import { TrashService } from '../../../services/trashService';
 import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
 import { UnsavedChangesModal } from '../../../components/Common/UnsavedChangesModal';
-import { BuilderSaveButton } from '../../../components/Builders/Common/BuilderSaveButton';
+import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
+import { BuilderTopBar } from '../../../components/Builders/Common/BuilderTopBar';
 import {
-  StudioVersionBadge,
-  StudioLifecycleToolbar,
-} from '../../../components/Builders/Common/StudioLifecycleControls';
-import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
+  BuilderLibraryGrid,
+  BuilderLibraryCard,
+  BuilderLibraryLoader,
+} from '../../../components/Builders/Common/BuilderLibraryCard';
+import { StudioAccessGuard } from '../../../components/Builders/Common/StudioAccessGuard';
+import { StudioAICopilotDrawer } from '../../../components/Builders/Common/StudioAICopilotDrawer';
+import {
+  DependencyDrawer,
+  DependencyItem,
+} from '../../../components/Builders/Common/DependencyDrawer';
+import { ShareEmbedModal } from '../../../components/Builders/Common/ShareEmbedModal';
 import {
   StudioArtifactDetailsModal,
   StudioArtifactDetailsValues,
-  useArtifactDetailsGuard,
 } from '../../../components/Builders/Common/StudioArtifactDetailsModal';
-import { API_BASE_URL } from '../../../config';
-import { builderCache } from '../../../utils/builderCache';
-import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../../services/templateService';
-
-
-
-
-import { toast } from 'sonner';
-import { cn, flattenFields } from '../../../lib/utils';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { createFormulaContext } from '../../../lib/formulaEngine';
-import { VisualSkeleton } from '../../WorkspacePage/WorkspacePageView';
+import { GlobalMetricConfigPanel } from '../../../components/UI/GlobalMetricConfigPanel';
 import { NewReportModal } from '../../../components/Modals/NewReportModal';
 import { EmbedReportInPageModal } from '../../../components/Modals/EmbedReportInPageModal';
-import { BuilderOverlayShell } from '../../../components/Builders/Common/BuilderOverlayShell';
-import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../../components/Builders/Common/BuilderLibraryCard';
-import { GlobalMetricEmbed } from '../../../components/UI/GlobalMetricEmbed';
-import { GlobalMetricConfigPanel } from '../../../components/UI/GlobalMetricConfigPanel';
-import { GlobalMetricEmbedConfig } from '../../../types/kpi';
+import {
+  ReportRenderer,
+  DEFAULT_CHART_PALETTE,
+  DATE_RANGE_PRESETS,
+  humanizeFieldName,
+} from '../../../components/Builders/ReportBuilder/ReportRenderer';
 
-// Types
-export interface ReportWidget {
+import type {
+  Report,
+  ReportConfig,
+  ReportWidget,
+  ReportWidgetType,
+  ReportAggregateType,
+  ReportNumberFormat,
+  ReportSortOrder,
+  ReportDateRangeConfig,
+  ReportDateRangePreset,
+  ReportExecutionResult,
+  TableRelationship,
+  CalculatedField,
+} from '../../../types/report';
+
+export type {
+  Report,
+  ReportConfig,
+  ReportWidget,
+  TableRelationship,
+  CalculatedField,
+};
+
+// Real, non-simulated Aurora Report Templates
+export const REPORT_TEMPLATES: Array<{
   id: string;
-  type: 'bar' | 'line' | 'area' | 'pie' | 'kpi' | 'table' | 'global_metric';
-  title: string;
-  w: number; // 4 (1/3), 6 (1/2), 8 (2/3), 12 (full)
-  h?: number;
-  x?: number;
-  y?: number;
-  properties: {
-    xAxisKey: string;
-    yAxisKey: string;
-    aggregate: 'count' | 'sum' | 'avg' | 'min' | 'max';
-    color?: string;
-    showGridlines?: boolean;
-    showLegend?: boolean;
-    showTooltip?: boolean;
-    metricConfig?: GlobalMetricEmbedConfig;
-  };
-}
-
-export interface TableRelationship {
-  id: string;
-  joinTable: string; // e.g. "tenant_members"
-  primaryKey: string; // e.g. "member_id" or "id"
-  foreignKey: string; // e.g. "id" or "role_id"
-  type: 'left' | 'inner';
-}
-
-export interface CalculatedField {
-  id: string;
-  name: string; // e.g. "age_days"
-  formula: string; // e.g. "TIMESPAN(\"days\", {created_at}, TODAY())"
-}
-
-export interface ReportConfig {
-  dataSource: {
-    type: 'local' | 'external' | 'saved_query';
-    connectorId?: string;
-    queryId?: string;
-    querySql?: string;
-    tables: string[];
-    relationships?: TableRelationship[];
-  };
-  widgets: ReportWidget[];
-  slicers?: string[];
-  calculatedFields?: CalculatedField[];
-}
-
-export interface Report {
-  id: string;
-  tenantId: string;
   name: string;
   description: string;
   config: ReportConfig;
-  status: 'Draft' | 'Published';
-  createdAt: string;
-  updatedAt: string;
-  createdBy: string;
-}
-
-// Templates Definitions
-export const REPORT_TEMPLATES = [
+}> = [
   {
-    id: 'case_backlog',
-    name: 'Case Backlog & SLA Performance',
-    description: 'Visualise active case distributions, resolution times, and current backlog status.',
-    config: {
-      dataSource: { type: 'local', tables: ['records'] },
-      widgets: [
-        {
-          id: 'widget-1',
-          type: 'kpi',
-          title: 'Total Active Cases',
-          w: 4,
-          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#6366f1' }
-        },
-        {
-          id: 'widget-2',
-          type: 'bar',
-          title: 'Cases by Status',
-          w: 8,
-          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#6366f1' }
-        },
-        {
-          id: 'widget-3',
-          type: 'table',
-          title: 'Recent Cases Log',
-          w: 12,
-          properties: { xAxisKey: 'module_id', yAxisKey: 'status', aggregate: 'count', color: '#8b5cf6' }
-        }
-      ]
-    }
-  },
-  {
-    id: 'workforce_allocation',
-    name: 'Workforce Allocation & Teams',
-    description: 'Overview of team sizes, role distributions, and staff license status.',
+    id: 'workforce_overview',
+    name: 'Workforce & Team Overview',
+    description: 'Track active staff headcount, role distribution, and licence types across your workspace.',
     config: {
       dataSource: { type: 'local', tables: ['tenant_members'] },
+      slicers: ['status', 'licence_type'],
       widgets: [
         {
-          id: 'widget-wf-1',
+          id: 'wf-kpi-1',
           type: 'kpi',
-          title: 'Total Active Staff',
+          title: 'Total Staff',
           w: 4,
-          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#10b981' }
+          h: 4,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#4f46e5', numberFormat: 'number' },
         },
         {
-          id: 'widget-wf-2',
+          id: 'wf-pie-1',
           type: 'pie',
-          title: 'Staff by Role ID',
+          title: 'Staff by Role',
           w: 8,
-          properties: { xAxisKey: 'role_id', yAxisKey: 'id', aggregate: 'count', color: '#3b82f6' }
-        }
-      ]
-    }
-  },
-  {
-    id: 'automation_success',
-    name: 'Workflow Automation Audit',
-    description: 'Audit log summary of automated rules, triggers, and runs performance.',
-    config: {
-      dataSource: { type: 'local', tables: ['automations', 'automation_runs'] },
-      widgets: [
-        {
-          id: 'widget-auto-1',
-          type: 'kpi',
-          title: 'Configured Automations',
-          w: 4,
-          properties: { xAxisKey: 'enabled', yAxisKey: 'id', aggregate: 'count', color: '#f59e0b' }
+          h: 6,
+          properties: { xAxisKey: 'role_name', yAxisKey: 'id', aggregate: 'count', showLegend: true, showTooltip: true },
         },
         {
-          id: 'widget-auto-2',
-          type: 'area',
-          title: 'Automation Success Rate',
-          w: 8,
-          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#8b5cf6' }
-        }
-      ]
-    }
+          id: 'wf-table-1',
+          type: 'table',
+          title: 'Headcount by Department',
+          w: 12,
+          h: 6,
+          properties: { xAxisKey: 'department', yAxisKey: 'id', aggregate: 'count', sortOrder: 'value_desc' },
+        },
+      ],
+    },
   },
   {
-    id: 'service_desk_outcomes',
-    name: 'Service Desk Outcomes & Contact Drivers',
-    description: 'Wrap-up disposition codes, primary customer interaction topics, FCR rate, and handle times.',
+    id: 'people_orgs_directory',
+    name: 'People & Organisations Summary',
+    description: 'View contacts and organisations broken down by type, status, and country.',
+    config: {
+      dataSource: { type: 'local', tables: ['parties'] },
+      slicers: ['party_type', 'status'],
+      widgets: [
+        {
+          id: 'po-kpi-1',
+          type: 'kpi',
+          title: 'Total Directory Records',
+          w: 4,
+          h: 4,
+          properties: { xAxisKey: 'party_type', yAxisKey: 'id', aggregate: 'count', color: '#10b981', numberFormat: 'compact' },
+        },
+        {
+          id: 'po-bar-1',
+          type: 'bar',
+          title: 'People & Organisations by Type',
+          w: 8,
+          h: 6,
+          properties: { xAxisKey: 'party_type', yAxisKey: 'id', aggregate: 'count', color: '#0ea5e9', showGridlines: true, sortOrder: 'value_desc' },
+        },
+      ],
+    },
+  },
+  {
+    id: 'service_desk_performance',
+    name: 'Service Desk Performance',
+    description: 'Monitor support interactions by channel, SLA status, and customer satisfaction.',
     config: {
       dataSource: { type: 'local', tables: ['service_desk_sessions'] },
-      slicers: ['channel_type', 'wrap_up_outcome', 'wrap_up_topic'],
+      slicers: ['channel_type', 'sla_status'],
+      dateRange: { field: 'created_at', preset: '30d' },
       widgets: [
         {
-          id: 'widget-sd-1',
+          id: 'sd-kpi-1',
           type: 'kpi',
           title: 'Total Interactions',
           w: 4,
-          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#6366f1' }
+          h: 4,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#4f46e5' },
         },
         {
-          id: 'widget-sd-2',
+          id: 'sd-kpi-2',
+          type: 'kpi',
+          title: 'Average CSAT Score',
+          w: 4,
+          h: 4,
+          properties: { xAxisKey: 'status', yAxisKey: 'csat_score', aggregate: 'avg', color: '#10b981' },
+        },
+        {
+          id: 'sd-bar-1',
           type: 'bar',
-          title: 'Interactions by Wrap-Up Outcome',
-          w: 8,
-          properties: { xAxisKey: 'wrap_up_outcome', yAxisKey: 'id', aggregate: 'count', color: '#6366f1' }
+          title: 'Interactions by Channel',
+          w: 12,
+          h: 6,
+          properties: { xAxisKey: 'channel_type', yAxisKey: 'id', aggregate: 'count', color: '#4f46e5', sortOrder: 'value_desc', showGridlines: true },
         },
-        {
-          id: 'widget-sd-3',
-          type: 'pie',
-          title: 'Primary Contact Topics',
-          w: 6,
-          properties: { xAxisKey: 'wrap_up_topic', yAxisKey: 'id', aggregate: 'count', color: '#10b981' }
-        },
-        {
-          id: 'widget-sd-4',
-          type: 'bar',
-          title: 'Avg Handle Time (s) by Topic',
-          w: 6,
-          properties: { xAxisKey: 'wrap_up_topic', yAxisKey: 'handle_duration_seconds', aggregate: 'avg', color: '#3b82f6' }
-        }
-      ]
-    }
+      ],
+    },
   },
   {
-    id: 'external_pipeline',
-    name: 'Salesforce Connector pipeline',
-    description: 'Simulated dashboard connected to Salesforce external records leads pipeline.',
+    id: 'automation_health',
+    name: 'Automation Run Health',
+    description: 'Audit automated workflow executions and monitor success vs. failure counts.',
     config: {
-      dataSource: { type: 'external', connectorId: 'salesforce', tables: ['leads'] },
+      dataSource: { type: 'local', tables: ['automation_runs'] },
+      slicers: ['status'],
+      dateRange: { field: 'started_at', preset: '30d' },
       widgets: [
         {
-          id: 'widget-ext-1',
+          id: 'auto-kpi-1',
           type: 'kpi',
-          title: 'Total Pipelines Deal Size',
+          title: 'Total Runs',
           w: 4,
-          properties: { xAxisKey: 'status', yAxisKey: 'value', aggregate: 'sum', color: '#10b981' }
+          h: 4,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#f59e0b' },
         },
         {
-          id: 'widget-ext-2',
+          id: 'auto-bar-1',
           type: 'bar',
-          title: 'Deals by Lead Source',
+          title: 'Runs by Status',
           w: 8,
-          properties: { xAxisKey: 'source', yAxisKey: 'value', aggregate: 'sum', color: '#3b82f6' }
-        }
-      ]
-    }
-  }
+          h: 6,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#8b5cf6', showGridlines: true },
+        },
+      ],
+    },
+  },
+  {
+    id: 'records_activity',
+    name: 'Module Records Overview',
+    description: 'High-level count and status breakdown across all records in your workspace.',
+    config: {
+      dataSource: { type: 'local', tables: ['records'] },
+      slicers: ['status'],
+      dateRange: { field: 'created_at', preset: '30d' },
+      widgets: [
+        {
+          id: 'rec-kpi-1',
+          type: 'kpi',
+          title: 'Total Records',
+          w: 4,
+          h: 4,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#4f46e5' },
+        },
+        {
+          id: 'rec-bar-1',
+          type: 'bar',
+          title: 'Records by Status',
+          w: 8,
+          h: 6,
+          properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', color: '#4f46e5', sortOrder: 'value_desc', showGridlines: true },
+        },
+      ],
+    },
+  },
 ];
 
-const COLORS = ['#6366f1', '#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6'];
+const PLATFORM_DATA_SOURCES: Array<{ id: string; label: string; group: string }> = [
+  { id: 'records', label: 'All Module Records', group: 'Workspace' },
+  { id: 'parties', label: 'People & Organisations', group: 'Workspace' },
+  { id: 'tenant_members', label: 'Staff & Workforce', group: 'Workspace' },
+  { id: 'teams', label: 'Teams', group: 'Workspace' },
+  { id: 'service_desk_sessions', label: 'Service Desk Interactions', group: 'Operations' },
+  { id: 'service_desk_wrap_ups', label: 'Service Desk Wrap-Ups', group: 'Operations' },
+  { id: 'automations', label: 'Automations', group: 'Operations' },
+  { id: 'automation_runs', label: 'Automation Runs', group: 'Operations' },
+  { id: 'catalog_items', label: 'Pricing Catalog', group: 'Finance' },
+  { id: 'invoices', label: 'Invoices', group: 'Finance' },
+  { id: 'audit_logs', label: 'Audit Logs', group: 'Governance' },
+];
 
-interface ReportBuilderCanvasProps {
-  currentReport: any;
-  isPreview: boolean;
-  selectedWidgetId: string | null;
-  setSelectedWidgetId: (id: string | null) => void;
-  layout: any[];
-  handleLayoutChange: (newLayout: any[]) => void;
-  getAggregatedData: (widget: any) => any[];
-  handleDeleteWidget: (widgetId: string) => void;
-  COLORS: string[];
-  handleChartElementClick: (field: string, value: any) => void;
-  activeFilters: Record<string, any>;
-  handleSlicerChange: (field: string, value: any) => void;
-  getUniqueValuesForField: (field: string) => any[];
-  handleClearFilters: () => void;
-  sourcesLoading: boolean;
+const VISUAL_TYPES: Array<{
+  type: ReportWidgetType;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  defaultW: number;
+  defaultH: number;
+}> = [
+  { type: 'kpi', label: 'KPI Card', description: 'Single headline number', icon: TrendingUp, defaultW: 4, defaultH: 4 },
+  { type: 'bar', label: 'Bar Chart', description: 'Compare categories', icon: BarChart, defaultW: 6, defaultH: 6 },
+  { type: 'line', label: 'Line Chart', description: 'Show trends over time', icon: LineChart, defaultW: 6, defaultH: 6 },
+  { type: 'area', label: 'Area Chart', description: 'Volume trends', icon: Activity, defaultW: 6, defaultH: 6 },
+  { type: 'pie', label: 'Donut Chart', description: 'Share of total', icon: PieChart, defaultW: 6, defaultH: 6 },
+  { type: 'table', label: 'Summary Table', description: 'Grouped breakdown rows', icon: Table, defaultW: 12, defaultH: 6 },
+  { type: 'global_metric', label: 'Global Metric', description: 'Governed KPI widget', icon: Layers, defaultW: 4, defaultH: 4 },
+];
+
+export interface ReportManagementSettingsProps {
+  /** In-context Solution Studio draft mode */
+  draftMode?: boolean;
+  initialDraftReport?: Partial<Report> & { config?: ReportConfig };
+  onSaveDraft?: (draft: { name: string; description: string; config: ReportConfig }) => void | Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Optional deep-link report ID */
+  initialReportId?: string;
+  /** True when rendered inside an existing modal shell */
+  embeddedInModal?: boolean;
 }
 
-const ReportBuilderCanvas = ({
-  currentReport,
-  isPreview,
-  selectedWidgetId,
-  setSelectedWidgetId,
-  layout,
-  handleLayoutChange,
-  getAggregatedData,
-  handleDeleteWidget,
-  COLORS,
-  handleChartElementClick,
-  activeFilters,
-  handleSlicerChange,
-  getUniqueValuesForField,
-  handleClearFilters,
-  sourcesLoading
-}: ReportBuilderCanvasProps) => {
-  const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
-  const activeSlicers = currentReport.config.slicers || [];
+function normalizeDraftReport(raw?: Partial<Report> & { config?: any }): Report {
+  const rawCfg = raw?.config || {};
+  const sourceModuleId = rawCfg.sourceModuleId || (raw as any)?.sourceModuleId;
+  const fallbackTables =
+    Array.isArray(rawCfg.dataSource?.tables) && rawCfg.dataSource.tables.length > 0
+      ? rawCfg.dataSource.tables
+      : sourceModuleId
+        ? [`module:${sourceModuleId}`]
+        : ['records'];
 
-  return (
-    <div ref={containerRef} className="w-full space-y-6">
-      {/* Global Slicers Filter Bar */}
-      {activeSlicers.length > 0 && (
-        <div className="p-4 bg-white/50 dark:bg-zinc-950/20 border border-zinc-200/30 dark:border-white/5 rounded-3xl flex flex-wrap gap-4 items-center justify-between shadow-sm">
-          <div className="flex flex-wrap gap-4 items-center">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Filters:</span>
-            {activeSlicers.map((field: string) => {
-              const uniqueValues = getUniqueValuesForField(field);
-              const activeVal = activeFilters[field];
+  // Upgrade legacy 4-field Solution Studio draft scaffolds if present
+  let widgets: ReportWidget[] = Array.isArray(rawCfg.widgets) ? rawCfg.widgets : [];
+  if (widgets.length === 0 && (raw as any)?.chartType) {
+    widgets = [
+      {
+        id: `w-${Date.now()}`,
+        type: ((raw as any).chartType || 'bar') as ReportWidgetType,
+        title: raw?.name || 'Summary Chart',
+        w: 12,
+        h: 6,
+        properties: {
+          xAxisKey: (raw as any).groupBy || 'status',
+          yAxisKey: 'id',
+          aggregate: 'count',
+          color: DEFAULT_CHART_PALETTE[0],
+          showGridlines: true,
+          showLegend: true,
+          showTooltip: true,
+        },
+      },
+    ];
+  }
 
-              return (
-                <div key={field} className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-zinc-550 dark:text-zinc-450 capitalize">
-                    {field.split('.').pop()?.replace('_', ' ')}:
-                  </span>
-                  <select
-                    value={activeVal || ''}
-                    onChange={(e) => handleSlicerChange(field, e.target.value)}
-                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                  >
-                    <option value="">All</option>
-                    {uniqueValues.map(val => (
-                      <option key={val} value={val}>{String(val)}</option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
-          {Object.keys(activeFilters).length > 0 && (
-            <button
-              onClick={() => handleClearFilters()}
-              className="text-[10px] text-red-550 hover:text-red-450 dark:text-red-400 dark:hover:text-red-300 font-bold px-3 py-1 bg-red-500/5 hover:bg-red-500/10 border border-red-500/10 rounded-xl cursor-pointer transition-colors"
-            >
-              Clear Filters
-            </button>
-          )}
-        </div>
-      )}
-
-      {mounted && (
-        <ReactGridLayout
-          className="layout"
-          layout={layout}
-          width={width}
-          onLayoutChange={handleLayoutChange}
-          gridConfig={{
-            cols: 12,
-            rowHeight: 50,
-            margin: [24, 24]
-          }}
-          dragConfig={{
-            enabled: !isPreview,
-            handle: ".drag-handle"
-          }}
-          resizeConfig={{
-            enabled: !isPreview
-          }}
-        >
-          {currentReport.config.widgets.map((widget: any) => {
-            const isSelected = selectedWidgetId === widget.id;
-            const aggData = getAggregatedData(widget);
-
-            return (
-              <div
-                key={widget.id}
-                onClick={() => {
-                  if (!isPreview) setSelectedWidgetId(widget.id);
-                }}
-                className={cn(
-                  "p-5 rounded-3xl border flex flex-col justify-between relative group shadow-sm bg-white/40 dark:bg-white/[0.02] overflow-hidden select-none",
-                  !isPreview && isSelected ? "border-indigo-500 ring-2 ring-indigo-500/10" : "border-zinc-200/50 dark:border-white/5",
-                  !isPreview && "cursor-pointer hover:border-indigo-500/40"
-                )}
-              >
-                {/* Widget Header Controls */}
-                <div className="flex justify-between items-center pb-2 border-b border-zinc-100/50 dark:border-white/5 shrink-0 select-none">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {!isPreview && (
-                      <div className="drag-handle text-zinc-400 hover:text-zinc-600 dark:text-zinc-550 dark:hover:text-zinc-400 cursor-grab active:cursor-grabbing p-0.5 rounded flex items-center shrink-0">
-                        <GripVertical size={11} />
-                      </div>
-                    )}
-                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">{widget.title}</span>
-                  </div>
-                  {!isPreview && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteWidget(widget.id);
-                      }}
-                      className="print-hide p-1 rounded bg-zinc-100 hover:bg-red-500/10 text-zinc-500 hover:text-red-500 dark:bg-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
-                    >
-                      <Trash2 size={10} />
-                    </button>
-                  )}
-                </div>
-
-                {/* Widget Chart Content */}
-                <div className="flex-1 w-full flex items-center justify-center min-h-0 pt-4">
-                  {widget.type === 'global_metric' ? (
-                    <div className="w-full h-full">
-                      <GlobalMetricEmbed
-                        config={widget.properties?.metricConfig || { kpiId: '', variant: 'compact' }}
-                        editMode={!isPreview}
-                      />
-                    </div>
-                  ) : sourcesLoading ? (
-                    <VisualSkeleton type={widget.type} />
-                  ) : aggData.length === 0 ? (
-                    <div className="text-[10px] text-zinc-400 italic flex items-center gap-1.5">
-                      <Info size={12} /> Map visual properties to generate charts.
-                    </div>
-                  ) : widget.type === 'kpi' ? (
-                    <div className="text-center">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                        {widget.properties.aggregate === 'count' ? 'Total Count' :
-                         widget.properties.aggregate === 'sum' ? `Total Sum (${widget.properties.yAxisKey})` :
-                         widget.properties.aggregate === 'avg' ? `Average (${widget.properties.yAxisKey})` :
-                         widget.properties.aggregate === 'min' ? `Min (${widget.properties.yAxisKey})` :
-                         `Max (${widget.properties.yAxisKey})`}
-                      </p>
-                      <p className="text-4xl font-black text-zinc-950 dark:text-white mt-1">
-                        {aggData.reduce((acc, d) => acc + d.value, 0).toLocaleString()}
-                      </p>
-                    </div>
-                  ) : widget.type === 'table' ? (
-                    <div className="w-full h-full overflow-y-auto text-[10px]">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-zinc-200/50 dark:border-white/5 text-zinc-400 uppercase font-black">
-                            <th className="py-1.5 pl-1">Dimension</th>
-                            <th className="py-1.5 text-right pr-1">Aggregated Value</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {aggData.map((d: any) => (
-                            <tr key={d.name} className="border-b border-zinc-200/20 dark:border-white/5 text-zinc-700 dark:text-zinc-300">
-                              <td className="py-2 pl-1 font-bold">{d.name}</td>
-                              <td className="py-2 text-right pr-1 font-mono">{d.value.toLocaleString()}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="w-full h-full min-h-0 min-w-0">
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                        {widget.type === 'bar' ? (
-                          <ReBarChart 
-                            data={aggData}
-                            className="cursor-pointer"
-                            onClick={(state) => {
-                              if (state && state.activeLabel) {
-                                handleChartElementClick(widget.properties.xAxisKey, state.activeLabel);
-                              }
-                            }}
-                          >
-                            {(widget.properties.showGridlines ?? true) && <CartesianGrid strokeDasharray="3 3" stroke="#88888820" />}
-                            <XAxis dataKey="name" stroke="#888888" fontSize={9} tickLine={false} />
-                            <YAxis stroke="#888888" fontSize={9} tickLine={false} />
-                            {(widget.properties.showTooltip ?? true) && <Tooltip cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} contentStyle={{ background: '#18181b', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '10px' }} />}
-                            {(widget.properties.showLegend ?? false) && <Legend wrapperStyle={{ fontSize: '9px' }} />}
-                            <Bar dataKey="value" fill={widget.properties.color || '#6366f1'} radius={[4, 4, 0, 0]} animationDuration={300} />
-                          </ReBarChart>
-                        ) : widget.type === 'line' ? (
-                          <ReLineChart 
-                            data={aggData}
-                            className="cursor-pointer"
-                            onClick={(state) => {
-                              if (state && state.activeLabel) {
-                                handleChartElementClick(widget.properties.xAxisKey, state.activeLabel);
-                              }
-                            }}
-                          >
-                            {(widget.properties.showGridlines ?? true) && <CartesianGrid strokeDasharray="3 3" stroke="#88888820" />}
-                            <XAxis dataKey="name" stroke="#888888" fontSize={9} tickLine={false} />
-                            <YAxis stroke="#888888" fontSize={9} tickLine={false} />
-                            {(widget.properties.showTooltip ?? true) && <Tooltip cursor={{ stroke: '#3f3f46', strokeWidth: 1 }} contentStyle={{ background: '#18181b', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '10px' }} />}
-                            {(widget.properties.showLegend ?? false) && <Legend wrapperStyle={{ fontSize: '9px' }} />}
-                            <Line type="monotone" dataKey="value" stroke={widget.properties.color || '#6366f1'} strokeWidth={2} animationDuration={300} />
-                          </ReLineChart>
-                        ) : widget.type === 'area' ? (
-                          <ReAreaChart 
-                            data={aggData}
-                            className="cursor-pointer"
-                            onClick={(state) => {
-                              if (state && state.activeLabel) {
-                                handleChartElementClick(widget.properties.xAxisKey, state.activeLabel);
-                              }
-                            }}
-                          >
-                            {(widget.properties.showGridlines ?? true) && <CartesianGrid strokeDasharray="3 3" stroke="#88888820" />}
-                            <XAxis dataKey="name" stroke="#888888" fontSize={9} tickLine={false} />
-                            <YAxis stroke="#888888" fontSize={9} tickLine={false} />
-                            {(widget.properties.showTooltip ?? true) && <Tooltip cursor={{ stroke: '#3f3f46', strokeWidth: 1 }} contentStyle={{ background: '#18181b', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '10px' }} />}
-                            {(widget.properties.showLegend ?? false) && <Legend wrapperStyle={{ fontSize: '9px' }} />}
-                            <Area type="monotone" dataKey="value" fill={widget.properties.color || '#6366f1'} stroke={widget.properties.color || '#6366f1'} fillOpacity={0.15} animationDuration={300} />
-                          </ReAreaChart>
-                        ) : (
-                          <RePieChart>
-                            <Pie
-                              data={aggData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={45}
-                              outerRadius={65}
-                              paddingAngle={3}
-                              dataKey="value"
-                              onClick={(data) => {
-                                if (data && data.name) {
-                                  handleChartElementClick(widget.properties.xAxisKey, data.name);
-                                }
-                              }}
-                              className="cursor-pointer"
-                              animationDuration={300}
-                            >
-                              {aggData.map((_: any, index: number) => (
-                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                              ))}
-                            </Pie>
-                            {(widget.properties.showTooltip ?? true) && <Tooltip contentStyle={{ background: '#18181b', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '10px' }} />}
-                            {(widget.properties.showLegend ?? false) && <Legend wrapperStyle={{ fontSize: '9px' }} />}
-                          </RePieChart>
-                        )}
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </ReactGridLayout>
-      )}
-    </div>
-  );
+  return {
+    id: raw?.id || `draft_${Date.now()}`,
+    tenantId: raw?.tenantId || '',
+    name: raw?.name || 'Untitled Report',
+    description: raw?.description || '',
+    status: raw?.status === 'Published' ? 'Published' : 'Draft',
+    createdAt: raw?.createdAt || new Date().toISOString(),
+    updatedAt: raw?.updatedAt || new Date().toISOString(),
+    createdBy: raw?.createdBy || '',
+    config: {
+      dataSource: {
+        type: rawCfg.dataSource?.type || 'local',
+        tables: fallbackTables,
+        queryId: rawCfg.dataSource?.queryId,
+        querySql: rawCfg.dataSource?.querySql,
+        connectorId: rawCfg.dataSource?.connectorId,
+        connectorEndpoint: rawCfg.dataSource?.connectorEndpoint,
+        relationships: Array.isArray(rawCfg.dataSource?.relationships)
+          ? rawCfg.dataSource.relationships
+          : [],
+      },
+      widgets,
+      slicers: Array.isArray(rawCfg.slicers) ? rawCfg.slicers : [],
+      dateRange: rawCfg.dateRange,
+      calculatedFields: Array.isArray(rawCfg.calculatedFields) ? rawCfg.calculatedFields : [],
+      sourceModuleId,
+    },
+  };
 }
 
-const DEFAULT_REPORTS: Report[] = [];
-
-
-
-export const ReportManagementSettings: React.FC = () => {
-  const { tenant, modules, setBreadcrumbOverride, setIsBuilderFullscreen } = usePlatform();
-  const { session, user } = useAuth();
+export const ReportManagementSettings: React.FC<ReportManagementSettingsProps> = ({
+  draftMode = false,
+  initialDraftReport,
+  onSaveDraft,
+  onDirtyChange,
+  initialReportId,
+  embeddedInModal = false,
+}) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { tenant, modules } = usePlatform();
+  const { session } = useAuth();
   const { defaultBrandKit } = useBrandKits();
 
   const brandChartColors = useMemo(() => {
-    if (defaultBrandKit?.colors?.chartPalette && defaultBrandKit.colors.chartPalette.length > 0) {
-      return defaultBrandKit.colors.chartPalette;
-    }
-    return COLORS;
+    const palette = defaultBrandKit?.colors?.chartPalette;
+    return Array.isArray(palette) && palette.length > 0 ? palette : DEFAULT_CHART_PALETTE;
   }, [defaultBrandKit]);
 
-  const [savedQueries, setSavedQueries] = useState<any[]>([]);
-
-  useEffect(() => {
-    const fetchQueries = async () => {
-      try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        if (!token) return;
-        const res = await fetch(`${API_BASE_URL}/api/saved-queries`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'x-tenant-id': tenant?.id || 'default'
-          }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setSavedQueries(Array.isArray(data) ? data : []);
-        }
-      } catch {
-        // ignore
-      }
-    };
-    if (tenant?.id) fetchQueries();
-  }, [tenant?.id, session?.access_token]);
-
-  useEffect(() => {
-    return () => {
-      setIsBuilderFullscreen(false);
-    };
-  }, [setIsBuilderFullscreen]);
-
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  // Views: 'LIST' | 'BUILDER'
-  const [view, setView] = useState<'LIST' | 'BUILDER'>('LIST');
-
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get('mode') === 'builder') {
-      setView('BUILDER');
-      setIsBuilderFullscreen(true);
-    } else {
-      setView('LIST');
-      setIsBuilderFullscreen(false);
-    }
-  }, [location.search, setIsBuilderFullscreen]);
-
-  const cacheKey = `reports_${tenant?.id || 'default'}`;
-  const [reports, setReports] = useState<Report[]>(() => builderCache.get<Report[]>(cacheKey) || DEFAULT_REPORTS);
-  const [loading, setLoading] = useState(() => !builderCache.has(cacheKey));
-
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PUBLISHED' | 'DRAFTS'>('ALL');
-
-  // Creator Modal State
-  const [showCreatorModal, setShowCreatorModal] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [generatingAI, setGeneratingAI] = useState(false);
-  const [dbReportTemplates, setDbReportTemplates] = useState<any[]>(() => {
-    const cached = getCachedTemplateCatalog({ builderType: 'REPORT', includePayload: true }, tenant?.id);
-    if (cached?.templates && cached.templates.length > 0) {
-      return cached.templates.map((t: any) => {
-        const payload = (t.payload || t.schemaPayload || {}) as any;
-        return {
-          id: t.slug.replace(/^rep-/, ''),
-          slug: t.slug,
-          name: t.name,
-          description: t.description,
-          config: payload.config || payload
-        };
-      });
-    }
-    return [];
-  });
-
-  // Load report templates dynamically from database
-  useEffect(() => {
-    let isMounted = true;
-    const fetchTemplates = async () => {
-      try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        const res = await queryTemplateCatalog({ builderType: 'REPORT', includePayload: true }, token, tenant?.id);
-        if (isMounted && res.templates && res.templates.length > 0) {
-          const mapped = res.templates.map((t: any) => {
-            const payload = (t.payload || t.schemaPayload || {}) as any;
-            return {
-              id: t.slug.replace(/^rep-/, ''),
-              slug: t.slug,
-              name: t.name,
-              description: t.description,
-              config: payload.config || payload
-            };
-          });
-          setDbReportTemplates(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to load report templates from DB catalog:', err);
-      }
-    };
-    fetchTemplates();
-    return () => {
-      isMounted = false;
+  const getAuthHeaders = useCallback(() => {
+    const token = session?.access_token || (import.meta as any).env.VITE_DEV_TOKEN || '';
+    return {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'x-tenant-id': tenant?.id || '',
     };
   }, [session?.access_token, tenant?.id]);
 
-  const activeReportTemplates = useMemo(() => {
-    const base = dbReportTemplates.length > 0 ? dbReportTemplates : REPORT_TEMPLATES;
-    const sdTemplate = REPORT_TEMPLATES.find(t => t.id === 'service_desk_outcomes');
-    if (sdTemplate && !base.some((t: any) => t.id === 'service_desk_outcomes')) {
-      return [sdTemplate, ...base];
-    }
-    return base;
-  }, [dbReportTemplates]);
+  // Library state
+  const [reports, setReports] = useState<Report[]>([]);
+  const [loadingReports, setLoadingReports] = useState(!draftMode);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFTS'>('ALL');
 
-  // Builder States
-  const [currentReport, setCurrentReport] = useState<Report | null>(null);
+  // Active editor state
+  const [viewMode, setViewMode] = useState<'LIST' | 'BUILDER'>(draftMode ? 'BUILDER' : 'LIST');
+  const [currentReport, setCurrentReport] = useState<Report | null>(() =>
+    draftMode ? normalizeDraftReport(initialDraftReport) : null
+  );
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
-  const [isPreview, setIsPreview] = useState(false);
-  const [savingReport, setSavingReport] = useState(false);
-  const [deletingReport, setDeletingReport] = useState<Report | null>(null);
-  const [embeddingReport, setEmbeddingReport] = useState<Report | null>(null);
-  const [isReportDirty, setIsReportDirty] = useState(false);
-  const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
-  const [leftPanelWidth, setLeftPanelWidth] = useState(272);
-  const [rightPanelWidth, setRightPanelWidth] = useState(320);
-  const [resizingPanel, setResizingPanel] = useState<'left' | 'right' | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const startPanelResize = (panel: 'left' | 'right', e: React.MouseEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = panel === 'left' ? leftPanelWidth : rightPanelWidth;
-    setResizingPanel(panel);
+  // Undo / Redo history for ReportConfig
+  const [historyPast, setHistoryPast] = useState<ReportConfig[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<ReportConfig[]>([]);
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const delta = panel === 'left'
-        ? moveEvent.clientX - startX
-        : startX - moveEvent.clientX;
-      if (panel === 'left') {
-        setLeftPanelWidth(Math.min(480, Math.max(220, startWidth + delta)));
-      } else {
-        setRightPanelWidth(Math.min(520, Math.max(260, startWidth + delta)));
-      }
-    };
+  // Panel state (aligned to Module Studio proportions)
+  const [leftTab, setLeftTab] = useState<'data' | 'visuals' | 'filters'>('data');
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
 
-    const onMouseUp = () => {
-      setResizingPanel(null);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-    };
+  // Live execution state (server-side)
+  const [executionResult, setExecutionResult] = useState<ReportExecutionResult | null>(null);
+  const [executing, setExecuting] = useState(false);
+  const [executeError, setExecuteError] = useState<string | null>(null);
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
+  const [activeDateRange, setActiveDateRange] = useState<ReportDateRangeConfig | undefined>(undefined);
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-  };
-  const serializedReportState = useMemo(() => {
-    if (!currentReport) return null;
+  // Real Aurora metadata lists (Saved Queries & Connectors — ZERO mocks!)
+  const [savedQueries, setSavedQueries] = useState<Array<{ id: string; name: string; description?: string; sql?: string }>>([]);
+  const [connectors, setConnectors] = useState<Array<{ id: string; name: string; isActive?: boolean }>>([]);
+
+  // Modals & Drawers
+  const [newReportModalOpen, setNewReportModalOpen] = useState(false);
+  const [generatingAI, setGeneratingAI] = useState(false);
+  const [embedModalReport, setEmbedModalReport] = useState<Report | null>(null);
+  const [shareModalReport, setShareModalReport] = useState<Report | null>(null);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [unsavedModalOpen, setUnsavedModalOpen] = useState(false);
+
+  // Where Used / Dependencies + Impact-Aware Delete
+  const [dependencyDrawerReport, setDependencyDrawerReport] = useState<Report | null>(null);
+  const [dependencyItems, setDependencyItems] = useState<DependencyItem[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<Report | null>(null);
+  const [deleteDependencies, setDeleteDependencies] = useState<DependencyItem[]>([]);
+  const [deleting, setDeleting] = useState(false);
+
+  // Calculated Field Form
+  const [newCalcName, setNewCalcName] = useState('');
+  const [newCalcFormula, setNewCalcFormula] = useState('');
+  const [calcFormulaError, setCalcFormulaError] = useState<string | null>(null);
+
+  // Related Data (Join) Form
+  const [addingJoin, setAddingJoin] = useState(false);
+  const [newJoinTable, setNewJoinTable] = useState('parties');
+  const [newJoinPrimaryKey, setNewJoinPrimaryKey] = useState('id');
+  const [newJoinForeignKey, setNewJoinForeignKey] = useState('id');
+  const [newJoinType, setNewJoinType] = useState<'left' | 'inner'>('left');
+
+  // Dirty tracking
+  const baselineSnapshotRef = useRef<string>('');
+  const serializedCurrent = useMemo(() => {
+    if (!currentReport) return '';
     return JSON.stringify({
       name: currentReport.name,
       description: currentReport.description,
-      config: currentReport.config
+      config: currentReport.config,
     });
-  }, [currentReport?.name, currentReport?.description, currentReport?.config]);
-  const baselineReportSnapshotRef = React.useRef<string | null>(null);
-  const lastReportIdRef = React.useRef<string | null>(null);
+  }, [currentReport]);
 
-  // Track report modifications via baseline snapshot keyed by report id
+  const isDirty = Boolean(currentReport && baselineSnapshotRef.current && serializedCurrent !== baselineSnapshotRef.current);
+
   useEffect(() => {
-    if (!currentReport || serializedReportState === null) {
-      baselineReportSnapshotRef.current = null;
-      lastReportIdRef.current = null;
-      setIsReportDirty(false);
-      return;
-    }
-    if (lastReportIdRef.current !== currentReport.id || baselineReportSnapshotRef.current === null) {
-      lastReportIdRef.current = currentReport.id;
-      baselineReportSnapshotRef.current = serializedReportState;
-      setIsReportDirty(false);
-      return;
-    }
-    setIsReportDirty(serializedReportState !== baselineReportSnapshotRef.current);
-  }, [serializedReportState, currentReport?.id]);
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
-  // Update breadcrumb override when currentReport changes
-  useEffect(() => {
-    if (currentReport) {
-      setBreadcrumbOverride('active-report', currentReport.name);
-    }
-  }, [currentReport, setBreadcrumbOverride]);
+  // Custom modules list (excluding Workspace Pages & global/triage)
+  const customModules = useMemo(
+    () =>
+      (modules || []).filter(
+        (m: any) => m.type !== 'PAGE' && !m.isGlobal && !m.isIntakeTriage
+      ),
+    [modules]
+  );
 
-  // Slicers & Filtering States
-  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
-  const [isAddingSlicer, setIsAddingSlicer] = useState(false);
-  const [newSlicerField, setNewSlicerField] = useState('');
-
-  // Formula / Calculated Fields States
-  const [isAddingFormula, setIsAddingFormula] = useState(false);
-  const [newFormulaName, setNewFormulaName] = useState('');
-  const [newFormulaBody, setNewFormulaBody] = useState('');
-
-  // Relationship Creator States
-  const [isAddingRel, setIsAddingRel] = useState(false);
-  const [newRelJoinTable, setNewRelJoinTable] = useState('');
-  const [newRelPrimaryKey, setNewRelPrimaryKey] = useState('');
-  const [newRelForeignKey, setNewRelForeignKey] = useState('');
-  const [newRelType, setNewRelType] = useState<'left' | 'inner'>('left');
-
-  const [records, setRecords] = useState<any[]>([]);
-  const [members, setMembers] = useState<any[]>([]);
-  const [teams, setTeams] = useState<any[]>([]);
-  const [automations, setAutomations] = useState<any[]>([]);
-  const [catalogItems, setCatalogItems] = useState<any[]>([]);
-  const [serviceDeskSessions, setServiceDeskSessions] = useState<any[]>([]);
-  const [serviceDeskWrapUps, setServiceDeskWrapUps] = useState<any[]>([]);
-  const [sourcesLoading, setSourcesLoading] = useState(false);
-
-
-  // Fetch all reports
-  const fetchReports = async () => {
-    if (!tenant?.id) return;
-    if (!builderCache.has(cacheKey)) {
-      setLoading(true);
-    }
+  // Fetch saved reports
+  const fetchReports = useCallback(async () => {
+    if (draftMode || !tenant?.id) return;
+    setLoadingReports(true);
+    setReportsError(null);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
       const res = await fetch(`${API_BASE_URL}/api/reports`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        }
+        headers: getAuthHeaders(),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setReports(data);
-          builderCache.set(cacheKey, data);
-        } else {
-          setReports(DEFAULT_REPORTS);
-          builderCache.set(cacheKey, DEFAULT_REPORTS);
-        }
-      } else {
-        setReports(DEFAULT_REPORTS);
-        builderCache.set(cacheKey, DEFAULT_REPORTS);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Failed to load reports (HTTP ${res.status})`);
       }
+      const data = await res.json();
+      setReports(Array.isArray(data) ? data : []);
     } catch (err: any) {
-      console.error(err);
-      if (!builderCache.has(cacheKey)) {
-        setReports(DEFAULT_REPORTS);
-      }
+      setReportsError(err.message || 'Could not load reports.');
     } finally {
-      setLoading(false);
+      setLoadingReports(false);
     }
-  };
-
-  // Fetch helper datasets for charting preview
-  const fetchDataSources = async () => {
-    if (!tenant?.id) return;
-    setSourcesLoading(true);
-    try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const headers = { 'Authorization': `Bearer ${token}`, 'x-tenant-id': tenant.id };
-
-      const [recsRes, memsRes, teamsRes, autosRes, catalogRes, sdSessionsRes, sdWrapUpsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/data/records`, { headers }).then(res => res.json()).catch(() => ({ records: [] as any[] })),
-        fetch(`${API_BASE_URL}/api/members`, { headers }).then(res => res.json()).catch(() => [] as any[]),
-        fetch(`${API_BASE_URL}/api/teams`, { headers }).then(res => res.json()).catch(() => [] as any[]),
-        fetch(`${API_BASE_URL}/api/automations`, { headers }).then(res => res.json()).catch(() => [] as any[]),
-        fetch(`${API_BASE_URL}/api/pricing-catalog`, { headers }).then(res => res.json()).catch(() => [] as any[]),
-        fetch(`${API_BASE_URL}/api/service-desk/sessions`, { headers }).then(res => res.json()).catch(() => ({ sessions: [] as any[] })),
-        fetch(`${API_BASE_URL}/api/service-desk/wrap-ups`, { headers }).then(res => res.json()).catch(() => ({ wrapUps: [] as any[] }))
-      ]);
-
-      setRecords(recsRes.records || []);
-      setMembers(memsRes || []);
-      setTeams(teamsRes || []);
-      setAutomations(autosRes || []);
-      setCatalogItems(catalogRes || []);
-
-      const normalizedSessions = (sdSessionsRes?.sessions || []).map((s: any) => ({
-        ...s,
-        site_name: s.siteName || s.site_name || 'Portal',
-        channel_type: s.channelType || s.channel_type || 'SITE_CHAT',
-        visitor_name: s.visitorName || s.visitor_name || 'Visitor',
-        visitor_email: s.visitorEmail || s.visitor_email || '',
-        allocated_assignee_type: s.allocatedAssigneeType || s.allocated_assignee_type || 'AI_AGENT',
-        allocated_member_name: s.allocatedMemberName || s.allocated_member_name || '',
-        allocated_agent_name: s.allocatedAgentName || s.allocated_agent_name || '',
-        wrap_up_outcome: s.wrapUpOutcome || s.wrap_up_outcome || 'In Progress',
-        wrap_up_topic: s.wrapUpTopic || s.wrap_up_topic || 'Unclassified',
-        wrap_up_subtopic: s.wrapUpSubtopic || s.wrap_up_subtopic || '',
-        wrap_up_sentiment: s.wrapUpSentiment || s.wrap_up_sentiment || s.sentiment || 'NEUTRAL',
-        first_contact_resolution: Boolean(s.firstContactResolution ?? s.first_contact_resolution),
-        wrap_up_notes: s.wrapUpNotes || s.wrap_up_notes || s.aiSummary || '',
-        wrapped_up_by_name: s.wrappedUpByName || s.wrapped_up_by_name || s.allocatedMemberName || s.allocatedAgentName || '',
-        wrapped_up_at: s.wrappedUpAt || s.wrapped_up_at || s.resolvedAt || null,
-        handle_duration_seconds: Number(s.handleDurationSeconds ?? s.handle_duration_seconds ?? 0),
-        acw_duration_seconds: Number(s.acwDurationSeconds ?? s.acw_duration_seconds ?? 0),
-        csat_score: s.csatScore ?? s.csat_score ?? null,
-        sla_status: s.slaStatus || s.sla_status || 'ON_TRACK',
-        created_at: s.createdAt || s.created_at,
-        resolved_at: s.resolvedAt || s.resolved_at
-      }));
-      setServiceDeskSessions(normalizedSessions);
-
-      const normalizedWrapUps = (sdWrapUpsRes?.wrapUps || []).map((w: any) => ({
-        ...w,
-        session_id: w.sessionId || w.session_id,
-        channel_type: w.channelType || w.channel_type || 'SITE_CHAT',
-        site_name: w.siteName || w.site_name || 'Portal',
-        first_contact_resolution: Boolean(w.firstContactResolution ?? w.first_contact_resolution),
-        wrapped_up_by_type: w.wrappedUpByType || w.wrapped_up_by_type || 'HUMAN_AGENT',
-        wrapped_up_by_name: w.wrappedUpByName || w.wrapped_up_by_name || 'Operator',
-        handle_duration_seconds: Number(w.handleDurationSeconds ?? w.handle_duration_seconds ?? 0),
-        acw_duration_seconds: Number(w.acwDurationSeconds ?? w.acw_duration_seconds ?? 0),
-        csat_score: w.csatScore ?? w.csat_score ?? null,
-        created_at: w.createdAt || w.created_at
-      }));
-      setServiceDeskWrapUps(normalizedWrapUps);
-    } catch (err) {
-    } finally {
-      setSourcesLoading(false);
-    }
-  };
+  }, [draftMode, tenant?.id, getAuthHeaders]);
 
   useEffect(() => {
     fetchReports();
-    fetchDataSources();
-  }, [tenant?.id]);
+  }, [fetchReports]);
 
+  // Fetch Saved Queries & Active Connectors when entering Builder
   useEffect(() => {
-    const state = location.state as any;
-    if (state?.fromSearch && state?.sql) {
-      const draftReport: Report = {
+    if (viewMode !== 'BUILDER' || !tenant?.id) return;
+    const headers = getAuthHeaders();
+
+    fetch(`${API_BASE_URL}/api/saved-queries`, { headers })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((d) => setSavedQueries(Array.isArray(d) ? d : d?.queries || []))
+      .catch(() => setSavedQueries([]));
+
+    fetch(`${API_BASE_URL}/api/connectors`, { headers })
+      .then((r): Promise<any> => (r.ok ? r.json() : Promise.resolve([])))
+      .then((d) => {
+        const list = Array.isArray(d) ? d : d?.connectors || [];
+        setConnectors(list.filter((c: any) => c.isActive !== false));
+      })
+      .catch(() => setConnectors([]));
+  }, [viewMode, tenant?.id, getAuthHeaders]);
+
+  // Open a report in Builder
+  const openReportInBuilder = useCallback((report: Report) => {
+    const normalized = normalizeDraftReport(report);
+    setCurrentReport(normalized);
+    setSelectedWidgetId(normalized.config.widgets[0]?.id || null);
+    setActiveFilters({});
+    setActiveDateRange(normalized.config.dateRange);
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setPreviewMode(false);
+    setExecuteError(null);
+    baselineSnapshotRef.current = JSON.stringify({
+      name: normalized.name,
+      description: normalized.description,
+      config: normalized.config,
+    });
+    setViewMode('BUILDER');
+  }, []);
+
+  // Initialize baseline for draftMode
+  useEffect(() => {
+    if (draftMode && currentReport && !baselineSnapshotRef.current) {
+      baselineSnapshotRef.current = JSON.stringify({
+        name: currentReport.name,
+        description: currentReport.description,
+        config: currentReport.config,
+      });
+    }
+  }, [draftMode, currentReport]);
+
+  // Deep-link by URL query param (?reportId=...) or initialReportId prop
+  useEffect(() => {
+    if (draftMode || loadingReports || reports.length === 0) return;
+    const params = new URLSearchParams(location.search);
+    const targetId = initialReportId || params.get('reportId');
+    if (targetId && viewMode === 'LIST') {
+      const found = reports.find((r) => r.id === targetId);
+      if (found) openReportInBuilder(found);
+    }
+  }, [draftMode, loadingReports, reports, initialReportId, location.search, viewMode, openReportInBuilder]);
+
+  // Handle handoff from Enterprise Search / Query Explorer
+  useEffect(() => {
+    const st = location.state as any;
+    if (st?.fromSearch && st?.sql && viewMode === 'LIST') {
+      const draft = normalizeDraftReport({
         id: `draft_${Date.now()}`,
-        tenantId: tenant?.id || 'default',
-        name: state.reportTitle || `${state.searchName || 'Search'} Report`,
-        description: `Visual report generated from Saved Search query: ${state.searchName || ''}`,
-        status: 'Draft',
+        name: st.reportTitle || `${st.searchName || 'Search'} Report`,
+        description: `Built from saved query "${st.searchName || 'Search'}".`,
         config: {
           dataSource: {
             type: 'saved_query',
-            querySql: state.sql,
-            tables: ['records']
+            queryId: st.queryId,
+            querySql: st.sql,
+            tables: [],
           },
           widgets: [
             {
-              id: `widget-${Date.now()}-1`,
-              type: 'kpi',
-              title: 'Total Matches',
-              w: 4,
-              properties: { xAxisKey: 'id', yAxisKey: 'id', aggregate: 'count', color: brandChartColors[0] }
-            },
-            {
-              id: `widget-${Date.now()}-2`,
+              id: `w-${Date.now()}`,
               type: 'table',
-              title: state.searchName ? `${state.searchName} Records` : 'Search Query Records',
-              w: 8,
-              properties: { xAxisKey: 'id', yAxisKey: 'id', aggregate: 'count', color: brandChartColors[1] }
-            }
-          ]
+              title: 'Query Results Breakdown',
+              w: 12,
+              h: 6,
+              properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count' },
+            },
+          ],
         },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        createdBy: user?.email || 'Admin'
-      };
-      setCurrentReport(draftReport);
-      setSelectedWidgetId(null);
-      setIsPreview(false);
-      setIsReportDirty(true);
-      navigate('?mode=builder', { replace: true });
-      toast.success('Generated report draft from Search!');
+      });
+      openReportInBuilder(draft);
+      navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location.state, tenant?.id, user?.email, brandChartColors]);
+  }, [location.state, location.pathname, navigate, viewMode, openReportInBuilder]);
 
-  const [searchQuery, setSearchQuery] = useState('');
+  // Server-side Report Execution (debounced)
+  const executeCurrentReport = useCallback(async () => {
+    if (!currentReport || !tenant?.id) return;
+    setExecuting(true);
+    setExecuteError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports/execute`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          config: currentReport.config,
+          filters: activeFilters,
+          dateRange: activeDateRange || currentReport.config.dateRange,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Failed to run report (HTTP ${res.status})`);
+      }
+      const data: ReportExecutionResult = await res.json();
+      setExecutionResult(data);
+    } catch (err: any) {
+      setExecuteError(err.message || 'Could not load report data.');
+    } finally {
+      setExecuting(false);
+    }
+  }, [currentReport, tenant?.id, getAuthHeaders, activeFilters, activeDateRange]);
 
-  const filteredReports = useMemo(() => {
-    return reports.filter(r => {
-      const matchesSearch = r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            (r.description && r.description.toLowerCase().includes(searchQuery.toLowerCase()));
-      if (!matchesSearch) return false;
-      if (activeTab === 'PUBLISHED') return r.status === 'Published';
-      if (activeTab === 'DRAFTS') return r.status === 'Draft';
-      return true;
+  const configKey = useMemo(() => JSON.stringify(currentReport?.config || {}), [currentReport?.config]);
+  const filtersKey = useMemo(() => JSON.stringify(activeFilters), [activeFilters]);
+  const dateRangeKey = useMemo(() => JSON.stringify(activeDateRange || null), [activeDateRange]);
+
+  useEffect(() => {
+    if (viewMode !== 'BUILDER' || !currentReport) return;
+    const timer = setTimeout(() => {
+      executeCurrentReport();
+    }, 220);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, configKey, filtersKey, dateRangeKey]);
+
+  // Helper to mutate ReportConfig with Undo/Redo
+  const updateConfig = useCallback((updater: (prev: ReportConfig) => ReportConfig) => {
+    setCurrentReport((prev) => {
+      if (!prev) return prev;
+      const nextCfg = updater(prev.config);
+      setHistoryPast((h) => [...h.slice(-24), prev.config]);
+      setHistoryFuture([]);
+      return { ...prev, config: nextCfg };
     });
-  }, [reports, activeTab, searchQuery]);
+  }, []);
 
-  // Create report handlers (Draft-first: populate editor state without saving until user hits Save)
-  const handleCreateBlank = () => {
-    if (!tenant?.id) return;
-    const draftReport: Report = {
-      id: `draft_${Date.now()}`,
-      tenantId: tenant.id,
-      name: 'Untitled Report',
-      description: '',
-      status: 'Draft',
-      config: {
-        dataSource: { type: 'local', tables: ['records'] },
-        widgets: []
-      },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      createdBy: user?.email || 'Admin'
+  const handleUndo = useCallback(() => {
+    setCurrentReport((prev) => {
+      if (!prev || historyPast.length === 0) return prev;
+      const previous = historyPast[historyPast.length - 1];
+      setHistoryPast((h) => h.slice(0, -1));
+      setHistoryFuture((f) => [prev.config, ...f]);
+      return { ...prev, config: previous };
+    });
+  }, [historyPast]);
+
+  const handleRedo = useCallback(() => {
+    setCurrentReport((prev) => {
+      if (!prev || historyFuture.length === 0) return prev;
+      const next = historyFuture[0];
+      setHistoryFuture((f) => f.slice(1));
+      setHistoryPast((h) => [...h, prev.config]);
+      return { ...prev, config: next };
+    });
+  }, [historyFuture]);
+
+  // Listen for Unified AI Assistant 1-click "Apply to Report Studio" events
+  useEffect(() => {
+    const onApplyAI = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail;
+      if (!detail || viewMode !== 'BUILDER') return;
+      setCurrentReport((prev) => {
+        if (!prev) return prev;
+        setHistoryPast((h) => [...h.slice(-24), prev.config]);
+        setHistoryFuture([]);
+        const nextCfg: ReportConfig = { ...prev.config };
+        if (detail.dataSource) {
+          nextCfg.dataSource = { ...nextCfg.dataSource, ...detail.dataSource };
+        }
+        if (Array.isArray(detail.replaceWidgets)) {
+          nextCfg.widgets = detail.replaceWidgets;
+        } else if (Array.isArray(detail.addWidgets)) {
+          nextCfg.widgets = [...nextCfg.widgets, ...detail.addWidgets];
+        }
+        if (Array.isArray(detail.slicers)) {
+          nextCfg.slicers = detail.slicers;
+        }
+        if (detail.dateRange) {
+          nextCfg.dateRange = detail.dateRange;
+          setActiveDateRange(detail.dateRange);
+        }
+        if (Array.isArray(detail.calculatedFields)) {
+          nextCfg.calculatedFields = detail.calculatedFields;
+        }
+        return {
+          ...prev,
+          name: detail.name || prev.name,
+          description: detail.description !== undefined ? detail.description : prev.description,
+          config: nextCfg,
+        };
+      });
+      toast.success(detail.summary || 'Applied Aurora AI changes to report');
     };
-    setCurrentReport(draftReport);
-    setSelectedWidgetId(null);
-    setIsPreview(false);
-    setIsReportDirty(false);
-    setReportDetailsModalMode('create');
-    navigate('?mode=builder');
-    setShowCreatorModal(false);
-  };
 
-  const handleCreateTemplate = async (template: { id?: string; slug?: string; name: string; description: string; config: any }) => {
-    if (!tenant?.id) return;
-    let config = template.config;
-    if (!config || !config.widgets || config.widgets.length === 0) {
-      const templateId = template.slug || template.id;
-      if (templateId) {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        const full = await getTemplateById(templateId, token, tenant?.id);
-        if (full?.payload) {
-          config = full.payload.config || full.payload;
+    window.addEventListener('aurora:apply_report_changes', onApplyAI);
+    return () => window.removeEventListener('aurora:apply_report_changes', onApplyAI);
+  }, [viewMode]);
+
+  // Save report (Draft or Published)
+  const saveReport = useCallback(
+    async (
+      statusOverride?: 'Draft' | 'Published',
+      nameOverride?: { name: string; description: string }
+    ): Promise<Report | null> => {
+      if (!currentReport) return null;
+
+      const finalName = (nameOverride?.name ?? currentReport.name).trim();
+      const finalDescription = nameOverride?.description ?? currentReport.description;
+
+      if (!finalName || /^untitled report$/i.test(finalName)) {
+        if (!nameOverride && !draftMode) {
+          setDetailsModalOpen(true);
+          return null;
         }
       }
-    }
-    const draftReport: Report = {
-      id: `draft_${Date.now()}`,
-      tenantId: tenant.id,
-      name: template.name,
-      description: template.description || 'Report built from template.',
-      status: 'Draft',
-      config: config || { dataSource: { type: 'local', tables: ['records'] }, widgets: [] },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      createdBy: user?.email || 'Admin'
-    };
-    setCurrentReport(draftReport);
-    setSelectedWidgetId(null);
-    setIsPreview(false);
-    setIsReportDirty(true);
-    navigate('?mode=builder');
-    setShowCreatorModal(false);
-    toast.success(`Loaded "${template.name}" template into editor draft`);
+
+      if (draftMode) {
+        setSaving(true);
+        try {
+          await onSaveDraft?.({
+            name: finalName || 'Untitled Report',
+            description: finalDescription,
+            config: currentReport.config,
+          });
+          baselineSnapshotRef.current = JSON.stringify({
+            name: finalName || 'Untitled Report',
+            description: finalDescription,
+            config: currentReport.config,
+          });
+          toast.success('Report draft updated');
+          return currentReport;
+        } finally {
+          setSaving(false);
+        }
+      }
+
+      setSaving(true);
+      try {
+        const isNew = String(currentReport.id).startsWith('draft_');
+        const nextStatus = statusOverride || currentReport.status || 'Draft';
+        const url = isNew
+          ? `${API_BASE_URL}/api/reports`
+          : `${API_BASE_URL}/api/reports/${currentReport.id}`;
+        const res = await fetch(url, {
+          method: isNew ? 'POST' : 'PUT',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            name: finalName || 'Untitled Report',
+            description: finalDescription,
+            config: currentReport.config,
+            status: nextStatus,
+          }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || 'Failed to save report');
+        }
+        const saved: Report = await res.json();
+        setCurrentReport(saved);
+        baselineSnapshotRef.current = JSON.stringify({
+          name: saved.name,
+          description: saved.description,
+          config: saved.config,
+        });
+        setReports((prev) =>
+          isNew ? [saved, ...prev] : prev.map((r) => (r.id === saved.id ? saved : r))
+        );
+        toast.success(
+          nextStatus === 'Published' && statusOverride === 'Published'
+            ? 'Report published'
+            : 'Report saved'
+        );
+        return saved;
+      } catch (err: any) {
+        toast.error(err.message || 'Could not save report');
+        return null;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [currentReport, draftMode, onSaveDraft, getAuthHeaders]
+  );
+
+  // Lifecycle hook (only for real saved reports)
+  const lifecycle = useStudioLifecycle({
+    studioType: 'report',
+    artifactId:
+      !draftMode && currentReport && !String(currentReport.id).startsWith('draft_')
+        ? currentReport.id
+        : undefined,
+    artifactName: currentReport?.name || 'Report',
+    getSnapshot: () => ({
+      name: currentReport?.name,
+      description: currentReport?.description,
+      config: currentReport?.config,
+    }),
+    onPersistDraft: async () => {
+      const saved = await saveReport('Published');
+      return saved?.id;
+    },
+    onApplySnapshot: (snap: any) => {
+      if (!snap?.config) return;
+      updateConfig(() => snap.config);
+      toast.success('Restored version into working draft');
+    },
+  });
+
+  // Create new report flows
+  const handleSelectBlank = () => {
+    setNewReportModalOpen(false);
+    openReportInBuilder(
+      normalizeDraftReport({
+        id: `draft_${Date.now()}`,
+        name: 'Untitled Report',
+        description: '',
+        config: {
+          dataSource: { type: 'local', tables: ['records'] },
+          widgets: [],
+          slicers: [],
+        },
+      })
+    );
   };
 
-  const handleCreateAI = async (customPrompt?: string) => {
-    const promptToUse = customPrompt || aiPrompt;
-    if (!tenant?.id || !promptToUse.trim()) return;
+  const handleSelectTemplate = (tpl: { id: string; name: string; description: string; config: any }) => {
+    setNewReportModalOpen(false);
+    openReportInBuilder(
+      normalizeDraftReport({
+        id: `draft_${Date.now()}`,
+        name: tpl.name,
+        description: tpl.description,
+        config: JSON.parse(JSON.stringify(tpl.config)),
+      })
+    );
+  };
+
+  const handleGenerateAI = async (prompt: string) => {
+    if (!prompt.trim() || !tenant?.id) return;
     setGeneratingAI(true);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const aiResponse = await fetch(`${API_BASE_URL}/api/reports/ai-builder`, {
+      const res = await fetch(`${API_BASE_URL}/api/reports/ai-builder`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        },
-        body: JSON.stringify({ prompt: promptToUse })
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ prompt }),
       });
-      if (!aiResponse.ok) throw new Error('AI builder failed to generate report');
-      const aiResult = await aiResponse.json();
-
-      const draftReport: Report = {
-        id: `draft_${Date.now()}`,
-        tenantId: tenant.id,
-        name: aiResult.name || 'AI Generated Report',
-        description: aiResult.description || 'Report automatically drafted by AI.',
-        status: 'Draft',
-        config: aiResult.config || { dataSource: { type: 'local', tables: ['records'] }, widgets: [] },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        createdBy: user?.email || 'Aurora AI'
-      };
-      setCurrentReport(draftReport);
-      setSelectedWidgetId(null);
-      setIsPreview(false);
-      setIsReportDirty(true);
-      navigate('?mode=builder');
-      setShowCreatorModal(false);
-      setAiPrompt('');
-      toast.success('AI Report generated into editor draft!');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Aurora AI could not build this report');
+      }
+      const generated = await res.json();
+      setNewReportModalOpen(false);
+      openReportInBuilder(
+        normalizeDraftReport({
+          id: `draft_${Date.now()}`,
+          name: generated.name || 'AI Generated Report',
+          description: generated.description || '',
+          config: generated.config,
+        })
+      );
+      toast.success('Report generated by Aurora AI');
     } catch (err: any) {
-      toast.error(err.message || 'Error generating AI report');
+      toast.error(err.message || 'Failed to generate report');
     } finally {
       setGeneratingAI(false);
     }
   };
 
-  // Delete report confirmation handler
-  const confirmDeleteReport = async () => {
-    if (!tenant?.id || !deletingReport) return;
-    const { id } = deletingReport;
+  // Duplicate report
+  const handleDuplicateReport = async (report: Report) => {
+    if (String(report.id).startsWith('draft_')) {
+      toast.error('Save this report before duplicating it.');
+      return;
+    }
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      
+      const res = await fetch(`${API_BASE_URL}/api/reports/${report.id}/duplicate`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ name: `${report.name} (Copy)` }),
+      });
+      if (!res.ok) throw new Error('Could not duplicate report');
+      const clone: Report = await res.json();
+      setReports((prev) => [clone, ...prev]);
+      toast.success(`Duplicated "${report.name}"`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not duplicate report');
+    }
+  };
+
+  // Fetch Where Used dependencies
+  const fetchDependenciesForReport = async (report: Report): Promise<DependencyItem[]> => {
+    if (String(report.id).startsWith('draft_')) return [];
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports/${report.id}/dependencies`, {
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.dependencies || []).map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        type: d.type,
+        url: d.route,
+      }));
+    } catch {
+      return [];
+    }
+  };
+
+  const handleOpenWhereUsed = async (report: Report) => {
+    const deps = await fetchDependenciesForReport(report);
+    setDependencyItems(deps);
+    setDependencyDrawerReport(report);
+  };
+
+  const handleRequestDelete = async (report: Report) => {
+    const deps = await fetchDependenciesForReport(report);
+    setDeleteDependencies(deps);
+    setDeleteTarget(report);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
       await TrashService.softDelete({
-        tenantId: tenant.id,
-        token,
+        tenantId: tenant?.id || '',
+        token: session?.access_token || (import.meta as any).env.VITE_DEV_TOKEN,
         itemType: 'REPORT',
-        itemId: id,
-        title: deletingReport.name,
-        subtitle: deletingReport.description || `Report Dashboard`,
-        payload: deletingReport
-      });
+        itemId: deleteTarget.id,
+        title: deleteTarget.name,
+        subtitle: deleteTarget.description || 'Report',
+        payload: deleteTarget,
+      }).catch(() => {});
 
-      const res = await fetch(`${API_BASE_URL}/api/reports/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/api/reports/${deleteTarget.id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        }
+        headers: getAuthHeaders(),
       });
-      if (!res.ok) throw new Error('Failed to delete report');
-      setReports(prev => prev.filter(r => r.id !== id));
-      toast.success('Report moved to Recycling Bin');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to delete report');
+      }
+      setReports((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      if (currentReport?.id === deleteTarget.id) {
+        setCurrentReport(null);
+        setViewMode('LIST');
+      }
+      toast.success(`Deleted "${deleteTarget.name}"`);
+      setDeleteTarget(null);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to delete report');
+      toast.error(err.message || 'Could not delete report');
     } finally {
-      setDeletingReport(null);
+      setDeleting(false);
     }
   };
 
-
-  const [reportDetailsModalMode, setReportDetailsModalMode] = useState<'create' | 'edit' | null>(null);
-  const reportDetailsGuard = useArtifactDetailsGuard('Report', currentReport?.name || '');
-
-  const reportLifecycle = useStudioLifecycle({
-    studioType: 'report',
-    artifactId: currentReport?.id ? String(currentReport.id) : null,
-    artifactName: currentReport?.name || 'Untitled Report',
-    isDirty: isReportDirty,
-    getSnapshot: () => currentReport || {},
-    onApplySnapshot: (snap: any) => {
-      if (snap) setCurrentReport(snap);
-    },
-    onPersistDraft: async () => {
-      await handleSaveReport('Draft');
-    },
-    onAfterDeploy: async () => {
-      await handleSaveReport('Published');
-    },
-  });
-
-  // Save Report changes from Builder Canvas
-  const handleSaveReport = async (
-    statusOverride?: 'Draft' | 'Published',
-    override?: StudioArtifactDetailsValues
-  ) => {
-    if (!tenant?.id || !currentReport) return;
-    if (!override) {
-      const ok = reportDetailsGuard.ensureNamed(
-        statusOverride === 'Published' ? 'publishing' : 'saving',
-        (vals) => {
-          void handleSaveReport(statusOverride, vals);
-        }
-      );
-      if (!ok) return;
-    }
-    const effectiveName = (override?.name ?? currentReport.name).trim();
-    const effectiveDescription = override?.description ?? currentReport.description ?? '';
-    setSavingReport(true);
-    try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const updatedStatus = statusOverride || currentReport.status;
-      const isNew = !currentReport.id || currentReport.id.startsWith('draft_') || currentReport.id === 'new';
-
-      const url = isNew ? `${API_BASE_URL}/api/reports` : `${API_BASE_URL}/api/reports/${currentReport.id}`;
-      const method = isNew ? 'POST' : 'PUT';
-
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        },
-        body: JSON.stringify({
-          name: effectiveName,
-          description: effectiveDescription,
-          config: currentReport.config,
-          status: updatedStatus,
-          createdBy: currentReport.createdBy || user?.email || 'Admin'
-        })
-      });
-      if (!res.ok) throw new Error('Failed to save report');
-      const savedReport = await res.json();
-      setCurrentReport(savedReport);
-      baselineReportSnapshotRef.current = serializedReportState;
-      setIsReportDirty(false);
-      if (isNew) {
-        setReports(prev => [savedReport, ...prev.filter(r => r.id !== currentReport.id)]);
-      } else {
-        setReports(prev => prev.map(r => r.id === savedReport.id ? savedReport : r));
-      }
-      toast.success(statusOverride ? `Report published!` : 'Report draft saved successfully.');
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save report changes');
-    } finally {
-      setSavingReport(false);
-    }
-  };
-
-
-  // Evaluate user formulas against active row database fields
-  const evaluateFormulaOnRow = (formula: string, row: any): any => {
-    try {
-      // Replace {field_id} references in the formula with values from the row
-      const expression = formula.replace(/\{([\w\.\:-]+)\}/g, (_, fieldId) => {
-        const val = row[fieldId];
-        if (val === undefined || val === null) return '""';
-        if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-        return `"${String(val).replace(/"/g, '\\"')}"`;
-      });
-
-      const formulaContext = createFormulaContext();
-      const func = new Function(...Object.keys(formulaContext), `return ${expression}`);
-      const result = func(...Object.values(formulaContext));
-      
-      if (typeof result === 'number') {
-        return Number.isInteger(result) ? result : Number(result.toFixed(2));
-      }
-      return result ?? '';
-    } catch (err) {
-      console.error("Formula eval error:", err);
-      return '#ERROR!';
-    }
-  };
-
-  // Retrieve raw data array based on active table config (including relationships)
-  const getRawDataset = (tables: string[]): any[] => {
-    if (!tables || tables.length === 0) return [];
-    const t = tables[0];
-    
-    // Get primary table dataset
-    const rawData = (() => {
-      if (t === 'records') return records;
-      if (t.startsWith('module:')) {
-        const moduleId = t.split(':')[1];
-        return records.filter(r => r.moduleId === moduleId).map(r => {
-          return {
-            id: r.id,
-            status: r.status,
-            created_at: r.createdAt || r.created_at,
-            ...(r.data || {})
-          };
-        });
-      }
-      if (t === 'tenant_members') return members;
-      if (t === 'teams') return teams;
-      if (t === 'automations') return automations;
-      if (t === 'catalog_items') return catalogItems;
-      if (t === 'service_desk_sessions') return serviceDeskSessions;
-      if (t === 'service_desk_wrap_ups') return serviceDeskWrapUps;
-      
-      // Fallback: Mock external source pipeline if external
-      if (currentReport?.config.dataSource.type === 'external') {
-        return [
-          { id: '1', status: 'Prospecting', source: 'Webinar', value: 12000, date: 'Jul 1' },
-          { id: '2', status: 'Qualification', source: 'Cold Outbound', value: 18000, date: 'Jul 3' },
-          { id: '3', status: 'Closed Won', source: 'Webinar', value: 45000, date: 'Jul 5' },
-          { id: '4', status: 'Negotiation', source: 'Partner Referral', value: 25000, date: 'Jul 8' },
-          { id: '5', status: 'Closed Won', source: 'Google Ads', value: 30000, date: 'Jul 10' }
-        ];
-      }
-      return [];
-    })();
-
-    const relationships = currentReport?.config.dataSource.relationships || [];
-    if (relationships.length === 0 || rawData.length === 0) {
-      return rawData;
-    }
-
-    // Helper to get dataset of a joined table
-    const getJoinDataset = (joinTable: string): any[] => {
-      if (joinTable === 'records') return records;
-      if (joinTable.startsWith('module:')) {
-        const moduleId = joinTable.split(':')[1];
-        return records.filter(r => r.moduleId === moduleId).map(r => {
-          return {
-            id: r.id,
-            status: r.status,
-            created_at: r.createdAt || r.created_at,
-            ...(r.data || {})
-          };
-        });
-      }
-      if (joinTable === 'tenant_members') return members;
-      if (joinTable === 'teams') return teams;
-      if (joinTable === 'automations') return automations;
-      if (joinTable === 'catalog_items') return catalogItems;
-      if (joinTable === 'service_desk_sessions') return serviceDeskSessions;
-      if (joinTable === 'service_desk_wrap_ups') return serviceDeskWrapUps;
-      return [];
-    };
-
-    // Perform joins
-    let joinedData = [...rawData];
-
-    relationships.forEach(rel => {
-      const joinDataset = getJoinDataset(rel.joinTable);
-      
-      let tableKey = rel.joinTable;
-      if (tableKey.startsWith('module:')) {
-        const moduleId = tableKey.split(':')[1];
-        const m = modules.find((mod: any) => mod.id === moduleId);
-        tableKey = m ? m.name.toLowerCase().replace(/\s+/g, '_') : moduleId;
-      }
-
-      joinedData = joinedData.map(primaryRow => {
-        // Find matching record in joinDataset
-        const primaryVal = primaryRow[rel.primaryKey];
-        const matchingRecord = joinDataset.find(joinRow => {
-          const joinVal = joinRow[rel.foreignKey];
-          if (primaryVal === undefined || primaryVal === null || joinVal === undefined || joinVal === null) return false;
-          return String(primaryVal).trim() === String(joinVal).trim();
-        });
-
-        // Merge fields with prefix, e.g. tenant_members.first_name
-        const mergedFields: Record<string, any> = {};
-        if (matchingRecord) {
-          Object.entries(matchingRecord).forEach(([k, v]) => {
-            mergedFields[`${tableKey}.${k}`] = v;
-          });
-        } else {
-          // LEFT join initialization with null values
-          const joinFields = getAvailableFields([rel.joinTable]);
-          joinFields.forEach(f => {
-            mergedFields[`${tableKey}.${f.name}`] = null;
-          });
-        }
-
-        return {
-          ...primaryRow,
-          ...mergedFields,
-          __hadMatch: !!matchingRecord
-        };
-      });
-
-      if (rel.type === 'inner') {
-        joinedData = joinedData.filter(row => (row as any).__hadMatch);
-      }
-    });
-
-    // Evaluate calculated fields
-    const calculatedFields = currentReport?.config.calculatedFields || [];
-    if (calculatedFields.length > 0) {
-      joinedData = joinedData.map(row => {
-        const evaluatedRow = { ...row };
-        calculatedFields.forEach(cf => {
-          evaluatedRow[cf.name] = evaluateFormulaOnRow(cf.formula, row);
-        });
-        return evaluatedRow;
-      });
-    }
-
-    return joinedData;
-  };
-
-  // Returns matching fields list for selected database tables (including relationships)
-  const getAvailableFields = (tables: string[], relationships: TableRelationship[] = []): Array<{ name: string; type: string }> => {
-    if (!tables || tables.length === 0) return [];
-    
-    const getFieldsForTable = (t: string): Array<{ name: string; type: string }> => {
-      if (t.startsWith('module:')) {
-        const moduleId = t.split(':')[1];
-        const targetModule = modules.find((m: any) => m.id === moduleId);
-        if (targetModule) {
-          const flat = flattenFields(targetModule.layout || []);
-          return [
-            { name: 'id', type: 'text' },
-            { name: 'status', type: 'text' },
-            { name: 'created_at', type: 'date' },
-            ...flat.map((f: any) => ({ name: f.name || f.id || '', type: f.type || 'text' }))
-          ];
-        }
-      }
-      if (t === 'records') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'status', type: 'text' },
-          { name: 'module_id', type: 'text' },
-          { name: 'created_at', type: 'date' }
-        ];
-      }
-      if (t === 'tenant_members') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'first_name', type: 'text' },
-          { name: 'family_name', type: 'text' },
-          { name: 'role_id', type: 'text' },
-          { name: 'status', type: 'text' }
-        ];
-      }
-      if (t === 'teams') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'name', type: 'text' },
-          { name: 'description', type: 'text' }
-        ];
-      }
-      if (t === 'automations') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'name', type: 'text' },
-          { name: 'trigger_type', type: 'text' },
-          { name: 'enabled', type: 'boolean' }
-        ];
-      }
-      if (t === 'catalog_items') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'name', type: 'text' },
-          { name: 'type', type: 'text' },
-          { name: 'base_price', type: 'number' }
-        ];
-      }
-      if (t === 'service_desk_sessions') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'channel_type', type: 'text' },
-          { name: 'site_name', type: 'text' },
-          { name: 'status', type: 'text' },
-          { name: 'priority', type: 'text' },
-          { name: 'visitor_name', type: 'text' },
-          { name: 'allocated_assignee_type', type: 'text' },
-          { name: 'allocated_member_name', type: 'text' },
-          { name: 'allocated_agent_name', type: 'text' },
-          { name: 'wrap_up_outcome', type: 'text' },
-          { name: 'wrap_up_topic', type: 'text' },
-          { name: 'wrap_up_subtopic', type: 'text' },
-          { name: 'wrap_up_sentiment', type: 'text' },
-          { name: 'first_contact_resolution', type: 'boolean' },
-          { name: 'wrapped_up_by_name', type: 'text' },
-          { name: 'handle_duration_seconds', type: 'number' },
-          { name: 'acw_duration_seconds', type: 'number' },
-          { name: 'csat_score', type: 'number' },
-          { name: 'sla_status', type: 'text' },
-          { name: 'created_at', type: 'date' },
-          { name: 'resolved_at', type: 'date' }
-        ];
-      }
-      if (t === 'service_desk_wrap_ups') {
-        return [
-          { name: 'id', type: 'text' },
-          { name: 'session_id', type: 'text' },
-          { name: 'channel_type', type: 'text' },
-          { name: 'site_name', type: 'text' },
-          { name: 'outcome', type: 'text' },
-          { name: 'topic', type: 'text' },
-          { name: 'subtopic', type: 'text' },
-          { name: 'sentiment', type: 'text' },
-          { name: 'first_contact_resolution', type: 'boolean' },
-          { name: 'wrapped_up_by_type', type: 'text' },
-          { name: 'wrapped_up_by_name', type: 'text' },
-          { name: 'handle_duration_seconds', type: 'number' },
-          { name: 'acw_duration_seconds', type: 'number' },
-          { name: 'csat_score', type: 'number' },
-          { name: 'created_at', type: 'date' }
-        ];
-      }
-      // External source mock fields
-      return [
-        { name: 'id', type: 'text' },
-        { name: 'status', type: 'text' },
-        { name: 'source', type: 'text' },
-        { name: 'value', type: 'number' },
-        { name: 'date', type: 'date' }
-      ];
-    };
-
-    const primaryFields = getFieldsForTable(tables[0]);
-    const joinedFields: Array<{ name: string; type: string }> = [];
-
-    relationships.forEach(rel => {
-      const relFields = getFieldsForTable(rel.joinTable);
-      relFields.forEach(f => {
-        let tableKey = rel.joinTable;
-        if (tableKey.startsWith('module:')) {
-          const moduleId = tableKey.split(':')[1];
-          const m = modules.find((mod: any) => mod.id === moduleId);
-          tableKey = m ? m.name.toLowerCase().replace(/\s+/g, '_') : moduleId;
-        }
-        joinedFields.push({
-          name: `${tableKey}.${f.name}`,
-          type: f.type
-        });
-      });
-    });
-
-    const calculatedFields = currentReport?.config.calculatedFields || [];
-    const calculatedSchemaFields = calculatedFields.map(cf => ({
-      name: cf.name,
-      type: 'number (calculated)'
-    }));
-
-    return [...primaryFields, ...joinedFields, ...calculatedSchemaFields];
-  };
-
-  // Retrieve distinct values for a database field (slicer values)
-  const getUniqueValuesForField = (field: string): any[] => {
-    if (!currentReport) return [];
-    const rawData = getRawDataset(currentReport.config.dataSource.tables);
-    const values = rawData.map(row => row[field]).filter(val => val !== undefined && val !== null && val !== '');
-    return Array.from(new Set(values));
-  };
-
-  // Compute aggregation data array for Recharts
-  const getAggregatedData = (widget: ReportWidget): any[] => {
-    const rawData = getRawDataset(currentReport?.config.dataSource.tables || []);
-    if (!rawData || rawData.length === 0) return [];
-
-    // Apply active global filters
-    const filteredData = rawData.filter(row => {
-      return Object.entries(activeFilters).every(([field, selectedValue]) => {
-        if (selectedValue === undefined || selectedValue === null || selectedValue === '') return true;
-        return String(row[field]) === String(selectedValue);
-      });
-    });
-
-    const xAxisKey = widget.properties.xAxisKey || 'id';
-    const { yAxisKey, aggregate } = widget.properties;
-
-    const groupMap: Record<string, any[]> = {};
-    filteredData.forEach(item => {
-      // Resolve value safely
-      let keyVal = item[xAxisKey];
-      if (keyVal === undefined || keyVal === null) keyVal = 'Unspecified';
-      if (typeof keyVal === 'boolean') keyVal = keyVal ? 'True' : 'False';
-      
-      if (!groupMap[keyVal]) groupMap[keyVal] = [];
-      groupMap[keyVal].push(item);
-    });
-
-    const aggregated = Object.entries(groupMap).map(([key, items]) => {
-      let metricValue = 0;
-      if (aggregate === 'count') {
-        metricValue = items.length;
-      } else {
-        const numericValues = items
-          .map(item => {
-            const val = parseFloat(item[yAxisKey]);
-            return isNaN(val) ? 0 : val;
-          });
-
-        if (aggregate === 'sum') {
-          metricValue = numericValues.reduce((acc, v) => acc + v, 0);
-        } else if (aggregate === 'avg') {
-          metricValue = numericValues.length > 0 
-            ? numericValues.reduce((acc, v) => acc + v, 0) / numericValues.length 
-            : 0;
-        } else if (aggregate === 'min') {
-          metricValue = numericValues.length > 0 ? Math.min(...numericValues) : 0;
-        } else if (aggregate === 'max') {
-          metricValue = numericValues.length > 0 ? Math.max(...numericValues) : 0;
-        }
-      }
-
-      return {
-        name: key,
-        value: metricValue
-      };
-    });
-
-    return aggregated;
-  };
-
-  // Widget management in Builder
-  const handleAddWidget = (type: ReportWidget['type']) => {
+  // Export full report (CSV or JSON)
+  const handleExportReport = async (format: 'csv' | 'json') => {
     if (!currentReport) return;
-    const fields = getAvailableFields(
-      currentReport.config.dataSource.tables,
-      currentReport.config.dataSource.relationships || []
-    );
-    const defaultX = fields[0]?.name || 'id';
-    const defaultY = fields[1]?.name || 'id';
+    if (String(currentReport.id).startsWith('draft_')) {
+      toast.error('Please save your report before exporting.');
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports/${currentReport.id}/export`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          format,
+          filters: activeFilters,
+          dateRange: activeDateRange || currentReport.config.dateRange,
+        }),
+      });
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = currentReport.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'report';
+      a.download = `${slug}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${format.toUpperCase()}`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not export report');
+    }
+  };
+
+  // Widget actions
+  const availableFields = useMemo(() => {
+    const fromExec = executionResult?.fields || [];
+    if (fromExec.length > 0) return fromExec;
+    return [
+      { name: 'status', label: 'Status', type: 'string' },
+      { name: 'id', label: 'ID', type: 'string' },
+      { name: 'created_at', label: 'Created Date', type: 'date' },
+    ];
+  }, [executionResult?.fields]);
+
+  const handleAddWidget = (type: ReportWidgetType) => {
+    const meta = VISUAL_TYPES.find((v) => v.type === type);
+    const defaultX = availableFields.find((f) => f.type === 'string')?.name || availableFields[0]?.name || 'status';
+    const defaultY = availableFields.find((f) => f.type === 'number')?.name || 'id';
+    const nextColor = brandChartColors[(currentReport?.config.widgets.length || 0) % brandChartColors.length];
 
     const newWidget: ReportWidget = {
-      id: `widget-${Date.now()}`,
+      id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type,
-      title: type === 'global_metric' ? 'Global Metric KPI' : `New ${type.toUpperCase()} Visual`,
-      w: type === 'table' || type === 'area' ? 12 : type === 'global_metric' ? 4 : 6,
-      h: type === 'kpi' || type === 'global_metric' ? 3 : type === 'table' ? 6 : 5,
-      x: 0,
-      y: Infinity,
+      title: meta?.label || 'New Visual',
+      w: meta?.defaultW || 6,
+      h: meta?.defaultH || 6,
       properties: {
         xAxisKey: defaultX,
         yAxisKey: defaultY,
-        aggregate: 'count',
-        color: COLORS[currentReport.config.widgets.length % COLORS.length],
+        aggregate: defaultY === 'id' ? 'count' : 'sum',
+        color: nextColor,
         showGridlines: true,
-        showLegend: false,
+        showLegend: type === 'pie' || type === 'line',
         showTooltip: true,
-        ...(type === 'global_metric' ? { metricConfig: { kpiId: '', variant: 'compact' as const } } : {})
-      }
+        numberFormat: 'number',
+        sortOrder: 'value_desc',
+      },
     };
-
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          widgets: [...prev.config.widgets, newWidget]
-        }
-      };
-    });
+    updateConfig((prev) => ({ ...prev, widgets: [...prev.widgets, newWidget] }));
     setSelectedWidgetId(newWidget.id);
-    toast.success(`${type} widget added to layout.`);
+    setRightOpen(true);
   };
 
-  const handleUpdateWidget = (widgetId: string, updatedProps: Partial<ReportWidget>) => {
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      const widgets = prev.config.widgets.map(w => {
-        if (w.id === widgetId) {
-          return { ...w, ...updatedProps };
-        }
-        return w;
-      });
-      return {
-        ...prev,
-        config: { ...prev.config, widgets }
-      };
-    });
+  const handleDuplicateWidget = (widgetId: string) => {
+    const target = currentReport?.config.widgets.find((w) => w.id === widgetId);
+    if (!target) return;
+    const copy: ReportWidget = {
+      ...JSON.parse(JSON.stringify(target)),
+      id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: `${target.title} (Copy)`,
+      x: undefined,
+      y: undefined,
+    };
+    updateConfig((prev) => ({ ...prev, widgets: [...prev.widgets, copy] }));
+    setSelectedWidgetId(copy.id);
   };
 
   const handleDeleteWidget = (widgetId: string) => {
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          widgets: prev.config.widgets.filter(w => w.id !== widgetId)
-        }
-      };
-    });
-    if (selectedWidgetId === widgetId) {
-      setSelectedWidgetId(null);
-    }
-    toast.success('Widget removed from layout.');
+    updateConfig((prev) => ({
+      ...prev,
+      widgets: prev.widgets.filter((w) => w.id !== widgetId),
+    }));
+    if (selectedWidgetId === widgetId) setSelectedWidgetId(null);
   };
 
-  const handleAddRelationship = (joinTable: string, primaryKey: string, foreignKey: string, type: 'left' | 'inner') => {
+  const handleUpdateWidget = (widgetId: string, patch: Partial<ReportWidget>) => {
+    updateConfig((prev) => ({
+      ...prev,
+      widgets: prev.widgets.map((w) => (w.id === widgetId ? { ...w, ...patch } : w)),
+    }));
+  };
+
+  const handleUpdateWidgetProps = (widgetId: string, propPatch: Partial<ReportWidget['properties']>) => {
+    updateConfig((prev) => ({
+      ...prev,
+      widgets: prev.widgets.map((w) =>
+        w.id === widgetId ? { ...w, properties: { ...w.properties, ...propPatch } } : w
+      ),
+    }));
+  };
+
+  const handleLayoutChange = (layout: readonly any[]) => {
     if (!currentReport) return;
-    const newRel: TableRelationship = {
-      id: `rel-${Date.now()}`,
-      joinTable,
-      primaryKey,
-      foreignKey,
-      type
-    };
-
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      const relationships = prev.config.dataSource.relationships || [];
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          dataSource: {
-            ...prev.config.dataSource,
-            relationships: [...relationships, newRel]
-          }
-        }
-      };
-    });
-    toast.success('Join relationship added.');
-  };
-
-  const handleDeleteRelationship = (relId: string) => {
-    if (!currentReport) return;
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      const relationships = prev.config.dataSource.relationships || [];
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          dataSource: {
-            ...prev.config.dataSource,
-            relationships: relationships.filter(r => r.id !== relId)
-          }
-        }
-      };
-    });
-    toast.success('Join relationship removed.');
-  };
-  const handleAddSlicer = (field: string) => {
-    if (!currentReport || !field) return;
-    const slicers = currentReport.config.slicers || [];
-    if (slicers.includes(field)) {
-      toast.error('This field is already added as a slicer.');
-      return;
-    }
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          slicers: [...slicers, field]
-        }
-      };
-    });
-    setIsAddingSlicer(false);
-    toast.success('Slicer added to dashboard.');
-  };
-
-  const handleDeleteSlicer = (field: string) => {
-    if (!currentReport) return;
-    const slicers = currentReport.config.slicers || [];
-    
-    // Clear its active filter if it exists
-    if (activeFilters[field]) {
-      setActiveFilters(prev => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
+    setCurrentReport((prev) => {
+      if (!prev) return prev;
+      let changed = false;
+      const nextWidgets = prev.config.widgets.map((w) => {
+        const item = layout.find((l) => l.i === w.id);
+        if (!item) return w;
+        if (w.x === item.x && w.y === item.y && w.w === item.w && w.h === item.h) return w;
+        changed = true;
+        return { ...w, x: item.x, y: item.y, w: item.w, h: item.h };
       });
-    }
-
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          slicers: slicers.filter(s => s !== field)
-        }
-      };
-    });
-    toast.success('Slicer removed from dashboard.');
-  };
-
-  const handleSlicerChange = (field: string, value: any) => {
-    setActiveFilters(prev => {
-      if (!value) {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      }
-      return {
-        ...prev,
-        [field]: value
-      };
+      return changed ? { ...prev, config: { ...prev.config, widgets: nextWidgets } } : prev;
     });
   };
 
-  const handleChartElementClick = (field: string, value: any) => {
-    setActiveFilters(prev => {
-      if (prev[field] === value) {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      }
-      return {
-        ...prev,
-        [field]: value
-      };
-    });
-    toast.success(`Filtered dashboard by ${field.split('.').pop()}: ${value}`);
-  };
-  const handleAddCalculatedField = (name: string, formula: string) => {
-    if (!currentReport || !name || !formula) return;
-    const sanitizedName = name.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^\w]/g, '');
-    if (!sanitizedName) {
-      toast.error('Invalid calculated field name.');
+  // Calculated Fields (safe validation — zero new Function)
+  const handleAddCalculatedField = () => {
+    const cleanName = newCalcName.trim().replace(/\s+/g, '_');
+    if (!cleanName) {
+      setCalcFormulaError('Enter a field name.');
       return;
     }
-
-    const calculatedFields = currentReport.config.calculatedFields || [];
-    if (calculatedFields.some(cf => cf.name === sanitizedName)) {
-      toast.error('A calculated field with this name already exists.');
+    const validation = validateReportFormula(newCalcFormula);
+    if (!validation.valid) {
+      setCalcFormulaError(validation.error || 'Invalid formula syntax.');
       return;
     }
-
-    // Basic dry-run validation on mock row
-    try {
-      const formulaContext = createFormulaContext();
-      // Replace {fieldId} with mock value 0/empty to verify syntax compiles
-      const testExpression = formula.replace(/\{([\w\.\:-]+)\}/g, '0');
-      const func = new Function(...Object.keys(formulaContext), `return ${testExpression}`);
-      func(...Object.values(formulaContext));
-    } catch (err: any) {
-      toast.error(`Formula validation failed: ${err.message}`);
-      return;
-    }
-
-    const newCF: CalculatedField = {
+    setCalcFormulaError(null);
+    const cf: CalculatedField = {
       id: `cf-${Date.now()}`,
-      name: sanitizedName,
-      formula
+      name: cleanName,
+      formula: newCalcFormula.trim(),
     };
-
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          calculatedFields: [...calculatedFields, newCF]
-        }
-      };
-    });
-    setIsAddingFormula(false);
-    setNewFormulaName('');
-    setNewFormulaBody('');
-    toast.success(`Calculated field ${sanitizedName} created.`);
+    updateConfig((prev) => ({
+      ...prev,
+      calculatedFields: [...(prev.calculatedFields || []), cf],
+    }));
+    setNewCalcName('');
+    setNewCalcFormula('');
+    toast.success(`Added calculated field "${cleanName}"`);
   };
 
-  const handleDeleteCalculatedField = (cfId: string) => {
-    if (!currentReport) return;
-    const calculatedFields = currentReport.config.calculatedFields || [];
-    const fieldToDelete = calculatedFields.find(cf => cf.id === cfId);
-
-    setCurrentReport(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          calculatedFields: calculatedFields.filter(cf => cf.id !== cfId)
-        }
-      };
-    });
-    
-    // Clear selectedWidgetId if it depends on this calculated field
-    if (selectedWidget && (selectedWidget.properties.xAxisKey === fieldToDelete?.name || selectedWidget.properties.yAxisKey === fieldToDelete?.name)) {
-      setSelectedWidgetId(null);
-    }
-
-    toast.success('Calculated field removed.');
-  };
-
-  const selectedWidget = currentReport?.config.widgets.find(w => w.id === selectedWidgetId);
-  const availableFields = getAvailableFields(
-    currentReport?.config.dataSource.tables || [],
-    currentReport?.config.dataSource.relationships || []
+  const selectedWidget = useMemo(
+    () => currentReport?.config.widgets.find((w) => w.id === selectedWidgetId) || null,
+    [currentReport?.config.widgets, selectedWidgetId]
   );
 
-  const layout = useMemo(() => {
-    return (currentReport?.config.widgets || []).map((w, index) => {
-      const defaultH = w.type === 'kpi' ? 3 : w.type === 'table' ? 6 : 5;
-      const x = w.x !== undefined ? w.x : (index % 2 === 0 ? 0 : 6);
-      const y = w.y !== undefined ? w.y : Math.floor(index / 2) * 5;
-      const h = w.h !== undefined ? w.h : defaultH;
-
-      return {
-        i: w.id,
-        x,
-        y,
-        w: w.w || 6,
-        h,
-        minW: w.type === 'kpi' ? 2 : 4,
-        minH: w.type === 'kpi' ? 2 : 3
-      };
-    });
-  }, [currentReport?.config.widgets]);
-
-  const handleLayoutChange = (newLayout: any[]) => {
-    if (!currentReport) return;
-    
-    let hasChanged = false;
-    const updatedWidgets = currentReport.config.widgets.map(w => {
-      const match = newLayout.find(l => l.i === w.id);
-      if (match) {
-        if (w.x !== match.x || w.y !== match.y || w.w !== match.w || w.h !== match.h) {
-          hasChanged = true;
-          return {
-            ...w,
-            x: match.x,
-            y: match.y,
-            w: match.w,
-            h: match.h
-          };
-        }
+  // Filtered library list
+  const filteredReports = useMemo(() => {
+    return reports.filter((r) => {
+      if (statusFilter === 'PUBLISHED' && r.status !== 'Published') return false;
+      if (statusFilter === 'DRAFTS' && r.status !== 'Draft') return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          r.name.toLowerCase().includes(q) ||
+          (r.description || '').toLowerCase().includes(q)
+        );
       }
-      return w;
+      return true;
     });
+  }, [reports, statusFilter, searchQuery]);
 
-    if (hasChanged) {
-      setCurrentReport(prev => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          config: {
-            ...prev.config,
-            widgets: updatedWidgets
-          }
-        };
-      });
+  const requestExitBuilder = () => {
+    if (isDirty) {
+      setUnsavedModalOpen(true);
+    } else {
+      setCurrentReport(null);
+      setViewMode('LIST');
     }
   };
 
+  // ==========================================
+  // LIBRARY VIEW
+  // ==========================================
+  if (viewMode === 'LIST' && !draftMode) {
+    const libraryContent = (
+      <div className="flex flex-col w-full min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 relative">
+        <PageHeader
+          title="Reports"
+          description="Build, share, and embed live executive reports across your Modules, People & Organisations, Saved Queries, and Connectors."
+          actions={
+            <Button
+              onClick={() => setNewReportModalOpen(true)}
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2 rounded-lg shadow-xs transition-all cursor-pointer"
+            >
+              <Plus size={15} />
+              <span>New Report</span>
+            </Button>
+          }
+        />
 
-
-  return (
-    <div className="w-full h-full relative z-10 flex flex-col min-h-0">
-      {view === 'LIST' ? (
-        <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
-          <PageHeader
-            title="Reports"
-            description="Build, customize, publish, and embed custom analytics dashboards across platform modules."
-            actions={
-              <Button onClick={() => setShowCreatorModal(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
-                <Plus size={16} />
-                <span>Create</span>
-              </Button>
-            }
-          />
-
-          <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
-            {/* Search & Filter Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative w-full sm:w-64">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
-                <input
-                  type="text"
-                  placeholder="Search reports..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
-                {[
-                  { id: 'ALL', label: 'All' },
-                  { id: 'PUBLISHED', label: 'Published' },
-                  { id: 'DRAFTS', label: 'Drafts' }
-                ].map((mode) => (
-                  <button
-                    key={mode.id}
-                    onClick={() => setActiveTab(mode.id as any)}
-                    className={cn(
-                      'px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer',
-                      activeTab === mode.id
-                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
-                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                    )}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
+        <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
+          {/* Search & Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search reports..."
+                className="h-8.5 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
 
-          {loading ? (
-            <BuilderLibraryLoader icon={BarChart2} label="Loading reports..." />
+            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
+              {(['ALL', 'PUBLISHED', 'DRAFTS'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setStatusFilter(tab)}
+                  className={cn(
+                    'px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer',
+                    statusFilter === tab
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-2xs'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                  )}
+                >
+                  {tab === 'ALL' ? 'All Reports' : tab === 'PUBLISHED' ? 'Published' : 'Drafts'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Error State */}
+          {reportsError && (
+            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5 text-xs text-rose-700 dark:text-rose-300">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{reportsError}</span>
+              </div>
+              <Button variant="secondary" onClick={fetchReports}>
+                <RefreshCw size={13} className="mr-1.5" />
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {/* Library Grid */}
+          {loadingReports ? (
+            <BuilderLibraryLoader icon={BarChart3} label="Loading reports..." />
           ) : filteredReports.length === 0 ? (
             <EmptyState
-              icon={BarChart2}
-              title="No reports found"
-              description="Design visual analytics dashboards, real-time telemetry charts, and scheduled report exports."
-              action={{
-                label: "Create",
-                onClick: () => setShowCreatorModal(true)
-              }}
+              icon={BarChart3}
+              title={searchQuery ? 'No matching reports' : 'No reports yet'}
+              description={
+                searchQuery
+                  ? `No reports matched "${searchQuery}". Try another search term.`
+                  : 'Create your first report from a blank canvas, a template, or with Aurora AI.'
+              }
+              action={
+                searchQuery
+                  ? undefined
+                  : { label: 'New Report', onClick: () => setNewReportModalOpen(true) }
+              }
             />
           ) : (
-            <BuilderLibraryGrid>
+            <BuilderLibraryGrid className="relative z-10">
               {filteredReports.map((report) => {
-                const widgetsCount = report.config?.widgets?.length || 0;
+                const visualCount = report.config?.widgets?.length || 0;
+                const dsType = report.config?.dataSource?.type;
+                const subtitle =
+                  dsType === 'saved_query'
+                    ? 'Saved Query'
+                    : dsType === 'external'
+                      ? 'Connected App'
+                      : (() => {
+                          const tbl = report.config?.dataSource?.tables?.[0];
+                          if (!tbl) return 'Aurora Data';
+                          const plat = PLATFORM_DATA_SOURCES.find((p) => p.id === tbl);
+                          if (plat) return plat.label;
+                          const mod = customModules.find((m: any) => `module:${m.id}` === tbl);
+                          return mod ? mod.name : 'Aurora Data';
+                        })();
+
                 return (
                   <BuilderLibraryCard
                     key={report.id}
-                    onClick={() => {
-                      setCurrentReport(report);
-                      setSelectedWidgetId(null);
-                      setIsPreview(false);
-                      navigate('?mode=builder');
-                    }}
-                    icon={<BarChart2 size={16} />}
                     title={report.name}
-                    description={report.description || 'No description provided.'}
-                    badge={
-                      <span
-                        className={cn(
-                          'text-[10px] font-medium px-2 py-0.5 rounded-full border',
-                          report.status === 'Published'
-                            ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/20'
-                            : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
-                        )}
-                      >
-                        {report.status}
-                      </span>
-                    }
-                    actions={
-                      <>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEmbeddingReport(report);
-                          }}
-                          className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                          title="Embed in Workspace Page"
-                        >
-                          <Layout size={14} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeletingReport(report);
-                          }}
-                          className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                          title="Delete Report"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </>
-                    }
+                    subtitle={subtitle}
+                    description={report.description || 'Interactive workspace report'}
+                    icon={<BarChart3 size={16} />}
                     footerLeft={
                       <span className="inline-flex items-center gap-1.5">
-                        <BarChart2 size={11} className="text-zinc-400" />
+                        <span
+                          className={cn(
+                            'w-1.5 h-1.5 rounded-full shrink-0',
+                            report.status === 'Published' ? 'bg-emerald-500' : 'bg-zinc-400'
+                          )}
+                        />
+                        <span>{report.status}</span>
+                        <span>·</span>
                         <span>
-                          {widgetsCount} {widgetsCount === 1 ? 'widget' : 'widgets'}
+                          {visualCount} {visualCount === 1 ? 'visual' : 'visuals'}
                         </span>
                       </span>
                     }
                     footerRight={
-                      report.updatedAt ? new Date(report.updatedAt).toLocaleDateString() : undefined
+                      <span>Updated {new Date(report.updatedAt).toLocaleDateString()}</span>
+                    }
+                    onClick={() => openReportInBuilder(report)}
+                    actions={
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDuplicateReport(report);
+                          }}
+                          title="Duplicate report"
+                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          <Copy size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEmbedModalReport(report);
+                          }}
+                          title="Embed in Workspace Page"
+                          className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                        >
+                          <Layout size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRequestDelete(report);
+                          }}
+                          title="Delete report"
+                          className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
                     }
                   />
                 );
               })}
             </BuilderLibraryGrid>
           )}
-
-          {/* Creation modal options */}
-          <NewReportModal
-            isOpen={showCreatorModal}
-            onClose={() => setShowCreatorModal(false)}
-            onSelectBlank={handleCreateBlank}
-            onSelectTemplate={(template) => {
-              setShowCreatorModal(false);
-              handleCreateTemplate(template);
-            }}
-            onGenerateAI={(prompt) => {
-              handleCreateAI(prompt);
-            }}
-            templates={activeReportTemplates}
-            generatingAI={generatingAI}
-          />
-
-          {/* Premium Delete Confirmation Modal */}
-          <DeleteConfirmationModal
-            isOpen={Boolean(deletingReport)}
-            onClose={() => setDeletingReport(null)}
-            onConfirm={confirmDeleteReport}
-            title="Delete Report Dashboard"
-            description="Are you sure you want to delete this report dashboard? It will be moved to the Recycling Bin."
-            itemName={deletingReport?.name}
-          />
         </div>
+
+        {/* Modals */}
+        <NewReportModal
+          isOpen={newReportModalOpen}
+          onClose={() => setNewReportModalOpen(false)}
+          onSelectBlank={handleSelectBlank}
+          onSelectTemplate={handleSelectTemplate}
+          onGenerateAI={handleGenerateAI}
+          templates={REPORT_TEMPLATES}
+          generatingAI={generatingAI}
+        />
+
+        <EmbedReportInPageModal
+          isOpen={Boolean(embedModalReport)}
+          onClose={() => setEmbedModalReport(null)}
+          report={embedModalReport}
+          onReportUpdated={(updated) =>
+            setReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+          }
+        />
+
+        <DependencyDrawer
+          isOpen={Boolean(dependencyDrawerReport)}
+          onClose={() => setDependencyDrawerReport(null)}
+          entityName={dependencyDrawerReport?.name || ''}
+          entityType="Report"
+          dependencies={dependencyItems}
+        />
+
+        <DeleteConfirmationModal
+          isOpen={Boolean(deleteTarget)}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleConfirmDelete}
+          isDeleting={deleting}
+          itemName={deleteTarget?.name}
+          title={`Delete "${deleteTarget?.name || 'Report'}"?`}
+          description={
+            deleteDependencies.length > 0
+              ? `Warning: This report is currently embedded in ${deleteDependencies.length} workspace ${
+                  deleteDependencies.length === 1 ? 'asset' : 'assets'
+                } (${deleteDependencies.map((d) => d.name).join(', ')}). Deleting it will break those widgets.`
+              : 'This report will be moved to the Recycling Bin and removed from your Reports library.'
+          }
+        />
       </div>
+    );
+
+    return embeddedInModal ? (
+      libraryContent
     ) : (
+      <StudioAccessGuard studioName="Report Studio">{libraryContent}</StudioAccessGuard>
+    );
+  }
 
-        /* VISUAL BUILDER CANVAS (Unified Floating Overlay) */
-        currentReport && (
-          <BuilderOverlayShell
-            isOpen={Boolean(currentReport)}
-            loaderLabel="Loading Report Studio..."
-            loaderIcon={BarChart2}
-            onBackdropClick={() => {
-              if (isReportDirty) setShowUnsavedConfirm(true);
-              else {
-                setIsBuilderFullscreen(false);
-                navigate('?');
-                fetchReports();
-              }
-            }}
-            onEscape={
-              showUnsavedConfirm
-                ? undefined
-                : () => {
-                    if (isReportDirty) setShowUnsavedConfirm(true);
-                    else {
-                      setIsBuilderFullscreen(false);
-                      navigate('?');
-                      fetchReports();
-                    }
-                  }
-            }
-          >
-          <div className="flex flex-col h-full w-full bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-            <style dangerouslySetInnerHTML={{ __html: `
-              @media print {
-                body * {
-                  visibility: hidden !important;
-                }
-                #report-print-area, #report-print-area * {
-                  visibility: visible !important;
-                }
-                #report-print-area {
-                  position: absolute !important;
-                  left: 0 !important;
-                  top: 0 !important;
-                  width: 100% !important;
-                  height: auto !important;
-                  padding: 24px !important;
-                  background: white !important;
-                  color: black !important;
-                  overflow: visible !important;
-                }
-                .print-hide {
-                  display: none !important;
-                }
-                .dark #report-print-area {
-                  background: white !important;
-                  color: black !important;
-                }
-              }
-            ` }} />
-            {/* Unified Google-Style Top Toolbar (48px) */}
-            <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex justify-between items-center gap-2 shrink-0 z-30">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                  <BarChart2 size={15} />
-                </div>
-                <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-                  Report Studio
-                </span>
-                <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setReportDetailsModalMode('edit')}
-                    title={
-                      currentReport.description?.trim()
-                        ? `${currentReport.name || 'Untitled Report'} — ${currentReport.description.trim()} (Click to edit details)`
-                        : 'Click to edit report name & description'
-                    }
-                    className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[260px]"
-                  >
-                    <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-                      {currentReport.name?.trim() || 'Untitled Report'}
-                    </span>
-                    <Edit2
-                      size={12}
-                      className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
-                    />
-                  </button>
-                  {isReportDirty && (
-                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
-                  )}
-                  <StudioVersionBadge lifecycle={reportLifecycle} />
-                </div>
-              </div>
+  // ==========================================
+  // BUILDER STUDIO VIEW (Module Studio Aligned)
+  // ==========================================
+  if (!currentReport) return null;
 
-              <div className="flex items-center gap-1.5 shrink-0">
+  const ds = currentReport.config.dataSource;
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsPreview(!isPreview)}
-                  className="gap-1.5 font-medium print-hide text-xs"
-                  title={isPreview ? 'Design Mode' : 'Preview Mode'}
-                >
-                  {isPreview ? <Edit2 size={14} /> : <Eye size={14} />}
-                  <span className="hidden xl:inline">{isPreview ? 'Design Mode' : 'Preview Mode'}</span>
-                </Button>
+  const studioBody = (
+    <div className="h-full w-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden">
+      {/* Unified Print Stylesheet */}
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          #report-print-area, #report-print-area * { visibility: visible; }
+          #report-print-area { position: absolute; inset: 0; padding: 16px; background: white; }
+        }
+      `}</style>
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setEmbeddingReport(currentReport)}
-                  className="gap-1.5 font-medium print-hide text-xs"
-                  title="Embed in Workspace Page"
-                >
-                  <Layout size={14} />
-                  <span className="hidden xl:inline">Embed in Page</span>
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => window.print()}
-                  className="gap-1.5 font-medium print-hide text-xs"
-                  title="Export PDF"
-                >
-                  <Printer size={14} />
-                  <span className="hidden xl:inline">Export PDF</span>
-                </Button>
-
-                <BuilderSaveButton
-                  onClick={() => handleSaveReport('Draft')}
-                  hasChanges={isReportDirty}
-                  isSaving={savingReport}
-                  variant="secondary"
-                />
-
-                <StudioLifecycleToolbar lifecycle={reportLifecycle} showStatusPill={false} />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isReportDirty) {
-                      setShowUnsavedConfirm(true);
-                    } else {
-                      setIsBuilderFullscreen(false);
-                      navigate('?');
-                      fetchReports();
-                    }
-                  }}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0 print-hide"
-                  title="Close (Esc)"
-                >
-                  <X size={16} />
-                </button>
-              </div>
+      {/* Gold-Standard Unified BuilderTopBar */}
+      <BuilderTopBar
+        compact={draftMode}
+        builderName="Report Studio"
+        builderIcon={BarChart3}
+        title={currentReport.name}
+        isDirty={isDirty}
+        artifactDetails={{
+          artifactType: 'Report',
+          name: currentReport.name,
+          description: currentReport.description,
+          onUpdate: (vals: StudioArtifactDetailsValues) => {
+            setCurrentReport((prev) =>
+              prev ? { ...prev, name: vals.name, description: vals.description } : prev
+            );
+          },
+        }}
+        lifecycle={!draftMode && !String(currentReport.id).startsWith('draft_') ? lifecycle : undefined}
+        onSave={() => saveReport(currentReport.status || 'Draft')}
+        isSaving={saving}
+        onClose={draftMode ? undefined : requestExitBuilder}
+        right={
+          <div className="flex items-center gap-1.5">
+            {/* Undo / Redo */}
+            <div className="hidden md:flex items-center border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 p-0.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={historyPast.length === 0}
+                title="Undo"
+                className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
+              >
+                <Undo2 size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={historyFuture.length === 0}
+                title="Redo"
+                className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
+              >
+                <Redo2 size={14} />
+              </button>
             </div>
 
-            {/* Split Screen Workspace */}
-            <div className={`flex flex-1 overflow-hidden min-h-0 ${resizingPanel ? 'select-none cursor-col-resize' : ''}`}>
-              
-              {/* Left Sidebar (Data Schema Selection) */}
-              {!isPreview && (() => {
-                const primaryTable = currentReport.config.dataSource.tables[0] || 'records';
-                const activeRelationships = currentReport.config.dataSource.relationships || [];
+            {/* Preview Toggle */}
+            <button
+              type="button"
+              onClick={() => setPreviewMode((p) => !p)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                previewMode
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30'
+                  : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              )}
+            >
+              <Eye size={14} />
+              <span className="hidden sm:inline">{previewMode ? 'Editing' : 'Preview'}</span>
+            </button>
 
-                const ALL_LOCAL_TABLES = [
-                  { value: 'records', label: 'records (Module items)' },
-                  { value: 'service_desk_sessions', label: 'service_desk_sessions (Service Desk Interactions)' },
-                  { value: 'service_desk_wrap_ups', label: 'service_desk_wrap_ups (Service Desk Wrap-Ups)' },
-                  { value: 'tenant_members', label: 'tenant_members (Workforce)' },
-                  { value: 'teams', label: 'teams (Tenant Teams)' },
-                  { value: 'automations', label: 'automations (Workflows)' },
-                  { value: 'catalog_items', label: 'catalog_items (Pricing Catalog)' },
-                  ...modules
-                    .filter((m: any) => m.type !== 'PAGE' && !m.isGlobal && !m.isIntakeTriage && !m.config?.isIntakeTriage)
-                    .map((m: any) => ({ value: `module:${m.id}`, label: `${m.name} (Custom Module)` }))
-                ];
+            {/* Unified AI Copilot Toggle */}
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen((o) => !o)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                aiDrawerOpen
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              )}
+            >
+              <Sparkles size={14} />
+              <span className="hidden sm:inline">AI</span>
+            </button>
 
-                const availableTablesToJoin = ALL_LOCAL_TABLES.filter(t => t.value !== primaryTable && !activeRelationships.some(r => r.joinTable === t.value));
-                const primaryKeyFields = getAvailableFields([primaryTable]);
-                const joinKeyFields = newRelJoinTable ? getAvailableFields([newRelJoinTable]) : [];
-
-                return (
-                  <div
-                    style={{ width: leftPanelWidth }}
-                    className="border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0"
-                  >
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Dataset Origin</label>
-                      <select
-                        value={currentReport.config.dataSource.type}
-                        onChange={(e) => {
-                          const typeVal = e.target.value as 'local' | 'external' | 'saved_query';
-                          const defaultTable = typeVal === 'external' ? ['leads'] : ['records'];
-                          setCurrentReport(prev => {
-                            if (!prev) return null;
-                            return {
-                              ...prev,
-                              config: {
-                                ...prev.config,
-                                dataSource: { 
-                                  type: typeVal, 
-                                  tables: defaultTable, 
-                                  relationships: [],
-                                  queryId: typeVal === 'saved_query' ? savedQueries[0]?.id : undefined,
-                                  querySql: typeVal === 'saved_query' ? savedQueries[0]?.sql : undefined
-                                }
-                              }
-                            };
-                          });
-                          setSelectedWidgetId(null);
-                          toast.success(`Data source changed to ${typeVal}`);
+            {/* Overflow Menu (Embed, Share, Export, Where Used) */}
+            {!draftMode && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setOverflowMenuOpen((o) => !o)}
+                  title="More actions"
+                  className="p-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+                {overflowMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setOverflowMenuOpen(false)} />
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl py-1.5 z-50 text-xs">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setOverflowMenuOpen(false);
+                          let target = currentReport;
+                          if (String(target.id).startsWith('draft_')) {
+                            const saved = await saveReport('Draft');
+                            if (!saved) return;
+                            target = saved;
+                          }
+                          setEmbedModalReport(target);
                         }}
-                        className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                       >
-                        <option value="local">Local Tenant Tables</option>
-                        <option value="external">External Connector API</option>
-                        <option value="saved_query">Saved SQL Query</option>
+                        <Layout size={14} className="text-indigo-500" />
+                        <span>Embed in Workspace Page</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowMenuOpen(false);
+                          setShareModalReport(currentReport);
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Share2 size={14} className="text-zinc-500" />
+                        <span>Share &amp; Developer API</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowMenuOpen(false);
+                          handleOpenWhereUsed(currentReport);
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Link2 size={14} className="text-zinc-500" />
+                        <span>Where Used</span>
+                      </button>
+                      <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowMenuOpen(false);
+                          handleExportReport('csv');
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Download size={14} className="text-zinc-500" />
+                        <span>Export CSV</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowMenuOpen(false);
+                          handleExportReport('json');
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Download size={14} className="text-zinc-500" />
+                        <span>Export JSON</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverflowMenuOpen(false);
+                          window.print();
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Printer size={14} className="text-zinc-500" />
+                        <span>Print / Save PDF</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        }
+      />
+
+      {/* 3-Pane Workspace + Docked Unified AI Copilot */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* LEFT PANEL: Data / Visuals / Filters */}
+        <AnimatePresence initial={false}>
+          {!previewMode && leftOpen && (
+            <motion.aside
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 320, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="shrink-0 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col h-full overflow-hidden"
+            >
+              {/* Uniform h-11 Sub-Header */}
+              <div className="h-11 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 p-0.5 rounded-lg flex-1">
+                  {[
+                    { id: 'data', label: 'Data', icon: Database },
+                    { id: 'visuals', label: 'Visuals', icon: BarChart3 },
+                    { id: 'filters', label: 'Filters', icon: Filter },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setLeftTab(tab.id as any)}
+                      className={cn(
+                        'flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-all cursor-pointer',
+                        leftTab === tab.id
+                          ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                          : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                      )}
+                    >
+                      <tab.icon size={12} />
+                      <span>{tab.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLeftOpen(false)}
+                  title="Collapse panel"
+                  className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <PanelLeftClose size={14} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+                {leftTab === 'data' && (
+                  <>
+                    {/* Data Source Type */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Data Source
+                      </label>
+                      <select
+                        value={ds.type}
+                        onChange={(e) => {
+                          const nextType = e.target.value as 'local' | 'saved_query' | 'external';
+                          updateConfig((prev) => ({
+                            ...prev,
+                            dataSource: {
+                              ...prev.dataSource,
+                              type: nextType,
+                              tables: nextType === 'local' ? prev.dataSource.tables.length ? prev.dataSource.tables : ['records'] : [],
+                            },
+                          }));
+                        }}
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
+                      >
+                        <option value="local">Aurora Data (Modules &amp; Platform)</option>
+                        <option value="saved_query">Saved Query</option>
+                        <option value="external">Connected App (Connector)</option>
                       </select>
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
-                        {currentReport.config.dataSource.type === 'saved_query' ? 'Select Published Query' : 'Source Database Table'}
-                      </label>
-                      {currentReport.config.dataSource.type === 'local' ? (
+                    {/* Local Aurora Data Picker */}
+                    {ds.type === 'local' && (
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Primary Data Source
+                        </label>
                         <select
-                          value={currentReport.config.dataSource.tables[0] || 'records'}
+                          value={ds.tables[0] || 'records'}
                           onChange={(e) => {
-                            setCurrentReport(prev => {
-                              if (!prev) return null;
-                              return {
-                                ...prev,
-                                config: {
-                                  ...prev.config,
-                                  dataSource: { ...prev.config.dataSource, tables: [e.target.value], relationships: [] }
-                                }
-                              };
-                            });
-                            setSelectedWidgetId(null);
+                            const nextTable = e.target.value;
+                            updateConfig((prev) => ({
+                              ...prev,
+                              dataSource: { ...prev.dataSource, tables: [nextTable] },
+                            }));
                           }}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
+                          className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
                         >
-                          <optgroup label="Standard System Tables">
-                            <option value="records">records (Module items)</option>
-                            <option value="service_desk_sessions">service_desk_sessions (Service Desk Interactions)</option>
-                            <option value="service_desk_wrap_ups">service_desk_wrap_ups (Service Desk Wrap-Ups & Dispositions)</option>
-                            <option value="tenant_members">tenant_members (Workforce)</option>
-                            <option value="teams">teams (Tenant Teams)</option>
-                            <option value="automations">automations (Workflows)</option>
-                            <option value="catalog_items">catalog_items (Pricing Catalog)</option>
+                          <optgroup label="Platform Data">
+                            {PLATFORM_DATA_SOURCES.map((src) => (
+                              <option key={src.id} value={src.id}>
+                                {src.label}
+                              </option>
+                            ))}
                           </optgroup>
-                          <optgroup label="Database Modules">
-                            {modules
-                              .filter((m: any) => m.type !== 'PAGE' && !m.isGlobal && !m.isIntakeTriage && !m.config?.isIntakeTriage)
-                              .map((m: any) => (
-                                <option key={m.id} value={`module:${m.id}`}>
-                                  {m.name} (Custom Module)
+                          {customModules.length > 0 && (
+                            <optgroup label="Modules">
+                              {customModules.map((mod: any) => (
+                                <option key={mod.id} value={`module:${mod.id}`}>
+                                  {mod.name}
                                 </option>
                               ))}
-                          </optgroup>
+                            </optgroup>
+                          )}
                         </select>
-                      ) : currentReport.config.dataSource.type === 'saved_query' ? (
-                        <div className="space-y-2">
-                          <select
-                            value={currentReport.config.dataSource.queryId || ''}
-                            onChange={(e) => {
-                              const q = savedQueries.find(item => item.id === e.target.value);
-                              setCurrentReport(prev => {
-                                if (!prev) return null;
-                                return {
-                                  ...prev,
-                                  config: {
-                                    ...prev.config,
+
+                        {/* Related Data (Plain-English Joins) */}
+                        <div className="pt-3 mt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                              Related Data ({(ds.relationships || []).length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setAddingJoin((v) => !v)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              <Plus size={12} />
+                              <span>{addingJoin ? 'Cancel' : 'Link Data Source'}</span>
+                            </button>
+                          </div>
+
+                          {addingJoin && (
+                            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                                  Related Data Source
+                                </label>
+                                <select
+                                  value={newJoinTable}
+                                  onChange={(e) => setNewJoinTable(e.target.value)}
+                                  className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                                >
+                                  <optgroup label="Platform Data">
+                                    {PLATFORM_DATA_SOURCES.map((src) => (
+                                      <option key={src.id} value={src.id}>
+                                        {src.label}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                  {customModules.length > 0 && (
+                                    <optgroup label="Modules">
+                                      {customModules.map((mod: any) => (
+                                        <option key={mod.id} value={`module:${mod.id}`}>
+                                          {mod.name}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                </select>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                                    Match Field (Primary)
+                                  </label>
+                                  <select
+                                    value={newJoinPrimaryKey}
+                                    onChange={(e) => setNewJoinPrimaryKey(e.target.value)}
+                                    className="w-full h-8 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                                  >
+                                    {availableFields.map((f) => (
+                                      <option key={f.name} value={f.name}>
+                                        {f.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                                    Related Field
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={newJoinForeignKey}
+                                    onChange={(e) => setNewJoinForeignKey(e.target.value)}
+                                    placeholder="id"
+                                    className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                                  Matching Behaviour
+                                </label>
+                                <select
+                                  value={newJoinType}
+                                  onChange={(e) => setNewJoinType(e.target.value as 'left' | 'inner')}
+                                  className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                                >
+                                  <option value="left">Include all primary rows</option>
+                                  <option value="inner">Only matching rows</option>
+                                </select>
+                              </div>
+
+                              <Button
+                                variant="secondary"
+                                className="w-full"
+                                onClick={() => {
+                                  if (!newJoinTable || !newJoinPrimaryKey || !newJoinForeignKey.trim()) return;
+                                  const nextRel: TableRelationship = {
+                                    id: `rel-${Date.now()}`,
+                                    joinTable: newJoinTable,
+                                    primaryKey: newJoinPrimaryKey,
+                                    foreignKey: newJoinForeignKey.trim(),
+                                    type: newJoinType,
+                                  };
+                                  updateConfig((prev) => ({
+                                    ...prev,
                                     dataSource: {
-                                      ...prev.config.dataSource,
-                                      queryId: e.target.value,
-                                      querySql: q?.sql || prev.config.dataSource.querySql || '',
-                                      tables: ['records']
-                                    }
-                                  }
-                                };
-                              });
+                                      ...prev.dataSource,
+                                      relationships: [...(prev.dataSource.relationships || []), nextRel],
+                                    },
+                                  }));
+                                  setAddingJoin(false);
+                                  toast.success('Linked related data source');
+                                }}
+                              >
+                                Save Link
+                              </Button>
+                            </div>
+                          )}
+
+                          {(ds.relationships || []).length > 0 && (
+                            <div className="space-y-1.5">
+                              {(ds.relationships || []).map((rel) => {
+                                const friendlyTarget =
+                                  PLATFORM_DATA_SOURCES.find((p) => p.id === rel.joinTable)?.label ||
+                                  customModules.find((m: any) => `module:${m.id}` === rel.joinTable)?.name ||
+                                  rel.joinTable;
+                                return (
+                                  <div
+                                    key={rel.id}
+                                    className="px-2.5 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                                        {friendlyTarget}
+                                      </div>
+                                      <div className="text-[10px] text-zinc-500 truncate">
+                                        {humanizeFieldName(rel.primaryKey)} → {humanizeFieldName(rel.foreignKey)} (
+                                        {rel.type === 'inner' ? 'Matching only' : 'All primary'})
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateConfig((prev) => ({
+                                          ...prev,
+                                          dataSource: {
+                                            ...prev.dataSource,
+                                            relationships: (prev.dataSource.relationships || []).filter(
+                                              (r) => r.id !== rel.id
+                                            ),
+                                          },
+                                        }))
+                                      }
+                                      title="Remove link"
+                                      className="text-zinc-400 hover:text-rose-500 cursor-pointer shrink-0"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Real Saved Query Picker */}
+                    {ds.type === 'saved_query' && (
+                      <div className="space-y-2">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Saved Query
+                        </label>
+                        {savedQueries.length === 0 ? (
+                          <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500">
+                            No saved queries found. Create one in Query Explorer first.
+                          </div>
+                        ) : (
+                          <select
+                            value={ds.queryId || ''}
+                            onChange={(e) => {
+                              const q = savedQueries.find((item) => item.id === e.target.value);
+                              updateConfig((prev) => ({
+                                ...prev,
+                                dataSource: {
+                                  ...prev.dataSource,
+                                  queryId: e.target.value,
+                                  querySql: q?.sql,
+                                },
+                              }));
                             }}
-                            className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
+                            className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
                           >
-                            <option value="">Select a Saved Query...</option>
-                            {savedQueries.map(q => (
-                              <option key={q.id} value={q.id}>{q.name} ({q.folder || 'Default'})</option>
+                            <option value="">Choose a saved query...</option>
+                            {savedQueries.map((q) => (
+                              <option key={q.id} value={q.id}>
+                                {q.name}
+                              </option>
                             ))}
                           </select>
-                          {currentReport.config.dataSource.querySql && (
-                            <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono text-[10px] text-zinc-600 dark:text-zinc-400 break-all max-h-24 overflow-y-auto">
-                              {currentReport.config.dataSource.querySql}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <select
-                          value={currentReport.config.dataSource.connectorId || 'salesforce'}
-                          onChange={(e) => {
-                            setCurrentReport(prev => {
-                              if (!prev) return null;
-                              return {
-                                ...prev,
-                                config: {
-                                  ...prev.config,
-                                  dataSource: { ...prev.config.dataSource, connectorId: e.target.value, tables: ['leads'], relationships: [] }
-                                }
-                              };
-                            });
-                            setSelectedWidgetId(null);
-                          }}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                        >
-                          <option value="salesforce">Salesforce Leads Pipeline</option>
-                          <option value="postgres">PostgreSQL (MySQL Database)</option>
-                          <option value="sheets">Google Sheets Sync</option>
-                        </select>
-                      )}
-                    </div>
-
-                    {/* Relational Joins & Data Modeling Panel */}
-                    {currentReport.config.dataSource.type === 'local' && (
-                      <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Data Relationships</span>
-                          {!isAddingRel && availableTablesToJoin.length > 0 && (
-                            <button
-                              onClick={() => {
-                                const nextJoinTable = availableTablesToJoin[0]?.value || '';
-                                setNewRelJoinTable(nextJoinTable);
-                                const pFields = getAvailableFields([primaryTable]);
-                                const jFields = nextJoinTable ? getAvailableFields([nextJoinTable]) : [];
-                                setNewRelPrimaryKey(pFields[0]?.name || 'id');
-                                setNewRelForeignKey(jFields[0]?.name || 'id');
-                                setNewRelType('left');
-                                setIsAddingRel(true);
-                              }}
-                              className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
-                            >
-                              <Plus size={10} /> Add Join
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Active Joins List */}
-                        {activeRelationships.length > 0 && (
-                          <div className="space-y-1.5">
-                            {activeRelationships.map(rel => {
-                              let tableLabel = rel.joinTable;
-                              if (tableLabel.startsWith('module:')) {
-                                const moduleId = tableLabel.split(':')[1];
-                                const m = modules.find((mod: any) => mod.id === moduleId);
-                                tableLabel = m ? m.name : moduleId;
-                              } else {
-                                tableLabel = tableLabel.replace('tenant_members', 'workforce');
-                              }
-                              return (
-                                <div key={rel.id} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/join">
-                                  <div className="space-y-0.5">
-                                    <div className="flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
-                                      <span className="capitalize text-zinc-500 dark:text-zinc-400 text-[10px] font-semibold">{rel.type} Join</span>
-                                      <span>➔</span>
-                                      <span className="text-indigo-500">{tableLabel}</span>
-                                    </div>
-                                    <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono">
-                                      {rel.primaryKey} = {tableLabel.toLowerCase().replace(/\s+/g, '_')}.{rel.foreignKey}
-                                    </div>
-                                  </div>
-                                  <button
-                                    onClick={() => handleDeleteRelationship(rel.id)}
-                                    className="text-zinc-400 hover:text-red-500 opacity-0 group-hover/join:opacity-100 transition-opacity p-1 cursor-pointer"
-                                  >
-                                    <Trash2 size={10} />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
                         )}
+                      </div>
+                    )}
 
-                        {/* Add Join Form */}
-                        {isAddingRel && (
-                          <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Join</span>
-                            
-                            <div className="space-y-1">
-                              <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Target Table</label>
-                              <select
-                                value={newRelJoinTable}
-                                onChange={(e) => {
-                                  setNewRelJoinTable(e.target.value);
-                                  const jFields = getAvailableFields([e.target.value]);
-                                  setNewRelForeignKey(jFields[0]?.name || 'id');
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                              >
-                                {availableTablesToJoin.map(t => (
-                                  <option key={t.value} value={t.value}>{t.label}</option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              <div className="space-y-1">
-                                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Primary Key</label>
-                                <select
-                                  value={newRelPrimaryKey}
-                                  onChange={(e) => setNewRelPrimaryKey(e.target.value)}
-                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                                >
-                                  {primaryKeyFields.map(f => (
-                                    <option key={f.name} value={f.name}>{f.name}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="space-y-1">
-                                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Foreign Key</label>
-                                <select
-                                  value={newRelForeignKey}
-                                  onChange={(e) => setNewRelForeignKey(e.target.value)}
-                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                                >
-                                  {joinKeyFields.map(f => (
-                                    <option key={f.name} value={f.name}>{f.name}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Join Type</label>
-                              <select
-                                value={newRelType}
-                                onChange={(e) => setNewRelType(e.target.value as 'left' | 'inner')}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                              >
-                                <option value="left">Left Join (Keep all primary rows)</option>
-                                <option value="inner">Inner Join (Only matching rows)</option>
-                              </select>
-                            </div>
-
-                            <div className="flex gap-2 pt-1">
+                    {/* Real Active Connector Picker (Zero Mocks!) */}
+                    {ds.type === 'external' && (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Active Connector
+                          </label>
+                          {connectors.length === 0 ? (
+                            <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500 space-y-2">
+                              <p>No active Connectors configured yet.</p>
                               <button
-                                onClick={() => {
-                                  handleAddRelationship(newRelJoinTable, newRelPrimaryKey, newRelForeignKey, newRelType);
-                                  setIsAddingRel(false);
-                                }}
-                                className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
+                                type="button"
+                                onClick={() => navigate('/workspace/settings/connectors')}
+                                className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer"
                               >
-                                Confirm
-                              </button>
-                              <button
-                                onClick={() => setIsAddingRel(false)}
-                                className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
-                              >
-                                Cancel
+                                Open Connector Studio →
                               </button>
                             </div>
+                          ) : (
+                            <select
+                              value={ds.connectorId || ''}
+                              onChange={(e) =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  dataSource: { ...prev.dataSource, connectorId: e.target.value },
+                                }))
+                              }
+                              className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-white outline-none focus:border-indigo-500"
+                            >
+                              <option value="">Select a connector...</option>
+                              {connectors.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        {connectors.length > 0 && (
+                          <div className="space-y-1.5">
+                            <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                              Endpoint Path
+                            </label>
+                            <input
+                              type="text"
+                              value={ds.connectorEndpoint || ''}
+                              onChange={(e) =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  dataSource: { ...prev.dataSource, connectorEndpoint: e.target.value },
+                                }))
+                              }
+                              placeholder="/v1/items"
+                              className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                            />
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* Dashboard Slicers Config Panel */}
-                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-                      <div className="flex justify-between items-center">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Dashboard Slicers</span>
-                        {!isAddingSlicer && availableFields.length > 0 && (
-                          <button
-                            onClick={() => {
-                              setNewSlicerField(availableFields[0]?.name || '');
-                              setIsAddingSlicer(true);
-                            }}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus size={10} /> Add Slicer
-                          </button>
-                        )}
+                    {/* Available Fields Summary */}
+                    <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Available Fields ({availableFields.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={executeCurrentReport}
+                          title="Refresh data"
+                          className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 cursor-pointer"
+                        >
+                          <RefreshCw size={12} className={executing ? 'animate-spin' : ''} />
+                        </button>
                       </div>
-
-                      {/* Active Slicers List */}
-                      {(currentReport.config.slicers || []).length > 0 && (
-                        <div className="space-y-1.5">
-                          {(currentReport.config.slicers || []).map(field => {
-                            return (
-                              <div key={field} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/slicer">
-                                <div className="space-y-0.5">
-                                  <div className="font-semibold text-zinc-700 dark:text-zinc-300">
-                                    <span className="text-indigo-500 capitalize">{field.split('.').pop()}</span>
-                                  </div>
-                                  <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono">
-                                    {field}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() => handleDeleteSlicer(field)}
-                                  className="text-zinc-400 hover:text-red-500 opacity-0 group-hover/slicer:opacity-100 transition-opacity p-1 cursor-pointer"
-                                >
-                                  <Trash2 size={10} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Add Slicer Form */}
-                      {isAddingSlicer && (
-                        <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Configure Slicer</span>
-                          
-                          <div className="space-y-1">
-                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Filter Field</label>
-                            <select
-                              value={newSlicerField}
-                              onChange={(e) => setNewSlicerField(e.target.value)}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                            >
-                              {availableFields.map(f => (
-                                <option key={f.name} value={f.name}>{f.name} ({f.type})</option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="flex gap-2 pt-1">
-                            <button
-                              onClick={() => handleAddSlicer(newSlicerField)}
-                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              onClick={() => setIsAddingSlicer(false)}
-                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    {/* Calculated Fields / Formulas Panel */}
-                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-                      <div className="flex justify-between items-center">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Calculated Fields</span>
-                        {!isAddingFormula && (
-                          <button
-                            onClick={() => {
-                              setNewFormulaName('');
-                              setNewFormulaBody('');
-                              setIsAddingFormula(true);
-                            }}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-400 font-semibold flex items-center gap-1 cursor-pointer"
+                      <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
+                        {availableFields.map((f) => (
+                          <div
+                            key={f.name}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/60 dark:border-zinc-800/80"
                           >
-                            <Plus size={10} /> Add Formula
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Active Calculated Fields List */}
-                      {(currentReport.config.calculatedFields || []).length > 0 && (
-                        <div className="space-y-1.5">
-                          {(currentReport.config.calculatedFields || []).map(cf => {
-                            return (
-                              <div key={cf.id} className="p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] flex justify-between items-center group/cf">
-                                <div className="space-y-0.5">
-                                  <div className="font-semibold text-zinc-700 dark:text-zinc-300">
-                                    <span className="text-indigo-500 font-mono">{cf.name}</span>
-                                  </div>
-                                  <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono truncate max-w-[180px]" title={cf.formula}>
-                                    {cf.formula}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() => handleDeleteCalculatedField(cf.id)}
-                                  className="text-zinc-400 hover:text-red-500 opacity-0 group-hover/cf:opacity-100 transition-opacity p-1 cursor-pointer"
-                                >
-                                  <Trash2 size={10} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Add Calculated Field Form */}
-                      {isAddingFormula && (
-                        <div className="p-3 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-3">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Create Formula</span>
-                          
-                          <div className="space-y-1">
-                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Field Name</label>
-                            <input
-                              type="text"
-                              value={newFormulaName}
-                              onChange={(e) => setNewFormulaName(e.target.value)}
-                              placeholder="e.g. backlog_days"
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-2 focus:ring-indigo-500/20"
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Formula Expression</label>
-                            <textarea
-                              value={newFormulaBody}
-                              onChange={(e) => setNewFormulaBody(e.target.value)}
-                              placeholder="e.g. TIMESPAN('days', {created_at}, TODAY())"
-                              rows={3}
-                              className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none font-mono focus:ring-2 focus:ring-indigo-500/20"
-                            />
-                          </div>
-
-                          {/* Quick syntax reference guide */}
-                          <div className="p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-xl text-[9px] text-zinc-500 dark:text-zinc-400 space-y-1">
-                            <span className="font-semibold text-indigo-500 block">Syntax Cheat Sheet:</span>
-                            <div className="font-mono space-y-0.5">
-                              <div>• {`{field}`} = Field reference</div>
-                              <div>• IF(cond, t, e) = Ternary logic</div>
-                              <div>• TIMESPAN('days', t1, t2) = Diff</div>
-                              <div>• CONCAT(a, b, ...) = Concatenate</div>
-                            </div>
-                          </div>
-
-                          <div className="flex gap-2 pt-1">
-                            <button
-                              onClick={() => handleAddCalculatedField(newFormulaName, newFormulaBody)}
-                              className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              onClick={() => setIsAddingFormula(false)}
-                              className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg py-1 text-[10px] font-semibold text-center cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">Available Schema Fields</span>
-                      <div className="space-y-1.5">
-                        {availableFields.map(f => (
-                          <div key={f.name} className="flex items-center justify-between p-2 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] text-zinc-600 dark:text-zinc-300">
-                            <span className="font-mono text-zinc-700 dark:text-zinc-300">{f.name}</span>
-                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase font-semibold">{f.type}</span>
+                            <span className="text-zinc-800 dark:text-zinc-200 font-medium truncate">
+                              {f.label}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize shrink-0">
+                              {f.type}
+                            </span>
                           </div>
                         ))}
                       </div>
                     </div>
-                  </div>
-                );
-              })()}
-
-              {/* Left Panel Resize Handle */}
-              {!isPreview && (
-                <div
-                  onMouseDown={(e) => startPanelResize('left', e)}
-                  title="Drag to resize Data Schema panel"
-                  className={`w-1.5 -ml-0.5 shrink-0 cursor-col-resize z-20 transition-colors ${
-                    resizingPanel === 'left'
-                      ? 'bg-indigo-500/70'
-                      : 'hover:bg-indigo-500/40'
-                  }`}
-                />
-              )}
-
-              {/* Center Canvas (Dashboard Rendering Layout) */}
-              <div id="report-print-area" className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px]">
-                {/* Visual Widgets Toolbar */}
-                {!isPreview && (
-                  <div className="print-hide mb-6 p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs flex flex-wrap gap-2 items-center">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-2">Visual toolbox:</span>
-                    <button 
-                      onClick={() => handleAddWidget('global_metric')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/30 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer transition-colors"
-                    >
-                      <TrendingUp size={12} /> Global Metric
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('kpi')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <TrendingUp size={12} /> KPI Card
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('bar')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <BarChart size={12} /> Bar Chart
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('line')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <LineChart size={12} /> Line Chart
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('area')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <Activity size={12} /> Area Chart
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('pie')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <PieChart size={12} /> Pie Chart
-                    </button>
-                    <button 
-                      onClick={() => handleAddWidget('table')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer transition-colors"
-                    >
-                      <Table size={12} /> Data Table
-                    </button>
-                  </div>
+                  </>
                 )}
 
-                {/* Dashboard layout */}
-                {currentReport.config.widgets.length === 0 ? (
-                  <div className="h-64 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col justify-center items-center gap-2 text-center p-6 bg-white dark:bg-zinc-900">
-                    <Layers size={32} className="text-zinc-400" />
-                    <div>
-                      <h4 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Canvas is empty</h4>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Add visuals from the toolbox above to formulate your dashboard.</p>
-                    </div>
-                  </div>
-                ) : (
-                  <ReportBuilderCanvas
-                    currentReport={currentReport}
-                    isPreview={isPreview}
-                    selectedWidgetId={selectedWidgetId}
-                    setSelectedWidgetId={setSelectedWidgetId}
-                    layout={layout}
-                    handleLayoutChange={handleLayoutChange}
-                    getAggregatedData={getAggregatedData}
-                    handleDeleteWidget={handleDeleteWidget}
-                    COLORS={brandChartColors}
-                    handleChartElementClick={handleChartElementClick}
-                    activeFilters={activeFilters}
-                    handleSlicerChange={handleSlicerChange}
-                    getUniqueValuesForField={getUniqueValuesForField}
-                    handleClearFilters={() => setActiveFilters({})}
-                    sourcesLoading={sourcesLoading}
-                  />
-                )}
-              </div>
-
-              {/* Right Panel Resize Handle */}
-              {!isPreview && (
-                <div
-                  onMouseDown={(e) => startPanelResize('right', e)}
-                  title="Drag to resize Visual Properties panel"
-                  className={`w-1.5 -mr-0.5 shrink-0 cursor-col-resize z-20 transition-colors ${
-                    resizingPanel === 'right'
-                      ? 'bg-indigo-500/70'
-                      : 'hover:bg-indigo-500/40'
-                  }`}
-                />
-              )}
-
-              {/* Right Sidebar (Widget Properties & Dimension Mapping) */}
-              {!isPreview && (
-                <div
-                  style={{ width: rightPanelWidth }}
-                  className="border-l border-zinc-200 dark:border-zinc-800 p-5 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0"
-                >
-                  {!selectedWidget ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-12 gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
-                        <Layers size={18} />
-                      </div>
-                      <div className="space-y-1">
-                        <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Visual Properties</h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                          Select a chart or widget on the canvas to configure its properties
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div>
-                        <h3 className="text-xs font-semibold text-zinc-900 dark:text-white uppercase tracking-wider">Visual Properties</h3>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Map local database fields to dimensions.</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Visual Title</label>
-                        <input
-                          type="text"
-                          value={selectedWidget.title}
-                          onChange={(e) => handleUpdateWidget(selectedWidget.id, { title: e.target.value })}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Layout Width</label>
-                        <select
-                          value={selectedWidget.w}
-                          onChange={(e) => handleUpdateWidget(selectedWidget.id, { w: parseInt(e.target.value) })}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
+                {leftTab === 'visuals' && (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Click any visual below to add it to your report canvas.
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {VISUAL_TYPES.map((vt) => (
+                        <button
+                          key={vt.type}
+                          type="button"
+                          onClick={() => handleAddWidget(vt.type)}
+                          className="w-full p-3 rounded-xl bg-zinc-50/80 dark:bg-zinc-950 hover:bg-indigo-50/60 dark:hover:bg-indigo-500/10 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 flex items-center gap-3 text-left transition-all cursor-pointer group"
                         >
-                          <option value={4}>4 Columns (1/3 Width)</option>
-                          <option value={6}>6 Columns (1/2 Width)</option>
-                          <option value={8}>8 Columns (2/3 Width)</option>
-                          <option value={12}>12 Columns (Full Width)</option>
-                        </select>
+                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                            <vt.icon size={16} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                              {vt.label}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {vt.description}
+                            </div>
+                          </div>
+                          <Plus size={14} className="ml-auto text-zinc-400 group-hover:text-indigo-600" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {leftTab === 'filters' && (
+                  <div className="space-y-5">
+                    {/* Default Date Range */}
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <Calendar size={12} />
+                        <span>Default Date Range</span>
                       </div>
+                      <select
+                        value={currentReport.config.dateRange?.preset || 'all'}
+                        onChange={(e) => {
+                          const preset = e.target.value as ReportDateRangePreset;
+                          const nextDr: ReportDateRangeConfig = {
+                            field: currentReport.config.dateRange?.field || 'created_at',
+                            preset,
+                          };
+                          updateConfig((prev) => ({ ...prev, dateRange: nextDr }));
+                          setActiveDateRange(nextDr);
+                        }}
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      >
+                        {DATE_RANGE_PRESETS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                      {selectedWidget.type === 'global_metric' ? (
-                        <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4">
-                          <GlobalMetricConfigPanel
-                            config={selectedWidget.properties?.metricConfig || { kpiId: '', variant: 'compact' }}
-                            onChange={(next) =>
-                              handleUpdateWidget(selectedWidget.id, {
-                                properties: { ...selectedWidget.properties, metricConfig: next }
-                              })
-                            }
-                          />
-                        </div>
-                      ) : (() => {
-                        const xLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Dimension (X-Axis)' :
-                                       selectedWidget.type === 'pie' ? 'Slice Dimension (Category)' :
-                                       selectedWidget.type === 'table' ? 'Row Grouping (Dimension)' :
-                                       null;
+                    {/* Interactive Slicers */}
+                    <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Report Filter Controls
+                      </label>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const field = e.target.value;
+                          if (!field) return;
+                          updateConfig((prev) => ({
+                            ...prev,
+                            slicers: prev.slicers?.includes(field)
+                              ? prev.slicers
+                              : [...(prev.slicers || []), field],
+                          }));
+                        }}
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      >
+                        <option value="">+ Add filter field...</option>
+                        {availableFields.map((f) => (
+                          <option key={f.name} value={f.name}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(currentReport.config.slicers || []).map((sf) => (
+                          <span
+                            key={sf}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[11px] font-medium"
+                          >
+                            {humanizeFieldName(sf)}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  slicers: (prev.slicers || []).filter((s) => s !== sf),
+                                }))
+                              }
+                              className="hover:text-rose-500 cursor-pointer"
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
 
-                        const yLabel = selectedWidget.type === 'bar' || selectedWidget.type === 'line' || selectedWidget.type === 'area' ? 'Metric Value Field (Y-Axis)' :
-                                       selectedWidget.type === 'pie' ? 'Slice Value Field' :
-                                       selectedWidget.type === 'table' ? 'Column Value Field' :
-                                       selectedWidget.type === 'kpi' ? 'Target Value Field' :
-                                       'Metric Value Field';
-                        
-                        return (
-                          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-4">
-                            {xLabel && (
-                              <div className="space-y-2">
-                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">{xLabel}</label>
-                                <select
-                                  value={selectedWidget.properties.xAxisKey}
-                                  onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                    properties: { ...selectedWidget.properties, xAxisKey: e.target.value }
-                                  })}
-                                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                                >
-                                  {availableFields.map(f => (
-                                    <option key={f.name} value={f.name}>{f.name}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            )}
+                    {/* Safe Calculated Fields */}
+                    <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <Calculator size={12} />
+                        <span>Calculated Fields</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={newCalcName}
+                        onChange={(e) => setNewCalcName(e.target.value)}
+                        placeholder="Field name (e.g. age_days)"
+                        className="w-full h-8 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      />
+                      <textarea
+                        rows={2}
+                        value={newCalcFormula}
+                        onChange={(e) => setNewCalcFormula(e.target.value)}
+                        placeholder='e.g. TIMESPAN("days", {created_at}, TODAY())'
+                        className="w-full p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono outline-none focus:border-indigo-500 resize-none"
+                      />
+                      {calcFormulaError && (
+                        <p className="text-[11px] text-rose-600 dark:text-rose-400">{calcFormulaError}</p>
+                      )}
+                      <Button variant="secondary" className="w-full" onClick={handleAddCalculatedField}>
+                        <Plus size={13} className="mr-1" />
+                        Add Calculated Field
+                      </Button>
 
-                            <div className="space-y-2">
-                              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Aggregation Metric</label>
-                              <select
-                                value={selectedWidget.properties.aggregate}
-                                onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                  properties: { ...selectedWidget.properties, aggregate: e.target.value as any }
-                                })}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                              >
-                                <option value="count">Count (Number of items)</option>
-                                <option value="sum">Sum (Add values)</option>
-                                <option value="avg">Average value</option>
-                                <option value="min">Minimum value</option>
-                                <option value="max">Maximum value</option>
-                              </select>
-                            </div>
-
-                            {yLabel && (
-                              <div className="space-y-2">
-                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">{yLabel}</label>
-                                {selectedWidget.properties.aggregate === 'count' ? (
-                                  <div className="w-full bg-zinc-100/50 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/80 rounded-xl px-3 py-2 text-xs text-zinc-400 dark:text-zinc-500 cursor-not-allowed select-none">
-                                    Record Count (Calculated)
-                                  </div>
-                                ) : (
-                                  <select
-                                    value={selectedWidget.properties.yAxisKey}
-                                    onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                      properties: { ...selectedWidget.properties, yAxisKey: e.target.value }
-                                    })}
-                                    className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                                  >
-                                    {availableFields.filter(f => f.type === 'number').map(f => (
-                                      <option key={f.name} value={f.name}>{f.name}</option>
-                                    ))}
-                                    {availableFields.filter(f => f.type !== 'number').map(f => (
-                                      <option key={f.name} value={f.name}>{f.name} (Non-numeric)</option>
-                                    ))}
-                                  </select>
-                                )}
-                              </div>
-                            )}
-
-                            <div className="space-y-2">
-                              <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Chart Color</label>
-                              <div className="flex gap-2">
-                                {COLORS.map(color => (
-                                  <button
-                                    key={color}
-                                    onClick={() => handleUpdateWidget(selectedWidget.id, {
-                                      properties: { ...selectedWidget.properties, color }
-                                    })}
-                                    style={{ backgroundColor: color }}
-                                    className={cn(
-                                      "w-6 h-6 rounded-full border-2",
-                                      selectedWidget.properties.color === color ? "border-zinc-950 dark:border-white scale-110" : "border-transparent"
-                                    )}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Display toggles for chart types */}
-                            {['bar', 'line', 'area', 'pie'].includes(selectedWidget.type) && (
-                              <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-3">
-                                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">Display Options</label>
-                                <div className="space-y-2">
-                                  {['bar', 'line', 'area'].includes(selectedWidget.type) && (
-                                    <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                      <input
-                                        type="checkbox"
-                                        checked={selectedWidget.properties.showGridlines ?? true}
-                                        onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                          properties: { ...selectedWidget.properties, showGridlines: e.target.checked }
-                                        })}
-                                        className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                      />
-                                      <span>Show Gridlines</span>
-                                    </label>
-                                  )}
-                                  <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={selectedWidget.properties.showLegend ?? false}
-                                      onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                        properties: { ...selectedWidget.properties, showLegend: e.target.checked }
-                                      })}
-                                      className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                    />
-                                    <span>Show Legend</span>
-                                  </label>
-                                  <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={selectedWidget.properties.showTooltip ?? true}
-                                      onChange={(e) => handleUpdateWidget(selectedWidget.id, {
-                                        properties: { ...selectedWidget.properties, showTooltip: e.target.checked }
-                                      })}
-                                      className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 bg-transparent"
-                                    />
-                                    <span>Show Hover Tooltips</span>
-                                  </label>
+                      {(currentReport.config.calculatedFields || []).length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {(currentReport.config.calculatedFields || []).map((cf) => (
+                            <div
+                              key={cf.id}
+                              className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                                  {humanizeFieldName(cf.name)}
+                                </div>
+                                <div className="font-mono text-[10px] text-zinc-500 truncate">
+                                  {cf.formula}
                                 </div>
                               </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </>
-                  )}
-                </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateConfig((prev) => ({
+                                    ...prev,
+                                    calculatedFields: (prev.calculatedFields || []).filter((x) => x.id !== cf.id),
+                                  }))
+                                }
+                                className="text-zinc-400 hover:text-rose-500 cursor-pointer shrink-0"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        {/* CENTER CANVAS */}
+        <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          {/* Subtle Canvas Sub-Bar */}
+          <div className="h-11 px-4 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-900/50 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              {!previewMode && !leftOpen && (
+                <button
+                  type="button"
+                  onClick={() => setLeftOpen(true)}
+                  title="Show Data & Visuals panel"
+                  className="p-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                >
+                  <PanelLeftOpen size={15} />
+                </button>
+              )}
+              <span className="font-medium text-zinc-700 dark:text-zinc-200">
+                {executionResult
+                  ? `${executionResult.filteredRows.toLocaleString()} records`
+                  : executing
+                    ? 'Loading data...'
+                    : 'Ready'}
+              </span>
+              {executionResult && (
+                <span className="text-[11px] text-zinc-400">· {executionResult.durationMs}ms</span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!previewMode && !rightOpen && (
+                <button
+                  type="button"
+                  onClick={() => setRightOpen(true)}
+                  title="Show Visual Inspector"
+                  className="p-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                >
+                  <PanelRightOpen size={15} />
+                </button>
               )}
             </div>
           </div>
-          </BuilderOverlayShell>
-        )
-      )}
 
+          {/* Scrollable Print/Canvas Area */}
+          <div id="report-print-area" className="flex-1 overflow-y-auto p-5 sm:p-6">
+            {executeError && (
+              <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 flex items-center justify-between gap-3 text-xs text-rose-700 dark:text-rose-300">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={15} />
+                  <span>{executeError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={executeCurrentReport}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-500/30 font-medium cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            <ReportRenderer
+              config={currentReport.config}
+              executionResult={executionResult}
+              loading={executing}
+              editable={!previewMode}
+              selectedWidgetId={selectedWidgetId}
+              onSelectWidget={(id) => {
+                setSelectedWidgetId(id);
+                setRightOpen(true);
+              }}
+              onDuplicateWidget={handleDuplicateWidget}
+              onDeleteWidget={handleDeleteWidget}
+              onLayoutChange={handleLayoutChange}
+              activeFilters={activeFilters}
+              onFilterChange={(field, value) =>
+                setActiveFilters((prev) => ({ ...prev, [field]: value }))
+              }
+              onClearFilters={() => setActiveFilters({})}
+              activeDateRange={activeDateRange || currentReport.config.dateRange}
+              onDateRangeChange={(next) => setActiveDateRange(next)}
+              chartPalette={brandChartColors}
+              onOpenRecord={(recordId, moduleId) => {
+                if (moduleId) {
+                  navigate(`/workspace/module/${moduleId}/record/${recordId}`);
+                }
+              }}
+            />
+          </div>
+        </main>
+
+        {/* RIGHT PANEL: Visual Inspector */}
+        <AnimatePresence initial={false}>
+          {!previewMode && rightOpen && (
+            <motion.aside
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 320, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="shrink-0 bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 flex flex-col h-full overflow-hidden"
+            >
+              <div className="h-11 px-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+                  <SlidersHorizontal size={13} className="text-indigo-500" />
+                  <span>Visual Settings</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRightOpen(false)}
+                  title="Collapse inspector"
+                  className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <PanelRightClose size={14} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+                {!selectedWidget ? (
+                  <div className="py-16 text-center text-zinc-400 dark:text-zinc-500 space-y-1.5">
+                    <SlidersHorizontal size={20} className="mx-auto opacity-50" />
+                    <p className="font-medium text-zinc-600 dark:text-zinc-300">No visual selected</p>
+                    <p className="text-[11px]">Click any card on the canvas to configure its fields, formatting, and style.</p>
+                  </div>
+                ) : selectedWidget.type === 'global_metric' ? (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">Title</label>
+                      <input
+                        type="text"
+                        value={selectedWidget.title}
+                        onChange={(e) => handleUpdateWidget(selectedWidget.id, { title: e.target.value })}
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <GlobalMetricConfigPanel
+                      config={selectedWidget.properties.metricConfig || { kpiId: '', variant: 'standard' }}
+                      onChange={(mc) => handleUpdateWidgetProps(selectedWidget.id, { metricConfig: mc })}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {/* Title */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                        Visual Title
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedWidget.title}
+                        onChange={(e) => handleUpdateWidget(selectedWidget.id, { title: e.target.value })}
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+
+                    {/* Visual Type */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                        Chart Type
+                      </label>
+                      <select
+                        value={selectedWidget.type}
+                        onChange={(e) =>
+                          handleUpdateWidget(selectedWidget.id, {
+                            type: e.target.value as ReportWidgetType,
+                          })
+                        }
+                        className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                      >
+                        {VISUAL_TYPES.filter((v) => v.type !== 'global_metric').map((vt) => (
+                          <option key={vt.type} value={vt.type}>
+                            {vt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Group By (X-Axis) */}
+                    {selectedWidget.type !== 'kpi' && (
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Group By
+                        </label>
+                        <select
+                          value={selectedWidget.properties.xAxisKey}
+                          onChange={(e) =>
+                            handleUpdateWidgetProps(selectedWidget.id, { xAxisKey: e.target.value })
+                          }
+                          className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                        >
+                          {availableFields.map((f) => (
+                            <option key={f.name} value={f.name}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Calculation & Value Field */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Calculation
+                        </label>
+                        <select
+                          value={selectedWidget.properties.aggregate}
+                          onChange={(e) =>
+                            handleUpdateWidgetProps(selectedWidget.id, {
+                              aggregate: e.target.value as ReportAggregateType,
+                            })
+                          }
+                          className="w-full h-9 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                        >
+                          <option value="count">Count</option>
+                          <option value="sum">Sum</option>
+                          <option value="avg">Average</option>
+                          <option value="min">Minimum</option>
+                          <option value="max">Maximum</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Value Field
+                        </label>
+                        <select
+                          value={selectedWidget.properties.yAxisKey}
+                          onChange={(e) =>
+                            handleUpdateWidgetProps(selectedWidget.id, { yAxisKey: e.target.value })
+                          }
+                          className="w-full h-9 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                        >
+                          {availableFields.map((f) => (
+                            <option key={f.name} value={f.name}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Number Formatting & Sort Order */}
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Number Format
+                        </label>
+                        <select
+                          value={selectedWidget.properties.numberFormat || 'number'}
+                          onChange={(e) =>
+                            handleUpdateWidgetProps(selectedWidget.id, {
+                              numberFormat: e.target.value as ReportNumberFormat,
+                            })
+                          }
+                          className="w-full h-9 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                        >
+                          <option value="number">Number (1,234)</option>
+                          <option value="compact">Compact (1.2K)</option>
+                          <option value="currency">Currency ($1,234)</option>
+                          <option value="percent">Percent (42.5%)</option>
+                        </select>
+                      </div>
+
+                      {selectedWidget.type !== 'kpi' && (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                            Sort Order
+                          </label>
+                          <select
+                            value={selectedWidget.properties.sortOrder || 'none'}
+                            onChange={(e) =>
+                              handleUpdateWidgetProps(selectedWidget.id, {
+                                sortOrder: e.target.value as ReportSortOrder,
+                              })
+                            }
+                            className="w-full h-9 px-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                          >
+                            <option value="none">Default</option>
+                            <option value="value_desc">Highest first</option>
+                            <option value="value_asc">Lowest first</option>
+                            <option value="label_asc">A → Z</option>
+                            <option value="label_desc">Z → A</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Top-N Limit */}
+                    {selectedWidget.type !== 'kpi' && (
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Limit Results (Top N)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={selectedWidget.properties.topN || ''}
+                          onChange={(e) =>
+                            handleUpdateWidgetProps(selectedWidget.id, {
+                              topN: e.target.value ? Number(e.target.value) : undefined,
+                            })
+                          }
+                          placeholder="Show all"
+                          className="w-full h-9 px-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    )}
+
+                    {/* Brand Kit Color Swatches */}
+                    <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                      <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                        Accent Color (Brand Kit)
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {brandChartColors.map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => handleUpdateWidgetProps(selectedWidget.id, { color: hex })}
+                            className={cn(
+                              'w-6 h-6 rounded-full transition-transform cursor-pointer',
+                              selectedWidget.properties.color === hex
+                                ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-zinc-900 scale-110'
+                                : 'hover:scale-105'
+                            )}
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Display Toggles */}
+                    {selectedWidget.type !== 'kpi' && selectedWidget.type !== 'table' && (
+                      <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          Display Options
+                        </label>
+                        {[
+                          { key: 'showGridlines', label: 'Show gridlines', def: true },
+                          { key: 'showLegend', label: 'Show legend', def: true },
+                          { key: 'showTooltip', label: 'Show hover tooltips', def: true },
+                          { key: 'showDataLabels', label: 'Show value labels', def: false },
+                        ].map((opt) => (
+                          <label
+                            key={opt.key}
+                            className="flex items-center justify-between py-1 cursor-pointer"
+                          >
+                            <span className="text-zinc-700 dark:text-zinc-300">{opt.label}</span>
+                            <input
+                              type="checkbox"
+                              checked={
+                                (selectedWidget.properties as any)[opt.key] !== undefined
+                                  ? Boolean((selectedWidget.properties as any)[opt.key])
+                                  : opt.def
+                              }
+                              onChange={(e) =>
+                                handleUpdateWidgetProps(selectedWidget.id, {
+                                  [opt.key]: e.target.checked,
+                                })
+                              }
+                              className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        {/* UNIFIED AURORA AI COPILOT DRAWER */}
+        <StudioAICopilotDrawer
+          isOpen={aiDrawerOpen}
+          onClose={() => setAiDrawerOpen(false)}
+          entityContext={{
+            domain: 'report_studio',
+            id: currentReport.id,
+            title: currentReport.name,
+            status: currentReport.status,
+            keyAttributes: {
+              dataSource: currentReport.config.dataSource,
+              widgetCount: currentReport.config.widgets.length,
+              widgets: currentReport.config.widgets.map((w) => ({
+                id: w.id,
+                type: w.type,
+                title: w.title,
+                properties: w.properties,
+              })),
+              slicers: currentReport.config.slicers || [],
+              availableFields: availableFields.map((f) => f.name),
+            },
+          }}
+        />
+      </div>
+
+      {/* Studio Modals */}
       <StudioArtifactDetailsModal
-        isOpen={
-          Boolean(currentReport) &&
-          (reportDetailsModalMode !== null || reportDetailsGuard.isGuardOpen)
-        }
-        mode={
-          reportDetailsModalMode === 'create' && !reportDetailsGuard.isGuardOpen
-            ? 'create'
-            : 'edit'
-        }
+        isOpen={detailsModalOpen}
+        mode="edit"
         artifactType="Report"
-        icon={BarChart2}
-        name={currentReport?.name || ''}
-        description={currentReport?.description || ''}
-        promptMessage={reportDetailsGuard.isGuardOpen ? reportDetailsGuard.guardPromptMessage : null}
-        onConfirm={(vals) => {
-          const wasGuard = reportDetailsGuard.isGuardOpen;
-          setReportDetailsModalMode(null);
-          setCurrentReport((prev) =>
-            prev ? { ...prev, name: vals.name, description: vals.description } : prev
-          );
-          setIsReportDirty(true);
-          if (wasGuard) {
-            reportDetailsGuard.handleGuardConfirm(vals);
-          }
+        name={currentReport.name}
+        description={currentReport.description}
+        onCancel={() => setDetailsModalOpen(false)}
+        onConfirm={async (vals: StudioArtifactDetailsValues) => {
+          setDetailsModalOpen(false);
+          await saveReport(currentReport.status || 'Draft', vals);
         }}
-        onCancel={() => {
-          if (reportDetailsGuard.isGuardOpen) {
-            reportDetailsGuard.handleGuardClose();
-            return;
-          }
-          const wasCreate = reportDetailsModalMode === 'create';
-          setReportDetailsModalMode(null);
-          if (wasCreate) {
+      />
+
+      <UnsavedChangesModal
+        isOpen={unsavedModalOpen}
+        entityName="Report Studio"
+        isSaving={saving}
+        onCancel={() => setUnsavedModalOpen(false)}
+        onDiscardAndExit={() => {
+          setUnsavedModalOpen(false);
+          setCurrentReport(null);
+          setViewMode('LIST');
+        }}
+        onSaveAndExit={async () => {
+          const saved = await saveReport(currentReport.status || 'Draft');
+          if (saved) {
+            setUnsavedModalOpen(false);
             setCurrentReport(null);
-            setIsReportDirty(false);
-            setIsBuilderFullscreen(false);
-            navigate('?');
+            setViewMode('LIST');
           }
         }}
       />
 
       <EmbedReportInPageModal
-        isOpen={Boolean(embeddingReport)}
-        onClose={() => setEmbeddingReport(null)}
-        report={embeddingReport}
-        onReportUpdated={(updatedReport) => {
-          setReports(prev => prev.map(r => r.id === updatedReport.id ? updatedReport : r));
-          if (currentReport?.id === updatedReport.id) {
-            setCurrentReport(updatedReport);
-          }
+        isOpen={Boolean(embedModalReport)}
+        onClose={() => setEmbedModalReport(null)}
+        report={embedModalReport}
+        onReportUpdated={(updated) => {
+          setCurrentReport(updated);
+          setReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
         }}
       />
 
-      {showUnsavedConfirm && (
-        <UnsavedChangesModal
-          isOpen={showUnsavedConfirm}
-          entityName="report"
-          isSaving={savingReport}
-          onSaveAndExit={async () => {
-            await handleSaveReport();
-            baselineReportSnapshotRef.current = serializedReportState;
-      setIsReportDirty(false);
-            setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            navigate('?');
-            fetchReports();
-          }}
-          onDiscardAndExit={() => {
-            baselineReportSnapshotRef.current = serializedReportState;
-      setIsReportDirty(false);
-            setShowUnsavedConfirm(false);
-            setIsBuilderFullscreen(false);
-            navigate('?');
-            fetchReports();
-          }}
-          onCancel={() => setShowUnsavedConfirm(false)}
-        />
-      )}
+      <ShareEmbedModal
+        isOpen={Boolean(shareModalReport)}
+        onClose={() => setShareModalReport(null)}
+        entityName={shareModalReport?.name || ''}
+        entityId={shareModalReport?.id || ''}
+        entityType="Report"
+        tenantId={tenant?.id}
+      />
+
+      <DependencyDrawer
+        isOpen={Boolean(dependencyDrawerReport)}
+        onClose={() => setDependencyDrawerReport(null)}
+        entityName={dependencyDrawerReport?.name || ''}
+        entityType="Report"
+        dependencies={dependencyItems}
+      />
     </div>
+  );
+
+  // In draftMode or embeddedInModal, render directly without nested BuilderOverlayShell
+  if (draftMode || embeddedInModal) {
+    return studioBody;
+  }
+
+  return (
+    <StudioAccessGuard studioName="Report Studio">
+      <BuilderOverlayShell isOpen onBackdropClick={requestExitBuilder} onEscape={requestExitBuilder}>
+        {studioBody}
+      </BuilderOverlayShell>
+    </StudioAccessGuard>
   );
 };

@@ -19,6 +19,7 @@ import {
   Bot,
   Plug,
   Bookmark,
+  FlaskConical,
   LucideIcon,
 } from 'lucide-react';
 import {
@@ -254,6 +255,15 @@ export const SOLUTION_COMPONENT_CATALOG: SolutionComponentMeta[] = [
     builderRoute: '/workspace/settings/platform-modules/integration-management',
     supportsCoreLink: true,
   },
+  {
+    type: 'TEST_SUITE',
+    label: 'Tests',
+    singularLabel: 'Test Suite',
+    description: 'Automated UI/API test suites, UAT checklists, and deployment gates',
+    column: 'PROCESS_AI',
+    icon: FlaskConical,
+    builderRoute: '/workspace/settings/testing',
+  },
 ];
 
 const TYPE_ALIAS_MAP: Partial<Record<SolutionArtifactType, SolutionArtifactType>> = {
@@ -427,6 +437,88 @@ export function createDefaultArtifactScaffold(
         options: ['Option 1', 'Option 2'],
       };
       break;
+    case 'CONTENT':
+      content = {
+        id,
+        name,
+        description: 'Reusable email, letter, portal page, or SMS template.',
+        type: 'letter',
+        fontFamily: 'Inter',
+        status: 'Draft',
+        metadata: {
+          paperSize: 'A4',
+          orientation: 'portrait',
+          showLetterhead: true,
+        },
+        blocks: [
+          {
+            id: `blk_${id}_1`,
+            type: 'heading',
+            data: { text: name, level: 'h2' },
+          },
+          {
+            id: `blk_${id}_2`,
+            type: 'text',
+            data: { html: '<p>Hello {{first_name}}, this is a reusable Content Studio template.</p>' },
+          },
+        ],
+        content: `<h2>${name}</h2><p>Hello {{first_name}}, this is a reusable Content Studio template.</p>`,
+      };
+      break;
+    case 'SITE':
+      content = {
+        id,
+        name,
+        description: 'Self-service customer portal and web site.',
+        category: 'public',
+        type: 'Customer Portal',
+        domain: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.aurora.app`,
+        status: 'draft',
+        access: 'Public',
+        branding: {
+          accentColor: '#4f46e5',
+          headerTitle: name,
+          footerText: `© ${new Date().getFullYear()} ${name}`,
+          headerLayout: 'top_right',
+          themeConfig: {
+            accentColor: '#4f46e5',
+            bgMode: 'light_clean',
+            cardStyle: 'bordered',
+            borderRadius: 'xl',
+            fontFamily: 'sans',
+            headerLayout: 'top_right',
+          },
+        },
+        navConfig: [
+          { id: 'nav_home', label: 'Home', path: '/' },
+        ],
+        pagesConfig: [
+          {
+            id: 'page-home',
+            title: 'Home',
+            slug: '/',
+            description: 'Portal home page',
+            isHome: true,
+            visibility: 'public',
+            widgets: [
+              { id: `w_${Date.now()}_hero`, type: 'hero', enabled: true, title: `Welcome to ${name}`, subtitle: 'Submit requests and access services online.' },
+            ],
+          },
+        ],
+      };
+      break;
+    case 'TEST_SUITE':
+      content = {
+        id,
+        name,
+        description: `Automated regression and UAT test suite for ${name}`,
+        category: 'Functional',
+        targetType: 'AURORA_APP',
+        isDeployGate: true,
+        prodSafe: false,
+        testCases: [],
+      };
+      break;
     case 'VIEW':
       content = {
         id,
@@ -436,6 +528,35 @@ export function createDefaultArtifactScaffold(
         isShared: true,
         isDefault: false,
         filterState: { sortBy: 'updatedAt', sortDir: 'desc' },
+      };
+      break;
+    case 'REPORT':
+      content = {
+        id,
+        name,
+        description: '',
+        config: {
+          dataSource: { type: 'local', tables: ['records'] },
+          widgets: [
+            {
+              id: `w_${Date.now()}_kpi`,
+              type: 'kpi',
+              title: 'Total Records',
+              w: 4,
+              h: 4,
+              properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', numberFormat: 'number' },
+            },
+            {
+              id: `w_${Date.now()}_bar`,
+              type: 'bar',
+              title: 'Breakdown by Status',
+              w: 8,
+              h: 6,
+              properties: { xAxisKey: 'status', yAxisKey: 'id', aggregate: 'count', showGridlines: true, sortOrder: 'value_desc' },
+            },
+          ],
+          slicers: ['status'],
+        },
       };
       break;
     default:

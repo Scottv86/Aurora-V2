@@ -51,8 +51,10 @@ export type ServiceDeskMessageType =
 export interface SiteProactiveGreetingRule {
   id: string;
   pageSlug: string;
+  pageSlugPattern?: string;
   delaySeconds: number;
   message: string;
+  greetingMessage?: string;
   agentId?: string;
   enabled: boolean;
 }
@@ -63,6 +65,9 @@ export interface SiteChatConfig {
   widgetSubtitle: string;
   displayStyle: 'floating_bubble' | 'inline_only' | 'both';
   position: 'bottom-right' | 'bottom-left';
+  launcherPosition?: 'bottom-right' | 'bottom-left';
+  launcherLabel?: string;
+  customAccentColor?: string;
   allocationMode: ServiceDeskAllocationMode;
   primaryAgentId?: string;
   primaryAgentName?: string;
@@ -76,15 +81,31 @@ export interface SiteChatConfig {
   welcomeMessage: string;
   offlineMessage: string;
   slaTargetMinutes: number;
+  slaTargetSeconds?: number;
   confidenceEscalationThreshold: number;
+  confidenceThreshold?: number;
   aiWhisperEnabled: boolean;
   proactiveRules: SiteProactiveGreetingRule[];
-  preChatCapture: {
-    enabled: boolean;
-    requireName: boolean;
-    requireEmail: boolean;
-    requirePhone: boolean;
-    customFormId?: string;
+  preChatCapture:
+    | 'off'
+    | 'optional'
+    | 'required'
+    | {
+        enabled: boolean;
+        requireName: boolean;
+        requireEmail: boolean;
+        requirePhone: boolean;
+        customFormId?: string;
+      };
+  capabilities?: {
+    allowKbRag?: boolean;
+    allowRecordLookup?: boolean;
+    allowRecordCreation?: boolean;
+    allowAppointmentBooking?: boolean;
+    allowFormPush?: boolean;
+    allowPayments?: boolean;
+    allowHumanEscalation?: boolean;
+    [key: string]: any;
   };
   enabledCapabilities: {
     kbSearch: boolean;

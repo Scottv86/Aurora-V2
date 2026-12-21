@@ -32,6 +32,8 @@ import {
 import { useSolutionStudio } from '../../../context/SolutionStudioContext';
 import { useSolutionSandbox } from './SolutionSandboxProvider';
 import { SolutionArtifact, PinnedChatContext } from '../../../types/solutions';
+import { compileBlocksToHTML, evaluateMergePipes } from '../../ContentBuilder/contentCompiler';
+import { sanitizeHtml } from '../../../lib/sanitizeHtml';
 import {
   getComponentMeta,
   normalizeArtifactType,
@@ -246,21 +248,37 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
       artifact?: SolutionArtifact;
     }> = [];
 
-    // If a real Menus (NAVIGATION) artifact defines explicit items, render those first
-    const menuItems = Array.isArray(navArtifact?.content?.items) ? navArtifact.content.items : [];
+    // If a real Menus (NAVIGATION) artifact defines structured sections or explicit items, render those first
+    const sectionItems = Array.isArray(navArtifact?.content?.sections)
+      ? navArtifact.content.sections.flatMap((s: any) =>
+          (Array.isArray(s.items) ? s.items : []).flatMap((it: any) => [
+            it,
+            ...(Array.isArray(it.children) ? it.children : []),
+          ])
+        )
+      : [];
+    const menuItems =
+      sectionItems.length > 0
+        ? sectionItems
+        : Array.isArray(navArtifact?.content?.items)
+          ? navArtifact.content.items
+          : [];
     if (menuItems.length > 0) {
       const resolved: typeof items = [];
+      const seen = new Set<string>();
       for (const m of menuItems) {
+        if (!m || m.isSubtitle || m.isVisible === false) continue;
         if (m.targetId === '__home__' || m.id === '__home__') continue;
         const target = artifacts.find((a) => a.id === (m.targetId || m.id));
-        if (target) {
+        if (target && !seen.has(target.id)) {
+          seen.add(target.id);
           resolved.push({ id: target.id, label: m.label || target.name, kind: 'artifact', artifact: target });
         }
       }
       if (resolved.length > 0) return resolved;
     }
 
-    const navigableTypes = new Set(['MODULE', 'FORM', 'PAGE', 'QUEUE', 'REPORT', 'SITE']);
+    const navigableTypes = new Set(['MODULE', 'FORM', 'PAGE', 'QUEUE', 'REPORT', 'SITE', 'CONTENT']);
     artifacts.forEach((art) => {
       if (!navigableTypes.has(normalizeArtifactType(art.type))) return;
       // Exclude legacy Solution Design markdown spec docs from live app navigation
@@ -854,7 +872,7 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                   </div>
                 </div>
                 <div className="h-72 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 100, height: 100 }}>
                     {chartType === 'line' ? (
                       <LineChart data={chartData}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
@@ -956,8 +974,23 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
 
     // 3. REAL FRAMED SITE / EXTERNAL PORTAL PREVIEW
     if (normType === 'SITE') {
+      const siteContent = art.content || {};
+      const siteAccent = siteContent.branding?.accentColor || siteContent.theme?.accentColor || brandPrimary;
+      const sitePages = Array.isArray(siteContent.pagesConfig) && siteContent.pagesConfig.length > 0
+        ? siteContent.pagesConfig
+        : Array.isArray(siteContent.pages) && siteContent.pages.length > 0
+        ? siteContent.pages
+        : [];
+      const siteNav = Array.isArray(siteContent.navConfig) && siteContent.navConfig.length > 0
+        ? siteContent.navConfig
+        : sitePages.map((p: any, i: number) => ({ id: `nav-${i}`, label: p.title || 'Home', path: p.slug || '/' }));
+      const homePage = sitePages.find((p: any) => p.isHome) || sitePages[0];
+      const pageWidgets = Array.isArray(homePage?.widgets) ? homePage.widgets.filter((w: any) => w.enabled !== false) : [];
+      const formWidget = pageWidgets.find((w: any) => w.type === 'custom_form' || w.type === 'form_embed' || w.type === 'standalone-form');
+      const targetFormId = formWidget?.formId || formWidget?.properties?.formId || siteContent.linkedFormId;
       const embeddedForm =
-        formArtifacts.find((f) => f.id === art.content?.linkedFormId) || formArtifacts[0];
+        formArtifacts.find((f) => f.id === targetFormId) || formArtifacts[0];
+
       return (
         <div className="h-full overflow-y-auto p-6 custom-scrollbar">
           <div className="max-w-3xl mx-auto">
@@ -974,17 +1007,41 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                 {/* Browser URL Bar */}
                 <div className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800/80 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
                   <span className="inline-flex items-center gap-1.5 font-mono">
-                    <Globe size={12} className="text-indigo-500" />
-                    https://{art.content?.domain || `${art.slug || 'portal'}.aurora.app`}
+                    <Globe size={12} style={{ color: siteAccent }} />
+                    https://{siteContent.domain || `${art.slug || 'portal'}.aurora.app`}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[10px]">
-                    {art.content?.access || 'Public'} Portal
+                  <div className="flex items-center gap-1.5">
+                    {sitePages.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[10px]">
+                        {sitePages.length} {sitePages.length === 1 ? 'page' : 'pages'}
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[10px]">
+                      {siteContent.access || 'Public'}
+                    </span>
+                  </div>
+                </div>
+                {/* Site Header Nav */}
+                <div className="px-6 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-white">
+                    {siteContent.branding?.headerTitle || art.name}
                   </span>
+                  <div className="flex items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {siteNav.slice(0, 5).map((item: any) => (
+                      <span key={item.id || item.path} className="hover:text-zinc-900 dark:hover:text-white">
+                        {item.label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
                 <div className="p-6 space-y-5">
-                  <div className="p-5 rounded-xl text-white" style={{ backgroundColor: brandPrimary }}>
-                    <h3 className="text-base font-bold">{art.name}</h3>
-                    <p className="text-xs opacity-90 mt-1">{art.description || 'Self-service customer portal'}</p>
+                  <div className="p-5 rounded-xl text-white" style={{ backgroundColor: siteAccent }}>
+                    <h3 className="text-base font-bold">
+                      {pageWidgets.find((w: any) => w.type === 'hero')?.title || art.name}
+                    </h3>
+                    <p className="text-xs opacity-90 mt-1">
+                      {pageWidgets.find((w: any) => w.type === 'hero')?.subtitle || art.description || 'Self-service customer portal'}
+                    </p>
                   </div>
                   {embeddedForm ? (
                     <FormRenderer
@@ -1001,10 +1058,101 @@ export const SolutionLivePreview: React.FC<SolutionLivePreviewProps> = ({
                       disableAutoBackendSubmit={true}
                       onSubmit={(data) => submitFormToSandbox(embeddedForm, data)}
                     />
+                  ) : pageWidgets.length > 1 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {pageWidgets
+                        .filter((w: any) => w.type !== 'hero')
+                        .map((w: any) => (
+                          <div key={w.id} className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+                            <p className="text-xs font-semibold text-zinc-900 dark:text-white">{w.title}</p>
+                            <p className="text-[11px] text-zinc-500 capitalize mt-0.5">{String(w.type || '').replace(/_/g, ' ')}</p>
+                          </div>
+                        ))}
+                    </div>
                   ) : (
-                    <p className="text-xs text-zinc-500">Link a Form in Site Studio to embed live intake here.</p>
+                    <p className="text-xs text-zinc-500">Open Sites Studio to add forms, pages, or widgets to this portal.</p>
                   )}
                 </div>
+              </div>
+            </SelectablePreviewBlock>
+          </div>
+        </div>
+      );
+    }
+
+    // 3.5 CONTENT (Live Compiled Content Studio Template)
+    if (normType === 'CONTENT') {
+      const c = (art.content || {}) as any;
+      const sampleCtx = {
+        tenant_name: 'Aurora Workspace',
+        first_name: 'Sarah',
+        last_name: 'Jenkins',
+        recipient_name: 'Sarah Jenkins',
+        email: 's.jenkins@example.com',
+        record_id: 'REC-1042',
+        'deal.amount': '48500',
+        'account.tier': 'Enterprise',
+        today_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      };
+      const compiledHtml =
+        Array.isArray(c.blocks) && c.blocks.length > 0
+          ? compileBlocksToHTML(c.blocks, {
+              globalFont: c.fontFamily || 'Inter',
+              data: sampleCtx,
+              evaluateConditions: true,
+              highlightVariables: false,
+            })
+          : evaluateMergePipes(String(c.content || ''), sampleCtx, false);
+
+      return (
+        <div className="h-full overflow-y-auto p-6 custom-scrollbar">
+          <div className="max-w-3xl mx-auto">
+            <SelectablePreviewBlock
+              artifact={art}
+              label={art.name}
+              previewMode={previewMode}
+              isSelected={selectedBlockId === art.id}
+              onSelect={() => setSelectedBlockId(art.id)}
+              onAskAI={() =>
+                onAskAI({
+                  artifactId: art.id,
+                  artifactName: art.name,
+                  artifactType: art.type,
+                  label: art.name,
+                })
+              }
+              onEditInBuilder={() => onEditInBuilder(art)}
+            >
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden">
+                <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50/70 dark:bg-zinc-950/60">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                        {c.type || 'letter'}
+                      </span>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                        {art.name}
+                      </h3>
+                    </div>
+                    {c.metadata?.subject && (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 truncate">
+                        Subject: {evaluateMergePipes(String(c.metadata.subject), sampleCtx, false)}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onEditInBuilder(art)}
+                    className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <SlidersHorizontal size={12} />
+                    <span>Edit in Content Studio</span>
+                  </button>
+                </div>
+                <div
+                  className="p-8 prose dark:prose-invert max-w-none text-zinc-800 dark:text-zinc-200"
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledHtml) }}
+                />
               </div>
             </SelectablePreviewBlock>
           </div>

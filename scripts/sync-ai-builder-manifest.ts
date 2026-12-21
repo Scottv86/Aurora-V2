@@ -219,6 +219,19 @@ function main() {
           ),
         };
       })(),
+      REPORT: (() => {
+        const reportSf = parseSourceFile('src/types/report.ts');
+        return {
+          widgetTypes: ['bar', 'line', 'area', 'pie', 'kpi', 'table', 'global_metric'],
+          aggregateTypes: ['count', 'sum', 'avg', 'min', 'max'],
+          numberFormats: ['number', 'currency', 'percent', 'compact'],
+          sortOrders: ['none', 'value_desc', 'value_asc', 'label_asc', 'label_desc'],
+          dateRangePresets: ['all', '7d', '30d', '90d', 'this_month', 'this_quarter', 'ytd', 'custom'],
+          dataSourceProperties: reportSf ? extractInterfaceProps(reportSf, 'ReportDataSourceConfig') : {},
+          widgetProperties: reportSf ? extractInterfaceProps(reportSf, 'ReportWidgetProperties') : {},
+          reportConfigProperties: reportSf ? extractInterfaceProps(reportSf, 'ReportConfig') : {},
+        };
+      })(),
     },
   };
 

@@ -93,7 +93,7 @@ export function useActionPickerData(): ActionPickerData {
         fetchList('/api/workflows'),
         fetchList('/api/connectors'),
         fetchList('/api/queues'),
-        fetchList('/api/data/document-templates'),
+        fetchList('/api/content/templates'),
         fetchList('/api/members'),
         fetchList('/api/teams'),
         fetchList('/api/positions'),

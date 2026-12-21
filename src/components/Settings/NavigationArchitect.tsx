@@ -58,6 +58,11 @@ interface Props {
   selectedItemId?: string | null;
   onSelectItem?: (itemId: string | null) => void;
   onDropToolboxItem?: (sectionId: string, toolData: any) => void;
+  canvasMode?: 'edit' | 'preview';
+  onCanvasModeChange?: (mode: 'edit' | 'preview') => void;
+  hideFloatingToolbar?: boolean;
+  brokenItemIds?: Set<string>;
+  searchQuery?: string;
 }
 
 export const NavigationArchitect = ({
@@ -68,8 +73,18 @@ export const NavigationArchitect = ({
   selectedItemId,
   onSelectItem,
   onDropToolboxItem,
+  canvasMode: controlledCanvasMode,
+  onCanvasModeChange,
+  hideFloatingToolbar = false,
+  brokenItemIds,
+  searchQuery,
 }: Props) => {
-  const [canvasMode, setCanvasMode] = useState<'edit' | 'preview'>('edit');
+  const [internalCanvasMode, setInternalCanvasMode] = useState<'edit' | 'preview'>('edit');
+  const canvasMode = controlledCanvasMode ?? internalCanvasMode;
+  const setCanvasMode = (m: 'edit' | 'preview') => {
+    if (onCanvasModeChange) onCanvasModeChange(m);
+    else setInternalCanvasMode(m);
+  };
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [dragOverSectionId, setDragOverSectionId] = useState<string | null>(null);
 
@@ -373,8 +388,48 @@ export const NavigationArchitect = ({
       const section = sections.find((s) => s.id === activeContainer);
       if (!section) return;
 
+      const deltaX = event.delta?.x || 0;
+
+      // 1. Check if dragged item is a nested child being dragged left to outdent
+      const parentOfActive = section.items.find((it) => it.children?.some((c) => c.id === activeId));
+      if (parentOfActive) {
+        if (deltaX < -28) {
+          outdentItem(activeContainer, parentOfActive.id, activeId);
+          toast.success('Moved item to top level');
+        }
+        return;
+      }
+
       const oldIndex = section.items.findIndex((i) => i.id === activeId);
       const newIndex = section.items.findIndex((i) => i.id === overId);
+
+      // 2. Drag-onto-item nesting: dragging right (deltaX > 32) onto another top-level item nests it as a child
+      if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex && deltaX > 32) {
+        const draggedItem = section.items[oldIndex];
+        const targetParent = section.items[newIndex];
+        if (!draggedItem.isSubtitle && !targetParent.isSubtitle) {
+          const updatedItems = section.items
+            .filter((it) => it.id !== draggedItem.id)
+            .map((it) =>
+              it.id === targetParent.id
+                ? { ...it, children: [...(it.children || []), draggedItem] }
+                : it
+            );
+          onChange(
+            sections.map((s) => (s.id === activeContainer ? { ...s, items: updatedItems } : s))
+          );
+          setExpandedItems((prev) => ({ ...prev, [targetParent.id]: true }));
+          toast.success(`Nested "${draggedItem.label}" inside "${targetParent.label}"`);
+          return;
+        }
+      }
+
+      // 3. Dragging right in place (onto self) nests under the item directly above
+      if (oldIndex > 0 && oldIndex === newIndex && deltaX > 36) {
+        indentItem(activeContainer, oldIndex);
+        toast.success(`Nested "${section.items[oldIndex].label}" inside "${section.items[oldIndex - 1].label}"`);
+        return;
+      }
 
       if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
         const reordered = arrayMove(section.items, oldIndex, newIndex);
@@ -435,9 +490,27 @@ export const NavigationArchitect = ({
   const LayoutIcon =
     layout === 'top' ? PanelTop : layout === 'slim' ? PanelLeftClose : PanelLeft;
 
+  const visibleSections = searchQuery && searchQuery.trim()
+    ? sections
+        .map((sec) => {
+          const q = searchQuery.toLowerCase().trim();
+          const secMatches = sec.title.toLowerCase().includes(q);
+          const filteredItems = (sec.items || []).filter(
+            (it) =>
+              secMatches ||
+              it.label.toLowerCase().includes(q) ||
+              (it.to || '').toLowerCase().includes(q) ||
+              (it.children || []).some((c) => c.label.toLowerCase().includes(q))
+          );
+          return { ...sec, items: filteredItems };
+        })
+        .filter((sec) => sec.items.length > 0)
+    : sections;
+
   return (
     <div className="max-w-5xl mx-auto space-y-4 select-none">
       {/* Floating Studio Canvas Control Bar */}
+      {!hideFloatingToolbar && (
       <div
         className="flex items-center justify-between gap-3 flex-wrap"
         onClick={(e) => e.stopPropagation()}
@@ -481,7 +554,7 @@ export const NavigationArchitect = ({
             <LayoutIcon size={13} className="text-indigo-500" />
             <span>{layoutLabel}</span>
             <span className="text-zinc-300 dark:text-zinc-700">•</span>
-            <span>{sections.length} {sections.length === 1 ? 'category' : 'categories'}</span>
+            <span>{sections.length} {sections.length === 1 ? 'section' : 'sections'}</span>
           </div>
         </div>
 
@@ -508,16 +581,17 @@ export const NavigationArchitect = ({
               onClick={addSection}
               variant="secondary"
               size="sm"
-              className="h-8 gap-1.5 text-xs font-bold shadow-2xs"
+              className="h-8 gap-1.5 text-xs font-semibold shadow-2xs"
             >
               <FolderPlus size={14} className="text-indigo-500" />
-              Add Category
+              Add Section
             </Button>
           )}
         </div>
       </div>
+      )}
 
-      {/* Faded Workspace Shell Mockup floating over the dotted Studio canvas */}
+      {/* Faded Workspace Shell Preview floating over the dotted Studio canvas */}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -527,12 +601,12 @@ export const NavigationArchitect = ({
       >
         <div className="relative rounded-2xl border border-zinc-200/60 dark:border-zinc-800/60 bg-white/25 dark:bg-zinc-900/20">
           {/* Faded Mockup Top Navbar (clearly ghosted & non-interactive) */}
-          <div className="h-[52px] rounded-t-2xl border-b border-zinc-200/50 dark:border-zinc-800/50 bg-white/40 dark:bg-zinc-900/40 px-4 flex items-center justify-between pointer-events-none select-none opacity-55">
+          <div className="h-[52px] rounded-t-2xl border-b border-zinc-200/50 dark:border-zinc-800/50 bg-white/40 dark:bg-zinc-900/40 px-4 flex items-center justify-between pointer-events-none select-none opacity-60">
             <div className="flex items-center gap-2.5">
               <div className="w-6 h-6 rounded-lg bg-zinc-300/70 dark:bg-zinc-700/70" />
               <div className="w-20 h-3 rounded-md bg-zinc-300/70 dark:bg-zinc-700/70" />
-              <span className="ml-2 text-[9px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 border border-dashed border-zinc-300 dark:border-zinc-700 px-2 py-0.5 rounded-full">
-                Shell Mockup
+              <span className="ml-2 text-[10px] font-medium text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-700 px-2 py-0.5 rounded-full">
+                Live Workspace Preview
               </span>
             </div>
             <div className="hidden sm:flex items-center gap-2 w-56 h-7 rounded-lg bg-zinc-200/50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-700/50 px-2.5">
@@ -561,7 +635,7 @@ export const NavigationArchitect = ({
                   strategy={horizontalListSortingStrategy}
                 >
                   <TopMegaMenu
-                    menuConfig={{ sections }}
+                    menuConfig={{ sections: visibleSections }}
                     isDeveloper={false}
                     studio={{
                       mode: canvasMode,
@@ -699,7 +773,9 @@ export const NavigationArchitect = ({
                           }
                           onRemove={() => removeItem(ctx.section.id, item.id, ctx.parentId)}
                         >
-                          {content}
+                          <div className={cn(brokenItemIds?.has(item.id) && 'ring-1 ring-amber-400/80 rounded-lg')}>
+                            {content}
+                          </div>
                         </SortableStudioItemWrapper>
                       ),
                       renderSectionEmpty: (section) => (
@@ -762,7 +838,7 @@ export const NavigationArchitect = ({
                       strategy={verticalListSortingStrategy}
                     >
                       <WorkspaceSidebarMenu
-                        sections={sections}
+                        sections={visibleSections}
                         collapsed={sidebarCollapsed}
                         isActive={(path) => Boolean(previewActivePath && path === previewActivePath)}
                         expandedItems={expandedItems}

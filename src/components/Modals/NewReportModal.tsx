@@ -72,17 +72,17 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
           <div>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
               {view === 'templates'
-                ? 'Report Template Library'
+                ? 'Report Templates'
                 : view === 'ai'
-                  ? 'AI Report Architect'
-                  : 'Create New Analytics Dashboard'}
+                  ? 'Build with Aurora AI'
+                  : 'Create New Report'}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {view === 'templates'
-                ? 'Select a pre-configured dashboard layout to customize in the report builder.'
+                ? 'Start from a ready-made report layout and customize it in Report Studio.'
                 : view === 'ai'
-                  ? 'Describe your desired dashboard layout and let Gemini build it.'
-                  : 'Select one of the creation mechanisms to formulate your dashboard.'}
+                  ? 'Describe what you want to measure and Aurora AI will build the report for you.'
+                  : 'Choose how you would like to start your report.'}
             </p>
           </div>
         </div>
@@ -115,14 +115,14 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Start From Blank</h3>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Start Blank</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                    Begin with a clean canvas, connect to any database tables or connectors, and design manually.
+                    Begin with a clean canvas, connect any Aurora Module, Saved Query, or Connector, and design your visuals.
                   </p>
                 </div>
               </div>
               <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
-                <span>Open Blank Studio</span>
+                <span>Open Report Studio</span>
                 <ArrowRight size={14} className="ml-1.5" />
               </div>
             </div>
@@ -142,9 +142,9 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Choose from Template</h3>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Use a Template</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                    Deploy preconfigured, beautiful dashboard layouts for workforce distribution, records activity, or audit logs.
+                    Start with a prebuilt report for workforce overview, service desk performance, records activity, or automations.
                   </p>
                 </div>
               </div>
@@ -169,14 +169,14 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">AI Report Architect</h3>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Build with Aurora AI</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                    Write a prompt (e.g. "active cases by status") and let Gemini craft the dataset mappings and charts automatically.
+                    Describe what you want to track (e.g. "active cases by status this month") and Aurora AI will configure the data and visuals.
                   </p>
                 </div>
               </div>
               <div className="mt-5 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/70 flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                <span>Launch AI Studio</span>
+                <span>Generate with AI</span>
                 <ArrowRight size={14} className="ml-1.5" />
               </div>
             </div>
@@ -282,7 +282,7 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
 
               <div className="p-3 bg-indigo-50/70 dark:bg-indigo-500/10 rounded-xl border border-indigo-200/70 dark:border-indigo-500/20 text-xs text-zinc-600 dark:text-zinc-300 leading-normal flex gap-2.5 items-start">
                 <Info size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                <span>The AI builder will automatically identify local database tables, configure chart dimensions, and construct widgets for you.</span>
+                <span>Aurora AI will inspect your workspace Modules, People &amp; Organisations, and Saved Queries to configure the right visuals and filters automatically.</span>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -302,7 +302,7 @@ export const NewReportModal: React.FC<NewReportModalProps> = ({
                   {generatingAI ? (
                     <>
                       <AuroraSpinner size={15} />
-                      <span>Assembling Dashboard...</span>
+                      <span>Building Report...</span>
                     </>
                   ) : (
                     <>

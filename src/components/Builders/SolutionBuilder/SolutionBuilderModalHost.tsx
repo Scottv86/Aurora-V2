@@ -28,12 +28,14 @@ import { SearchBuilder } from '../SearchBuilder/SearchBuilder';
 import { KpiBuilder } from '../KpiBuilder/KpiBuilder';
 import { ConnectorBuilder } from '../ConnectorBuilder/ConnectorBuilder';
 import { BrandStudioPage } from '../../../pages/Settings/BrandStudioPage';
+import { SiteBuilderPage } from '../../../pages/Settings/SiteBuilderPage';
 import { GlobalListsSettings } from '../../../pages/Settings/PlatformModules/GlobalListsSettings';
+import { ReportManagementSettings } from '../../../pages/Settings/PlatformModules/ReportManagementSettings';
+import { TestStudio } from '../TestStudio/TestStudio';
+import { DocumentTemplateBuilder } from '../../DocumentTemplateBuilder';
 import {
   DraftMenuBuilder,
   DraftContentBuilder,
-  DraftSiteBuilder,
-  DraftReportBuilder,
 } from './DraftWave2Builders';
 
 /**
@@ -529,17 +531,27 @@ export const SolutionBuilderModalHost: React.FC = () => {
 
       case 'REPORT':
         return (
-          <DraftReportBuilder
+          <ReportManagementSettings
             key={activeArtifact.id}
-            artifact={activeArtifact}
-            allArtifacts={artifacts}
+            draftMode
+            initialDraftReport={{
+              id: activeArtifact.id,
+              name: activeArtifact.name || 'Untitled Report',
+              description: activeArtifact.content?.description || '',
+              config: activeArtifact.content?.config || activeArtifact.content,
+            }}
             onDirtyChange={setIsModalDirty}
-            onSaveDraft={(n, c) => {
-              commitDraftUpdate(n, c);
-              toast.success(`Report "${n}" saved to Solution draft.`);
+            onSaveDraft={(draft) => {
+              commitDraftUpdate(draft.name, {
+                id: activeArtifact.id,
+                name: draft.name,
+                description: draft.description,
+                config: draft.config,
+                sourceModuleId: draft.config?.sourceModuleId,
+              });
+              toast.success(`Report "${draft.name}" saved to Solution draft.`);
               closeBuilderModal();
             }}
-            onOpenStandalone={() => { closeBuilderModal(); navigate(meta.builderRoute); }}
           />
         );
 
@@ -602,21 +614,103 @@ export const SolutionBuilderModalHost: React.FC = () => {
 
       case 'SITE':
         return (
-          <DraftSiteBuilder
+          <SiteBuilderPage
             key={activeArtifact.id}
-            artifact={activeArtifact}
-            allArtifacts={artifacts}
+            draftMode={true}
+            initialDraftSite={{
+              id: activeArtifact.id,
+              name: activeArtifact.name,
+              description: activeArtifact.description || '',
+              ...(activeArtifact.content || {}),
+            }}
             onDirtyChange={setIsModalDirty}
-            onSaveDraft={(n, c) => {
-              commitDraftUpdate(n, c);
-              toast.success(`Site "${n}" saved to Solution draft.`);
+            onSaveDraft={(updatedSite) => {
+              const nextName = updatedSite.name || activeArtifact.name;
+              commitDraftUpdate(nextName, {
+                ...(activeArtifact.content || {}),
+                ...updatedSite,
+              });
+              toast.success(`Site "${nextName}" saved to Solution draft.`);
               closeBuilderModal();
             }}
             onOpenStandalone={() => { closeBuilderModal(); navigate(meta.builderRoute); }}
           />
         );
 
-      case 'CONTENT':
+      case 'TEST_SUITE':
+        return (
+          <TestStudio
+            key={activeArtifact.id}
+            initialSuiteId={activeArtifact.content?.suiteId || activeArtifact.existingAssetId || null}
+            externalName={activeArtifact.name}
+            externalDescription={activeArtifact.description || ''}
+            onDirtyChange={setIsModalDirty}
+            onSuiteSaved={(savedSuite) => {
+              commitDraftUpdate(
+                savedSuite.name || activeArtifact.name,
+                {
+                  ...(activeArtifact.content || {}),
+                  suiteId: savedSuite.id,
+                  name: savedSuite.name,
+                  description: savedSuite.description,
+                  category: savedSuite.category,
+                  targetType: savedSuite.targetType,
+                  baseUrl: savedSuite.baseUrl,
+                  isDeployGate: savedSuite.isDeployGate,
+                  prodSafe: savedSuite.prodSafe,
+                  scheduleCron: savedSuite.scheduleCron,
+                  linkedModuleId: savedSuite.linkedModuleId,
+                  solutionId: savedSuite.solutionId || solutionId,
+                },
+                savedSuite.description || undefined
+              );
+              toast.success(`Test Suite "${savedSuite.name}" saved & linked to Solution.`);
+            }}
+          />
+        );
+
+      case 'CONTENT': {
+        const draftMods = artifacts
+          .filter((a) => normalizeArtifactType(a.type) === 'MODULE')
+          .map((a) => ({
+            id: a.id,
+            name: a.name,
+            fields: Array.isArray((a.content as any)?.fields) ? (a.content as any).fields : [],
+          }));
+        const draftBrands = artifacts
+          .filter((a) => normalizeArtifactType(a.type) === 'BRAND')
+          .map((a) => ({
+            id: a.id,
+            name: a.name,
+            ...(a.content || {}),
+          }));
+        return (
+          <DocumentTemplateBuilder
+            key={activeArtifact.id}
+            draftMode={true}
+            initialDraft={{
+              id: activeArtifact.id,
+              name: activeArtifact.name,
+              description: activeArtifact.description || '',
+              moduleId: activeArtifact.linkedModuleId || (activeArtifact.content as any)?.moduleId,
+              ...(activeArtifact.content || {}),
+            }}
+            draftModules={draftMods}
+            draftBrandKits={draftBrands}
+            onDirtyChange={setIsModalDirty}
+            onSaveDraft={(updatedDraft) => {
+              const nextName = updatedDraft.name || activeArtifact.name;
+              commitDraftUpdate(nextName, {
+                ...(activeArtifact.content || {}),
+                ...updatedDraft,
+              });
+              toast.success(`Content "${nextName}" saved to Solution draft.`);
+              closeBuilderModal();
+            }}
+          />
+        );
+      }
+
       default:
         return (
           <DraftContentBuilder

@@ -2631,11 +2631,33 @@ router.post('/sessions/:id/link-record', async (req: TenantRequest, res: Respons
  */
 export const handleServiceDeskCardAction = async (req: any, res: Response) => {
   try {
-    const id = req.params.sessionId || req.params.id || req.body?.sessionId;
+    const id = req.params.sessionId || req.body?.sessionId || req.params.id;
+    const siteIdOrDomain = req.params.siteId || (req.params.id && req.body?.sessionId ? req.params.id : undefined);
+    const visitorToken = (req.body?.visitorToken as string) || (req.headers['x-visitor-token'] as string) || undefined;
     const { messageId, actionType, data } = req.body;
 
+    // Enforce site & visitor ownership when invoked from a public site route
+    let publicSiteId: string | undefined;
+    let publicTenantId: string | undefined;
+    if (siteIdOrDomain && !req.user) {
+      const site = await globalPrisma.site.findFirst({
+        where: { OR: [{ id: siteIdOrDomain }, { domain: siteIdOrDomain }] }
+      });
+      if (!site || site.status !== 'active' || site.category === 'internal' || site.access !== 'Public') {
+        return res.status(403).json({ error: 'Site chat is not publicly accessible' });
+      }
+      publicSiteId = site.id;
+      publicTenantId = site.tenantId;
+    }
+
+    const sessionWhere: any = { id };
+    if (publicSiteId) sessionWhere.siteId = publicSiteId;
+    if (publicTenantId) sessionWhere.tenantId = publicTenantId;
+    if (req.tenantId) sessionWhere.tenantId = req.tenantId;
+    if (!req.user && visitorToken) sessionWhere.visitorToken = visitorToken;
+
     const session = await (globalPrisma as any).serviceDeskSession.findFirst({
-      where: { id }
+      where: sessionWhere
     });
     if (!session) {
       return res.status(404).json({ error: 'Session not found' });
@@ -3413,6 +3435,9 @@ export const handleGetOrInitPublicSiteChatSession = async (req: any, res: Respon
     if (!site) {
       return res.status(404).json({ error: 'Site not found' });
     }
+    if (site.status !== 'active' || site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Site chat is not publicly accessible' });
+    }
 
     const siteBranding = site.branding && typeof site.branding === 'object' ? (site.branding as any) : {};
     const chatConfig = siteBranding.chatConfig || {};
@@ -3541,10 +3566,13 @@ export const handlePublicSiteChatMessage = async (req: any, res: Response) => {
     if (!site) {
       return res.status(404).json({ error: 'Site not found' });
     }
+    if (site.status !== 'active' || site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Site chat is not publicly accessible' });
+    }
 
     let session = sessionId
       ? await (globalPrisma as any).serviceDeskSession.findFirst({
-          where: { id: sessionId, tenantId: site.tenantId },
+          where: { id: sessionId, tenantId: site.tenantId, siteId: site.id },
           include: { messages: { orderBy: { createdAt: 'asc' } } }
         })
       : await (globalPrisma as any).serviceDeskSession.findFirst({

@@ -4,6 +4,7 @@ import pg from 'pg';
 import { encryptSecret, decryptSecret } from '../server/lib/crypto';
 import { validateSafeUrl } from '../server/lib/ssrfGuard';
 import { maskSensitiveText, TestingService } from '../server/services/testingService';
+import { matchesCronExpression } from '../server/services/testingSchedulerService';
 
 dotenv.config();
 
@@ -54,6 +55,13 @@ async function run() {
   process.env.TEST_EXTERNAL_URLS_ENABLED = prevFlag;
   assert.strictEqual(flagBlocked, true, 'External URLs must be rejected when TEST_EXTERNAL_URLS_ENABLED=false');
   console.log('  ✅ TEST_EXTERNAL_URLS_ENABLED feature flag verified');
+
+  // 4b. Cron scheduler expression matching
+  assert.strictEqual(matchesCronExpression('0 2 * * *', new Date(2026, 0, 15, 2, 0)), true, 'Daily 2:00 AM cron should match 02:00');
+  assert.strictEqual(matchesCronExpression('0 2 * * *', new Date(2026, 0, 15, 2, 1)), false, 'Daily 2:00 AM cron should not match 02:01');
+  assert.strictEqual(matchesCronExpression('*/15 * * * *', new Date(2026, 0, 15, 9, 30)), true, 'Every 15m cron should match :30');
+  assert.strictEqual(matchesCronExpression('0 2 * * 1', new Date(2026, 0, 19, 2, 0)), true, 'Weekly Monday 2:00 AM cron should match Monday');
+  console.log('  ✅ TestingSchedulerService cron matcher verified');
 
   // 5. Database RLS verification across all 6 tables
   if (process.env.DATABASE_URL) {

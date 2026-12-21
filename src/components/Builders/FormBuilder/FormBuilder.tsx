@@ -1175,7 +1175,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
       })
       .catch(() => {});
 
-    fetch(`${API_BASE_URL}/api/templates`, { headers })
+    fetch(`${API_BASE_URL}/api/content/templates`, { headers })
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         const list = Array.isArray(data) ? data : Array.isArray(data?.templates) ? data.templates : [];

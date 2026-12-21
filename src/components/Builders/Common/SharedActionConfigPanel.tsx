@@ -98,6 +98,36 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
   const customModules = (modules || []).filter((m: any) => m.type !== 'PAGE');
 
   switch (canonical) {
+    case 'RUN_TEST_SUITE': {
+      return (
+        <div className="space-y-3">
+          <div>
+            <label className={LABEL_CLS}>Test Suite ID</label>
+            <input
+              type="text"
+              value={config.suiteId || ''}
+              onChange={(e) => onChange({ suiteId: e.target.value })}
+              placeholder="Paste Test Suite ID from Test Studio..."
+              className="w-full h-9 px-3 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-900 dark:text-zinc-100"
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLS}>Target Environment</label>
+            <select
+              value={config.environment || 'QA'}
+              onChange={(e) => onChange({ environment: e.target.value })}
+              className="w-full h-9 px-3 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
+            >
+              <option value="DEV">DEV</option>
+              <option value="QA">QA</option>
+              <option value="UAT">UAT</option>
+              <option value="PROD">PROD (requires Safe for Production)</option>
+            </select>
+          </div>
+        </div>
+      );
+    }
+
     case 'RUN_AUTOMATION': {
       const mappedParams = config.inputs || {};
       return (
@@ -229,9 +259,33 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
       );
     }
 
-    case 'SEND_EMAIL':
+    case 'SEND_EMAIL': {
+      const emailTemplates = docTemplates.filter((t: any) => !t.type || t.type === 'email');
       return (
         <div className="space-y-3">
+          {emailTemplates.length > 0 && (
+            <div className="space-y-1">
+              <label className={LABEL_CLS}>Content Studio Email Template (Optional)</label>
+              <select
+                value={config.templateId || ''}
+                onChange={(e) => {
+                  const chosen = emailTemplates.find((t: any) => t.id === e.target.value);
+                  onChange({
+                    templateId: e.target.value || undefined,
+                    ...(chosen?.metadata?.subject && !config.subject ? { subject: chosen.metadata.subject } : {}),
+                  });
+                }}
+                className={INPUT_CLS}
+              >
+                <option value="">Custom email (write below)</option>
+                {emailTemplates.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="space-y-1">
             <label className={LABEL_CLS}>Recipient Email</label>
             <input
@@ -243,28 +297,33 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
             />
           </div>
           <div className="space-y-1">
-            <label className={LABEL_CLS}>Subject</label>
+            <label className={LABEL_CLS}>Subject {config.templateId ? '(Optional Override)' : ''}</label>
             <input
               type="text"
-              placeholder="e.g. Action Required: {{title}}"
+              placeholder={config.templateId ? 'Leave blank to use template subject' : 'e.g. Action Required: {{title}}'}
               value={config.subject || ''}
               onChange={(e) => onChange({ subject: e.target.value })}
               className={INPUT_CLS}
             />
           </div>
-          <div className="space-y-1">
-            <label className={LABEL_CLS}>Email Body</label>
-            <textarea
-              rows={4}
-              placeholder="Write your message using {{field}} placeholders..."
-              value={config.body || ''}
-              onChange={(e) => onChange({ body: e.target.value })}
-              className={TEXTAREA_CLS}
-            />
-          </div>
-          <VariablePillBar fields={flatFields} onInsert={(v) => insertVariable('body', v)} />
+          {!config.templateId && (
+            <>
+              <div className="space-y-1">
+                <label className={LABEL_CLS}>Email Body</label>
+                <textarea
+                  rows={4}
+                  placeholder="Write your message using {{field}} placeholders..."
+                  value={config.body || ''}
+                  onChange={(e) => onChange({ body: e.target.value })}
+                  className={TEXTAREA_CLS}
+                />
+              </div>
+              <VariablePillBar fields={flatFields} onInsert={(v) => insertVariable('body', v)} />
+            </>
+          )}
         </div>
       );
+    }
 
     case 'UPDATE_RECORD': {
       const mappedFields = config.fields || {};

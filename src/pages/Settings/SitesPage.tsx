@@ -3,23 +3,25 @@ import { useNavigate } from 'react-router-dom';
 import { NewSiteModal } from '../../components/Modals/NewSiteModal';
 import { PageHeader } from '../../components/UI/PageHeader';
 import { Button } from '../../components/UI/Primitives';
-import { 
-  Network, 
-  Globe, 
+import {
+  Network,
+  Globe,
   Plus,
   Search,
   Trash2,
   RefreshCw,
   Headphones,
   BookOpen,
-  X
+  X,
+  Copy,
+  Power,
+  ExternalLink
 } from 'lucide-react';
 import { EmptyState } from '../../components/UI/EmptyState';
-import { LicenseGate, LicenseRestrictedPlaceholder } from '../../components/Auth/LicenseGate';
-import { SiteService, Site } from '../../services/siteService';
+import { StudioAccessGuard } from '../../components/Builders/Common/StudioAccessGuard';
+import { SiteService, Site, SiteDependencies } from '../../services/siteService';
 import { toast } from 'sonner';
 import { usePlatform } from '../../hooks/usePlatform';
-import { TrashService } from '../../services/trashService';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
 import { builderCache } from '../../utils/builderCache';
 import { cn } from '../../lib/utils';
@@ -36,6 +38,10 @@ export const SitesPage = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const [siteToDelete, setSiteToDelete] = useState<Site | null>(null);
+  const [deleteDeps, setDeleteDeps] = useState<SiteDependencies | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const fetchSites = async () => {
     if (!builderCache.has(cacheKey)) {
       setLoading(true);
@@ -45,7 +51,7 @@ export const SitesPage = () => {
       setSites(data);
       builderCache.set(cacheKey, data);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to fetch sites.');
+      toast.error(err.message || 'Unable to load sites.');
     } finally {
       setLoading(false);
     }
@@ -59,12 +65,16 @@ export const SitesPage = () => {
     fetchSites();
   }, [tenant?.id, cacheKey]);
 
-  const [siteToDelete, setSiteToDelete] = useState<Site | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  const handleDeleteClick = (e: React.MouseEvent, site: Site) => {
+  const handleDeleteClick = async (e: React.MouseEvent, site: Site) => {
     e.stopPropagation();
+    setDeleteDeps(null);
     setSiteToDelete(site);
+    try {
+      const deps = await SiteService.getSiteDependencies(site.id);
+      setDeleteDeps(deps);
+    } catch {
+      // Proceed with standard confirmation if dependency check is unavailable
+    }
   };
 
   const confirmDeleteSite = async () => {
@@ -72,28 +82,51 @@ export const SitesPage = () => {
     const site = siteToDelete;
     setIsDeleting(true);
     try {
-      if (tenant?.id) {
-        await TrashService.softDelete({
-          tenantId: tenant.id,
-          itemType: 'SITE',
-          itemId: site.id,
-          title: site.name,
-          subtitle: site.description || `Site: ${site.domain || site.name}`,
-          payload: site
-        });
-      }
-      await SiteService.deleteSite(site.id).catch(() => {});
+      await SiteService.deleteSite(site.id);
       setSites(prev => {
         const next = prev.filter(s => s.id !== site.id);
         builderCache.set(cacheKey, next);
         return next;
       });
-      toast.success(`Site "${site.name}" moved to Recycling Bin.`);
+      toast.success(`"${site.name}" moved to the Recycling Bin.`);
+      setSiteToDelete(null);
+      setDeleteDeps(null);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to delete site.');
+      toast.error(err.message || 'Could not delete site. Please try again.');
     } finally {
       setIsDeleting(false);
-      setSiteToDelete(null);
+    }
+  };
+
+  const handleDuplicate = async (e: React.MouseEvent, site: Site) => {
+    e.stopPropagation();
+    try {
+      const copy = await SiteService.duplicateSite(site.id);
+      setSites(prev => {
+        const next = [copy, ...prev];
+        builderCache.set(cacheKey, next);
+        return next;
+      });
+      toast.success(`Duplicated "${site.name}" as a draft.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not duplicate site.');
+    }
+  };
+
+  const handleTogglePublish = async (e: React.MouseEvent, site: Site) => {
+    e.stopPropagation();
+    try {
+      const updated = site.status === 'active'
+        ? await SiteService.unpublishSite(site.id)
+        : await SiteService.publishSite(site.id);
+      setSites(prev => {
+        const next = prev.map(s => (s.id === site.id ? updated : s));
+        builderCache.set(cacheKey, next);
+        return next;
+      });
+      toast.success(updated.status === 'active' ? `"${site.name}" is now live.` : `"${site.name}" is now offline.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not update site status.');
     }
   };
 
@@ -101,13 +134,16 @@ export const SitesPage = () => {
     navigate(`/workspace/settings/builder/site/${siteId}`);
   };
 
-  // Filter logic
+  const hasActiveFilters = activeTab !== 'all' || statusFilter !== 'all' || searchQuery.trim() !== '';
+
   const filteredSites = sites.filter(site => {
+    const q = searchQuery.trim().toLowerCase();
     const matchesCategory = activeTab === 'all' || site.category === activeTab;
-    const matchesSearch = searchQuery === '' || 
-      site.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      site.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      site.domain.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch =
+      q === '' ||
+      (site.name || '').toLowerCase().includes(q) ||
+      (site.description || '').toLowerCase().includes(q) ||
+      (site.domain || '').toLowerCase().includes(q);
     const matchesStatus = statusFilter === 'all' || site.status === statusFilter;
     return matchesCategory && matchesSearch && matchesStatus;
   });
@@ -119,44 +155,54 @@ export const SitesPage = () => {
     return Network;
   };
 
-  return (
-    <LicenseGate fallback={<div className="p-10"><LicenseRestrictedPlaceholder /></div>}>
-      <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50">
-        
-        {/* Page Header matching Custom Modules Page */}
-        <PageHeader 
-          title="Sites"
-          description="Build, manage, and extend tenant-specific intranet hubs, client-facing submission portals, and public marketing sites."
+  const deleteWarningText = (() => {
+    const parts: string[] = ['This site will be moved to the Recycling Bin and taken offline immediately.'];
+    if (deleteDeps) {
+      if (deleteDeps.isLive) parts.push('This site is currently live.');
+      if (deleteDeps.activeChatSessions > 0) {
+        parts.push(`${deleteDeps.activeChatSessions} active customer chat session(s) are connected to this site.`);
+      }
+      if (deleteDeps.embeddedFormIds.length > 0) {
+        parts.push(`${deleteDeps.embeddedFormIds.length} form(s) are embedded on its pages.`);
+      }
+    }
+    return parts.join(' ');
+  })();
 
+  return (
+    <StudioAccessGuard studioName="Sites Studio" requiredCapability="manage:sites">
+      <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50">
+        <PageHeader
+          title="Sites Studio"
+          description="Build and publish workspace portals, customer self-service hubs, and public websites."
           actions={
             <div className="flex items-center gap-2">
               <button
                 onClick={fetchSites}
                 className="p-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-xl transition-all cursor-pointer"
-                title="Refresh Sites"
+                title="Refresh sites"
               >
                 <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
               </button>
               <Button
                 onClick={() => setIsModalOpen(true)}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
+                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer"
               >
                 <Plus size={16} />
-                <span>Create</span>
+                <span>New Site</span>
               </Button>
             </div>
           }
         />
 
         <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
-          
           {/* Search & Filter Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search sites..."
+                placeholder="Search sites by name or domain..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-8 w-full sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400"
@@ -174,13 +220,12 @@ export const SitesPage = () => {
             </div>
 
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {/* Category Pills */}
               <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
                 {[
                   { id: 'all', label: 'All Sites' },
                   { id: 'internal', label: 'Internal' },
-                  { id: 'external', label: 'External' },
-                  { id: 'public', label: 'Public' }
+                  { id: 'external', label: 'Customer Portals' },
+                  { id: 'public', label: 'Public Web' }
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -203,7 +248,7 @@ export const SitesPage = () => {
                 className="h-8 px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
               >
                 <option value="all">All Statuses</option>
-                <option value="active">Active</option>
+                <option value="active">Live</option>
                 <option value="draft">Draft</option>
                 <option value="offline">Offline</option>
               </select>
@@ -213,19 +258,40 @@ export const SitesPage = () => {
           {loading ? (
             <BuilderLibraryLoader icon={Globe} label="Loading sites..." />
           ) : filteredSites.length === 0 ? (
-            <EmptyState
-              icon={Globe}
-              title="No sites deployed"
-              description="Build, manage, and deploy tenant intranet hubs, client portals, and public web applications."
-              action={{
-                label: "Create",
-                onClick: () => setIsModalOpen(true)
-              }}
-            />
+            sites.length > 0 && hasActiveFilters ? (
+              <EmptyState
+                icon={Search}
+                title="No sites match your filters"
+                description="Try adjusting your search query, category, or status filter."
+                action={{
+                  label: 'Clear filters',
+                  onClick: () => {
+                    setSearchQuery('');
+                    setActiveTab('all');
+                    setStatusFilter('all');
+                  }
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon={Globe}
+                title="No sites yet"
+                description="Create your first customer portal, help center, or public website."
+                action={{
+                  label: 'New Site',
+                  onClick: () => setIsModalOpen(true)
+                }}
+              />
+            )
           ) : (
             <BuilderLibraryGrid>
               {filteredSites.map((site) => {
                 const SiteIcon = getSiteIcon(site.type || '', site.category);
+                const pageCount = Array.isArray(site.pagesConfig)
+                  ? site.pagesConfig.length
+                  : Array.isArray(site.pages)
+                  ? site.pages.length
+                  : 1;
 
                 return (
                   <BuilderLibraryCard
@@ -237,7 +303,7 @@ export const SitesPage = () => {
                     badge={
                       <span
                         className={cn(
-                          'text-[10px] font-medium px-2 py-0.5 rounded-full capitalize border',
+                          'text-[10px] font-medium px-2 py-0.5 rounded-full border',
                           site.status === 'active'
                             ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/20'
                             : site.status === 'offline'
@@ -245,7 +311,7 @@ export const SitesPage = () => {
                             : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
                         )}
                       >
-                        {site.status || 'Active'}
+                        {site.status === 'active' ? 'Live' : site.status === 'offline' ? 'Offline' : 'Draft'}
                       </span>
                     }
                     meta={
@@ -257,16 +323,44 @@ export const SitesPage = () => {
                       ) : undefined
                     }
                     actions={
-                      <button
-                        onClick={(e) => handleDeleteClick(e, site)}
-                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title="Delete Site"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex items-center gap-0.5">
+                        {site.status === 'active' && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              window.open(`/portal/${site.id}`, '_blank', 'noopener,noreferrer');
+                            }}
+                            className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                            title="Open live site"
+                          >
+                            <ExternalLink size={14} />
+                          </button>
+                        )}
+                        <button
+                          onClick={(e) => handleTogglePublish(e, site)}
+                          className="p-1 rounded-md text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                          title={site.status === 'active' ? 'Take offline' : 'Publish live'}
+                        >
+                          <Power size={14} />
+                        </button>
+                        <button
+                          onClick={(e) => handleDuplicate(e, site)}
+                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          title="Duplicate site"
+                        >
+                          <Copy size={14} />
+                        </button>
+                        <button
+                          onClick={(e) => handleDeleteClick(e, site)}
+                          className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Delete site"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     }
-                    footerLeft={`${site.pages?.length || 1} ${site.pages?.length === 1 ? 'page' : 'pages'}`}
-                    footerRight={site.category ? <span className="capitalize">{site.category}</span> : undefined}
+                    footerLeft={`${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`}
+                    footerRight={site.access ? <span>{site.access}</span> : undefined}
                   />
                 );
               })}
@@ -275,22 +369,23 @@ export const SitesPage = () => {
         </div>
       </div>
 
-      {/* New Site Creation Modal (Choices, Templates & AI) */}
       <NewSiteModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSiteCreated={() => fetchSites()}
       />
 
       <DeleteConfirmationModal
         isOpen={Boolean(siteToDelete)}
-        onClose={() => setSiteToDelete(null)}
+        onClose={() => {
+          setSiteToDelete(null);
+          setDeleteDeps(null);
+        }}
         onConfirm={confirmDeleteSite}
         title="Delete Site"
-        description="Are you sure you want to delete this site? It will be moved to the Recycling Bin."
+        description={deleteWarningText}
         itemName={siteToDelete?.name}
         isDeleting={isDeleting}
       />
-    </LicenseGate>
+    </StudioAccessGuard>
   );
 };

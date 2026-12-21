@@ -1,18 +1,19 @@
 import { useState, useEffect, useMemo } from 'react';
-import { 
-  FileText, 
-  Plus, 
-  Search, 
+import {
+  FileText,
+  Plus,
+  Search,
   Trash2,
   Database,
   Mail,
   Globe,
   MessageSquare,
   Layers,
-  X
+  X,
+  Copy,
 } from 'lucide-react';
 import { DocumentTemplate, ContentType } from '../types/platform';
-import { DocumentService } from '../services/documentService';
+import { DocumentService, TemplateDependenciesResponse } from '../services/documentService';
 import { TrashService } from '../services/trashService';
 import { usePlatform } from '../hooks/usePlatform';
 import { DocumentTemplateBuilder } from './DocumentTemplateBuilder';
@@ -26,45 +27,50 @@ import { builderCache } from '../utils/builderCache';
 import { cn } from '../lib/utils';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from './Builders/Common/BuilderLibraryCard';
 
-const TYPE_CONFIG: Record<ContentType, { label: string; icon: any; color: string; bg: string; border: string; desc: string }> = {
+const TYPE_CONFIG: Record<
+  ContentType,
+  { label: string; icon: any; color: string; bg: string; border: string; desc: string }
+> = {
   email: {
     label: 'Email',
     icon: Mail,
-    color: 'text-indigo-400',
-    bg: 'bg-indigo-500/10',
-    border: 'border-indigo-500/20',
-    desc: 'Automated notification emails, welcome sequences, and newsletters.'
+    color: 'text-indigo-500 dark:text-indigo-400',
+    bg: 'bg-indigo-50 dark:bg-indigo-500/10',
+    border: 'border-indigo-200 dark:border-indigo-500/20',
+    desc: 'Automated notification emails, welcome messages, and updates.',
   },
   letter: {
     label: 'Letter & PDF',
     icon: FileText,
-    color: 'text-blue-400',
-    bg: 'bg-blue-500/10',
-    border: 'border-blue-500/20',
-    desc: 'Formal printable contracts, non-disclosure agreements, and invoices.'
+    color: 'text-blue-500 dark:text-blue-400',
+    bg: 'bg-blue-50 dark:bg-blue-500/10',
+    border: 'border-blue-200 dark:border-blue-500/20',
+    desc: 'Printable contracts, agreements, offer letters, and invoices.',
   },
   page: {
-    label: 'Site Page',
+    label: 'Portal Page',
     icon: Globe,
-    color: 'text-emerald-400',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/20',
-    desc: 'Portal announcement layouts, knowledge snippets, and terms pages.'
+    color: 'text-emerald-500 dark:text-emerald-400',
+    bg: 'bg-emerald-50 dark:bg-emerald-500/10',
+    border: 'border-emerald-200 dark:border-emerald-500/20',
+    desc: 'Portal announcements, knowledge articles, and terms pages.',
   },
   message: {
     label: 'SMS & Message',
     icon: MessageSquare,
-    color: 'text-amber-400',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/20',
-    desc: 'Short-form transactional SMS reminders and urgent system alerts.'
-  }
+    color: 'text-amber-500 dark:text-amber-400',
+    bg: 'bg-amber-50 dark:bg-amber-500/10',
+    border: 'border-amber-200 dark:border-amber-500/20',
+    desc: 'Short transactional SMS reminders, push notifications, and alerts.',
+  },
 };
 
 export const DocumentAutomation = () => {
   const { tenant, isLoading: platformLoading } = usePlatform();
   const cacheKey = `templates_${tenant?.id || 'default'}`;
-  const [templates, setTemplates] = useState<DocumentTemplate[]>(() => builderCache.get<DocumentTemplate[]>(cacheKey) || []);
+  const [templates, setTemplates] = useState<DocumentTemplate[]>(
+    () => builderCache.get<DocumentTemplate[]>(cacheKey) || []
+  );
   const [loading, setLoading] = useState(() => !builderCache.has(cacheKey));
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [isTypePickerOpen, setIsTypePickerOpen] = useState(false);
@@ -74,7 +80,9 @@ export const DocumentAutomation = () => {
   const [activeTypeFilter, setActiveTypeFilter] = useState<'all' | ContentType>('all');
   const [activeTab, setActiveTab] = useState<'all' | 'published' | 'drafts'>('all');
   const [templateToDelete, setTemplateToDelete] = useState<DocumentTemplate | null>(null);
+  const [deleteDeps, setDeleteDeps] = useState<TemplateDependenciesResponse | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (tenant) {
@@ -92,9 +100,9 @@ export const DocumentAutomation = () => {
         setTemplates(tmpls);
         builderCache.set(cacheKey, tmpls);
       }
-    } catch (error) {
-      console.error("Failed to load content", error);
-      toast.error("Failed to load content items");
+    } catch (error: any) {
+      console.error('Failed to load templates', error);
+      toast.error(error?.message || 'Failed to load templates');
     } finally {
       setLoading(false);
     }
@@ -104,9 +112,9 @@ export const DocumentAutomation = () => {
     setIsTypePickerOpen(true);
   };
 
-  const handleSelectTypeToCreate = (type: ContentType) => {
+  const handleSelectTypeToCreate = (type: ContentType, starter?: Partial<DocumentTemplate>) => {
     setSelectedType(type);
-    setSelectedTemplate(undefined);
+    setSelectedTemplate(starter ? (starter as DocumentTemplate) : undefined);
     setIsTypePickerOpen(false);
     setIsBuilderOpen(true);
   };
@@ -117,55 +125,82 @@ export const DocumentAutomation = () => {
     setIsBuilderOpen(true);
   };
 
-  const handleDeleteClick = (tmpl: DocumentTemplate, e: React.MouseEvent) => {
+  const handleDuplicate = async (tmpl: DocumentTemplate, e: React.MouseEvent) => {
     e.stopPropagation();
-    setTemplateToDelete(tmpl);
-  };
-
-  const confirmDeleteTemplate = async () => {
-    if (!templateToDelete) return;
-    const tmpl = templateToDelete;
-    setIsDeleting(true);
+    if (!tenant?.id || duplicatingId) return;
+    setDuplicatingId(tmpl.id);
     try {
-      if (tenant?.id) {
-        await TrashService.softDelete({
-          tenantId: tenant.id,
-          itemType: 'DOCUMENT_TEMPLATE',
-          itemId: tmpl.id,
-          title: tmpl.name,
-          subtitle: tmpl.description || `Content Item`,
-          payload: tmpl
-        });
-      }
-      await DocumentService.deleteTemplate(tenant?.id || 'default', tmpl.id).catch(() => {});
-      toast.success('Content moved to Recycling Bin');
-      setTemplates(prev => {
-        const next = prev.filter(t => t.id !== tmpl.id);
+      const copy = await DocumentService.duplicateTemplate(tenant.id, tmpl.id);
+      toast.success(`Duplicated "${tmpl.name}"`);
+      setTemplates((prev) => {
+        const next = [copy, ...prev];
         builderCache.set(cacheKey, next);
         return next;
       });
-    } catch (error) {
-      console.error('Error deleting content:', error);
-      toast.error('Failed to delete content');
+    } catch (error: any) {
+      console.error('Error duplicating template:', error);
+      toast.error(error?.message || 'Failed to duplicate template');
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
+  const handleDeleteClick = async (tmpl: DocumentTemplate, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTemplateToDelete(tmpl);
+    setDeleteDeps(null);
+    if (tenant?.id) {
+      const deps = await DocumentService.getTemplateDependencies(tenant.id, tmpl.id);
+      setDeleteDeps(deps);
+    }
+  };
+
+  const confirmDeleteTemplate = async () => {
+    if (!templateToDelete || !tenant?.id) return;
+    const tmpl = templateToDelete;
+    setIsDeleting(true);
+    try {
+      await DocumentService.deleteTemplate(tenant.id, tmpl.id);
+      await TrashService.softDelete({
+        tenantId: tenant.id,
+        itemType: 'DOCUMENT_TEMPLATE',
+        itemId: tmpl.id,
+        title: tmpl.name,
+        subtitle: tmpl.description || 'Content Template',
+        payload: tmpl,
+      }).catch(() => {});
+      toast.success('Template moved to Recycling Bin');
+      setTemplates((prev) => {
+        const next = prev.filter((t) => t.id !== tmpl.id);
+        builderCache.set(cacheKey, next);
+        return next;
+      });
+    } catch (error: any) {
+      console.error('Error deleting template:', error);
+      toast.error(error?.message || 'Failed to delete template');
     } finally {
       setIsDeleting(false);
       setTemplateToDelete(null);
+      setDeleteDeps(null);
     }
   };
 
   const filteredTemplates = useMemo(() => {
-    return templates.filter(t => {
+    return templates.filter((t) => {
       const itemType = t.type || 'letter';
-      const matchesType = activeTypeFilter === 'all' || itemType === activeTypeFilter;
-      if (!matchesType) return false;
+      if (activeTypeFilter !== 'all' && itemType !== activeTypeFilter) return false;
 
-      const matchesSearch = t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (t.metadata?.subject && t.metadata.subject.toLowerCase().includes(searchQuery.toLowerCase()));
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        (t.description && t.description.toLowerCase().includes(q)) ||
+        (t.metadata?.subject && t.metadata.subject.toLowerCase().includes(q));
       if (!matchesSearch) return false;
 
-      if (activeTab === 'published') return t.status === 'Published';
-      if (activeTab === 'drafts') return t.status === 'Draft';
+      const statusLower = String(t.status || 'Draft').toLowerCase();
+      if (activeTab === 'published') return statusLower === 'published';
+      if (activeTab === 'drafts') return statusLower !== 'published';
       return true;
     });
   }, [templates, searchQuery, activeTypeFilter, activeTab]);
@@ -193,41 +228,49 @@ export const DocumentAutomation = () => {
         <div className="text-center">
           <h2 className="text-xl font-bold text-zinc-900 dark:text-white">No Workspace Selected</h2>
           <p className="text-zinc-500 dark:text-zinc-400 max-w-sm mt-2">
-            You don't seem to be associated with a workspace. Please contact your administrator.
+            You are not associated with a workspace. Please contact your administrator.
           </p>
         </div>
       </div>
     );
   }
 
+  const deleteWarningText =
+    deleteDeps && (deleteDeps.totalDependencies > 0 || deleteDeps.generatedDocumentCount > 0)
+      ? `This template is referenced by ${deleteDeps.totalDependencies} live asset(s)${
+          deleteDeps.dependencies.length > 0
+            ? ` (${deleteDeps.dependencies.map((d) => `${d.kind}: ${d.name}`).slice(0, 3).join(', ')})`
+            : ''
+        } and has ${deleteDeps.generatedDocumentCount} generated document(s). Deleting it may affect automated flows.`
+      : 'Are you sure you want to delete this template? It will be moved to the Recycling Bin.';
+
   return (
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       <PageHeader
-        title="Content"
-        description="Create and manage reusable emails, formal PDF letters, portal pages, and SMS notifications across Aurora."
+        title="Content Studio"
+        description="Create and manage reusable email, letter, portal page, and SMS templates across Aurora."
         actions={
-          <Button 
-            onClick={handleOpenTypePicker} 
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
+          <Button
+            onClick={handleOpenTypePicker}
+            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
           >
-            <Plus size={16} />
-            <span>Create</span>
+            <Plus size={15} />
+            <span>New Template</span>
           </Button>
         }
       />
 
       <div className="flex-1 px-6 lg:px-8 pt-6 pb-14 relative z-10 space-y-5">
-        {/* Type & Search Filters */}
+        {/* Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Search Input */}
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search content..."
-              className="h-8 w-full sm:w-64 pl-8 pr-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 transition-all"
+              placeholder="Search templates..."
+              className="h-8 w-full sm:w-64 pl-8 pr-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 transition-all"
             />
             {searchQuery && (
               <button
@@ -242,9 +285,9 @@ export const DocumentAutomation = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Content Type Filter Tabs */}
             <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg overflow-x-auto no-scrollbar">
               <button
+                type="button"
                 onClick={() => setActiveTypeFilter('all')}
                 className={cn(
                   'px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer',
@@ -253,14 +296,15 @@ export const DocumentAutomation = () => {
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                 )}
               >
-                All Content
+                All Types
               </button>
-              {(['email', 'letter', 'page', 'message'] as ContentType[]).map(type => {
+              {(['email', 'letter', 'page', 'message'] as ContentType[]).map((type) => {
                 const cfg = TYPE_CONFIG[type];
                 const Icon = cfg.icon;
                 return (
                   <button
                     key={type}
+                    type="button"
                     onClick={() => setActiveTypeFilter(type)}
                     className={cn(
                       'flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer',
@@ -276,11 +320,11 @@ export const DocumentAutomation = () => {
               })}
             </div>
 
-            {/* Status Filter Tabs */}
             <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
-              {(['all', 'published', 'drafts'] as const).map(tab => (
+              {(['all', 'published', 'drafts'] as const).map((tab) => (
                 <button
                   key={tab}
+                  type="button"
                   onClick={() => setActiveTab(tab)}
                   className={cn(
                     'px-2.5 py-1 text-xs font-medium rounded-md capitalize transition-all cursor-pointer',
@@ -296,22 +340,22 @@ export const DocumentAutomation = () => {
           </div>
         </div>
 
-        {/* Loading State */}
+        {/* Grid */}
         {loading ? (
-          <BuilderLibraryLoader icon={FileText} label="Loading content..." />
+          <BuilderLibraryLoader icon={FileText} label="Loading templates..." />
         ) : filteredTemplates.length === 0 ? (
           <EmptyState
             icon={Layers}
-            title={searchQuery || activeTypeFilter !== 'all' ? "No matching content found" : "No content items yet"}
+            title={searchQuery || activeTypeFilter !== 'all' ? 'No matching templates' : 'No templates yet'}
             description={
-              searchQuery || activeTypeFilter !== 'all' 
-                ? "Try adjusting your search criteria or type filters." 
-                : "Create your first email template, formal letter agreement, site page snippet, or SMS notification."
+              searchQuery || activeTypeFilter !== 'all'
+                ? 'Try adjusting your search or filter selection.'
+                : 'Create your first email, printable letter, portal page, or SMS template.'
             }
             action={{
-              label: 'Create',
+              label: 'New Template',
               onClick: handleOpenTypePicker,
-              icon: Plus
+              icon: Plus,
             }}
           />
         ) : (
@@ -320,6 +364,7 @@ export const DocumentAutomation = () => {
               const itemType: ContentType = tmpl.type || 'letter';
               const cfg = TYPE_CONFIG[itemType] || TYPE_CONFIG.letter;
               const Icon = cfg.icon;
+              const isPublished = String(tmpl.status || 'Draft').toLowerCase() === 'published';
 
               return (
                 <BuilderLibraryCard
@@ -330,29 +375,41 @@ export const DocumentAutomation = () => {
                   subtitle={cfg.label}
                   description={
                     tmpl.metadata?.subject
-                      ? `Subj: ${tmpl.metadata.subject}`
-                      : tmpl.description || `Configured ${cfg.label.toLowerCase()} template for automated dispatch.`
+                      ? `Subject: ${tmpl.metadata.subject}`
+                      : tmpl.description || `Reusable ${cfg.label.toLowerCase()} template.`
                   }
                   badge={
                     <span
                       className={cn(
                         'text-[10px] font-medium px-2 py-0.5 rounded-full border',
-                        tmpl.status === 'Published'
+                        isPublished
                           ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-500/20'
                           : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200/60 dark:border-amber-500/20'
                       )}
                     >
-                      {tmpl.status || 'Draft'}
+                      {isPublished ? 'Published' : 'Draft'}
                     </span>
                   }
                   actions={
-                    <button
-                      onClick={(e) => handleDeleteClick(tmpl, e)}
-                      className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      title="Delete Content"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => handleDuplicate(tmpl, e)}
+                        disabled={duplicatingId === tmpl.id}
+                        className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer disabled:opacity-40"
+                        title="Duplicate template"
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteClick(tmpl, e)}
+                        className="p-1 rounded-md text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete template"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   }
                   footerLeft={
                     <span className="font-mono">
@@ -366,20 +423,21 @@ export const DocumentAutomation = () => {
           </BuilderLibraryGrid>
         )}
 
-        {/* Content Type Selector Modal */}
         <NewContentModal
           isOpen={isTypePickerOpen}
           onClose={() => setIsTypePickerOpen(false)}
           onSelectType={handleSelectTypeToCreate}
         />
 
-        {/* Delete Confirmation Modal */}
         <DeleteConfirmationModal
           isOpen={Boolean(templateToDelete)}
-          onClose={() => setTemplateToDelete(null)}
+          onClose={() => {
+            setTemplateToDelete(null);
+            setDeleteDeps(null);
+          }}
           onConfirm={confirmDeleteTemplate}
-          title="Delete Content"
-          description="Are you sure you want to delete this content item? It will be moved to the Recycling Bin."
+          title="Delete Template"
+          description={deleteWarningText}
           itemName={templateToDelete?.name}
           isDeleting={isDeleting}
         />

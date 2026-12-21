@@ -430,7 +430,7 @@ router.get('/:id/usage', async (req: TenantRequest, res: Response) => {
       return res.status(404).json({ error: 'Brand not found.' });
     }
 
-    const [inheritedSitesCount, reportsCount, inboxSignatures] = await Promise.all([
+    const [inheritedSitesCount, reportsCount, inboxSignatures, contentTemplates] = await Promise.all([
       brandKit.isDefault
         ? (db as any).site.count({ where: { tenantId, brandId: null } }).catch(() => 0)
         : Promise.resolve(0),
@@ -442,6 +442,12 @@ router.get('/:id/usage', async (req: TenantRequest, res: Response) => {
           where: { tenantId, name: { contains: brandKit.name, mode: 'insensitive' } },
           select: { id: true, name: true, isDefault: true, updatedAt: true }
         })
+        .catch(() => []) || Promise.resolve([]),
+      (db as any).documentTemplate
+        ?.findMany({
+          where: { tenantId, brandKitId: id },
+          select: { id: true, name: true, type: true, status: true, updatedAt: true }
+        })
         .catch(() => []) || Promise.resolve([])
     ]);
 
@@ -452,7 +458,8 @@ router.get('/:id/usage', async (req: TenantRequest, res: Response) => {
       inheritedSitesCount,
       reportsCount,
       inboxSignatures,
-      totalDirectReferences: (brandKit.sites?.length || 0) + (inboxSignatures?.length || 0)
+      contentTemplates,
+      totalDirectReferences: (brandKit.sites?.length || 0) + (inboxSignatures?.length || 0) + (contentTemplates?.length || 0)
     });
   } catch (err: any) {
     console.error('[BrandKitsAPI] GET /:id/usage Error:', err);

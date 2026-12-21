@@ -106,7 +106,42 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
         },
       ],
       content: 'Official Certificate Notice (letter/PDF template with {{subject_full_name}}, {{reference_number}})',
-      site: 'Public Registration Portal (Public access, embeds Registration Intake Form)',
+      site: {
+        id: 'art_site_public_reg',
+        name: 'Public Registration Portal',
+        category: 'public',
+        type: 'Customer Portal',
+        domain: 'register.aurora.app',
+        access: 'Public',
+        linkedFormId: 'art_form_public_reg',
+        navConfig: [
+          { id: 'nav_home', label: 'Apply', path: '/' },
+          { id: 'nav_track', label: 'Track Status', path: '/track' },
+        ],
+        pagesConfig: [
+          {
+            id: 'page-home',
+            title: 'Apply',
+            slug: '/',
+            isHome: true,
+            visibility: 'public',
+            widgets: [
+              { id: 'w-hero', type: 'hero', enabled: true, title: 'Public Registration Portal', subtitle: 'Submit your registration application online.' },
+              { id: 'w-form', type: 'custom_form', enabled: true, title: 'Registration Intake', formId: 'art_form_public_reg' },
+            ],
+          },
+          {
+            id: 'page-track',
+            title: 'Track Status',
+            slug: '/track',
+            isHome: false,
+            visibility: 'public',
+            widgets: [
+              { id: 'w-track', type: 'status_tracker', enabled: true, title: 'Check Application Status' },
+            ],
+          },
+        ],
+      },
     },
   },
   {

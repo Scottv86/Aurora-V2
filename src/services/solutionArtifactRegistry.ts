@@ -141,11 +141,88 @@ class SolutionArtifactRegistryManager {
     // 10. REPORT
     this.registerPlugin({
       type: 'REPORT',
-      label: 'Analytics & Reports',
-      description: 'KPI summary metrics cards and chart queries',
+      label: 'Reports',
+      description: 'Interactive executive reports with KPI cards, charts, slicers, and drill-down',
       iconName: 'BarChart3',
       targetBuilderRoute: '/workspace/settings/platform-modules/report-management',
-      renderPreview: (_artifact) => null
+      renderPreview: (artifact) => {
+        const cfg = (artifact.content?.config || artifact.content || {}) as any;
+        const widgets: any[] = Array.isArray(cfg.widgets) ? cfg.widgets : [];
+        const slicers: string[] = Array.isArray(cfg.slicers) ? cfg.slicers : [];
+        const sourceLabel =
+          cfg.dataSource?.type === 'saved_query'
+            ? 'Saved Query'
+            : cfg.dataSource?.type === 'external'
+              ? 'Connected App'
+              : (cfg.dataSource?.tables?.[0] || 'Aurora Data').replace(/^module:/, 'Module: ');
+
+        return React.createElement(
+          'div',
+          {
+            className:
+              'rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3',
+          },
+          React.createElement(
+            'div',
+            { className: 'flex items-center justify-between gap-2' },
+            React.createElement(
+              'div',
+              { className: 'min-w-0' },
+              React.createElement(
+                'h4',
+                { className: 'text-sm font-semibold text-zinc-900 dark:text-white truncate' },
+                artifact.name || 'Untitled Report'
+              ),
+              React.createElement(
+                'p',
+                { className: 'text-xs text-zinc-500 dark:text-zinc-400 truncate' },
+                `${sourceLabel} · ${widgets.length} ${widgets.length === 1 ? 'visual' : 'visuals'}`
+              )
+            ),
+            slicers.length > 0
+              ? React.createElement(
+                  'span',
+                  {
+                    className:
+                      'px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/25 shrink-0',
+                  },
+                  `${slicers.length} ${slicers.length === 1 ? 'filter' : 'filters'}`
+                )
+              : null
+          ),
+          widgets.length > 0
+            ? React.createElement(
+                'div',
+                { className: 'grid grid-cols-12 gap-2' },
+                ...widgets.slice(0, 6).map((w: any, idx: number) =>
+                  React.createElement(
+                    'div',
+                    {
+                      key: w.id || idx,
+                      className: `${
+                        (w.w || 6) <= 4 ? 'col-span-4' : (w.w || 6) <= 6 ? 'col-span-6' : 'col-span-12'
+                      } rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-2.5`,
+                    },
+                    React.createElement(
+                      'div',
+                      { className: 'text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 truncate' },
+                      w.title || 'Visual'
+                    ),
+                    React.createElement(
+                      'div',
+                      { className: 'text-[10px] text-zinc-500 dark:text-zinc-400 uppercase mt-0.5' },
+                      `${w.type || 'bar'} · ${w.properties?.aggregate || 'count'}`
+                    )
+                  )
+                )
+              )
+            : React.createElement(
+                'div',
+                { className: 'text-xs text-zinc-400 italic py-2' },
+                'No visuals configured yet.'
+              )
+        );
+      },
     });
 
     // 11. METRIC (KPI Builder)

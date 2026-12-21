@@ -24,7 +24,7 @@ interface BaseDraftProps {
   onOpenStandalone: () => void;
 }
 
-/** 1. MENUS (NAVIGATION) — 100% Draft-Isolated Visual Menu Builder */
+/** 1. MENUS (NAVIGATION) — 100% Draft-Isolated Visual Menu Builder (Synced with Menu Studio) */
 export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
   artifact,
   allArtifacts,
@@ -33,14 +33,37 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
   onOpenStandalone,
 }) => {
   const [name, setName] = useState(artifact.name || 'App Menu');
-  const [layoutStyle, setLayoutStyle] = useState<'sidebar' | 'top'>(
+  const [layoutStyle, setLayoutStyle] = useState<'sidebar' | 'slim' | 'top'>(
     artifact.content?.layoutStyle || 'sidebar'
   );
-  const [items, setItems] = useState<Array<{ id: string; label: string; targetId: string }>>(() =>
-    Array.isArray(artifact.content?.items)
-      ? artifact.content.items
-      : [{ id: '__home__', label: 'Home Overview', targetId: '__home__' }]
+  const [showBreadcrumbs, setShowBreadcrumbs] = useState<boolean>(
+    artifact.content?.showBreadcrumbs !== false
   );
+
+  interface DraftMenuItem {
+    id: string;
+    label: string;
+    targetId: string;
+    iconName?: string;
+    badge?: string;
+    openInNewTab?: boolean;
+    visibleToRoles?: string[];
+  }
+  interface DraftMenuSection {
+    id: string;
+    title: string;
+    items: DraftMenuItem[];
+  }
+
+  const [sections, setSections] = useState<DraftMenuSection[]>(() => {
+    if (Array.isArray(artifact.content?.sections) && artifact.content.sections.length > 0) {
+      return artifact.content.sections;
+    }
+    const flatItems: DraftMenuItem[] = Array.isArray(artifact.content?.items)
+      ? artifact.content.items
+      : [{ id: '__home__', label: 'Home Overview', iconName: 'LayoutDashboard', targetId: '__home__' }];
+    return [{ id: 'sec_main', title: artifact.name || 'Workspace', items: flatItems }];
+  });
 
   const availableTargets = [
     { id: '__home__', label: 'Home Overview', type: 'HOME' },
@@ -51,14 +74,40 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
       .map((a) => ({ id: a.id, label: a.name, type: a.type })),
   ];
 
-  const moveItem = (idx: number, dir: -1 | 1) => {
-    const nextIdx = idx + dir;
-    if (nextIdx < 0 || nextIdx >= items.length) return;
-    const copy = [...items];
-    const [removed] = copy.splice(idx, 1);
-    copy.splice(nextIdx, 0, removed);
-    setItems(copy);
+  const roleArtifacts = allArtifacts.filter((a) => normalizeArtifactType(a.type) === 'PERMISSION');
+
+  const moveItem = (secIdx: number, itemIdx: number, dir: -1 | 1) => {
+    const nextIdx = itemIdx + dir;
+    const sec = sections[secIdx];
+    if (!sec || nextIdx < 0 || nextIdx >= sec.items.length) return;
+    const nextSections = [...sections];
+    const itemsCopy = [...sec.items];
+    const [removed] = itemsCopy.splice(itemIdx, 1);
+    itemsCopy.splice(nextIdx, 0, removed);
+    nextSections[secIdx] = { ...sec, items: itemsCopy };
+    setSections(nextSections);
     onDirtyChange(true);
+  };
+
+  const updateItem = (secIdx: number, itemIdx: number, updates: Partial<DraftMenuItem>) => {
+    const nextSections = [...sections];
+    const itemsCopy = [...nextSections[secIdx].items];
+    itemsCopy[itemIdx] = { ...itemsCopy[itemIdx], ...updates };
+    nextSections[secIdx] = { ...nextSections[secIdx], items: itemsCopy };
+    setSections(nextSections);
+    onDirtyChange(true);
+  };
+
+  const handleSave = () => {
+    const flatItems = sections.flatMap((s) => s.items || []);
+    onSaveDraft(name, {
+      ...(artifact.content || {}),
+      name,
+      layoutStyle,
+      showBreadcrumbs,
+      sections,
+      items: flatItems,
+    });
   };
 
   return (
@@ -71,7 +120,7 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Menu Studio (Draft)</h3>
-              <p className="text-xs text-zinc-500">Controls the navigation menu inside Live Preview and deploys with this Solution.</p>
+              <p className="text-xs text-zinc-500">Controls navigation sections, layout, and role visibility inside Live Preview and deployment.</p>
             </div>
           </div>
           <button type="button" onClick={onOpenStandalone} className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-indigo-600 cursor-pointer">
@@ -80,7 +129,7 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
           <div>
             <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Menu Name</label>
             <input
@@ -98,70 +147,168 @@ export const DraftMenuBuilder: React.FC<BaseDraftProps> = ({
               className="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none focus:border-indigo-500"
             >
               <option value="sidebar">Left Sidebar</option>
+              <option value="slim">Slim Icon Rail</option>
               <option value="top">Top Navigation Bar</option>
             </select>
           </div>
+          <label className="flex items-center gap-2 py-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showBreadcrumbs}
+              onChange={(e) => { setShowBreadcrumbs(e.target.checked); onDirtyChange(true); }}
+              className="rounded border-zinc-300 text-indigo-600"
+            />
+            <span>Show Breadcrumbs</span>
+          </label>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Menu Items ({items.length})</span>
+            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              Menu Sections ({sections.length})
+            </span>
             <button
               type="button"
               onClick={() => {
-                const first = availableTargets[0];
-                setItems((prev) => [...prev, { id: `mi_${Date.now()}`, label: first.label, targetId: first.id }]);
+                setSections((prev) => [...prev, { id: `sec_${Date.now()}`, title: 'New Section', items: [] }]);
                 onDirtyChange(true);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-xs font-medium cursor-pointer"
             >
               <Plus size={12} />
-              <span>Add Item</span>
+              <span>Add Section</span>
             </button>
           </div>
 
-          <div className="space-y-2">
-            {items.map((item, idx) => (
-              <div key={item.id + idx} className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
+          {sections.map((sec, secIdx) => (
+            <div key={sec.id + secIdx} className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-2.5 bg-zinc-50/40 dark:bg-zinc-950/40">
+              <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
-                  value={item.label}
+                  value={sec.title}
                   onChange={(e) => {
-                    const next = [...items];
-                    next[idx] = { ...next[idx], label: e.target.value };
-                    setItems(next);
+                    const next = [...sections];
+                    next[secIdx] = { ...sec, title: e.target.value };
+                    setSections(next);
                     onDirtyChange(true);
                   }}
-                  className="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 outline-none focus:border-indigo-500"
-                  placeholder="Label"
+                  className="text-xs font-semibold bg-transparent border-b border-transparent focus:border-indigo-500 outline-none text-zinc-900 dark:text-white px-1 py-0.5"
                 />
-                <select
-                  value={item.targetId}
-                  onChange={(e) => {
-                    const target = availableTargets.find((t) => t.id === e.target.value);
-                    const next = [...items];
-                    next[idx] = { ...next[idx], targetId: e.target.value, label: target?.label || next[idx].label };
-                    setItems(next);
-                    onDirtyChange(true);
-                  }}
-                  className="w-48 px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 outline-none"
-                >
-                  {availableTargets.map((t) => (
-                    <option key={t.id} value={t.id}>{t.label} ({t.type})</option>
-                  ))}
-                </select>
-                <button type="button" onClick={() => moveItem(idx, -1)} className="p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"><ArrowUp size={12} /></button>
-                <button type="button" onClick={() => moveItem(idx, 1)} className="p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"><ArrowDown size={12} /></button>
-                <button type="button" onClick={() => { setItems(items.filter((_, i) => i !== idx)); onDirtyChange(true); }} className="p-1.5 rounded-md hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer"><Trash2 size={12} /></button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = availableTargets[0];
+                      const next = [...sections];
+                      next[secIdx] = {
+                        ...sec,
+                        items: [...sec.items, { id: `mi_${Date.now()}`, label: first.label, iconName: 'Layers', targetId: first.id }],
+                      };
+                      setSections(next);
+                      onDirtyChange(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                  >
+                    <Plus size={11} /> Item
+                  </button>
+                  {sections.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSections(sections.filter((_, i) => i !== secIdx));
+                        onDirtyChange(true);
+                      }}
+                      className="p-1 rounded-md text-zinc-400 hover:text-rose-600 cursor-pointer"
+                      title="Delete Section"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
+
+              <div className="space-y-2">
+                {sec.items.map((item, idx) => (
+                  <div key={item.id + idx} className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={item.label}
+                        onChange={(e) => updateItem(secIdx, idx, { label: e.target.value })}
+                        className="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none focus:border-indigo-500"
+                        placeholder="Label"
+                      />
+                      <select
+                        value={item.targetId}
+                        onChange={(e) => {
+                          const target = availableTargets.find((t) => t.id === e.target.value);
+                          updateItem(secIdx, idx, { targetId: e.target.value, label: target?.label || item.label });
+                        }}
+                        className="w-44 px-2.5 py-1.5 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none"
+                      >
+                        {availableTargets.map((t) => (
+                          <option key={t.id} value={t.id}>{t.label} ({t.type})</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={item.badge || ''}
+                        onChange={(e) => updateItem(secIdx, idx, { badge: e.target.value || undefined })}
+                        placeholder="Badge"
+                        className="w-20 px-2 py-1.5 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none"
+                      />
+                      <button type="button" onClick={() => moveItem(secIdx, idx, -1)} className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"><ArrowUp size={12} /></button>
+                      <button type="button" onClick={() => moveItem(secIdx, idx, 1)} className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"><ArrowDown size={12} /></button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...sections];
+                          next[secIdx] = { ...sec, items: sec.items.filter((_, i) => i !== idx) };
+                          setSections(next);
+                          onDirtyChange(true);
+                        }}
+                        className="p-1.5 rounded-md hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                    {roleArtifacts.length > 0 && (
+                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-zinc-500 pt-0.5">
+                        <span>Visible to roles:</span>
+                        {roleArtifacts.map((r) => {
+                          const selected = (item.visibleToRoles || []).includes(r.name);
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => {
+                                const current = item.visibleToRoles || [];
+                                const next = selected ? current.filter((x) => x !== r.name) : [...current, r.name];
+                                updateItem(secIdx, idx, { visibleToRoles: next });
+                              }}
+                              className={`px-2 py-0.5 rounded-full border text-[10px] cursor-pointer ${
+                                selected
+                                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 text-indigo-700 dark:text-indigo-300'
+                                  : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              {r.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="flex justify-end pt-2">
           <button
             type="button"
-            onClick={() => onSaveDraft(name, { ...(artifact.content || {}), name, layoutStyle, items })}
+            onClick={handleSave}
             className="h-8 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Save size={13} />

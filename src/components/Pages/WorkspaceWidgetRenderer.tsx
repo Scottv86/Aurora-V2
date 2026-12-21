@@ -30,17 +30,16 @@ import {
   Line,
   AreaChart,
   Area,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
 } from 'recharts';
 import { toast } from 'sonner';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
+import { useBrandKits } from '../../hooks/useBrandKits';
 import { Button } from '../UI/Primitives';
 import { WorkQueue } from '../WorkQueue';
 import { FormRenderer } from '../Builders/FormBuilder/FormRenderer';
+import { ReportRenderer, DEFAULT_CHART_PALETTE } from '../Builders/ReportBuilder/ReportRenderer';
+import type { ReportDateRangeConfig, ReportExecutionResult } from '../../types/report';
 import { GlobalMetricEmbed } from '../UI/GlobalMetricEmbed';
 import { KpiRibbon } from '../UI/KpiRibbon';
 import { QueueRenderer } from '../Builders/QueueBuilder/QueueRenderer';
@@ -138,63 +137,6 @@ const WidgetEmptyState: React.FC<{ icon: React.ReactNode; title: string; descrip
     )}
   </div>
 );
-
-// Safe arithmetic expression evaluator (no eval / no new Function)
-function safeEvaluateNumericFormula(formula: string, row: Record<string, any>): number | string {
-  try {
-    const resolved = formula.replace(/\{([\w.:-]+)\}/g, (_, key) => {
-      const val = row[key];
-      const num = Number(val);
-      return Number.isFinite(num) ? String(num) : '0';
-    });
-    // Only allow digits, decimal points, whitespace, and basic math operators
-    if (!/^[\d\s+\-*/().]+$/.test(resolved)) {
-      return row[formula] ?? '';
-    }
-    const tokens = resolved.match(/\d+(\.\d+)?|[+\-*/()]/g);
-    if (!tokens || tokens.length === 0) return 0;
-
-    let pos = 0;
-    const parseExpr = (): number => {
-      let left = parseTerm();
-      while (tokens[pos] === '+' || tokens[pos] === '-') {
-        const op = tokens[pos++];
-        const right = parseTerm();
-        left = op === '+' ? left + right : left - right;
-      }
-      return left;
-    };
-    const parseTerm = (): number => {
-      let left = parseFactor();
-      while (tokens[pos] === '*' || tokens[pos] === '/') {
-        const op = tokens[pos++];
-        const right = parseFactor();
-        left = op === '*' ? left * right : right === 0 ? 0 : left / right;
-      }
-      return left;
-    };
-    const parseFactor = (): number => {
-      if (tokens[pos] === '(') {
-        pos++;
-        const val = parseExpr();
-        if (tokens[pos] === ')') pos++;
-        return val;
-      }
-      if (tokens[pos] === '-') {
-        pos++;
-        return -parseFactor();
-      }
-      const n = parseFloat(tokens[pos++] || '0');
-      return Number.isFinite(n) ? n : 0;
-    };
-
-    const result = parseExpr();
-    if (!Number.isFinite(result)) return 0;
-    return Number.isInteger(result) ? result : Number(result.toFixed(2));
-  } catch {
-    return 0;
-  }
-}
 
 function matchesDateRange(dateVal: any, dateRange?: PageGlobalFilterState['dateRange']): boolean {
   if (!dateRange || dateRange === 'all' || !dateVal) return true;
@@ -1171,7 +1113,7 @@ const ChartWidget: React.FC<{
         <WidgetEmptyState icon={<Icons.BarChart size={18} />} title="No matching records to chart" />
       ) : (
         <div className="flex-1 w-full min-h-[150px] min-w-0">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={140}>
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={140} initialDimension={{ width: 100, height: 140 }}>
             {chartType === 'line' ? (
               <LineChart data={chartData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-zinc-200 dark:text-zinc-800" />
@@ -1222,21 +1164,27 @@ const ChartWidget: React.FC<{
   );
 };
 
-// --- 7. REPORT WIDGET EMBED (SAFE FORMULA, SCOPED QUERIES, ZERO MOCKS) ---
-const CHART_COLORS = ['#4f46e5', '#0d9488', '#2563eb', '#d97706', '#7c3aed', '#db2777', '#059669'];
-
+// --- 7. REPORT WIDGET EMBED (UNIFIED SERVER-EXECUTED REPORT RENDERER) ---
 export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: any }> = ({
   widget,
   tenant,
   session,
 }) => {
-  const { members, teams } = usePlatform();
+  const navigate = useNavigate();
+  const { defaultBrandKit } = useBrandKits();
   const reportId = widget.properties?.reportId;
   const reportCacheKey = `report_${tenant?.id || 'default'}_${reportId || 'none'}`;
   const [report, setReport] = useState<any>(() => builderCache.get(reportCacheKey) || null);
-  const [records, setRecords] = useState<any[]>([]);
+  const [execResult, setExecResult] = useState<ReportExecutionResult | null>(null);
   const [loading, setLoading] = useState(() => Boolean(reportId) && !builderCache.has(reportCacheKey));
-  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
+  const [execError, setExecError] = useState<string | null>(null);
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
+  const [activeDateRange, setActiveDateRange] = useState<ReportDateRangeConfig | undefined>(undefined);
+
+  const brandPalette = useMemo(() => {
+    const p = defaultBrandKit?.colors?.chartPalette;
+    return Array.isArray(p) && p.length > 0 ? p : DEFAULT_CHART_PALETTE;
+  }, [defaultBrandKit]);
 
   useEffect(() => {
     if (!tenant?.id || !reportId) {
@@ -1246,36 +1194,35 @@ export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: an
     let mounted = true;
     const headers = getAuthHeaders(tenant, session);
     if (!builderCache.has(reportCacheKey)) setLoading(true);
+    setExecError(null);
 
-    fetch(`${API_BASE_URL}/api/reports/${reportId}`, { headers })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(async (rep) => {
-        if (!mounted || !rep) return;
-        setReport(rep);
-        builderCache.set(reportCacheKey, rep);
-
-        // Fetch only records for modules referenced by this report (no unbounded tenant dump)
-        const tables: string[] = [
-          ...(rep.config?.dataSource?.tables || []),
-          ...((rep.config?.dataSource?.relationships || []).map((rel: any) => rel.joinTable)),
-        ];
-        const moduleIds = Array.from(
-          new Set(tables.filter((t) => typeof t === 'string' && t.startsWith('module:')).map((t) => t.split(':')[1]))
-        );
-
-        if (moduleIds.length > 0) {
-          const token = getAuthToken(session);
-          const results = await Promise.all(
-            moduleIds.map((mId) =>
-              fetchRecords(mId, tenant.id, token, 1, 200)
-                .then((r): any[] => r.records || [])
-                .catch((): any[] => [])
-            )
-          );
-          if (mounted) setRecords(results.flat());
+    Promise.all([
+      fetch(`${API_BASE_URL}/api/reports/${reportId}`, { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${API_BASE_URL}/api/reports/${reportId}/execute`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ filters: activeFilters, dateRange: activeDateRange }),
+      }).then(async (r) => {
+        if (!r.ok) {
+          const body = await r.json().catch(() => ({}));
+          throw new Error(body.error || 'Failed to load report data');
+        }
+        return r.json();
+      }),
+    ])
+      .then(([rep, exec]) => {
+        if (!mounted) return;
+        if (rep) {
+          setReport(rep);
+          builderCache.set(reportCacheKey, rep);
+        }
+        if (exec) {
+          setExecResult(exec);
         }
       })
-      .catch(() => {})
+      .catch((err: any) => {
+        if (mounted) setExecError(err?.message || 'Could not load report');
+      })
       .finally(() => {
         if (mounted) setLoading(false);
       });
@@ -1283,64 +1230,7 @@ export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: an
     return () => {
       mounted = false;
     };
-  }, [reportId, tenant?.id, session?.access_token, reportCacheKey]);
-
-  const rawDataset = useMemo(() => {
-    const tables: string[] = report?.config?.dataSource?.tables || [];
-    if (tables.length === 0) return [];
-    const primary = tables[0];
-    let rows: any[] = [];
-    if (primary.startsWith('module:')) {
-      const mId = primary.split(':')[1];
-      rows = records
-        .filter((r) => r.moduleId === mId)
-        .map((r) => ({ id: r.id, status: r.status, created_at: r.createdAt, ...(r.data || {}) }));
-    } else if (primary === 'tenant_members') {
-      rows = members || [];
-    } else if (primary === 'teams') {
-      rows = teams || [];
-    } else if (primary === 'records') {
-      rows = records;
-    }
-
-    const calculatedFields = report?.config?.calculatedFields || [];
-    if (calculatedFields.length > 0) {
-      rows = rows.map((row) => {
-        const next = { ...row };
-        calculatedFields.forEach((cf: any) => {
-          next[cf.name] = safeEvaluateNumericFormula(cf.formula || '', row);
-        });
-        return next;
-      });
-    }
-    return rows;
-  }, [report, records, members, teams]);
-
-  const getAggregated = (w: any) => {
-    const filtered = rawDataset.filter((row) =>
-      Object.entries(activeFilters).every(([k, v]) => !v || String(row[k]) === String(v))
-    );
-    const xKey = w.properties?.xAxisKey || 'id';
-    const yKey = w.properties?.yAxisKey;
-    const agg = w.properties?.aggregate || 'count';
-
-    const groups: Record<string, any[]> = {};
-    filtered.forEach((item) => {
-      const k = item[xKey] != null && item[xKey] !== '' ? String(item[xKey]) : 'Unspecified';
-      if (!groups[k]) groups[k] = [];
-      groups[k].push(item);
-    });
-
-    return Object.entries(groups).map(([name, items]) => {
-      if (agg === 'count') return { name, value: items.length };
-      const nums = items.map((i) => parseFloat(i[yKey])).filter((n) => !Number.isNaN(n));
-      if (nums.length === 0) return { name, value: 0 };
-      if (agg === 'sum') return { name, value: nums.reduce((a, b) => a + b, 0) };
-      if (agg === 'avg') return { name, value: Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)) };
-      if (agg === 'min') return { name, value: Math.min(...nums) };
-      return { name, value: Math.max(...nums) };
-    });
-  };
+  }, [reportId, tenant?.id, session?.access_token, reportCacheKey, activeFilters, activeDateRange]);
 
   if (!reportId) {
     return (
@@ -1348,7 +1238,7 @@ export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: an
         <WidgetEmptyState
           icon={<BarChart3 size={18} />}
           title="No report selected"
-          description="Select a published report in the properties panel to display its charts."
+          description="Select a published report in the properties panel to display its visuals."
         />
       </WidgetShell>
     );
@@ -1368,14 +1258,11 @@ export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: an
         <WidgetEmptyState
           icon={<AlertCircle size={18} />}
           title="Report unavailable"
-          description="This report could not be found or may have been deleted."
+          description={execError || 'This report could not be found or may have been deleted.'}
         />
       </WidgetShell>
     );
   }
-
-  const visuals = report.config?.widgets || [];
-  const slicers: string[] = report.config?.slicers || [];
 
   return (
     <WidgetShell
@@ -1383,140 +1270,27 @@ export const ReportWidgetEmbed: React.FC<{ widget: any; tenant: any; session: an
       subtitle={report.description}
       icon={<BarChart3 size={15} />}
     >
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4">
-        {slicers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2.5 p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-800">
-            <span className="text-[11px] font-medium text-zinc-500">Filters:</span>
-            {slicers.map((field) => {
-              const vals = Array.from(new Set(rawDataset.map((r) => r[field]).filter(Boolean)));
-              return (
-                <select
-                  key={field}
-                  value={activeFilters[field] || ''}
-                  onChange={(e) => setActiveFilters((prev) => ({ ...prev, [field]: e.target.value }))}
-                  className="h-7 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md px-2 text-xs text-zinc-700 dark:text-zinc-200 outline-none"
-                >
-                  <option value="">All {field.split('.').pop()?.replace(/_/g, ' ')}</option>
-                  {vals.map((v) => (
-                    <option key={String(v)} value={String(v)}>
-                      {String(v)}
-                    </option>
-                  ))}
-                </select>
-              );
-            })}
-            {Object.values(activeFilters).some(Boolean) && (
-              <button
-                type="button"
-                onClick={() => setActiveFilters({})}
-                className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+        {execError && (
+          <div className="mb-3 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 text-xs text-rose-700 dark:text-rose-300">
+            {execError}
           </div>
         )}
-
-        {visuals.length === 0 ? (
-          <WidgetEmptyState icon={<BarChart3 size={18} />} title="This report has no configured visuals" />
-        ) : (
-          <div className="grid grid-cols-12 gap-4">
-            {visuals.map((v: any) => {
-              const span =
-                v.w === 4
-                  ? 'col-span-12 md:col-span-4'
-                  : v.w === 6
-                  ? 'col-span-12 md:col-span-6'
-                  : v.w === 8
-                  ? 'col-span-12 md:col-span-8'
-                  : 'col-span-12';
-              const aggData = getAggregated(v);
-              return (
-                <div
-                  key={v.id}
-                  className={cn(
-                    'p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-800 h-72 flex flex-col bg-white dark:bg-zinc-900',
-                    span
-                  )}
-                >
-                  <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 mb-3 shrink-0">{v.title}</p>
-                  <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-                    {v.type === 'global_metric' ? (
-                      <GlobalMetricEmbed config={v.properties?.metricConfig || { kpiId: '', variant: 'compact' }} />
-                    ) : aggData.length === 0 ? (
-                      <span className="text-xs text-zinc-400">No data rows found</span>
-                    ) : v.type === 'kpi' ? (
-                      <div className="text-center">
-                        <p className="text-3xl font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
-                          {aggData.reduce((acc, d) => acc + d.value, 0).toLocaleString()}
-                        </p>
-                      </div>
-                    ) : v.type === 'table' ? (
-                      <div className="w-full h-full overflow-y-auto text-xs">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
-                              <th className="py-1.5 font-medium">Category</th>
-                              <th className="py-1.5 text-right font-medium">Value</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
-                            {aggData.map((d) => (
-                              <tr key={d.name}>
-                                <td className="py-1.5 text-zinc-800 dark:text-zinc-200">{d.name}</td>
-                                <td className="py-1.5 text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-300">
-                                  {d.value.toLocaleString()}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={140}>
-                        {v.type === 'line' ? (
-                          <LineChart data={aggData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-zinc-200 dark:text-zinc-800" />
-                            <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <Tooltip />
-                            {v.properties?.showLegend && <Legend wrapperStyle={{ fontSize: '10px' }} />}
-                            <Line type="monotone" dataKey="value" stroke={v.properties?.color || '#4f46e5'} strokeWidth={2} />
-                          </LineChart>
-                        ) : v.type === 'area' ? (
-                          <AreaChart data={aggData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-zinc-200 dark:text-zinc-800" />
-                            <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <Tooltip />
-                            <Area type="monotone" dataKey="value" stroke={v.properties?.color || '#4f46e5'} fill={v.properties?.color || '#4f46e5'} fillOpacity={0.14} />
-                          </AreaChart>
-                        ) : v.type === 'pie' ? (
-                          <PieChart>
-                            <Pie data={aggData} cx="50%" cy="50%" innerRadius={42} outerRadius={64} paddingAngle={2} dataKey="value">
-                              {aggData.map((_, idx) => (
-                                <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                              ))}
-                            </Pie>
-                            <Tooltip />
-                          </PieChart>
-                        ) : (
-                          <BarChart data={aggData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-zinc-200 dark:text-zinc-800" />
-                            <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                            <Tooltip />
-                            <Bar dataKey="value" fill={v.properties?.color || '#4f46e5'} radius={[4, 4, 0, 0]} />
-                          </BarChart>
-                        )}
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <ReportRenderer
+          config={report.config || { dataSource: { type: 'local', tables: [] }, widgets: [] }}
+          executionResult={execResult}
+          loading={loading}
+          editable={false}
+          activeFilters={activeFilters}
+          onFilterChange={(field, value) => setActiveFilters((prev) => ({ ...prev, [field]: value }))}
+          onClearFilters={() => setActiveFilters({})}
+          activeDateRange={activeDateRange || report.config?.dateRange}
+          onDateRangeChange={(next) => setActiveDateRange(next)}
+          chartPalette={brandPalette}
+          onOpenRecord={(recordId, moduleId) => {
+            if (moduleId) navigate(`/workspace/module/${moduleId}/record/${recordId}`);
+          }}
+        />
       </div>
     </WidgetShell>
   );

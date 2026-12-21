@@ -92,6 +92,14 @@ export const APISettings = () => {
   const AVAILABLE_SCOPES = [
     { id: 'read:pages', label: 'Read Workspace Pages & Dependencies' },
     { id: 'write:pages', label: 'Create, Update, Duplicate & Delete Workspace Pages' },
+    { id: 'read:reports', label: 'Read Reports & Dependencies' },
+    { id: 'write:reports', label: 'Create, Update, Duplicate, AI-Generate & Delete Reports' },
+    { id: 'execute:reports', label: 'Execute & Export Report Datasets (CSV/JSON)' },
+    { id: 'read:sites', label: 'Read Sites, Portals, Pages, Analytics & Domain Status' },
+    { id: 'write:sites', label: 'Create, Update, Duplicate, Manage Pages & Delete Sites' },
+    { id: 'publish:sites', label: 'Publish & Unpublish Live Sites & Portals' },
+    { id: 'read:menus', label: 'Read Workspace Menus, Resolved Views & Link Health' },
+    { id: 'write:menus', label: 'Update Menus & Reset Role/Team/User Overrides' },
     { id: 'read:modules', label: 'Read Modules & Schemas' },
     { id: 'write:modules', label: 'Create, Update & Delete Modules' },
     { id: 'read:forms', label: 'Read Forms, Schemas & Dependencies' },
@@ -107,6 +115,12 @@ export const APISettings = () => {
     { id: 'read:automations', label: 'Read Automations, Runs & Quarantine' },
     { id: 'execute:automations', label: 'Trigger, Simulate & Replay Automations' },
     { id: 'write:automations', label: 'Create, Update & Publish Automations' },
+    { id: 'read:content', label: 'Read Content Templates, Dependencies & Generated Documents' },
+    { id: 'write:content', label: 'Create, Update, Duplicate & Delete Content Templates' },
+    { id: 'execute:content', label: 'Render Content Templates & Generate Documents' },
+    { id: 'read:testing', label: 'Read Test Suites, Runs, Recordings & Deploy Gates' },
+    { id: 'execute:testing', label: 'Trigger Test Runs, Update Steps & Record UAT Sign-Off' },
+    { id: 'write:testing', label: 'Create, Update & Delete Test Suites, Cases & Sign-In Profiles' },
     { id: 'manage:settings', label: 'Full Settings Admin' },
   ];
 

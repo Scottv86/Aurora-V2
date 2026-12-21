@@ -72,7 +72,10 @@ export const testingApi = {
       environment?: string;
       targetType?: TestTargetType;
       baseUrl?: string;
+      solutionId?: string;
+      linkedModuleId?: string;
       authProfileId?: string;
+      scheduleCron?: string;
       isDeployGate?: boolean;
       prodSafe?: boolean;
       tags?: string[];
@@ -98,6 +101,26 @@ export const testingApi = {
       body: JSON.stringify(payload),
     });
     return handleJson<TestSuite>(res);
+  },
+
+  async getSuiteImpact(
+    token: string,
+    tenantId: string,
+    suiteId: string
+  ): Promise<{
+    suiteId: string;
+    name: string;
+    isDeployGate: boolean;
+    linkedSolutionName: string | null;
+    testCaseCount: number;
+    runCount: number;
+    pinnedRecordings: number;
+    warnings: string[];
+  }> {
+    const res = await fetch(`${API_BASE_URL}/api/testing/suites/${encodeURIComponent(suiteId)}/impact`, {
+      headers: buildHeaders(token, tenantId),
+    });
+    return handleJson(res);
   },
 
   async deleteSuite(token: string, tenantId: string, suiteId: string): Promise<void> {
@@ -141,6 +164,17 @@ export const testingApi = {
       headers: buildHeaders(token, tenantId),
       body: JSON.stringify(payload),
     });
+    return handleJson<TestCase>(res);
+  },
+
+  async duplicateCase(token: string, tenantId: string, suiteId: string, caseId: string): Promise<TestCase> {
+    const res = await fetch(
+      `${API_BASE_URL}/api/testing/suites/${encodeURIComponent(suiteId)}/cases/${encodeURIComponent(caseId)}/duplicate`,
+      {
+        method: 'POST',
+        headers: buildHeaders(token, tenantId),
+      }
+    );
     return handleJson<TestCase>(res);
   },
 
@@ -220,6 +254,22 @@ export const testingApi = {
       body: JSON.stringify(payload),
     });
     return handleJson<TestAuthProfile>(res);
+  },
+
+  async getAuthProfileImpact(
+    token: string,
+    tenantId: string,
+    profileId: string
+  ): Promise<{
+    profileId: string;
+    linkedSuiteCount: number;
+    linkedSuites: Array<{ id: string; name: string; isDeployGate: boolean }>;
+    warnings: string[];
+  }> {
+    const res = await fetch(`${API_BASE_URL}/api/testing/auth-profiles/${encodeURIComponent(profileId)}/impact`, {
+      headers: buildHeaders(token, tenantId),
+    });
+    return handleJson(res);
   },
 
   async deleteAuthProfile(token: string, tenantId: string, profileId: string): Promise<void> {
@@ -333,6 +383,37 @@ export const testingApi = {
         body: JSON.stringify(payload),
       }
     );
+    return handleJson(res);
+  },
+
+  async logDefectFromStep(
+    token: string,
+    tenantId: string,
+    runId: string,
+    stepResultId: string,
+    payload: { moduleId: string; title?: string; notes?: string }
+  ): Promise<{
+    record: { id: string; moduleId: string; moduleName: string; title: string };
+    stepResult: any;
+  }> {
+    const res = await fetch(
+      `${API_BASE_URL}/api/testing/runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(stepResultId)}/log-defect`,
+      {
+        method: 'POST',
+        headers: buildHeaders(token, tenantId),
+        body: JSON.stringify(payload),
+      }
+    );
+    return handleJson(res);
+  },
+
+  async listConnectors(
+    token: string,
+    tenantId: string
+  ): Promise<Array<{ id: string; name: string; provider: string; category?: string | null }>> {
+    const res = await fetch(`${API_BASE_URL}/api/testing/connectors`, {
+      headers: buildHeaders(token, tenantId),
+    });
     return handleJson(res);
   },
 

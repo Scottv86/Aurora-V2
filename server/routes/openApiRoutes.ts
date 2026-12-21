@@ -56,6 +56,96 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/pages/{id}/dependencies': {
         get: { summary: 'Inspect Page Dependencies (Where Used)', tags: ['Workspace Pages'], responses: okResp },
       },
+      // Content Studio & Document Generation
+      '/api/content/templates': {
+        get: {
+          summary: 'List Content Templates',
+          tags: ['Content Studio'],
+          parameters: [
+            { name: 'type', in: 'query', schema: { type: 'string', enum: ['email', 'letter', 'page', 'message'] } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'moduleId', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+        post: { summary: 'Create or Upsert Content Template', tags: ['Content Studio'], responses: createdResp },
+      },
+      '/api/content/templates/{id}': {
+        get: { summary: 'Get Content Template', tags: ['Content Studio'], responses: okResp },
+        patch: { summary: 'Update Content Template', tags: ['Content Studio'], responses: okResp },
+        delete: { summary: 'Delete Content Template', tags: ['Content Studio'], responses: okResp },
+      },
+      '/api/content/templates/{id}/duplicate': {
+        post: { summary: 'Duplicate Content Template', tags: ['Content Studio'], responses: createdResp },
+      },
+      '/api/content/templates/{id}/dependencies': {
+        get: { summary: 'Inspect Content Template Dependencies (Where Used)', tags: ['Content Studio'], responses: okResp },
+      },
+      '/api/content/templates/{id}/render': {
+        post: { summary: 'Render Content Template (Stateless HTML/Text)', tags: ['Content Studio'], responses: okResp },
+      },
+      '/api/content/templates/{id}/generate': {
+        post: { summary: 'Render & Persist Generated Document', tags: ['Content Studio'], responses: createdResp },
+      },
+      '/api/content/templates/{id}/send-test': {
+        post: { summary: 'Send Test Email from Content Template', tags: ['Content Studio'], responses: okResp },
+      },
+      '/api/content/documents': {
+        get: { summary: 'List Generated Documents', tags: ['Content Studio'], responses: okResp },
+      },
+      '/api/content/documents/{id}': {
+        get: { summary: 'Get Generated Document', tags: ['Content Studio'], responses: okResp },
+        delete: { summary: 'Delete Generated Document', tags: ['Content Studio'], responses: okResp },
+      },
+      // Workspace Menus
+      '/api/menus': {
+        get: { summary: 'List All Tenant Menus, Overrides & Seat Impact Counts', tags: ['Workspace Menus'], responses: okResp },
+      },
+      '/api/menus/resolved': {
+        get: {
+          summary: 'Resolve Effective Menu for Authenticated User or Simulated Scope',
+          tags: ['Workspace Menus'],
+          parameters: [
+            { name: 'userId', in: 'query', schema: { type: 'string' } },
+            { name: 'roleId', in: 'query', schema: { type: 'string' } },
+            { name: 'teamId', in: 'query', schema: { type: 'string' } },
+            { name: 'positionId', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+      },
+      '/api/menus/health': {
+        get: { summary: 'Audit All Menus for Broken or Orphaned Links', tags: ['Workspace Menus'], responses: okResp },
+      },
+      '/api/menus/apps': {
+        get: { summary: 'List Switchable App Menu Profiles Accessible to Current User', tags: ['Workspace Menus'], responses: okResp },
+      },
+      '/api/menus/analytics': {
+        get: { summary: 'Get Menu Usage Click Analytics & Zero-Click Unused Items', tags: ['Workspace Menus'], responses: okResp },
+      },
+      '/api/menus/analytics/track': {
+        post: { summary: 'Track a Workspace Navigation Item Click Event', tags: ['Workspace Menus'], responses: okResp },
+      },
+      '/api/menus/{scopeType}/{scopeId}': {
+        put: {
+          summary: 'Update Menu for a Specific Scope (default, app, role, team, position, user)',
+          tags: ['Workspace Menus'],
+          parameters: [
+            { name: 'scopeType', in: 'path', required: true, schema: { type: 'string', enum: ['default', 'app', 'role', 'team', 'position', 'user'] } },
+            { name: 'scopeId', in: 'path', required: false, schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+        delete: {
+          summary: 'Reset / Remove a Targeted Menu Override or App Profile',
+          tags: ['Workspace Menus'],
+          parameters: [
+            { name: 'scopeType', in: 'path', required: true, schema: { type: 'string', enum: ['app', 'role', 'team', 'position', 'user'] } },
+            { name: 'scopeId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: okResp,
+        },
+      },
       '/api/data/records': {
         get: {
           summary: 'List Records',
@@ -542,6 +632,29 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         get: { summary: 'List Reports', tags: ['Analytics & Search'], responses: okResp },
         post: { summary: 'Create Report', tags: ['Analytics & Search'], responses: createdResp },
       },
+      '/api/reports/execute': {
+        post: { summary: 'Execute Ad-Hoc Report Configuration', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/reports/ai-builder': {
+        post: { summary: 'Generate Report via Aurora AI', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/reports/{id}': {
+        get: { summary: 'Get Report by ID', tags: ['Analytics & Search'], responses: okResp },
+        put: { summary: 'Update Report', tags: ['Analytics & Search'], responses: okResp },
+        delete: { summary: 'Delete Report', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/reports/{id}/duplicate': {
+        post: { summary: 'Duplicate Report into Draft', tags: ['Analytics & Search'], responses: createdResp },
+      },
+      '/api/reports/{id}/execute': {
+        post: { summary: 'Execute Saved Report with Filters & Date Range', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/reports/{id}/export': {
+        post: { summary: 'Export Report Data (CSV or JSON)', tags: ['Analytics & Search'], responses: okResp },
+      },
+      '/api/reports/{id}/dependencies': {
+        get: { summary: 'Get Report Dependencies (Where Used)', tags: ['Analytics & Search'], responses: okResp },
+      },
       '/api/searches': {
         get: { summary: 'List Saved Searches (supports ?includeDrafts=true for admins)', tags: ['Analytics & Search'], responses: okResp },
         post: { summary: 'Create or Update Saved Search (Admin)', tags: ['Analytics & Search'], responses: createdResp },
@@ -630,6 +743,64 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
       '/api/sites': {
         get: { summary: 'List Sites & Customer Portals', tags: ['Builders & Portals'], responses: okResp },
         post: { summary: 'Create Site', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/sites/{id}': {
+        get: { summary: 'Get Site Definition & Configs', tags: ['Builders & Portals'], responses: okResp },
+        put: { summary: 'Update Site Definition & Configs', tags: ['Builders & Portals'], responses: okResp },
+        delete: { summary: 'Move Site to Recycling Bin (Soft Delete)', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/status': {
+        patch: { summary: 'Update Site Status (active, draft, offline)', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/publish': {
+        post: { summary: 'Publish Site Live', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/unpublish': {
+        post: { summary: 'Take Live Site Offline', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/duplicate': {
+        post: { summary: 'Duplicate Site as Draft', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/sites/{id}/dependencies': {
+        get: { summary: 'Inspect Site Dependencies & Active Chat Sessions', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/analytics': {
+        get: { summary: 'Get Site Telemetry & Page Analytics', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/submissions': {
+        get: { summary: 'List Form Submissions Collected on Site', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/pages': {
+        get: { summary: 'List Site Pages', tags: ['Builders & Portals'], responses: okResp },
+        post: { summary: 'Add Page to Site', tags: ['Builders & Portals'], responses: createdResp },
+      },
+      '/api/sites/{id}/pages/{pageId}': {
+        put: { summary: 'Update Site Page & Widgets', tags: ['Builders & Portals'], responses: okResp },
+        delete: { summary: 'Delete Site Page', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/navigation': {
+        put: { summary: 'Update Site Navigation Links', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/domain/status': {
+        get: { summary: 'Check Custom Domain DNS & SSL Status', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/domain/verify': {
+        post: { summary: 'Verify Custom Domain DNS Records', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/sites/{id}/export-mobile-bundle': {
+        post: { summary: 'Export Mobile App Wrapper Manifest', tags: ['Builders & Portals'], responses: okResp },
+      },
+      '/api/public/sites/{id}': {
+        get: { summary: 'Headless Public Site Read (Sanitized)', tags: ['Builders & Portals'], security: [], responses: okResp },
+      },
+      '/api/public/sites/{id}/pages/{pageSlug}': {
+        get: { summary: 'Headless Public Site Page Read', tags: ['Builders & Portals'], security: [], responses: okResp },
+      },
+      '/api/public/sites/{id}/sitemap.xml': {
+        get: { summary: 'Auto-Generated Public Site XML Sitemap', tags: ['Builders & Portals'], security: [], responses: okResp },
+      },
+      '/api/public/sites/{id}/kb': {
+        get: { summary: 'Search Public Knowledge Base Articles for Site', tags: ['Builders & Portals'], security: [], responses: okResp },
       },
       '/api/forms': {
         get: { summary: 'List Forms', tags: ['Builders & Portals'], responses: okResp },
@@ -1223,6 +1394,71 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         ],
         responses: { '200': { description: 'Public metric definition and evaluation result' } }
       }
+    };
+
+    // Test Studio & CI/CD Deploy Gates
+    paths['/api/testing/summary'] = {
+      get: {
+        summary: 'Get Test Studio QA Summary & Pass Rate',
+        tags: ['Test Studio & QA'],
+        parameters: [{ name: 'environment', in: 'query', schema: { type: 'string', enum: ['DEV', 'QA', 'UAT', 'PROD'] } }],
+        responses: okResp,
+      },
+    };
+    paths['/api/testing/suites'] = {
+      get: {
+        summary: 'List Test Suites',
+        tags: ['Test Studio & QA'],
+        parameters: [
+          { name: 'environment', in: 'query', schema: { type: 'string' } },
+          { name: 'targetType', in: 'query', schema: { type: 'string', enum: ['AURORA_APP', 'EXTERNAL_URL'] } },
+          { name: 'solutionId', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: okResp,
+      },
+      post: {
+        summary: 'Create Test Suite',
+        tags: ['Test Studio & QA'],
+        responses: createdResp,
+      },
+    };
+    paths['/api/testing/suites/{id}'] = {
+      get: { summary: 'Get Test Suite with Cases & Recent Runs', tags: ['Test Studio & QA'], responses: okResp },
+      patch: { summary: 'Update Test Suite Configuration', tags: ['Test Studio & QA'], responses: okResp },
+      delete: { summary: 'Delete Test Suite', tags: ['Test Studio & QA'], responses: okResp },
+    };
+    paths['/api/testing/suites/{id}/impact'] = {
+      get: { summary: 'Inspect Destructive Impact Before Deleting Test Suite', tags: ['Test Studio & QA'], responses: okResp },
+    };
+    paths['/api/testing/suites/{suiteId}/runs'] = {
+      post: {
+        summary: 'Trigger Automated Test Suite Run (CI/CD Ready)',
+        tags: ['Test Studio & QA'],
+        parameters: [{ name: 'suiteId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: createdResp,
+      },
+    };
+    paths['/api/testing/runs/{id}'] = {
+      get: { summary: 'Get Test Run Status & Step Results', tags: ['Test Studio & QA'], responses: okResp },
+    };
+    paths['/api/testing/runs/{id}/signoff'] = {
+      post: { summary: 'Record UAT Sign-Off Decision (APPROVED / REJECTED)', tags: ['Test Studio & QA'], responses: okResp },
+    };
+    paths['/api/testing/runs/{runId}/steps/{stepResultId}/log-defect'] = {
+      post: {
+        summary: 'Create & Link Defect Record from Failed Test Step',
+        tags: ['Test Studio & QA'],
+        responses: createdResp,
+      },
+    };
+    paths['/api/testing/deploy-gates/{solutionId}'] = {
+      get: {
+        summary: 'Evaluate Solution Deploy Gate Status',
+        description: 'Returns whether all active Deploy Gate test suites for a Solution have passed.',
+        tags: ['Test Studio & QA'],
+        parameters: [{ name: 'solutionId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: okResp,
+      },
     };
 
     const openApiSpec = {

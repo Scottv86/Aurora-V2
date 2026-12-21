@@ -69,6 +69,11 @@ export const PortalViewPage = () => {
 
   // Widget States
   const [kbQuery, setKbQuery] = useState('');
+  const [kbArticles, setKbArticles] = useState<any[]>([]);
+  const [kbLoading, setKbLoading] = useState(false);
+  const [openFaqKeys, setOpenFaqKeys] = useState<Record<string, boolean>>({});
+  const [activeContentTabs, setActiveContentTabs] = useState<Record<string, number>>({});
+  const [activeSlideIndex, setActiveSlideIndex] = useState<Record<string, number>>({});
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [submittedReceipt, setSubmittedReceipt] = useState<string | null>(null);
 
@@ -80,7 +85,7 @@ export const PortalViewPage = () => {
   // Live Chat State
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<Array<{ sender: string; text: string; time: string; isUser: boolean }>>([
-    { sender: 'Aurora Support Bot', text: 'Welcome! How can we assist with your tenancy or application today?', time: 'Just now', isUser: false }
+    { sender: 'Support Assistant', text: 'Welcome! How can we help you today?', time: 'Just now', isUser: false }
   ]);
   const [chatSending, setChatSending] = useState(false);
 
@@ -90,15 +95,15 @@ export const PortalViewPage = () => {
   const [authPassword, setAuthPassword] = useState('');
   const [authLoggedInUser, setAuthLoggedInUser] = useState<any>(null);
 
-  // Bond Lodgement State
+  // Lodgement State
   const [bondStep, setBondStep] = useState<'form' | 'success'>('form');
   const [bondSubmitting, setBondSubmitting] = useState(false);
   const [bondFormData, setBondFormData] = useState({
-    propertyAddress: '104 Aurora Way, Suite 4B',
-    bondAmount: '2400',
-    tenantName: 'Jane Smith',
-    tenantEmail: 'jane.smith@example.com',
-    landlordName: 'Aurora Property Holdings'
+    propertyAddress: '',
+    bondAmount: '',
+    tenantName: '',
+    tenantEmail: '',
+    landlordName: ''
   });
   const [createdBondRef, setCreatedBondRef] = useState<string | null>(null);
 
@@ -145,15 +150,52 @@ export const PortalViewPage = () => {
         setSite(siteData);
 
         // Resolve pages
-        if (Array.isArray(siteData.pages) && siteData.pages.length > 0) {
-          setActivePageId(siteData.pages[0].id);
-        } else if (Array.isArray(siteData.pagesConfig) && siteData.pagesConfig.length > 0 && siteData.pagesConfig[0].id) {
-          setActivePageId(siteData.pagesConfig[0].id);
+        const resolvedPages = Array.isArray(siteData.pages) && siteData.pages.length > 0
+          ? siteData.pages
+          : Array.isArray(siteData.pagesConfig) && siteData.pagesConfig.length > 0 && siteData.pagesConfig[0].id
+          ? siteData.pagesConfig
+          : [];
+        if (resolvedPages.length > 0) {
+          setActivePageId(resolvedPages[0].id);
         }
 
-        // Fetch records for record grid if any widget matches
-        const records: any[] = await SiteService.fetchPublicModuleRecords(siteId).catch((): any[] => []);
-        setGridRecords(records);
+        // Apply SEO metadata to browser document
+        if (siteData.seoConfig?.metaTitle || siteData.name) {
+          document.title = siteData.seoConfig?.metaTitle || siteData.name;
+        }
+        if (siteData.seoConfig?.metaDescription || siteData.description) {
+          let metaDesc = document.querySelector('meta[name="description"]');
+          if (!metaDesc) {
+            metaDesc = document.createElement('meta');
+            metaDesc.setAttribute('name', 'description');
+            document.head.appendChild(metaDesc);
+          }
+          metaDesc.setAttribute('content', siteData.seoConfig?.metaDescription || siteData.description || '');
+        }
+
+        // Find bound moduleId from any record_grid / data_table / cms_collection_list widget
+        let boundModuleId: string | undefined;
+        for (const p of resolvedPages) {
+          for (const w of (Array.isArray(p?.widgets) ? p.widgets : [])) {
+            if (w?.targetModuleId) {
+              boundModuleId = w.targetModuleId;
+              break;
+            }
+          }
+          if (boundModuleId) break;
+        }
+
+        if (boundModuleId) {
+          const records: any[] = await SiteService.fetchPublicModuleRecords(siteId, boundModuleId).catch((): any[] => []);
+          setGridRecords(records);
+        }
+
+        // Fetch real published KB articles for kb_search widgets
+        setKbLoading(true);
+        SiteService.fetchPublicKbArticles(siteId)
+          .then(setKbArticles)
+          .catch(() => setKbArticles([]))
+          .finally(() => setKbLoading(false));
       } catch (err: any) {
         setError(err.message || 'Unable to load portal site.');
       } finally {
@@ -508,18 +550,31 @@ export const PortalViewPage = () => {
     }, 800);
   };
 
-  const sampleArticles = [
-    { title: 'Getting Started & Account Setup Guide', cat: 'Onboarding' },
-    { title: 'API Authentication & Webhook Payload Specs', cat: 'Engineering' },
-    { title: 'Standard Operating Procedures & Security Audit', cat: 'Compliance' }
-  ].filter(a => a.title.toLowerCase().includes(kbQuery.toLowerCase()) || a.cat.toLowerCase().includes(kbQuery.toLowerCase()));
+  const filteredKbArticles = kbArticles.filter((a: any) =>
+    !kbQuery.trim() ||
+    (a.title || '').toLowerCase().includes(kbQuery.toLowerCase()) ||
+    (a.category || '').toLowerCase().includes(kbQuery.toLowerCase()) ||
+    (a.summary || '').toLowerCase().includes(kbQuery.toLowerCase())
+  );
 
   const fontId = site.branding?.themeConfig?.fontFamily || 'sans';
   const fontObj = ENTERPRISE_FONTS.find(f => f.id === fontId);
   const fontFamilyCss = fontObj ? fontObj.fontFamilyCss : "'Inter', sans-serif";
+  const isLightPortal = site.branding?.themeConfig?.bgMode === 'light_clean';
+
+  if (site.status === 'offline') {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-6 ${isLightPortal ? 'bg-zinc-50 text-zinc-900' : 'bg-zinc-950 text-zinc-100'}`} style={{ fontFamily: fontFamilyCss }}>
+        <div className="max-w-md text-center space-y-3">
+          <h1 className="text-xl font-bold">{site.name}</h1>
+          <p className="text-sm opacity-70">This site is currently offline for maintenance. Please check back soon.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className={`min-h-screen bg-zinc-950 text-zinc-100 flex ${
+    <div className={`min-h-screen flex ${isLightPortal ? 'bg-zinc-50 text-zinc-900' : 'bg-zinc-950 text-zinc-100'} ${
       headerLayout === 'sidebar_left' 
         ? 'flex-col md:flex-row' 
         : headerLayout === 'sidebar_right' 
@@ -1262,7 +1317,7 @@ export const PortalViewPage = () => {
                                   },
                                 }
                               : {
-                                  tenantSlug: 'aurora',
+                                  tenantSlug: site.domain || site.id,
                                   type: w.title || 'Portal Submission',
                                   fullName: values.fullName || authLoggedInUser?.name || 'Portal User',
                                   email: values.email || authLoggedInUser?.email || '',
@@ -1273,6 +1328,9 @@ export const PortalViewPage = () => {
                         if (res.ok) {
                           const data = await res.json();
                           toast.success(`Submission ${data.customerRef || data.id} received!`);
+                        } else {
+                          const errBody = await res.json().catch(() => ({}));
+                          toast.error(errBody.error || 'Could not submit form. Please try again.');
                         }
                       }
                     }}
@@ -1311,12 +1369,23 @@ export const PortalViewPage = () => {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {sampleArticles.map((art, idx) => (
-                      <div key={idx} className="p-3 bg-zinc-950 border border-zinc-800/80 rounded-xl text-xs">
-                        <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded uppercase">{art.cat}</span>
-                        <p className="font-bold text-white mt-1">{art.title}</p>
-                      </div>
-                    ))}
+                    {kbLoading ? (
+                      <p className="text-xs text-zinc-400 col-span-full py-4 text-center">Loading articles...</p>
+                    ) : filteredKbArticles.length === 0 ? (
+                      <p className="text-xs text-zinc-400 col-span-full py-4 text-center">
+                        {kbQuery ? 'No matching articles found.' : 'No public Knowledge Base articles published yet.'}
+                      </p>
+                    ) : (
+                      filteredKbArticles.map((art: any) => (
+                        <div key={art.id} className="p-3 bg-zinc-950 border border-zinc-800/80 rounded-xl text-xs space-y-1">
+                          {art.category && (
+                            <span className="text-[9px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded uppercase">{art.category}</span>
+                          )}
+                          <p className="font-bold text-white">{art.title}</p>
+                          {art.summary && <p className="text-[11px] text-zinc-400 line-clamp-2">{art.summary}</p>}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -1532,19 +1601,45 @@ export const PortalViewPage = () => {
               )}
 
               {/* FAQ ACCORDION WIDGET */}
-              {w.type === 'faq_accordion' && (
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3">
-                  <h4 className="text-sm font-bold text-white border-b border-zinc-800 pb-3 flex items-center gap-2">
-                    <HelpCircle size={16} className="text-blue-400" /> {w.title || 'Frequently Asked Questions'}
-                  </h4>
-                  <div className="space-y-2 text-xs">
-                    <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between font-bold text-white cursor-pointer">
-                      <span>How do I lodge a new bond request?</span>
-                      <ChevronDown size={14} className="text-blue-400" />
+              {w.type === 'faq_accordion' && (() => {
+                const faqItems: Array<{ q: string; a: string }> =
+                  Array.isArray((w as any).items) && (w as any).items.length > 0
+                    ? (w as any).items
+                    : [
+                        { q: 'How do I submit a request?', a: 'Use the intake form on this portal to submit your details and receive a tracking reference immediately.' },
+                        { q: 'How can I check the status of my submission?', a: 'Enter your reference code in the Status Tracker widget or message our support assistant.' },
+                      ];
+                return (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3">
+                    <h4 className="text-sm font-bold text-white border-b border-zinc-800 pb-3 flex items-center gap-2">
+                      <HelpCircle size={16} className="text-blue-400" /> {w.title || 'Frequently Asked Questions'}
+                    </h4>
+                    <div className="space-y-2 text-xs">
+                      {faqItems.map((item, idx) => {
+                        const key = `${w.id}-${idx}`;
+                        const isOpenFaq = Boolean(openFaqKeys[key]);
+                        return (
+                          <div key={key} className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => setOpenFaqKeys(prev => ({ ...prev, [key]: !prev[key] }))}
+                              className="w-full p-3 flex items-center justify-between font-bold text-white text-left cursor-pointer hover:bg-zinc-900/60 transition-colors"
+                            >
+                              <span>{item.q}</span>
+                              <ChevronDown size={14} className={`text-blue-400 transition-transform ${isOpenFaq ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isOpenFaq && (
+                              <div className="px-3 pb-3 pt-1 text-zinc-400 border-t border-zinc-800/80 leading-relaxed">
+                                {item.a}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* FEATURE GRID WIDGET */}
               {w.type === 'feature_grid' && (
@@ -1562,15 +1657,35 @@ export const PortalViewPage = () => {
               )}
 
               {/* TABBED CONTENT WIDGET */}
-              {w.type === 'tabbed_content' && (
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
-                  <div className="flex gap-2 border-b border-zinc-800 pb-2 text-xs font-bold">
-                    <span className="px-3 py-1 bg-indigo-600 text-white rounded-lg">Overview</span>
-                    <span className="px-3 py-1 text-zinc-400">Specifications</span>
+              {w.type === 'tabbed_content' && (() => {
+                const tabsList: Array<{ label: string; content: string }> =
+                  Array.isArray((w as any).tabs) && (w as any).tabs.length > 0
+                    ? (w as any).tabs
+                    : [
+                        { label: 'Overview', content: w.subtitle || 'Explore key information and resources for this portal.' },
+                        { label: 'Details', content: 'Additional service details, eligibility criteria, and processing timelines.' },
+                      ];
+                const activeIdx = activeContentTabs[w.id] ?? 0;
+                return (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
+                    <div className="flex gap-2 border-b border-zinc-800 pb-2 text-xs font-bold">
+                      {tabsList.map((tab, tIdx) => (
+                        <button
+                          key={tIdx}
+                          type="button"
+                          onClick={() => setActiveContentTabs(prev => ({ ...prev, [w.id]: tIdx }))}
+                          className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
+                            activeIdx === tIdx ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-zinc-300 leading-relaxed">{tabsList[activeIdx]?.content}</p>
                   </div>
-                  <p className="text-xs text-zinc-400">Interactive tabbed panel content area.</p>
-                </div>
-              )}
+                );
+              })()}
 
               {/* PRICING TABLE WIDGET */}
               {w.type === 'pricing_table' && (
@@ -1600,13 +1715,26 @@ export const PortalViewPage = () => {
 
               {/* CTA STRIP WIDGET */}
               {w.type === 'cta_strip' && (
-                <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between shadow-xl">
+                <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between gap-4 shadow-xl">
                   <div>
-                    <h4 className="text-sm font-bold">{w.title || 'Ready to scale your enterprise portal?'}</h4>
-                    <p className="text-xs opacity-80">Get started today in under 2 minutes.</p>
+                    <h4 className="text-sm font-bold">{w.title || 'Get Started'}</h4>
+                    <p className="text-xs opacity-80">{w.subtitle || 'Submit a request or contact our team.'}</p>
                   </div>
-                  <button className="px-4 py-2 bg-white text-indigo-600 rounded-xl text-xs font-bold cursor-pointer">
-                    Launch Now
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = w.actionTarget;
+                      if (!target) return;
+                      if (target.startsWith('http://') || target.startsWith('https://')) {
+                        window.open(target, '_blank', 'noopener,noreferrer');
+                      } else {
+                        const targetPage = pages.find(p => p.slug === target || p.id === target);
+                        if (targetPage) setActivePageId(targetPage.id);
+                      }
+                    }}
+                    className="px-4 py-2 bg-white text-indigo-600 hover:bg-zinc-100 rounded-xl text-xs font-bold cursor-pointer shrink-0 transition-colors"
+                  >
+                    {w.buttonLabel || 'Get Started'}
                   </button>
                 </div>
               )}
@@ -1615,11 +1743,20 @@ export const PortalViewPage = () => {
               {w.type === 'embed_iframe' && (
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3">
                   <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Globe size={16} className="text-rose-400" /> {w.title || 'Embedded Web Content Frame'}
+                    <Globe size={16} className="text-rose-400" /> {w.title || 'Embedded Content'}
                   </h4>
-                  <div className="h-32 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-center text-xs text-zinc-500 font-mono">
-                    [Iframe Media / Web Container]
-                  </div>
+                  {w.actionTarget && /^https:\/\//i.test(w.actionTarget) ? (
+                    <iframe
+                      src={w.actionTarget}
+                      title={w.title || 'Embedded Content'}
+                      className="w-full h-72 rounded-xl border border-zinc-800 bg-white"
+                      sandbox="allow-scripts allow-same-origin allow-forms"
+                    />
+                  ) : (
+                    <div className="h-32 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-center text-xs text-zinc-500">
+                      Configure an HTTPS URL in Sites Studio to display embedded content.
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1670,37 +1807,78 @@ export const PortalViewPage = () => {
                 </div>
               )}
               {/* MULTI-SLIDE BANNER CAROUSEL WIDGET */}
-              {w.type === 'slider_carousel' && (
-                <div className="bg-zinc-900 border border-rose-500/20 rounded-2xl p-8 relative overflow-hidden space-y-4 bg-gradient-to-br from-rose-950/20 to-zinc-950">
-                  <div className="flex items-center justify-between">
-                    <span className="px-2.5 py-0.5 bg-rose-500/20 text-rose-300 rounded text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
-                      <Images size={12} /> Slide 1 of {(w.slides?.length || 2)}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button className="p-1 bg-zinc-900 border border-zinc-800 rounded-lg text-white opacity-70 hover:opacity-100 cursor-pointer">
-                        <ChevronLeft size={14} />
-                      </button>
-                      <button className="p-1 bg-zinc-900 border border-zinc-800 rounded-lg text-white opacity-70 hover:opacity-100 cursor-pointer">
-                        <ChevronRight size={14} />
-                      </button>
+              {w.type === 'slider_carousel' && (() => {
+                const slides = Array.isArray(w.slides) && w.slides.length > 0
+                  ? w.slides
+                  : [
+                      { id: 's1', title: w.title || 'Featured Highlight', subtitle: w.subtitle || 'Explore services and updates.', buttonLabel: 'Learn More' },
+                      { id: 's2', title: 'Self-Service Portal', subtitle: 'Track requests and get instant answers.', buttonLabel: 'Get Started' },
+                    ];
+                const currentIdx = (activeSlideIndex[w.id] ?? 0) % slides.length;
+                const activeSlide = slides[currentIdx];
+                return (
+                  <div className="bg-zinc-900 border border-rose-500/20 rounded-2xl p-8 relative overflow-hidden space-y-4 bg-gradient-to-br from-rose-950/20 to-zinc-950">
+                    <div className="flex items-center justify-between">
+                      <span className="px-2.5 py-0.5 bg-rose-500/20 text-rose-300 rounded text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
+                        <Images size={12} /> Slide {currentIdx + 1} of {slides.length}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setActiveSlideIndex(prev => ({ ...prev, [w.id]: (currentIdx - 1 + slides.length) % slides.length }))}
+                          className="p-1 bg-zinc-900 border border-zinc-800 rounded-lg text-white opacity-70 hover:opacity-100 cursor-pointer"
+                          aria-label="Previous slide"
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSlideIndex(prev => ({ ...prev, [w.id]: (currentIdx + 1) % slides.length }))}
+                          className="p-1 bg-zinc-900 border border-zinc-800 rounded-lg text-white opacity-70 hover:opacity-100 cursor-pointer"
+                          aria-label="Next slide"
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <h3 className="text-2xl font-extrabold text-white">{activeSlide?.title || w.title}</h3>
+                      <p className="text-xs text-zinc-300 max-w-lg leading-relaxed">{activeSlide?.subtitle || w.subtitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2 pt-2">
+                      {activeSlide?.buttonLabel && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = activeSlide.actionTarget;
+                            if (!target) return;
+                            if (target.startsWith('http://') || target.startsWith('https://')) {
+                              window.open(target, '_blank', 'noopener,noreferrer');
+                            } else {
+                              const p = pages.find(pg => pg.slug === target || pg.id === target);
+                              if (p) setActivePageId(p.id);
+                            }
+                          }}
+                          className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 cursor-pointer"
+                        >
+                          {activeSlide.buttonLabel}
+                        </button>
+                      )}
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        {slides.map((_, sIdx) => (
+                          <button
+                            key={sIdx}
+                            type="button"
+                            onClick={() => setActiveSlideIndex(prev => ({ ...prev, [w.id]: sIdx }))}
+                            aria-label={`Go to slide ${sIdx + 1}`}
+                            className={`h-2 rounded-full transition-all cursor-pointer ${sIdx === currentIdx ? 'w-6 bg-rose-500' : 'w-2 bg-zinc-700 hover:bg-zinc-500'}`}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-2xl font-extrabold text-white">{w.slides?.[0]?.title || w.title || 'Multi-Slide Banner Carousel'}</h3>
-                    <p className="text-xs text-zinc-300 max-w-lg leading-relaxed">{w.slides?.[0]?.subtitle || w.subtitle || 'Interactive multi-slide presentation widget with auto-play & touch swipe support.'}</p>
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    <button className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 cursor-pointer">
-                      {w.slides?.[0]?.buttonLabel || 'Explore Features'}
-                    </button>
-                    <div className="flex items-center gap-1.5 ml-auto">
-                      {(w.slides || [1, 2, 3]).map((_, sIdx) => (
-                        <span key={sIdx} className={`h-2 rounded-full transition-all ${sIdx === 0 ? 'w-6 bg-rose-500' : 'w-2 bg-zinc-800'}`} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* CMS COLLECTION REPEATER WITH SUBMODULE & CONTEXT BINDING */}
               {w.type === 'cms_collection_list' && (

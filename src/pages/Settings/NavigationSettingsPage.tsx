@@ -1,24 +1,24 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   useNavigate,
   useSearchParams,
-  useLocation } from 'react-router-dom';
+  useLocation,
+} from 'react-router-dom';
 import { BuilderSaveButton } from '../../components/Builders/Common/BuilderSaveButton';
 import {
   StudioLifecycleToolbar,
   StudioVersionBadge,
 } from '../../components/Builders/Common/StudioLifecycleControls';
+import { StudioAccessGuard } from '../../components/Builders/Common/StudioAccessGuard';
+import { StudioAICopilotDrawer } from '../../components/Builders/Common/StudioAICopilotDrawer';
 import { useStudioLifecycle } from '../../hooks/useStudioLifecycle';
-import { 
-  Save,
+import {
   Plus,
   ListPlus,
-  RefreshCw,
   Layout,
   Layers,
   Cpu,
   Trash2,
-  ArrowLeft,
   Compass,
   Sliders,
   Shield,
@@ -27,13 +27,30 @@ import {
   EyeOff,
   LayoutGrid,
   Search,
-  ExternalLink,
   Globe,
   PanelLeft,
   PanelLeftClose,
   PanelTop,
   BarChart3,
   X,
+  Undo2,
+  Redo2,
+  Sparkles,
+  PanelRight,
+  AlertTriangle,
+  CheckCircle2,
+  FolderPlus,
+  Copy,
+  Download,
+  Upload,
+  RotateCcw,
+  FileText,
+  ListChecks,
+  Pencil,
+  Play,
+  ZoomIn,
+  ZoomOut,
+  Lock,
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { toast } from 'sonner';
@@ -42,6 +59,14 @@ import { AuroraModal } from '../../components/UI/AuroraModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { NavigationArchitect } from '../../components/Settings/NavigationArchitect';
+import {
+  MenuIconPicker,
+  MenuHealthModal,
+  MenuHealthIssueItem,
+  MenuPreviewAsModal,
+  MenuAnalyticsModal,
+  MenuAnalyticsData,
+} from '../../components/Settings/MenuStudioModals';
 import { systemDefaultMenuConfig } from '../../config/menuDefaults';
 import { cn, slugify } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
@@ -51,78 +76,122 @@ import { BuilderLoader } from '../../components/Builders/Common/BuilderLoader';
 import { BuilderOverlayShell, useBuilderExit } from '../../components/Builders/Common/BuilderOverlayShell';
 import { QueueBuilder } from '../../components/Builders/QueueBuilder/QueueBuilder';
 import { QueueEntity } from '../../types/platform';
-import { MenuItem, MenuSection } from '../../types/menu';
+import { AdvancedMenuConfig, MenuItem, MenuSection } from '../../types/menu';
 import { SiteService, Site } from '../../services/siteService';
 import { fetchSavedSearches } from '../../services/searchService';
 import { SavedSearchEntity } from '../../types/searchBuilder';
 import { UnsavedChangesModal } from '../../components/Common/UnsavedChangesModal';
-
-// Types
-type LayoutStyle = 'sidebar' | 'slim' | 'top';
-
-interface AdvancedMenuConfig {
-  default: { sections: MenuSection[] };
-  roles: Record<string, { sections: MenuSection[] }>;
-  teams: Record<string, { sections: MenuSection[] }>;
-  positions: Record<string, { sections: MenuSection[] }>;
-  users: Record<string, { sections: MenuSection[] }>;
-}
-
-const COMMON_ICONS = [
-  'LayoutDashboard', 'Users', 'ClipboardList', 'FileText', 'Inbox', 'BookOpen', 
-  'BarChart', 'Settings', 'Database', 'Lock', 'Shield', 'Globe', 'Layers', 
-  'MessageSquare', 'Calendar', 'Folder', 'Zap', 'Terminal', 'Heart', 'HelpCircle'
-];
-
 import { AURORA_APPS, AppItem as CatalogAppItem } from '../../config/appsCatalog';
 import { PageLoader } from '../../components/UI/PageLoader';
+
+type LayoutStyle = 'sidebar' | 'slim' | 'top';
+
+interface PermissionGroupOption {
+  id: string;
+  name: string;
+}
 
 export const NavigationSettingsPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const returnUrl = (location.state as any)?.returnUrl || searchParams.get('returnUrl');
-  const { tenant, menuConfig, updateMenuConfig, updateTenant, refetchContext, modules, members, teams, isBuilderFullscreen, setIsBuilderFullscreen } = usePlatform();
+  const { tenant, refetchContext, modules, members, teams, setIsBuilderFullscreen } = usePlatform();
   const { session } = useAuth();
 
   useEffect(() => {
     setIsBuilderFullscreen(true);
-    return () => {
-      setIsBuilderFullscreen(false);
-    };
+    return () => setIsBuilderFullscreen(false);
   }, [setIsBuilderFullscreen]);
+
+  const authHeaders = useMemo(() => {
+    const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+    return {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(tenant?.id ? { 'x-tenant-id': tenant.id } : {}),
+    };
+  }, [session?.access_token, tenant?.id]);
+
+  // Core Studio State
   const [layoutStyle, setLayoutStyle] = useState<LayoutStyle>('sidebar');
   const [showBreadcrumbs, setShowBreadcrumbs] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [positions, setPositions] = useState<any[]>([]);
+  const [permissionGroups, setPermissionGroups] = useState<PermissionGroupOption[]>([]);
+  const [impactCounts, setImpactCounts] = useState<Record<string, number>>({});
   const [navigationName, setNavigationName] = useState('');
 
-  // Selection state for Right Properties Panel
+  // Module Studio Exemplar Chrome State
+  const [canvasMode, setCanvasMode] = useState<'edit' | 'preview'>('edit');
+  const [canvasSearch, setCanvasSearch] = useState('');
+  const [toolboxSearch, setToolboxSearch] = useState('');
+  const [zoom, setZoom] = useState<75 | 100 | 125>(100);
+  const [showPropertiesPanel, setShowPropertiesPanel] = useState(true);
+  const [isAIOpen, setIsAIOpen] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showHealthModal, setShowHealthModal] = useState(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+  const [analyticsData, setAnalyticsData] = useState<MenuAnalyticsData | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+  const [showRevertConfirm, setShowRevertConfirm] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const fileImportRef = useRef<HTMLInputElement | null>(null);
+
+  // Health Audit State
+  const [healthIssues, setHealthIssues] = useState<MenuHealthIssueItem[]>([]);
+  const [healthTotalItems, setHealthTotalItems] = useState(0);
+  const [loadingHealth, setLoadingHealth] = useState(false);
+
+  // Selection state
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedSectionId, setSelectedSectionId] = useState<string>('');
 
-  // Target scope: default, role, team, position, user
+  // Target scope
   const initialScopeType = (searchParams.get('scopeType') as any) || 'default';
   const initialScopeId = searchParams.get('scopeId') || '';
-  const [activeScope, setActiveScope] = useState<{ type: 'default' | 'role' | 'team' | 'position' | 'user'; id: string }>({ 
-    type: initialScopeType, 
-    id: initialScopeId 
-  });
+  const [activeScope, setActiveScope] = useState<{
+    type: 'default' | 'app' | 'role' | 'team' | 'position' | 'user';
+    id: string;
+  }>({ type: initialScopeType, id: initialScopeId });
 
-  // Advanced Menu Config State
+  // Menu Config State + Undo/Redo History
   const [menuConfigState, setMenuConfigState] = useState<AdvancedMenuConfig>({
     default: { sections: [] },
     roles: {},
     teams: {},
     positions: {},
-    users: {}
+    users: {},
+    apps: {},
   });
+  const [undoStack, setUndoStack] = useState<AdvancedMenuConfig[]>([]);
+  const [redoStack, setRedoStack] = useState<AdvancedMenuConfig[]>([]);
+
   const [isDirty, setIsDirty] = useState(false);
   const [isTitleEdited, setIsTitleEdited] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
 
-  // Track navigation modifications via baseline snapshot (excludes activeScope & async hydration)
+  // Mutual exclusion for Properties vs AI Copilot on < 1680px viewports (Module Studio pattern)
+  const toggleAIPanel = () => {
+    setIsAIOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 1680) {
+        setShowPropertiesPanel(false);
+      }
+      return next;
+    });
+  };
+  const togglePropertiesPanel = () => {
+    setShowPropertiesPanel((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 1680) {
+        setIsAIOpen(false);
+      }
+      return next;
+    });
+  };
+
+  // Dirty tracking via baseline snapshot
   const serializedNavState = useMemo(
     () => JSON.stringify({ menuConfigState, layoutStyle, showBreadcrumbs }),
     [menuConfigState, layoutStyle, showBreadcrumbs]
@@ -141,224 +210,267 @@ export const NavigationSettingsPage = () => {
     setIsDirty(isTitleEdited || serializedNavState !== baselineNavSnapshotRef.current);
   }, [serializedNavState, isTitleEdited, loading]);
 
-  // Synchronize navigation title based on active scope
+  const resolveScopeDisplayName = useCallback(
+    (type: string, id: string) => {
+      if (type === 'default') return 'Default Workspace';
+      if (type === 'role') {
+        const pg = permissionGroups.find((g) => g.id === id || g.name.toLowerCase() === id.toLowerCase());
+        return pg ? pg.name : id;
+      }
+      if (type === 'team') return teams.find((t) => t.id === id)?.name || id;
+      if (type === 'position') return positions.find((p) => p.id === id)?.title || id;
+      if (type === 'user') return members.find((m) => m.id === id)?.name || id;
+      if (type === 'app') return menuConfigState.apps?.[id]?.name || id;
+      return id;
+    },
+    [permissionGroups, teams, positions, members, menuConfigState.apps]
+  );
+
+  // Sync navigation name when scope changes
   useEffect(() => {
     const { type, id } = activeScope;
+    const label = resolveScopeDisplayName(type, id);
     if (type === 'default') {
-      setNavigationName((menuConfigState.default as any)?.title || 'Workspace Navigation');
+      setNavigationName(menuConfigState.default?.title || 'Default Workspace Menu');
+    } else if (type === 'app') {
+      setNavigationName(menuConfigState.apps?.[id]?.name || (menuConfigState.apps?.[id] as any)?.title || label);
     } else if (type === 'role') {
-      setNavigationName((menuConfigState.roles?.[id] as any)?.title || `${id} Role Navigation`);
+      setNavigationName(menuConfigState.roles?.[id]?.title || `${label} Menu`);
     } else if (type === 'team') {
-      const t = teams.find(team => team.id === id);
-      const teamName = t ? t.name : id;
-      setNavigationName((menuConfigState.teams?.[id] as any)?.title || `${teamName} Team Navigation`);
+      setNavigationName(menuConfigState.teams?.[id]?.title || `${label} Menu`);
     } else if (type === 'position') {
-      const p = positions.find(pos => pos.id === id);
-      const posTitle = p ? p.title : id;
-      setNavigationName((menuConfigState.positions?.[id] as any)?.title || `${posTitle} Position Navigation`);
+      setNavigationName(menuConfigState.positions?.[id]?.title || `${label} Menu`);
     } else if (type === 'user') {
-      const m = members.find(mem => mem.id === id);
-      const userName = m ? m.name : id;
-      setNavigationName((menuConfigState.users?.[id] as any)?.title || `${userName} Navigation`);
+      setNavigationName(menuConfigState.users?.[id]?.title || `${label} Menu`);
     }
-  }, [activeScope, menuConfigState, teams, positions, members]);
+  }, [activeScope, menuConfigState, resolveScopeDisplayName]);
 
-  const [activeAddTool, setActiveAddTool] = useState<'link' | 'subtitle' | 'queue' | 'page' | 'system' | 'custom' | 'app' | 'site' | 'search' | 'report' | null>(null);
+  // Add-tool modals & supporting asset libraries
+  const [activeAddTool, setActiveAddTool] = useState<
+    'link' | 'subtitle' | 'queue' | 'page' | 'system' | 'custom' | 'app' | 'site' | 'search' | 'report' | 'form' | 'list' | null
+  >(null);
   const [appSearchQuery, setAppSearchQuery] = useState('');
   const [appCategoryFilter, setAppCategoryFilter] = useState<string>('All');
   const [siteSearchQuery, setSiteSearchQuery] = useState('');
   const [searchFilterQuery, setSearchFilterQuery] = useState('');
   const [reportFilterQuery, setReportFilterQuery] = useState('');
+  const [formFilterQuery, setFormFilterQuery] = useState('');
+  const [listFilterQuery, setListFilterQuery] = useState('');
 
-  // Reports state for Navigation
   const [reportsList, setReportsList] = useState<any[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
-
-  const fetchReports = async () => {
-    try {
-      setLoadingReports(true);
-      const res = await fetch(`${API_BASE_URL}/api/reports`, {
-        headers: {
-          'x-tenant-id': tenant?.id || 't1',
-          ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setReportsList(Array.isArray(data) ? data : []);
-      }
-    } catch (e) {
-      console.error('Failed to fetch reports for navigation', e);
-    } finally {
-      setLoadingReports(false);
-    }
-  };
-
-  // Saved Searches state
+  const [formsList, setFormsList] = useState<any[]>([]);
+  const [loadingForms, setLoadingForms] = useState(false);
+  const [globalLists, setGlobalLists] = useState<any[]>([]);
+  const [loadingLists, setLoadingLists] = useState(false);
   const [savedSearches, setSavedSearches] = useState<SavedSearchEntity[]>([]);
   const [loadingSearches, setLoadingSearches] = useState(false);
-
-  const fetchSearches = async () => {
-    try {
-      setLoadingSearches(true);
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const data = await fetchSavedSearches(tenant?.id || 't1', token);
-      setSavedSearches(data || []);
-    } catch (err) {
-      console.error('Failed to fetch saved searches for navigation', err);
-    } finally {
-      setLoadingSearches(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeAddTool === 'search') {
-      fetchSearches();
-    }
-  }, [activeAddTool, tenant?.id]);
-
-  const filteredSavedSearches = useMemo(() => {
-    if (!searchFilterQuery.trim()) return savedSearches;
-    const q = searchFilterQuery.toLowerCase();
-    return savedSearches.filter(s => 
-      s.name.toLowerCase().includes(q) || 
-      (s.description || '').toLowerCase().includes(q) ||
-      (s.category || '').toLowerCase().includes(q)
-    );
-  }, [savedSearches, searchFilterQuery]);
-
-  const filteredReports = useMemo(() => {
-    if (!reportFilterQuery.trim()) return reportsList;
-    const q = reportFilterQuery.toLowerCase();
-    return reportsList.filter(r => 
-      r.name?.toLowerCase().includes(q) || 
-      (r.description || '').toLowerCase().includes(q)
-    );
-  }, [reportsList, reportFilterQuery]);
-
-  // Sites state
   const [sites, setSites] = useState<Site[]>([]);
   const [loadingSites, setLoadingSites] = useState(false);
-
-  const fetchSites = async () => {
-    try {
-      setLoadingSites(true);
-      const data = await SiteService.getSites();
-      setSites(data || []);
-    } catch (err) {
-      console.error('Failed to fetch sites', err);
-    } finally {
-      setLoadingSites(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchSites();
-  }, [tenant?.id]);
-
-  const filteredSites = useMemo(() => {
-    if (!siteSearchQuery.trim()) return sites;
-    const q = siteSearchQuery.toLowerCase();
-    return sites.filter(s => 
-      s.name?.toLowerCase().includes(q) ||
-      s.description?.toLowerCase().includes(q) ||
-      s.domain?.toLowerCase().includes(q) ||
-      s.category?.toLowerCase().includes(q)
-    );
-  }, [sites, siteSearchQuery]);
+  const [libraryQueues, setLibraryQueues] = useState<QueueEntity[]>([]);
 
   // Custom link form state
   const [customLabel, setCustomLabel] = useState('');
   const [customPath, setCustomPath] = useState('');
   const [customIcon, setCustomIcon] = useState('Link2');
-  const [customIconInput, setCustomIconInput] = useState('');
+  const [customOpenInNewTab, setCustomOpenInNewTab] = useState(false);
 
-  // Queue library state
-  const [libraryQueues, setLibraryQueues] = useState<QueueEntity[]>([]);
+  // Queue Studio modal state
   const [selectedLibraryQueueId, setSelectedLibraryQueueId] = useState<string>('');
   const [isQueueStudioOpen, setIsQueueStudioOpen] = useState(false);
   const [editingQueueForStudio, setEditingQueueForStudio] = useState<QueueEntity | null>(null);
 
-  const fetchLibraryQueues = async () => {
+  const fetchAnalytics = useCallback(async () => {
     if (!tenant?.id) return;
+    setLoadingAnalytics(true);
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const res = await fetch(`${API_BASE_URL}/api/queues`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        }
-      });
+      const res = await fetch(`${API_BASE_URL}/api/menus/analytics`, { headers: authHeaders });
       if (res.ok) {
         const data = await res.json();
-        setLibraryQueues((data || []).filter((q: any) => q.id !== 'queue_support_priority' && q.id !== 'queue_global_triage'));
+        setAnalyticsData(data);
       }
-    } catch (err) {
-      console.error('Failed to fetch library queues', err);
+    } catch {
+      // non-fatal
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  }, [tenant?.id, authHeaders]);
+
+  const fetchHealth = useCallback(async () => {
+    if (!tenant?.id) return;
+    setLoadingHealth(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/menus/health`, { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setHealthIssues(Array.isArray(data.issues) ? data.issues : []);
+        setHealthTotalItems(data.totalItems || 0);
+      }
+    } catch {
+      // non-fatal
+    } finally {
+      setLoadingHealth(false);
+    }
+  }, [tenant?.id, authHeaders]);
+
+  const fetchReports = async () => {
+    if (!tenant?.id) return;
+    setLoadingReports(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/reports`, { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setReportsList(Array.isArray(data) ? data : []);
+      }
+    } finally {
+      setLoadingReports(false);
     }
   };
 
-  useEffect(() => {
-    fetchLibraryQueues();
-  }, [tenant?.id, session?.access_token]);
+  const fetchForms = async () => {
+    if (!tenant?.id) return;
+    setLoadingForms(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/forms`, { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setFormsList(Array.isArray(data) ? data : Array.isArray(data?.forms) ? data.forms : []);
+      }
+    } finally {
+      setLoadingForms(false);
+    }
+  };
 
-  // Fetch Positions on Mount
+  const fetchGlobalLists = async () => {
+    if (!tenant?.id) return;
+    setLoadingLists(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/global-lists`, { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setGlobalLists(Array.isArray(data) ? data : Array.isArray(data?.lists) ? data.lists : []);
+      }
+    } finally {
+      setLoadingLists(false);
+    }
+  };
+
+  const fetchSearches = async () => {
+    if (!tenant?.id) return;
+    setLoadingSearches(true);
+    try {
+      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+      const data = await fetchSavedSearches(tenant.id, token);
+      setSavedSearches(data || []);
+    } finally {
+      setLoadingSearches(false);
+    }
+  };
+
+  const fetchLibraryQueues = async () => {
+    if (!tenant?.id) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/queues`, { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setLibraryQueues(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // non-fatal
+    }
+  };
+
+  // Initial hydration from authoritative /api/menus, /api/positions, /api/permissions/groups
   useEffect(() => {
-    const fetchPositions = async () => {
-      if (!tenant?.id) return;
+    if (!tenant?.id) return;
+    let cancelled = false;
+    const hydrate = async () => {
+      pendingNavBaselineRef.current = true;
       try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-        const res = await fetch(`${API_BASE_URL}/api/positions`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'x-tenant-id': tenant.id
-          }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setPositions(data);
+        const [menusRes, posRes, permRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/menus`, { headers: authHeaders }).catch((): Response | null => null),
+          fetch(`${API_BASE_URL}/api/positions`, { headers: authHeaders }).catch((): Response | null => null),
+          fetch(`${API_BASE_URL}/api/permissions/groups`, { headers: authHeaders }).catch((): Response | null => null),
+        ]);
+
+        if (cancelled) return;
+
+        if (menusRes?.ok) {
+          const data = await menusRes.json();
+          const advanced: AdvancedMenuConfig = {
+            default: data.default?.sections?.length ? data.default : JSON.parse(JSON.stringify(systemDefaultMenuConfig)),
+            roles: data.roles || {},
+            teams: data.teams || {},
+            positions: data.positions || {},
+            users: data.users || {},
+            apps: data.apps || {},
+            solutionMenus: data.solutionMenus || [],
+          };
+          setMenuConfigState(advanced);
+          if (data.layoutStyle) setLayoutStyle(data.layoutStyle as LayoutStyle);
+          setShowBreadcrumbs(data.showBreadcrumbs !== false);
+          if (data.impactCounts) setImpactCounts(data.impactCounts);
+        } else {
+          const tConfig = (tenant.menuConfig as any) || {};
+          const advanced: AdvancedMenuConfig = {
+            default: tConfig?.default?.sections?.length
+              ? tConfig.default
+              : tConfig?.sections?.length
+                ? { sections: tConfig.sections }
+                : JSON.parse(JSON.stringify(systemDefaultMenuConfig)),
+            roles: tConfig?.roles || {},
+            teams: tConfig?.teams || {},
+            positions: tConfig?.positions || {},
+            users: tConfig?.users || {},
+            apps: tConfig?.apps || {},
+            solutionMenus: tConfig?.solutionMenus || [],
+          };
+          setMenuConfigState(advanced);
+          if (tenant?.branding?.layout_style) setLayoutStyle(tenant.branding.layout_style as LayoutStyle);
+          setShowBreadcrumbs(tenant?.branding?.show_breadcrumbs !== false);
         }
-      } catch (err) {
-        console.error('Failed to fetch positions:', err);
+
+        if (posRes?.ok) {
+          const p = await posRes.json();
+          setPositions(Array.isArray(p) ? p : []);
+        }
+        if (permRes?.ok) {
+          const g = await permRes.json();
+          const list = Array.isArray(g) ? g : Array.isArray(g?.groups) ? g.groups : [];
+          setPermissionGroups(list.map((it: any) => ({ id: it.id, name: it.name })));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchPositions();
-  }, [tenant, session]);
+    hydrate();
+    fetchLibraryQueues();
+    fetchHealth();
+    SiteService.getSites()
+      .then((d) => setSites(d || []))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant?.id, session?.access_token]);
 
-  // Initialize from tenant branding and tenant.menuConfig
   useEffect(() => {
-    if (tenant) {
-      pendingNavBaselineRef.current = true;
-      const tConfig = tenant.menuConfig as any;
-      const advanced: AdvancedMenuConfig = {
-        default: tConfig?.default || (tConfig?.sections ? tConfig : { sections: [] }),
-        roles: tConfig?.roles || {},
-        teams: tConfig?.teams || {},
-        positions: tConfig?.positions || {},
-        users: tConfig?.users || {}
-      };
-
-      if (!advanced.default.sections || advanced.default.sections.length === 0) {
-        advanced.default = JSON.parse(JSON.stringify(systemDefaultMenuConfig));
-      }
-
-      setMenuConfigState(advanced);
-
-      if (tenant?.branding) {
-        if (tenant.branding.layout_style) {
-          setLayoutStyle(tenant.branding.layout_style as LayoutStyle);
-        }
-        setShowBreadcrumbs(tenant.branding.show_breadcrumbs !== false);
-      }
-
-      setLoading(false);
+    if (activeAddTool === 'search' && savedSearches.length === 0) fetchSearches();
+    if (activeAddTool === 'report' && reportsList.length === 0) fetchReports();
+    if (activeAddTool === 'form' && formsList.length === 0) fetchForms();
+    if (activeAddTool === 'list' && globalLists.length === 0) fetchGlobalLists();
+    if (activeAddTool === 'site' && sites.length === 0) {
+      setLoadingSites(true);
+      SiteService.getSites()
+        .then((d) => setSites(d || []))
+        .finally(() => setLoadingSites(false));
     }
-  }, [tenant]);
+  }, [activeAddTool]);
 
-  // Set default selected section once sections load
   const activeSections = useMemo(() => {
     const { type, id } = activeScope;
     if (type === 'default') return menuConfigState.default?.sections || [];
+    if (type === 'app') return menuConfigState.apps?.[id]?.sections || menuConfigState.default?.sections || [];
     if (type === 'role') return menuConfigState.roles?.[id]?.sections || menuConfigState.default?.sections || [];
     if (type === 'team') return menuConfigState.teams?.[id]?.sections || menuConfigState.default?.sections || [];
     if (type === 'position') return menuConfigState.positions?.[id]?.sections || menuConfigState.default?.sections || [];
@@ -367,204 +479,328 @@ export const NavigationSettingsPage = () => {
   }, [menuConfigState, activeScope]);
 
   useEffect(() => {
-    if (activeSections.length > 0 && (!selectedSectionId || !activeSections.some(s => s.id === selectedSectionId))) {
+    if (activeSections.length > 0 && (!selectedSectionId || !activeSections.some((s) => s.id === selectedSectionId))) {
       setSelectedSectionId(activeSections[0].id);
     }
   }, [activeSections, selectedSectionId]);
 
-  const handleSectionsChange = (newSections: MenuSection[]) => {
-    setMenuConfigState(prev => {
-      const { type, id } = activeScope;
-      const updated = { ...prev };
-
-      if (type === 'default') {
-        updated.default = { ...updated.default, sections: newSections };
-      } else if (type === 'role') {
-        updated.roles = { ...updated.roles, [id]: { ...(updated.roles[id] || {}), sections: newSections } };
-      } else if (type === 'team') {
-        updated.teams = { ...updated.teams, [id]: { ...(updated.teams[id] || {}), sections: newSections } };
-      } else if (type === 'position') {
-        updated.positions = { ...updated.positions, [id]: { ...(updated.positions[id] || {}), sections: newSections } };
-      } else if (type === 'user') {
-        updated.users = { ...updated.users, [id]: { ...(updated.users[id] || {}), sections: newSections } };
-      }
-
-      return updated;
-    });
-  };
-
-  const handleDropToolboxItem = (sectionId: string, toolData: any) => {
-    const { toolType } = toolData;
-    let newItem: MenuItem | null = null;
-
-    if (toolType === 'link') {
-      newItem = {
-        id: `link-${Date.now()}`,
-        label: 'Custom Link',
-        iconName: 'Link2',
-        to: '/workspace/custom-link',
-        isVisible: true
-      };
-    } else if (toolType === 'subtitle') {
-      newItem = {
-        id: `sub-${Date.now()}`,
-        label: 'SECTION LABEL',
-        iconName: 'Sliders',
-        isSubtitle: true,
-        isVisible: true
-      };
-    } else if (toolType === 'page') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('page');
-      return;
-    } else if (toolType === 'system') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('system');
-      return;
-    } else if (toolType === 'custom') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('custom');
-      return;
-    } else if (toolType === 'app') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('app');
-      return;
-    } else if (toolType === 'queue') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('queue');
-      return;
-    } else if (toolType === 'site') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('site');
-      return;
-    } else if (toolType === 'search') {
-      if (toolData.search) {
-        const search = toolData.search;
-        newItem = {
-          id: `search:${search.id}-${Date.now()}`,
-          label: search.name,
-          iconName: search.iconName || 'Search',
-          description: search.description,
-          to: `/workspace/searches/${search.id}`,
-          isVisible: true
-        };
-      } else {
-        setSelectedSectionId(sectionId);
-        setActiveAddTool('search');
-        return;
-      }
-    } else if (toolType === 'report') {
-      setSelectedSectionId(sectionId);
-      setActiveAddTool('report');
-      if (reportsList.length === 0) fetchReports();
-      return;
-    }
-
-    if (newItem) {
-      const updated = activeSections.map(sec => {
-        if (sec.id === sectionId) {
-          return { ...sec, items: [...sec.items, newItem!] };
+  const handleSectionsChange = useCallback(
+    (newSections: MenuSection[]) => {
+      setMenuConfigState((prev) => {
+        setUndoStack((u) => [...u.slice(-24), JSON.parse(JSON.stringify(prev))]);
+        setRedoStack([]);
+        const { type, id } = activeScope;
+        const updated = { ...prev };
+        if (type === 'default') {
+          updated.default = { ...updated.default, sections: newSections };
+        } else if (type === 'app') {
+          updated.apps = {
+            ...(updated.apps || {}),
+            [id]: { ...(updated.apps?.[id] || { id, name: navigationName || id }), sections: newSections },
+          };
+        } else if (type === 'role') {
+          updated.roles = { ...updated.roles, [id]: { ...(updated.roles[id] || {}), sections: newSections } };
+        } else if (type === 'team') {
+          updated.teams = { ...updated.teams, [id]: { ...(updated.teams[id] || {}), sections: newSections } };
+        } else if (type === 'position') {
+          updated.positions = { ...updated.positions, [id]: { ...(updated.positions[id] || {}), sections: newSections } };
+        } else if (type === 'user') {
+          updated.users = { ...updated.users, [id]: { ...(updated.users[id] || {}), sections: newSections } };
         }
-        return sec;
+        return updated;
       });
-      handleSectionsChange(updated);
-      setSelectedItemId(newItem.id);
-      toast.success(`Added "${newItem.label}" to section`);
+    },
+    [activeScope]
+  );
+
+  const handleUndo = useCallback(() => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r, JSON.parse(JSON.stringify(menuConfigState))]);
+    setUndoStack((u) => u.slice(0, -1));
+    setMenuConfigState(prev);
+  }, [undoStack, menuConfigState]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u, JSON.parse(JSON.stringify(menuConfigState))]);
+    setRedoStack((r) => r.slice(0, -1));
+    setMenuConfigState(next);
+  }, [redoStack, menuConfigState]);
+
+  const isOverrideActive = activeScope.type !== 'default';
+
+  const handleSave = useCallback(async () => {
+    if (!tenant?.id) {
+      toast.error('No active workspace found.');
+      return;
     }
-  };
-
-  const handleResetOverride = () => {
-    const { type, id } = activeScope;
-    if (type === 'default') return;
-
-    setMenuConfigState(prev => {
-      const updated = { ...prev };
-      if (type === 'role') {
-        const { [id]: _, ...rest } = updated.roles;
-        updated.roles = rest;
-      } else if (type === 'team') {
-        const { [id]: _, ...rest } = updated.teams;
-        updated.teams = rest;
-      } else if (type === 'position') {
-        const { [id]: _, ...rest } = updated.positions;
-        updated.positions = rest;
-      } else if (type === 'user') {
-        const { [id]: _, ...rest } = updated.users;
-        updated.users = rest;
-      }
-      return updated;
-    });
-    toast.success('Override reset. Target will now inherit default navigation.');
-  };
-
-  const handleSave = async () => {
     setSaving(true);
     try {
-      const promises: Promise<any>[] = [];
-
-      const brandingLayoutChanged = tenant?.branding?.layout_style !== layoutStyle;
-      const brandingBreadcrumbsChanged = (tenant?.branding?.show_breadcrumbs !== false) !== showBreadcrumbs;
-
-      if (!isOverrideActive && (brandingLayoutChanged || brandingBreadcrumbsChanged)) {
-        promises.push(updateTenant({
-          branding: {
-            ...tenant?.branding,
-            layout_style: layoutStyle,
-            show_breadcrumbs: showBreadcrumbs
-          }
-        }));
-      }
-
-      const updatedConfig = { ...menuConfigState };
       const { type, id } = activeScope;
+      const endpoint =
+        type === 'default'
+          ? `${API_BASE_URL}/api/menus/default`
+          : `${API_BASE_URL}/api/menus/${type}/${encodeURIComponent(id)}`;
 
+      const bodyPayload: Record<string, any> = {
+        title: navigationName || resolveScopeDisplayName(type, id),
+        ...(type === 'app' ? { name: navigationName || resolveScopeDisplayName(type, id) } : {}),
+        sections: activeSections,
+      };
       if (type === 'default') {
-        updatedConfig.default = { ...updatedConfig.default, title: navigationName } as any;
-      } else if (type === 'role') {
-        updatedConfig.roles[id] = { ...(updatedConfig.roles[id] || { sections: [] }), title: navigationName } as any;
-      } else if (type === 'team') {
-        updatedConfig.teams[id] = { ...(updatedConfig.teams[id] || { sections: [] }), title: navigationName } as any;
-      } else if (type === 'position') {
-        updatedConfig.positions[id] = { ...(updatedConfig.positions[id] || { sections: [] }), title: navigationName } as any;
-      } else if (type === 'user') {
-        updatedConfig.users[id] = { ...(updatedConfig.users[id] || { sections: [] }), title: navigationName } as any;
+        bodyPayload.layoutStyle = layoutStyle;
+        bodyPayload.showBreadcrumbs = showBreadcrumbs;
       }
 
-      promises.push(updateMenuConfig(updatedConfig as any, 'tenant'));
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
 
-      await Promise.all(promises);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to save menu (${res.status})`);
+      }
+
       pendingNavBaselineRef.current = true;
       baselineNavSnapshotRef.current = serializedNavState;
       setIsTitleEdited(false);
-      await refetchContext();
       setIsDirty(false);
-      toast.success('Navigation layout saved successfully!');
-    } catch (error) {
-      toast.error('Failed to update navigation settings');
+      await Promise.all([refetchContext(), fetchHealth()]);
+      toast.success('Menu saved and published.');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to save menu');
     } finally {
       setSaving(false);
     }
+  }, [
+    tenant?.id,
+    activeScope,
+    navigationName,
+    activeSections,
+    layoutStyle,
+    showBreadcrumbs,
+    authHeaders,
+    serializedNavState,
+    refetchContext,
+    fetchHealth,
+    resolveScopeDisplayName,
+  ]);
+
+  // Global keyboard shortcuts (Ctrl/Cmd+S, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isMod = e.metaKey || e.ctrlKey;
+      if (!isMod) return;
+      if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSave();
+      } else if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if ((e.target as HTMLElement)?.tagName !== 'INPUT' && (e.target as HTMLElement)?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+        if ((e.target as HTMLElement)?.tagName !== 'INPUT' && (e.target as HTMLElement)?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSave, handleUndo, handleRedo]);
+
+  // Listen for one-click "Apply to Menu Studio" proposals from the unified AI Copilot drawer
+  useEffect(() => {
+    const onApplyMenuProposal = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail;
+      if (!detail || !Array.isArray(detail.sections)) return;
+      handleSectionsChange(detail.sections);
+      if (detail.title) {
+        setNavigationName(detail.title);
+        setIsTitleEdited(true);
+      }
+      if (detail.layoutStyle && ['sidebar', 'slim', 'top'].includes(detail.layoutStyle)) {
+        setLayoutStyle(detail.layoutStyle);
+      }
+      if (typeof detail.showBreadcrumbs === 'boolean') {
+        setShowBreadcrumbs(detail.showBreadcrumbs);
+      }
+      toast.success(`Applied AI proposal: ${detail.summary || 'Menu updated'}. Click Save to publish.`);
+    };
+    window.addEventListener('aurora:apply_menu_changes', onApplyMenuProposal);
+    return () => window.removeEventListener('aurora:apply_menu_changes', onApplyMenuProposal);
+  }, [handleSectionsChange]);
+
+  const handleConfirmRevertOverride = async () => {
+    if (!isOverrideActive || !tenant?.id) return;
+    setReverting(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/menus/${activeScope.type}/${encodeURIComponent(activeScope.id)}`,
+        { method: 'DELETE', headers: authHeaders }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to revert custom menu');
+      }
+      setMenuConfigState((prev) => {
+        const updated = { ...prev };
+        if (activeScope.type === 'role') {
+          const { [activeScope.id]: _, ...rest } = updated.roles;
+          updated.roles = rest;
+        } else if (activeScope.type === 'team') {
+          const { [activeScope.id]: _, ...rest } = updated.teams;
+          updated.teams = rest;
+        } else if (activeScope.type === 'position') {
+          const { [activeScope.id]: _, ...rest } = updated.positions;
+          updated.positions = rest;
+        } else if (activeScope.type === 'user') {
+          const { [activeScope.id]: _, ...rest } = updated.users;
+          updated.users = rest;
+        } else if (activeScope.type === 'app') {
+          const { [activeScope.id]: _, ...rest } = updated.apps || {};
+          updated.apps = rest;
+        }
+        return updated;
+      });
+      setShowRevertConfirm(false);
+      setActiveScope({ type: 'default', id: '' });
+      setSearchParams({ scopeType: 'default' });
+      await refetchContext();
+      toast.success('Reverted to Default Workspace Menu.');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to revert custom menu');
+    } finally {
+      setReverting(false);
+    }
+  };
+
+  // Export & Import JSON
+  const handleExportJson = () => {
+    const payload = {
+      title: navigationName,
+      scope: activeScope,
+      layoutStyle,
+      showBreadcrumbs,
+      sections: activeSections,
+      exportedAt: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slugify(navigationName || 'workspace-menu')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Exported menu JSON.');
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const importedSections = Array.isArray(parsed.sections)
+          ? parsed.sections
+          : Array.isArray(parsed.default?.sections)
+            ? parsed.default.sections
+            : null;
+        if (!importedSections) {
+          toast.error('Invalid menu JSON: expected a "sections" array.');
+          return;
+        }
+        handleSectionsChange(importedSections);
+        if (parsed.title) {
+          setNavigationName(parsed.title);
+          setIsTitleEdited(true);
+        }
+        toast.success(`Imported ${importedSections.length} sections. Click Save to publish.`);
+      } catch {
+        toast.error('Could not parse JSON file.');
+      } finally {
+        if (fileImportRef.current) fileImportRef.current.value = '';
+      }
+    };
+    reader.readAsText(file);
   };
 
   const addItemToActiveSection = (item: MenuItem) => {
     if (activeSections.length === 0) {
-      toast.error('Please create a section in the structure first.');
+      const newSec: MenuSection = { id: `section-${Date.now()}`, title: 'Main', items: [item] };
+      handleSectionsChange([newSec]);
+      setSelectedSectionId(newSec.id);
+      setSelectedItemId(item.id);
+      toast.success(`Added "${item.label}"`);
       return;
     }
 
-    const targetIndex = activeSections.findIndex(s => s.id === selectedSectionId) !== -1
-      ? activeSections.findIndex(s => s.id === selectedSectionId)
-      : 0;
+    const targetIndex =
+      activeSections.findIndex((s) => s.id === selectedSectionId) !== -1
+        ? activeSections.findIndex((s) => s.id === selectedSectionId)
+        : 0;
 
     const updated = [...activeSections];
     updated[targetIndex] = {
       ...updated[targetIndex],
-      items: [...(updated[targetIndex].items || []), item]
+      items: [...(updated[targetIndex].items || []), item],
     };
 
     handleSectionsChange(updated);
-    toast.success(`Added "${item.label}" to section "${updated[targetIndex].title}"`);
+    toast.success(`Added "${item.label}" to "${updated[targetIndex].title}"`);
     setSelectedItemId(item.id);
+  };
+
+  const handleAddSection = () => {
+    const newSec: MenuSection = {
+      id: `section-${Date.now()}`,
+      title: 'New Section',
+      items: [],
+    };
+    handleSectionsChange([...activeSections, newSec]);
+    setSelectedSectionId(newSec.id);
+  };
+
+  const handleDropToolboxItem = (sectionId: string, toolData: any) => {
+    const { toolType } = toolData;
+    setSelectedSectionId(sectionId);
+    if (toolType === 'link') {
+      const newItem: MenuItem = {
+        id: `link-${Date.now()}`,
+        label: 'Custom Link',
+        iconName: 'Link2',
+        to: '/workspace/custom-link',
+        isVisible: true,
+      };
+      const updated = activeSections.map((sec) =>
+        sec.id === sectionId ? { ...sec, items: [...sec.items, newItem] } : sec
+      );
+      handleSectionsChange(updated);
+      setSelectedItemId(newItem.id);
+      toast.success('Added Custom Link');
+    } else if (toolType === 'subtitle') {
+      const newItem: MenuItem = {
+        id: `sub-${Date.now()}`,
+        label: 'GROUP HEADING',
+        iconName: 'Sliders',
+        isSubtitle: true,
+        isVisible: true,
+      };
+      const updated = activeSections.map((sec) =>
+        sec.id === sectionId ? { ...sec, items: [...sec.items, newItem] } : sec
+      );
+      handleSectionsChange(updated);
+      setSelectedItemId(newItem.id);
+      toast.success('Added Group Heading');
+    } else {
+      setActiveAddTool(toolType);
+    }
   };
 
   const handleAddCustomItem = (type: 'link' | 'subtitle') => {
@@ -572,228 +808,58 @@ export const NavigationSettingsPage = () => {
       toast.error('Please enter a label.');
       return;
     }
-
-    const icon = customIconInput.trim() || customIcon;
+    if (type === 'link' && /^\s*(javascript|data|vbscript)\s*:/i.test(customPath)) {
+      toast.error('Unsafe URL protocol is not allowed.');
+      return;
+    }
     const isSubtitle = type === 'subtitle';
-
     const newItem: MenuItem = {
       id: `custom:${Date.now()}`,
-      label: customLabel,
-      iconName: icon,
+      label: customLabel.trim(),
+      iconName: customIcon || 'Link2',
       isVisible: true,
-      ...(isSubtitle ? { isSubtitle: true } : { to: customPath })
+      ...(isSubtitle
+        ? { isSubtitle: true }
+        : {
+            to: customPath.trim(),
+            openInNewTab: customOpenInNewTab || /^https?:\/\//i.test(customPath.trim()),
+          }),
     };
-
     addItemToActiveSection(newItem);
     setCustomLabel('');
     setCustomPath('');
-    setCustomIconInput('');
+    setCustomOpenInNewTab(false);
     setActiveAddTool(null);
   };
 
+  // Filtered asset lists
   const activeCustomModules = useMemo(() => {
     return modules.filter((mod: any) => {
       if (mod.type === 'PAGE') return false;
       if (mod.status !== 'ACTIVE' && !mod.enabled) return false;
-      const isPlatform = PLATFORM_MODULES.some(pm => pm.id === mod.id || pm.id === mod.templateId || pm.name === mod.name || pm.slug === mod.templateId);
+      const isPlatform = PLATFORM_MODULES.some(
+        (pm) => pm.id === mod.id || pm.id === mod.templateId || pm.name === mod.name || pm.slug === mod.templateId
+      );
       if (isPlatform) return false;
       if (mod.isGlobal || mod.isIntakeTriage || mod.config?.isIntakeTriage) return false;
       return true;
     });
   }, [modules]);
 
-  const allAvailableLibraryQueues = useMemo(() => {
-    const list: QueueEntity[] = [];
-    const seenIds = new Set<string>();
-    const seenNames = new Set<string>();
-    const seenSlugs = new Set<string>();
-
-    // 1. Authoritative API library queues
-    (libraryQueues || []).forEach(q => {
-      if (q.id === 'queue_support_priority' || q.id === 'queue_global_triage') return;
-      const slug = q.slug || slugify(q.name || '');
-      const nameKey = (q.name || '').trim().toLowerCase();
-      if (!seenIds.has(q.id) && !seenNames.has(nameKey) && !seenSlugs.has(slug)) {
-        seenIds.add(q.id);
-        if (nameKey) seenNames.add(nameKey);
-        if (slug) seenSlugs.add(slug);
-        list.push(q);
-      }
-    });
-
-    // 2. Discover inline queues from active navigation items that are not in the library
-    const walk = (items: any[]) => {
-      if (!Array.isArray(items)) return;
-      for (const it of items) {
-        const isQ = Boolean(
-          it.queueConfig ||
-          it.isUnifiedQueue ||
-          (it.moduleIds && it.moduleIds.length > 0) ||
-          it.to?.startsWith('/workspace/queues/') ||
-          it.to?.includes('queueId=')
-        );
-
-        if (isQ) {
-          const name = it.label || 'Work Queue';
-          const nameKey = name.trim().toLowerCase();
-          const slug = slugify(name);
-          const queueParam = it.to?.includes('queueId=') ? it.to.split('queueId=')[1]?.split('&')[0] : null;
-          const directQueueSlug = it.to?.startsWith('/workspace/queues/') ? it.to.replace('/workspace/queues/', '') : null;
-
-          const isAlreadyKnown = 
-            seenIds.has(it.id) ||
-            seenNames.has(nameKey) ||
-            seenSlugs.has(slug) ||
-            Boolean(queueParam && (seenIds.has(queueParam) || seenSlugs.has(queueParam))) ||
-            Boolean(directQueueSlug && (seenIds.has(directQueueSlug) || seenSlugs.has(directQueueSlug)));
-
-          if (!isAlreadyKnown) {
-            seenIds.add(it.id);
-            if (nameKey) seenNames.add(nameKey);
-            if (slug) seenSlugs.add(slug);
-            list.push({
-              id: it.id,
-              tenantId: tenant?.id || 't1',
-              name: name,
-              slug: slug,
-              description: it.description || (it.isUnifiedQueue ? 'Unified Multi-Module Queue' : 'Single Module Queue'),
-              iconName: it.iconName || 'ListOrdered',
-              isGlobal: true,
-              isUnifiedQueue: Boolean(it.isUnifiedQueue),
-              moduleId: it.moduleId,
-              moduleIds: it.moduleIds || (it.moduleId ? [it.moduleId] : []),
-              queueConfig: it.queueConfig || {
-                conditions: { type: 'group', logicalOperator: 'AND', rules: [] },
-                columns: ['id', 'moduleId', 'title', 'status', 'priority', 'assigneeId', 'createdAt']
-              },
-              status: 'PUBLISHED'
-            });
-          }
-        }
-        if (it.children) walk(it.children);
-      }
-    };
-    activeSections.forEach(s => walk(s.items || []));
-
-    return list;
-  }, [libraryQueues, activeSections, tenant?.id]);
-
-  const handleAddQueueItem = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!selectedLibraryQueueId) {
-      toast.error('Please select a queue from your library or create a new one.');
-      return;
-    }
-
-    const selectedQueue = allAvailableLibraryQueues.find(q => q.id === selectedLibraryQueueId);
-    if (!selectedQueue) {
-      toast.error('Selected queue could not be found.');
-      return;
-    }
-
-    const targetMod = selectedQueue.moduleId ? (modules || []).find((m: any) => m.id === selectedQueue.moduleId) : undefined;
-    const targetSlug = selectedQueue.slug || slugify(selectedQueue.name);
-
-    const newItem: MenuItem = {
-      id: `nav_queue_${selectedQueue.id}_${Date.now()}`,
-      label: selectedQueue.name,
-      iconName: selectedQueue.iconName || (selectedQueue.isUnifiedQueue ? 'Inbox' : 'ListOrdered'),
-      description: selectedQueue.description,
-      isVisible: true,
-      moduleId: selectedQueue.moduleId,
-      moduleIds: selectedQueue.moduleIds,
-      isUnifiedQueue: selectedQueue.isUnifiedQueue,
-      to: selectedQueue.isUnifiedQueue
-        ? `/workspace/queues/${targetSlug}`
-        : (targetMod ? `/workspace/modules/${slugify(targetMod.name)}?queueId=${targetSlug}` : `/workspace/queues/${targetSlug}`),
-      queueConfig: selectedQueue.queueConfig || {
-        conditions: { type: 'group', logicalOperator: 'AND', rules: [] },
-        columns: ['id', 'moduleId', 'title', 'status', 'priority', 'assigneeId', 'createdAt']
-      }
-    };
-
-    addItemToActiveSection(newItem);
-    setActiveAddTool(null);
-    setSelectedLibraryQueueId('');
-    toast.success(`Added queue "${selectedQueue.name}" to navigation`);
-  };
-
-  const handleSaveFromStudio = async (queueData: QueueEntity) => {
-    try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const apiRes = await fetch(`${API_BASE_URL}/api/queues`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-tenant-id': tenant?.id || '',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(queueData)
-      });
-
-      if (!apiRes.ok) {
-        const errJson = await apiRes.json().catch(() => ({}));
-        throw new Error(errJson.error || `Server responded with ${apiRes.status}`);
-      }
-
-      await fetchLibraryQueues();
-
-      if (editingQueueForStudio) {
-        handleSectionsChange(activeSections.map(sec => ({
-          ...sec,
-          items: (sec.items || []).map(item => {
-            if (item.id === editingQueueForStudio.id || (item.to && item.to.includes(editingQueueForStudio.slug))) {
-              const targetMod = queueData.moduleId ? (modules || []).find((m: any) => m.id === queueData.moduleId) : undefined;
-              const targetSlug = queueData.slug || slugify(queueData.name);
-              return {
-                ...item,
-                label: queueData.name,
-                iconName: queueData.iconName || item.iconName,
-                description: queueData.description,
-                moduleId: queueData.moduleId,
-                moduleIds: queueData.moduleIds,
-                isUnifiedQueue: queueData.isUnifiedQueue,
-                to: queueData.isUnifiedQueue
-                  ? `/workspace/queues/${targetSlug}`
-                  : (targetMod ? `/workspace/modules/${slugify(targetMod.name)}?queueId=${targetSlug}` : `/workspace/queues/${targetSlug}`),
-                queueConfig: queueData.queueConfig
-              };
-            }
-            return item;
-          })
-        })));
-      } else {
-        setSelectedLibraryQueueId(queueData.id);
-      }
-
-      toast.success(`Queue "${queueData.name}" saved!`);
-      setIsQueueStudioOpen(false);
-      setEditingQueueForStudio(null);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save queue');
-    }
-  };
-
-  const PLATFORM_MODULES_LIST = PLATFORM_MODULES.map(mod => ({
-    label: mod.name,
-    icon: mod.iconName,
-    path: mod.path
-  }));
-
   const availableCatalogApps = useMemo(() => {
     const list: CatalogAppItem[] = [...AURORA_APPS];
     if (tenant?.enabledApps && Array.isArray(tenant.enabledApps)) {
       for (const appId of tenant.enabledApps) {
-        if (!list.some(a => a.id === appId)) {
+        if (!list.some((a) => a.id === appId)) {
           list.push({
             id: appId,
             label: appId.charAt(0).toUpperCase() + appId.slice(1).replace(/-/g, ' '),
             iconName: 'Layout',
-            description: 'Custom tenant utility application',
+            description: 'Workspace utility app',
             color: 'text-indigo-500',
             to: `/workspace/apps/${appId}`,
             category: 'Productivity',
-            status: 'active'
+            status: 'active',
           });
         }
       }
@@ -803,21 +869,47 @@ export const NavigationSettingsPage = () => {
 
   const filteredCatalogApps = useMemo(() => {
     let list = availableCatalogApps;
-    if (appCategoryFilter !== 'All') {
-      list = list.filter(app => app.category === appCategoryFilter);
-    }
+    if (appCategoryFilter !== 'All') list = list.filter((a) => a.category === appCategoryFilter);
     if (!appSearchQuery.trim()) return list;
     const q = appSearchQuery.toLowerCase().trim();
-    return list.filter(app => 
-      app.label.toLowerCase().includes(q) || 
-      app.id.toLowerCase().includes(q) ||
-      (app.description && app.description.toLowerCase().includes(q))
+    return list.filter(
+      (a) => a.label.toLowerCase().includes(q) || a.id.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q)
     );
   }, [availableCatalogApps, appSearchQuery, appCategoryFilter]);
 
-  const isOverrideActive = activeScope.type !== 'default';
+  const filteredSites = useMemo(() => {
+    const q = siteSearchQuery.toLowerCase().trim();
+    if (!q) return sites;
+    return sites.filter(
+      (s) => s.name?.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q) || (s.domain || '').toLowerCase().includes(q)
+    );
+  }, [sites, siteSearchQuery]);
 
-  // Find currently selected item across sections & children
+  const filteredSavedSearches = useMemo(() => {
+    const q = searchFilterQuery.toLowerCase().trim();
+    if (!q) return savedSearches;
+    return savedSearches.filter((s) => s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q));
+  }, [savedSearches, searchFilterQuery]);
+
+  const filteredReports = useMemo(() => {
+    const q = reportFilterQuery.toLowerCase().trim();
+    if (!q) return reportsList;
+    return reportsList.filter((r) => r.name?.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q));
+  }, [reportsList, reportFilterQuery]);
+
+  const filteredForms = useMemo(() => {
+    const q = formFilterQuery.toLowerCase().trim();
+    if (!q) return formsList;
+    return formsList.filter((f) => (f.name || f.title || '').toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q));
+  }, [formsList, formFilterQuery]);
+
+  const filteredGlobalLists = useMemo(() => {
+    const q = listFilterQuery.toLowerCase().trim();
+    if (!q) return globalLists;
+    return globalLists.filter((l) => (l.name || '').toLowerCase().includes(q) || (l.description || '').toLowerCase().includes(q));
+  }, [globalLists, listFilterQuery]);
+
+  // Selected Item Resolution
   const selectedItemInfo = useMemo(() => {
     if (!selectedItemId) return null;
     for (const sec of activeSections) {
@@ -833,103 +925,155 @@ export const NavigationSettingsPage = () => {
     return null;
   }, [selectedItemId, activeSections]);
 
-  // Helper to update the currently selected item in activeSections
   const updateSelectedItemInSections = (updates: Partial<MenuItem>) => {
     if (!selectedItemInfo) return;
-    handleSectionsChange(activeSections.map(sec => {
-      if (sec.id !== selectedItemInfo.sectionId) return sec;
-      return {
-        ...sec,
-        items: sec.items.map(it => {
-          if (it.id === selectedItemInfo.item.id) return { ...it, ...updates };
-          if (it.children) {
-            return {
-              ...it,
-              children: it.children.map(child => child.id === selectedItemInfo.item.id ? { ...child, ...updates } : child)
-            };
-          }
-          return it;
-        })
-      };
-    }));
+    handleSectionsChange(
+      activeSections.map((sec) => {
+        if (sec.id !== selectedItemInfo.sectionId) return sec;
+        return {
+          ...sec,
+          items: sec.items.map((it) => {
+            if (it.id === selectedItemInfo.item.id) return { ...it, ...updates };
+            if (it.children) {
+              return {
+                ...it,
+                children: it.children.map((c) => (c.id === selectedItemInfo.item.id ? { ...c, ...updates } : c)),
+              };
+            }
+            return it;
+          }),
+        };
+      })
+    );
+  };
+
+  const duplicateSelectedItem = () => {
+    if (!selectedItemInfo) return;
+    const copy: MenuItem = {
+      ...JSON.parse(JSON.stringify(selectedItemInfo.item)),
+      id: `item-${Date.now()}`,
+      label: `${selectedItemInfo.item.label} (Copy)`,
+    };
+    handleSectionsChange(
+      activeSections.map((sec) => {
+        if (sec.id !== selectedItemInfo.sectionId) return sec;
+        return { ...sec, items: [...sec.items, copy] };
+      })
+    );
+    setSelectedItemId(copy.id);
+    toast.success('Duplicated menu item');
   };
 
   const isSelectedItemQueue = Boolean(
-    selectedItemInfo?.item.queueConfig || 
-    selectedItemInfo?.item.isUnifiedQueue || 
-    selectedItemInfo?.item.moduleId || 
-    (selectedItemInfo?.item.moduleIds && selectedItemInfo.item.moduleIds.length > 0) || 
-    selectedItemInfo?.item.to?.startsWith('/workspace/queues/') || 
-    selectedItemInfo?.item.to?.includes('queueId=')
+    selectedItemInfo?.item.queueConfig ||
+      selectedItemInfo?.item.isUnifiedQueue ||
+      selectedItemInfo?.item.to?.startsWith('/workspace/queues/') ||
+      selectedItemInfo?.item.to?.includes('queueId=')
   );
 
-  const selectedItemPage = useMemo(() => {
-    if (!selectedItemInfo?.item) return null;
-    const it = selectedItemInfo.item;
-    return (modules || []).find((m: any) => 
-      m.type === 'PAGE' && (
-        `module:${m.id}` === it.id ||
-        m.id === it.id ||
-        (it.to && (
-          it.to === `/workspace/pages/${slugify(m.name)}` ||
-          it.to === `/workspace/pages/${m.id}` ||
-          it.to.replace('/workspace/pages/', '') === slugify(m.name) ||
-          it.to.replace('/workspace/pages/', '').toLowerCase() === m.name.toLowerCase()
-        )) ||
-        (it.to?.startsWith('/workspace/pages/') && slugify(m.name) === slugify(it.label))
-      )
-    ) || (it.to?.startsWith('/workspace/pages/') ? { id: it.id, name: it.label, type: 'PAGE' } : null);
-  }, [selectedItemInfo, modules]);
+  const brokenItemIdsForCurrentScope = useMemo(() => {
+    const set = new Set<string>();
+    for (const iss of healthIssues) {
+      if (iss.scopeType === activeScope.type && (iss.scopeId || '') === (activeScope.id || '')) {
+        set.add(iss.itemId);
+      }
+    }
+    return set;
+  }, [healthIssues, activeScope]);
 
-  const isSelectedItemPage = Boolean(
-    !isSelectedItemQueue && (
-      selectedItemPage || 
-      selectedItemInfo?.item.to?.startsWith('/workspace/pages/') ||
-      (selectedItemInfo?.item.id && modules?.some((m: any) => m.type === 'PAGE' && (`module:${m.id}` === selectedItemInfo.item.id || m.id === selectedItemInfo.item.id)))
-    )
-  );
+  const selectedItemHealthIssue = useMemo(() => {
+    if (!selectedItemInfo) return null;
+    return (
+      healthIssues.find(
+        (iss) =>
+          iss.itemId === selectedItemInfo.item.id &&
+          iss.scopeType === activeScope.type &&
+          (iss.scopeId || '') === (activeScope.id || '')
+      ) || null
+    );
+  }, [healthIssues, selectedItemInfo, activeScope]);
 
-  const selectedItemSite = useMemo(() => {
-    if (!selectedItemInfo?.item) return null;
-    const it = selectedItemInfo.item;
-    const siteIdFromId = it.id?.startsWith('site:') ? it.id.replace('site:', '').split('-')[0] : null;
-    const siteIdFromTo = it.to?.startsWith('/public/portal/') ? it.to.replace('/public/portal/', '').split('?')[0] : null;
-    return (sites || []).find((s: Site) => 
-      s.id === siteIdFromId || 
-      s.id === siteIdFromTo || 
-      s.domain === siteIdFromTo ||
-      (it.to && (it.to === `/public/portal/${s.id}` || it.to === `/public/portal/${s.domain}`))
-    ) || null;
-  }, [selectedItemInfo, sites]);
+  const handleRemoveBrokenLinksInCurrentScope = () => {
+    if (brokenItemIdsForCurrentScope.size === 0) return;
+    handleSectionsChange(
+      activeSections.map((sec) => ({
+        ...sec,
+        items: (sec.items || [])
+          .filter((it) => !brokenItemIdsForCurrentScope.has(it.id))
+          .map((it) => ({
+            ...it,
+            children: it.children?.filter((c) => !brokenItemIdsForCurrentScope.has(c.id)),
+          })),
+      }))
+    );
+    setShowHealthModal(false);
+    toast.success(`Removed ${brokenItemIdsForCurrentScope.size} broken link(s). Click Save to apply.`);
+  };
 
-  const isSelectedItemSite = Boolean(
-    !isSelectedItemQueue &&
-    !isSelectedItemPage &&
-    (
-      selectedItemSite ||
-      selectedItemInfo?.item.id?.startsWith('site:') ||
-      selectedItemInfo?.item.to?.startsWith('/public/portal/') ||
-      selectedItemInfo?.item.to?.startsWith('/workspace/platform/sites/')
-    )
-  );
+  // Queue Studio handlers
+  const handleAddQueueItem = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const selectedQueue = libraryQueues.find((q) => q.id === selectedLibraryQueueId);
+    if (!selectedQueue) {
+      toast.error('Please select a queue.');
+      return;
+    }
+    const targetMod = selectedQueue.moduleId ? (modules || []).find((m: any) => m.id === selectedQueue.moduleId) : undefined;
+    const targetSlug = selectedQueue.slug || slugify(selectedQueue.name);
+    addItemToActiveSection({
+      id: `nav_queue_${selectedQueue.id}_${Date.now()}`,
+      label: selectedQueue.name,
+      iconName: selectedQueue.iconName || (selectedQueue.isUnifiedQueue ? 'Inbox' : 'ListOrdered'),
+      description: selectedQueue.description,
+      isVisible: true,
+      moduleId: selectedQueue.moduleId,
+      moduleIds: selectedQueue.moduleIds,
+      isUnifiedQueue: selectedQueue.isUnifiedQueue,
+      to: selectedQueue.isUnifiedQueue
+        ? `/workspace/queues/${targetSlug}`
+        : targetMod
+          ? `/workspace/modules/${targetMod.id}?queueId=${targetSlug}`
+          : `/workspace/queues/${targetSlug}`,
+      queueConfig: selectedQueue.queueConfig,
+    });
+    setActiveAddTool(null);
+    setSelectedLibraryQueueId('');
+  };
 
-  const performExitMenu = () => {
-    setIsBuilderFullscreen(false);
-    if (returnUrl) {
-      navigate(returnUrl);
-    } else {
-      navigate('/workspace/settings/navigation');
+  const handleSaveFromQueueStudio = async (queueData: QueueEntity) => {
+    if (!tenant?.id) return;
+    try {
+      const apiRes = await fetch(`${API_BASE_URL}/api/queues`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(queueData),
+      });
+      if (!apiRes.ok) {
+        const err = await apiRes.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save queue');
+      }
+      await fetchLibraryQueues();
+      setSelectedLibraryQueueId(queueData.id);
+      toast.success(`Queue "${queueData.name}" saved.`);
+      setIsQueueStudioOpen(false);
+      setEditingQueueForStudio(null);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save queue');
     }
   };
 
-  const { isVisible: isOverlayVisible, triggerExit: triggerMenuExit, handleExitComplete: handleMenuExitComplete } = useBuilderExit(performExitMenu);
+  // Exit & Lifecycle
+  const performExitMenu = () => {
+    setIsBuilderFullscreen(false);
+    if (returnUrl) navigate(returnUrl);
+    else navigate('/workspace/settings/navigation');
+  };
+  const { isVisible: isOverlayVisible, triggerExit: triggerMenuExit, handleExitComplete: handleMenuExitComplete } =
+    useBuilderExit(performExitMenu);
 
   const requestExitMenu = () => {
-    if (isDirty) {
-      setShowUnsavedConfirm(true);
-    } else {
-      triggerMenuExit(performExitMenu);
-    }
+    if (isDirty) setShowUnsavedConfirm(true);
+    else triggerMenuExit(performExitMenu);
   };
 
   const menuLifecycle = useStudioLifecycle({
@@ -957,1668 +1101,1561 @@ export const NavigationSettingsPage = () => {
     },
   });
 
+  // Toolbox groups
+  const toolboxGroups = useMemo(() => {
+    const q = toolboxSearch.toLowerCase().trim();
+    const groups = [
+      {
+        title: 'Structure',
+        items: [
+          { type: 'link', label: 'Custom or External Link', desc: 'Internal route or external URL', icon: ListPlus, accent: 'group-hover:text-indigo-500' },
+          { type: 'subtitle', label: 'Group Heading', desc: 'Visual label inside a section', icon: Sliders, accent: 'group-hover:text-indigo-500' },
+        ],
+      },
+      {
+        title: 'Modules & Data',
+        items: [
+          { type: 'custom', label: 'Modules', desc: 'Modules from Module Studio', icon: Layers, accent: 'group-hover:text-indigo-500' },
+          { type: 'system', label: 'Aurora Platform Modules', desc: 'Directory, Records, Service Desk', icon: Shield, accent: 'group-hover:text-indigo-500' },
+          { type: 'list', label: 'Global Lists', desc: 'Reference lists & lookup tables', icon: ListChecks, accent: 'group-hover:text-indigo-500' },
+          { type: 'form', label: 'Forms', desc: 'Intake & data capture forms', icon: FileText, accent: 'group-hover:text-indigo-500' },
+        ],
+      },
+      {
+        title: 'Views & Analytics',
+        items: [
+          { type: 'queue', label: 'Work Queues', desc: 'Filtered single or unified queues', icon: Cpu, accent: 'group-hover:text-indigo-500' },
+          { type: 'page', label: 'Workspace Pages', desc: 'Published visual dashboards', icon: Layout, accent: 'group-hover:text-indigo-500' },
+          { type: 'search', label: 'Saved Searches', desc: 'Cross-module search views', icon: Search, accent: 'group-hover:text-indigo-500' },
+          { type: 'report', label: 'Reports & Dashboards', desc: 'BI charts & KPI reports', icon: BarChart3, accent: 'group-hover:text-amber-500' },
+        ],
+      },
+      {
+        title: 'Apps & Portals',
+        items: [
+          { type: 'app', label: 'Workspace Apps', desc: 'Inbox, Drive, Docs & suite apps', icon: LayoutGrid, accent: 'group-hover:text-indigo-500' },
+          { type: 'site', label: 'Sites & Portals', desc: 'Published portals & websites', icon: Globe, accent: 'group-hover:text-emerald-500' },
+        ],
+      },
+    ];
+    if (!q) return groups;
+    return groups
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((it) => it.label.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q)),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [toolboxSearch]);
+
+  const currentScopeKey = activeScope.type === 'default' ? 'default' : `${activeScope.type}:${activeScope.id}`;
+  const currentAffectedSeats = impactCounts[currentScopeKey] ?? (activeScope.type === 'default' ? members.length : 0);
+
+  const aiEntityContext = useMemo(
+    () => ({
+      domain: 'menu',
+      id: `menu_${activeScope.type}_${activeScope.id || 'default'}`,
+      title: navigationName || 'Workspace Menu',
+      status: isDirty ? 'Unsaved Changes' : 'Published',
+      keyAttributes: {
+        scopeType: activeScope.type,
+        scopeId: activeScope.id || 'default',
+        scopeLabel: resolveScopeDisplayName(activeScope.type, activeScope.id),
+        layoutStyle,
+        showBreadcrumbs,
+        sectionCount: activeSections.length,
+        brokenLinksCount: brokenItemIdsForCurrentScope.size,
+        sections: activeSections.map((s) => ({
+          id: s.id,
+          title: s.title,
+          itemCount: s.items?.length || 0,
+          items: (s.items || []).map((i) => ({ label: i.label, to: i.to, isVisible: i.isVisible !== false })),
+        })),
+      },
+    }),
+    [
+      activeScope,
+      navigationName,
+      isDirty,
+      layoutStyle,
+      showBreadcrumbs,
+      activeSections,
+      brokenItemIdsForCurrentScope.size,
+      resolveScopeDisplayName,
+    ]
+  );
+
   if (loading) {
     return (
-      <BuilderOverlayShell isOpen={isOverlayVisible} onBackdropClick={requestExitMenu} onEscape={requestExitMenu} onExitComplete={handleMenuExitComplete}>
-        <BuilderLoader label="Loading Menu Studio..." icon={Compass} />
-      </BuilderOverlayShell>
+      <StudioAccessGuard studioName="Menu Studio" requiredCapability="manage:settings">
+        <BuilderOverlayShell
+          isOpen={isOverlayVisible}
+          onBackdropClick={requestExitMenu}
+          onEscape={requestExitMenu}
+          onExitComplete={handleMenuExitComplete}
+        >
+          <BuilderLoader label="Loading Menu Studio..." icon={Compass} />
+        </BuilderOverlayShell>
+      </StudioAccessGuard>
     );
   }
 
   return (
-    <BuilderOverlayShell
-      isOpen={isOverlayVisible}
-      onBackdropClick={requestExitMenu}
-      onEscape={showUnsavedConfirm ? undefined : requestExitMenu}
-      onExitComplete={handleMenuExitComplete}
-      loaderLabel="Loading Menu Studio..."
-      loaderIcon={Compass}
-      isLoading={loading}
-    >
-    <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans select-none">
-      
-      {/* Unified Google-Style Top Header Bar (48px) */}
-      <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between gap-2 z-20 relative">
-        
-        {/* Left: Builder Icon + Name / Asset Name */}
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Compass size={15} />
-          </div>
-          <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-            Menu Studio
-          </span>
-          <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
-          <div className="flex items-center gap-2 min-w-0">
-            <input
-              type="text"
-              placeholder="Untitled Menu"
-              value={navigationName}
-              onChange={(e) => { setNavigationName(e.target.value); setIsTitleEdited(true); }}
-              className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[120px] max-w-[200px] truncate"
-            />
-            {isDirty && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
-            )}
-            <StudioVersionBadge lifecycle={menuLifecycle} />
-            <span className={cn(
-              "hidden xl:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider border shrink-0",
-              isOverrideActive
-                ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
-                : "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30"
-            )}>
-              {activeScope.type === 'default' ? 'Default' : `${activeScope.type}: ${activeScope.id}`}
-            </span>
-          </div>
-        </div>
-
-        {/* Right Header Controls & Save Button */}
-        <div className="flex items-center gap-3">
-          
-          {/* Scope Selector */}
-          <div className="flex items-center gap-2 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium">
-            <Sliders size={13} className="text-zinc-400" />
-            <select
-              className="bg-transparent text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
-              value={`${activeScope.type}:${activeScope.id}`}
-              onChange={(e) => {
-                const [type, id] = e.target.value.split(':');
-                setActiveScope({ type: type as any, id });
-              }}
-            >
-              <option value="default:" className="bg-white dark:bg-zinc-900">Default (All Users)</option>
-              <optgroup label="Roles" className="bg-white dark:bg-zinc-900 font-bold">
-                <option value="role:Admin">Role: Admin</option>
-                <option value="role:Developer">Role: Developer</option>
-                <option value="role:Standard">Role: Standard</option>
-              </optgroup>
-              <optgroup label="Teams" className="bg-white dark:bg-zinc-900 font-bold">
-                {teams.map(t => (
-                  <option key={t.id} value={`team:${t.id}`}>Team: {t.name}</option>
-                ))}
-              </optgroup>
-              <optgroup label="Positions" className="bg-white dark:bg-zinc-900 font-bold">
-                {positions.map(p => (
-                  <option key={p.id} value={`position:${p.id}`}>Position: {p.title}</option>
-                ))}
-              </optgroup>
-              <optgroup label="Users" className="bg-white dark:bg-zinc-900 font-bold">
-                {members.map(m => (
-                  <option key={m.id} value={`user:${m.id}`}>User: {m.name}</option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
-
-          {isOverrideActive && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleResetOverride}
-              className="gap-1.5 text-xs text-red-500 hover:text-red-600 hover:bg-red-500/10 font-bold"
-            >
-              <RefreshCw size={13} />
-              Reset Override
-            </Button>
-          )}
-
-          {/* Layout Presentation Toggle */}
-          {!isOverrideActive && (
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-xl p-1 text-xs">
-                <button
-                  onClick={() => setLayoutStyle('sidebar')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'sidebar' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
-                  title="Standard Sidebar layout (Left)"
+    <StudioAccessGuard studioName="Menu Studio" requiredCapability="manage:settings">
+      <BuilderOverlayShell
+        isOpen={isOverlayVisible}
+        onBackdropClick={requestExitMenu}
+        onEscape={showUnsavedConfirm ? undefined : requestExitMenu}
+        onExitComplete={handleMenuExitComplete}
+        loaderLabel="Loading Menu Studio..."
+        loaderIcon={Compass}
+        isLoading={loading}
+      >
+        <div className="flex flex-col w-full h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans select-none">
+          {/* Unified Google-Style 48px Top Header Bar (Module Studio Exemplar) */}
+          <div className="h-12 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 flex items-center justify-between gap-2 z-20 relative">
+            {/* Left: Studio Icon + Breadcrumb + Editable Name */}
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <Compass size={15} />
+              </div>
+              <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+                Menu Studio
+              </span>
+              <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <input
+                  type="text"
+                  placeholder="Untitled Menu"
+                  value={navigationName}
+                  onChange={(e) => {
+                    setNavigationName(e.target.value);
+                    setIsTitleEdited(true);
+                  }}
+                  className="text-sm font-semibold text-zinc-900 dark:text-white bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500/30 rounded-md px-1.5 py-0.5 min-w-[120px] max-w-[220px] truncate"
+                />
+                {isDirty && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />}
+                <StudioVersionBadge lifecycle={menuLifecycle} />
+                <span
+                  className={cn(
+                    'hidden xl:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0',
+                    isOverrideActive
+                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                      : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30'
+                  )}
                 >
-                  <PanelLeft size={15} />
+                  {resolveScopeDisplayName(activeScope.type, activeScope.id)}
+                </span>
+              </div>
+            </div>
+
+            {/* Right: Scope Switcher, Preview, Properties, AI Copilot, Save, Lifecycle, Close */}
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Scope Selector */}
+              <div className="flex items-center gap-1.5 bg-zinc-100/80 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700/80 rounded-lg px-2.5 h-8 text-xs font-medium">
+                <Sliders size={12} className="text-zinc-400 shrink-0" />
+                <select
+                  className="bg-transparent text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer max-w-[175px]"
+                  value={`${activeScope.type}:${activeScope.id}`}
+                  onChange={(e) => {
+                    const idx = e.target.value.indexOf(':');
+                    const type = e.target.value.slice(0, idx) as any;
+                    const id = e.target.value.slice(idx + 1);
+                    setActiveScope({ type, id });
+                    setSelectedItemId(null);
+                    setSearchParams(type === 'default' ? { scopeType: 'default' } : { scopeType: type, scopeId: id });
+                  }}
+                >
+                  <option value="default:" className="bg-white dark:bg-zinc-900">
+                    Default (All Members)
+                  </option>
+                  {Object.keys(menuConfigState.apps || {}).length > 0 && (
+                    <optgroup label="App Profiles (App Switcher)" className="bg-white dark:bg-zinc-900">
+                      {Object.entries(menuConfigState.apps || {}).map(([appId, cfg]) => (
+                        <option key={appId} value={`app:${appId}`}>
+                          App: {cfg.name || appId}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Roles (Role Studio)" className="bg-white dark:bg-zinc-900">
+                    {permissionGroups.map((g) => (
+                      <option key={g.id} value={`role:${g.id}`}>
+                        Role: {g.name}
+                      </option>
+                    ))}
+                    <option value="role:ADMIN">System Role: Workspace Admin</option>
+                    <option value="role:USER">System Role: Standard Member</option>
+                  </optgroup>
+                  {teams.length > 0 && (
+                    <optgroup label="Teams" className="bg-white dark:bg-zinc-900">
+                      {teams.map((t) => (
+                        <option key={t.id} value={`team:${t.id}`}>
+                          Team: {t.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {positions.length > 0 && (
+                    <optgroup label="Positions" className="bg-white dark:bg-zinc-900">
+                      {positions.map((p) => (
+                        <option key={p.id} value={`position:${p.id}`}>
+                          Position: {p.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {members.length > 0 && (
+                    <optgroup label="People" className="bg-white dark:bg-zinc-900">
+                      {members.map((m) => (
+                        <option key={m.id} value={`user:${m.id}`}>
+                          Person: {m.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowPreviewModal(true)}
+                className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Full-screen preview & simulate as Role or Person"
+              >
+                <Eye size={13} className="text-indigo-500" />
+                <span className="hidden lg:inline">Preview As</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={togglePropertiesPanel}
+                className={cn(
+                  'h-8 px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                  showPropertiesPanel
+                    ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white'
+                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                )}
+                title="Toggle Properties Panel"
+              >
+                <PanelRight size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleAIPanel}
+                className={cn(
+                  'h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                  isAIOpen
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300'
+                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-indigo-300'
+                )}
+                title="Toggle Aurora AI Assistant"
+              >
+                <Sparkles size={13} className="text-indigo-500" />
+                <span className="hidden xl:inline">AI</span>
+              </button>
+
+              <BuilderSaveButton onClick={handleSave} hasChanges={isDirty} isSaving={saving} />
+              <StudioLifecycleToolbar lifecycle={menuLifecycle} showStatusPill={false} />
+
+              <button
+                type="button"
+                onClick={requestExitMenu}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                title="Close (Esc)"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          {/* h-11 Canvas Utility Toolbar (Exact Module Studio Pattern) */}
+          <div className="h-11 px-3.5 border-b border-zinc-200/80 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/80 shrink-0 flex items-center justify-between gap-2 overflow-x-auto z-10">
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Edit | Preview Toggle */}
+              <div className="inline-flex items-center bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setCanvasMode('edit')}
+                  className={cn(
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer',
+                    canvasMode === 'edit'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-2xs'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                  )}
+                >
+                  <Pencil size={12} /> Edit
                 </button>
                 <button
-                  onClick={() => setLayoutStyle('slim')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'slim' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
-                  title="Slim Sidebar layout (Compact left rail)"
+                  type="button"
+                  onClick={() => {
+                    setCanvasMode('preview');
+                    setSelectedItemId(null);
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer',
+                    canvasMode === 'preview'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-2xs'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                  )}
                 >
-                  <PanelLeftClose size={15} />
-                </button>
-                <button
-                  onClick={() => setLayoutStyle('top')}
-                  className={cn("px-2.5 py-1 rounded-lg font-bold transition-all", layoutStyle === 'top' ? "bg-indigo-600 text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800")}
-                  title="Top Mega Menu layout (Horizontal top bar)"
-                >
-                  <PanelTop size={15} />
+                  <Play size={12} /> Preview
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 pl-3 border-l border-zinc-200 dark:border-white/10">
-                <span className="text-xs font-medium text-zinc-400 select-none">Breadcrumbs:</span>
+              {/* Layout Style + Breadcrumbs (Default scope) */}
+              {!isOverrideActive && (
+                <div className="flex items-center gap-2 pl-2 border-l border-zinc-200 dark:border-zinc-800">
+                  <div className="inline-flex items-center bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg">
+                    {[
+                      { id: 'sidebar', icon: PanelLeft, title: 'Left Sidebar' },
+                      { id: 'slim', icon: PanelLeftClose, title: 'Slim Icon Rail' },
+                      { id: 'top', icon: PanelTop, title: 'Top Navigation Bar' },
+                    ].map((opt) => {
+                      const Icon = opt.icon;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setLayoutStyle(opt.id as LayoutStyle)}
+                          title={opt.title}
+                          className={cn(
+                            'p-1.5 rounded-md transition-all cursor-pointer',
+                            layoutStyle === opt.id
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                          )}
+                        >
+                          <Icon size={13} />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer pl-1">
+                    <input
+                      type="checkbox"
+                      checked={showBreadcrumbs}
+                      onChange={(e) => setShowBreadcrumbs(e.target.checked)}
+                      className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                    <span className="hidden sm:inline">Breadcrumbs</span>
+                  </label>
+                </div>
+              )}
+
+              {/* Undo / Redo */}
+              <div className="flex items-center gap-0.5 pl-2 border-l border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setShowBreadcrumbs(!showBreadcrumbs)}
-                  className={cn(
-                    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                    showBreadcrumbs ? "bg-indigo-600" : "bg-zinc-300 dark:bg-zinc-700"
-                  )}
-                  title="Toggle breadcrumbs display"
+                  onClick={handleUndo}
+                  disabled={undoStack.length === 0}
+                  title="Undo (Ctrl+Z)"
+                  className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
                 >
-                  <span
-                    className={cn(
-                      "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out",
-                      showBreadcrumbs ? "translate-x-4" : "translate-x-0"
-                    )}
-                  />
+                  <Undo2 size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={redoStack.length === 0}
+                  title="Redo (Ctrl+Shift+Z)"
+                  className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                >
+                  <Redo2 size={14} />
                 </button>
               </div>
             </div>
-          )}
 
-          <BuilderSaveButton
-            onClick={handleSave}
-            hasChanges={isDirty}
-            isSaving={saving}
-          />
+            {/* Right Utility Controls: Search, Zoom, Link Health, Add Section, Export/Import, Revert */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative hidden md:block w-44">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  value={canvasSearch}
+                  onChange={(e) => setCanvasSearch(e.target.value)}
+                  placeholder="Filter menu items..."
+                  className="w-full h-7 pl-7 pr-6 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-400"
+                />
+                {canvasSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCanvasSearch('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
 
-          <StudioLifecycleToolbar lifecycle={menuLifecycle} showStatusPill={false} />
-
-          <button
-            type="button"
-            onClick={requestExitMenu}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-            title="Close (Esc)"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Split Screen Workspace */}
-      <div className="flex-1 flex overflow-hidden min-h-0 relative">
-        {/* LEFT SIDEBAR (Navigation Toolbox - Page Builder style) */}
-        <div className="w-72 border-r border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
-          <div>
-            <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-widest">Navigation Toolbox</h3>
-            <p className="text-[10px] text-zinc-500 mt-0.5">Click an item to add it to your navigation canvas.</p>
-          </div>
-
-          {/* Quick Add Cards */}
-          <div className="grid grid-cols-1 gap-2 text-xs">
-            
-            {/* Custom Route Link */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'link' }));
-              }}
-              onClick={() => setActiveAddTool('link')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <ListPlus size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Custom Link</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Drag to canvas or click to add custom URL.</p>
-              </div>
-            </button>
-
-            {/* Subtitle / Section Header */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'subtitle' }));
-              }}
-              onClick={() => setActiveAddTool('subtitle')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Sliders size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Subtitle / Label</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Drag section headers inside menu categories.</p>
-              </div>
-            </button>
-
-            {/* Work Queue Builder */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'queue' }));
-              }}
-              onClick={() => setActiveAddTool('queue')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Cpu size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Work Queue</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Build filtered single or unified queues.</p>
-              </div>
-            </button>
-
-            {/* Workspace Pages */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'page' }));
-              }}
-              onClick={() => setActiveAddTool('page')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Layout size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Workspace Pages</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Embed published visual workspace pages.</p>
-              </div>
-            </button>
-
-            {/* Platform System Panels */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'system' }));
-              }}
-              onClick={() => setActiveAddTool('system')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Shield size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Platform System Panels</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Add core system modules like Records Management.</p>
-              </div>
-            </button>
-
-            {/* Custom Modules */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'custom' }));
-              }}
-              onClick={() => setActiveAddTool('custom')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Layers size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Custom Modules</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link custom modules created in Module Studio.</p>
-              </div>
-            </button>
-
-            {/* Catalog Apps */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'app' }));
-              }}
-              onClick={() => setActiveAddTool('app')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <LayoutGrid size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Catalog Apps</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Add enabled apps from tenant catalog.</p>
-              </div>
-            </button>
-
-            {/* Sites & Portals */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'site' }));
-              }}
-              onClick={() => setActiveAddTool('site')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-emerald-500 group-hover:scale-105 transition-all">
-                <Globe size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Sites & Portals</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Link published websites, portals, and domains.</p>
-              </div>
-            </button>
-
-            {/* Saved Searches */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'search' }));
-              }}
-              onClick={() => setActiveAddTool('search')}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-indigo-500 group-hover:scale-105 transition-all">
-                <Search size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Saved Searches</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Pin federated cross-module searches from library.</p>
-              </div>
-            </button>
-
-            {/* Reports & Dashboards */}
-            <button
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/json', JSON.stringify({ toolType: 'report' }));
-              }}
-              onClick={() => {
-                setActiveAddTool('report');
-                if (reportsList.length === 0) fetchReports();
-              }}
-              className="flex items-start gap-3 p-3 rounded-xl bg-zinc-50/70 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-400 group-hover:text-amber-500 group-hover:scale-105 transition-all">
-                <BarChart3 size={16} />
-              </div>
-              <div>
-                <h4 className="font-bold text-zinc-800 dark:text-white">Reports & Dashboards</h4>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-normal mt-0.5">Pin BI charts and analytics dashboards.</p>
-              </div>
-            </button>
-
-          </div>
-        </div>
-
-        {/* CENTER CANVAS AREA */}
-        <div 
-          className="flex-1 p-6 overflow-y-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] relative custom-scrollbar select-none z-10"
-          onClick={() => setSelectedItemId(null)}
-        >
-          {/* Live Menu Canvas */}
-          <NavigationArchitect 
-            sections={activeSections} 
-            onChange={handleSectionsChange}
-            layout={layoutStyle}
-            showBreadcrumbs={showBreadcrumbs}
-            modules={modules}
-            selectedItemId={selectedItemId}
-            onSelectItem={setSelectedItemId}
-            onDropToolboxItem={handleDropToolboxItem}
-          />
-        </div>
-
-        {/* RIGHT SIDEBAR (Properties Panel - Page Builder style) */}
-        <div className="w-80 border-l border-zinc-200 dark:border-zinc-800 p-5 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20">
-          {selectedItemInfo ? (
-            <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
-              <div className="flex items-center justify-between border-b border-zinc-100 dark:border-white/5 pb-2">
-                <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-widest flex items-center gap-1.5">
-                  <Settings size={14} className="text-indigo-500" />
-                  Item Properties
-                </h3>
-                <button 
-                  onClick={() => setSelectedItemId(null)}
-                  className="text-[10px] font-bold text-zinc-400 hover:text-zinc-900 dark:hover:text-white uppercase"
+              {/* Zoom */}
+              <div className="hidden lg:inline-flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg px-1 h-7 text-[11px] text-zinc-600 dark:text-zinc-300">
+                <button
+                  type="button"
+                  onClick={() => setZoom(zoom === 125 ? 100 : 75)}
+                  disabled={zoom === 75}
+                  className="p-1 disabled:opacity-35 cursor-pointer"
+                  title="Zoom out"
                 >
-                  Deselect
+                  <ZoomOut size={12} />
+                </button>
+                <span className="px-1 font-medium">{zoom}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom(zoom === 75 ? 100 : 125)}
+                  disabled={zoom === 125}
+                  className="p-1 disabled:opacity-35 cursor-pointer"
+                  title="Zoom in"
+                >
+                  <ZoomIn size={12} />
                 </button>
               </div>
 
-              <div className="space-y-4 text-xs">
-                {/* Item Label */}
-                <div className="space-y-1.5">
-                  <label className="font-medium text-zinc-500 block">Item Label</label>
-                  <input
-                    type="text"
-                    value={selectedItemInfo.item.label}
-                    onChange={(e) => {
-                      const updatedLabel = e.target.value;
-                      let updatedTo = selectedItemInfo.item.to;
-
-                      if (isSelectedItemQueue) {
-                        const labelSlug = slugify(updatedLabel);
-                        if (selectedItemInfo.item.isUnifiedQueue) {
-                          updatedTo = `/workspace/queues/${labelSlug}`;
-                        } else if (selectedItemInfo.item.moduleId) {
-                          const mod = modules.find((m: any) => m.id === selectedItemInfo.item.moduleId);
-                          const modSlug = mod ? slugify(mod.name) : selectedItemInfo.item.moduleId;
-                          updatedTo = `/workspace/modules/${modSlug}?queueId=${labelSlug}`;
-                        }
-                      }
-
-                      updateSelectedItemInSections({ label: updatedLabel, ...(updatedTo ? { to: updatedTo } : {}) });
-                    }}
-                    className="w-full bg-zinc-50/50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
-                  />
-                </div>
-
-                {/* Route Path */}
-                {!selectedItemInfo.item.isSubtitle && (
-                  <div className="space-y-1.5">
-                    <label className="font-medium text-zinc-500 block">Route Path</label>
-                    <input
-                      type="text"
-                      value={selectedItemInfo.item.to || ''}
-                      onChange={(e) => {
-                        updateSelectedItemInSections({ to: e.target.value });
-                      }}
-                      className="w-full bg-zinc-50/50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500/30 font-mono"
-                    />
-                  </div>
+              {/* Link Health Pill */}
+              <button
+                type="button"
+                onClick={() => setShowHealthModal(true)}
+                className={cn(
+                  'h-7 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                  healthIssues.length > 0
+                    ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300'
+                    : 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200/80 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400'
                 )}
+                title="Inspect broken or orphaned links"
+              >
+                {healthIssues.length > 0 ? <AlertTriangle size={12} /> : <CheckCircle2 size={12} />}
+                <span>{healthIssues.length > 0 ? `${healthIssues.length} Broken` : 'Links Healthy'}</span>
+              </button>
 
-                {/* Icon Selection */}
-                <div className="space-y-1.5">
-                  <label className="font-medium text-zinc-500 block">Icon Name</label>
-                  <select
-                    value={selectedItemInfo.item.iconName}
-                    onChange={(e) => {
-                      updateSelectedItemInSections({ iconName: e.target.value });
-                    }}
-                    className="w-full bg-zinc-50/50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 outline-none"
-                  >
-                    {COMMON_ICONS.map(i => (
-                      <option key={i} value={i} className="bg-white dark:bg-zinc-900">{i}</option>
-                    ))}
-                  </select>
-                </div>
+              {/* Usage Analytics Pill */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAnalyticsModal(true);
+                  fetchAnalytics();
+                }}
+                className="h-7 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-indigo-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="View menu click analytics & unused links"
+              >
+                <BarChart3 size={12} className="text-indigo-500" />
+                <span className="hidden xl:inline">Analytics</span>
+              </button>
 
-                {/* Visibility Toggle */}
-                <div className="flex items-center justify-between border-t border-zinc-200/50 dark:border-white/5 pt-3">
-                  <div>
-                    <span className="font-bold text-zinc-700 dark:text-zinc-300 block">Item Visibility</span>
-                    <span className="text-[10px] text-zinc-400">Show or hide this item in the sidebar navigation.</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      updateSelectedItemInSections({ isVisible: selectedItemInfo.item.isVisible === false });
-                    }}
-                    className={cn(
-                      "p-2 rounded-xl border transition-all",
-                      selectedItemInfo.item.isVisible !== false ? "bg-indigo-500/10 text-indigo-500 border-indigo-500/30" : "bg-zinc-100 dark:bg-white/5 text-zinc-400 border-zinc-200 dark:border-white/10"
-                    )}
-                  >
-                    {selectedItemInfo.item.isVisible !== false ? <Eye size={16} /> : <EyeOff size={16} />}
-                  </button>
-                </div>
+              {canvasMode === 'edit' && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleAddSection}
+                  className="h-7 px-2.5 text-xs gap-1.5"
+                >
+                  <FolderPlus size={13} className="text-indigo-500" />
+                  <span>Add Section</span>
+                </Button>
+              )}
 
-                {/* Work Queue Configuration Section */}
-                {!selectedItemInfo.item.isSubtitle && isSelectedItemQueue && (
-                  <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
-                        <Cpu size={13} className="text-indigo-500" /> Work Queue Configuration
-                      </label>
-                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                        {selectedItemInfo.item.isUnifiedQueue ? 'Unified' : 'Single Module'}
-                      </span>
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                title="Export Menu JSON"
+              >
+                <Download size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => fileImportRef.current?.click()}
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                title="Import Menu JSON"
+              >
+                <Upload size={13} />
+              </button>
+              <input ref={fileImportRef} type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
+
+              {isOverrideActive && (
+                <button
+                  type="button"
+                  onClick={() => setShowRevertConfirm(true)}
+                  className="h-7 px-2.5 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-medium inline-flex items-center gap-1 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-colors cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  <span>Revert to Default</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Main 3-Column + AI Copilot Workspace */}
+          <div className="flex-1 flex overflow-hidden min-h-0 relative">
+            {/* LEFT SIDEBAR: Grouped Add-to-Menu Toolbox */}
+            <div className="w-68 border-r border-zinc-200 dark:border-zinc-800 p-3.5 bg-white dark:bg-zinc-900 flex flex-col gap-3 overflow-y-auto shrink-0 z-20 custom-scrollbar">
+              <div>
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-white">Add to Menu</h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Click or drag items onto any section.
+                </p>
+              </div>
+
+              <div className="relative">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  value={toolboxSearch}
+                  onChange={(e) => setToolboxSearch(e.target.value)}
+                  placeholder="Filter item types..."
+                  className="w-full h-8 pl-7 pr-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-400"
+                />
+              </div>
+
+              <div className="space-y-4">
+                {toolboxGroups.map((group) => (
+                  <div key={group.title} className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 px-1">{group.title}</p>
+                    <div className="space-y-1.5">
+                      {group.items.map((tool) => {
+                        const Icon = tool.icon;
+                        return (
+                          <button
+                            key={tool.type}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('application/json', JSON.stringify({ toolType: tool.type }));
+                            }}
+                            onClick={() => setActiveAddTool(tool.type as any)}
+                            className="w-full flex items-center gap-2.5 p-2.5 rounded-xl bg-zinc-50/60 dark:bg-zinc-950/50 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-grab active:cursor-grabbing"
+                          >
+                            <div className={cn('p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 text-zinc-500 shrink-0 transition-colors', tool.accent)}>
+                              <Icon size={14} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                                {tool.label}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                {tool.desc}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-                    <div className="p-3.5 bg-indigo-500/[0.04] border border-indigo-500/20 rounded-2xl space-y-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200">
-                            {selectedItemInfo.item.label}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                          Query rules, target schema, and display columns are managed centrally in Queue Studio.
-                        </p>
-                      </div>
+            {/* CENTER CANVAS */}
+            <div
+              className="flex-1 p-6 overflow-auto bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] relative custom-scrollbar select-none z-10"
+              onClick={() => setSelectedItemId(null)}
+            >
+              <div
+                style={{
+                  transform: zoom === 100 ? undefined : `scale(${zoom / 100})`,
+                  transformOrigin: 'top center',
+                }}
+              >
+                <NavigationArchitect
+                  sections={activeSections}
+                  onChange={handleSectionsChange}
+                  layout={layoutStyle}
+                  showBreadcrumbs={showBreadcrumbs}
+                  modules={modules}
+                  selectedItemId={selectedItemId}
+                  onSelectItem={(id) => {
+                    setSelectedItemId(id);
+                    if (id && !showPropertiesPanel) setShowPropertiesPanel(true);
+                  }}
+                  onDropToolboxItem={handleDropToolboxItem}
+                  canvasMode={canvasMode}
+                  onCanvasModeChange={setCanvasMode}
+                  hideFloatingToolbar
+                  brokenItemIds={brokenItemIdsForCurrentScope}
+                  searchQuery={canvasSearch}
+                />
+              </div>
+            </div>
 
-                      <div className="flex items-center gap-3 text-[10px] text-zinc-400 font-medium">
-                        <span>{(selectedItemInfo.item.queueConfig?.conditions?.rules || []).length} Filter Rules</span>
-                        <span>•</span>
-                        <span>{(selectedItemInfo.item.queueConfig?.columns || []).length} Columns</span>
-                      </div>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          const queueEntity: QueueEntity = {
-                            id: selectedItemInfo.item.id,
-                            tenantId: tenant?.id || 't1',
-                            name: selectedItemInfo.item.label,
-                            slug: slugify(selectedItemInfo.item.label),
-                            description: selectedItemInfo.item.description,
-                            iconName: selectedItemInfo.item.iconName || 'ListOrdered',
-                            isGlobal: true,
-                            isUnifiedQueue: Boolean(selectedItemInfo.item.isUnifiedQueue),
-                            moduleId: selectedItemInfo.item.moduleId,
-                            moduleIds: selectedItemInfo.item.moduleIds,
-                            queueConfig: selectedItemInfo.item.queueConfig || {
-                              conditions: { type: 'group', logicalOperator: 'AND', rules: [] },
-                              columns: ['id', 'moduleId', 'title', 'status', 'priority', 'assigneeId', 'createdAt']
-                            },
-                            status: 'PUBLISHED'
-                          };
-                          setEditingQueueForStudio(queueEntity);
-                          setIsQueueStudioOpen(true);
-                        }}
-                        className="w-full gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
-                      >
-                        <Sliders size={13} /> Edit in Queue Studio
-                      </Button>
-
-                      {/* Switch Queue from Library */}
-                      <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-xs font-medium text-zinc-400 block">Switch Queue</label>
-                        <select
-                          value=""
-                          onChange={(e) => {
-                            const qId = e.target.value;
-                            if (!qId) return;
-                            const targetQ = allAvailableLibraryQueues.find(q => q.id === qId);
-                            if (targetQ) {
-                              const newSlug = targetQ.slug || slugify(targetQ.name);
-                              let newTo = `/workspace/queues/${newSlug}`;
-                              if (!targetQ.isUnifiedQueue && targetQ.moduleId) {
-                                const mod = modules.find((m: any) => m.id === targetQ.moduleId);
-                                const modSlug = mod ? slugify(mod.name) : targetQ.moduleId;
-                                newTo = `/workspace/modules/${modSlug}?queueId=${newSlug}`;
-                              }
-                              updateSelectedItemInSections({
-                                label: targetQ.name,
-                                iconName: targetQ.iconName || selectedItemInfo.item.iconName,
-                                description: targetQ.description,
-                                isUnifiedQueue: targetQ.isUnifiedQueue,
-                                moduleId: targetQ.moduleId,
-                                moduleIds: targetQ.moduleIds,
-                                queueConfig: targetQ.queueConfig,
-                                to: newTo
-                              });
-                              toast.success(`Switched to "${targetQ.name}"`);
-                            }
-                          }}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 text-[11px] outline-none text-zinc-700 dark:text-zinc-300"
-                        >
-                          <option value="">Select from library to switch...</option>
-                          {allAvailableLibraryQueues.map(q => (
-                            <option key={q.id} value={q.id}>{q.name} ({q.isUnifiedQueue ? 'Unified' : 'Single'})</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* Detach Option */}
+            {/* RIGHT PROPERTIES PANEL */}
+            {showPropertiesPanel && (
+              <div className="w-80 border-l border-zinc-200 dark:border-zinc-800 p-4 bg-white dark:bg-zinc-900 flex flex-col gap-4 overflow-y-auto shrink-0 z-20 custom-scrollbar">
+                {selectedItemInfo ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                        <Settings size={14} className="text-indigo-500" />
+                        Item Properties
+                      </h3>
                       <button
                         type="button"
-                        onClick={() => {
-                          updateSelectedItemInSections({
-                            isUnifiedQueue: false,
-                            moduleId: undefined,
-                            moduleIds: undefined,
-                            queueConfig: undefined
-                          });
-                          toast.info('Item detached from queue.');
-                        }}
-                        className="text-[10px] text-zinc-400 hover:text-red-500 underline block text-center w-full pt-1 cursor-pointer"
+                        onClick={() => setSelectedItemId(null)}
+                        className="text-[11px] font-medium text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
                       >
-                        Detach queue (convert to regular link)
+                        Done
                       </button>
                     </div>
-                  </div>
-                )}
 
-                {/* Workspace Page Configuration Section */}
-                {!selectedItemInfo.item.isSubtitle && isSelectedItemPage && (
-                  <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
-                        <Layout size={13} className="text-indigo-500" /> Linked Workspace Page
-                      </label>
-                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                        Workspace Page
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 bg-indigo-500/[0.04] border border-indigo-500/20 rounded-2xl space-y-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200">
-                            {selectedItemPage?.name || selectedItemInfo.item.label}
-                          </span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            {(selectedItemPage as any)?.status || 'Active'}
-                          </span>
+                    {selectedItemHealthIssue && (
+                      <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs space-y-1">
+                        <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                          <AlertTriangle size={13} />
+                          <span>Broken Link Detected</span>
                         </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                          {(selectedItemPage as any)?.description || 'Custom interactive page with embedded widgets and workspace layouts.'}
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                          {selectedItemHealthIssue.reason}
                         </p>
                       </div>
+                    )}
 
-                      <div className="flex items-center gap-3 text-[10px] text-zinc-400 font-medium">
-                        <span>{((selectedItemPage as any)?.config?.widgets || []).length} Widgets</span>
-                        <span>•</span>
-                        <span className="font-mono truncate max-w-[140px]">{selectedItemInfo.item.to}</span>
-                      </div>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          const targetSlug = slugify(selectedItemPage?.name || selectedItemInfo.item.label);
-                          navigate(`/workspace/pages/${targetSlug}`);
-                        }}
-                        className="w-full gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
-                      >
-                        <ExternalLink size={13} /> Open in Page View
-                      </Button>
-
-                      {/* Switch Page from Library */}
-                      <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-xs font-medium text-zinc-400 block">Switch Linked Page</label>
-                        <select
-                          value={selectedItemPage?.id || ''}
-                          onChange={(e) => {
-                            const targetPageId = e.target.value;
-                            if (!targetPageId) return;
-                            const targetPage = modules.find((m: any) => m.id === targetPageId && m.type === 'PAGE');
-                            if (targetPage) {
-                              const pageSlug = slugify(targetPage.name);
-                              updateSelectedItemInSections({
-                                id: `module:${targetPage.id}`,
-                                label: targetPage.name,
-                                iconName: (targetPage as any).iconName || (targetPage as any).icon || selectedItemInfo.item.iconName || 'Layers',
-                                to: `/workspace/pages/${pageSlug}`
-                              });
-                              toast.success(`Switched to page "${targetPage.name}"`);
-                            }
-                          }}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 text-[11px] outline-none text-zinc-700 dark:text-zinc-300"
-                        >
-                          <option value="">Select page to switch...</option>
-                          {modules.filter((m: any) => m.type === 'PAGE').map(p => (
-                            <option key={p.id} value={p.id}>{p.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Linked Site / Portal Configuration Section */}
-                {!selectedItemInfo.item.isSubtitle && isSelectedItemSite && (
-                  <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="font-medium text-zinc-500 block flex items-center gap-1.5 text-xs">
-                        <Globe size={13} className="text-emerald-500" /> Linked Site / Portal
-                      </label>
-                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        Site / Portal
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 bg-emerald-500/[0.04] border border-emerald-500/20 rounded-2xl space-y-3">
+                    <div className="space-y-3.5 text-xs">
+                      {/* Label */}
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-zinc-800 dark:text-zinc-200">
-                            {selectedItemSite?.name || selectedItemInfo.item.label}
-                          </span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            {selectedItemSite?.status || 'Active'}
-                          </span>
+                        <label className="font-medium text-zinc-600 dark:text-zinc-400 block">Label</label>
+                        <input
+                          type="text"
+                          value={selectedItemInfo.item.label}
+                          onChange={(e) => updateSelectedItemInSections({ label: e.target.value })}
+                          className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500"
+                        />
+                      </div>
+
+                      {/* Destination Link */}
+                      {!selectedItemInfo.item.isSubtitle && (
+                        <>
+                          <div className="space-y-1">
+                            <label className="font-medium text-zinc-600 dark:text-zinc-400 block">Destination Link</label>
+                            <input
+                              type="text"
+                              value={selectedItemInfo.item.to || ''}
+                              onChange={(e) => updateSelectedItemInSections({ to: e.target.value })}
+                              placeholder="/workspace/... or https://..."
+                              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-500 font-mono"
+                            />
+                          </div>
+
+                          <label className="flex items-center justify-between gap-2 py-1 cursor-pointer">
+                            <span className="text-zinc-600 dark:text-zinc-300 font-medium">Open in new tab</span>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedItemInfo.item.openInNewTab)}
+                              onChange={(e) => updateSelectedItemInSections({ openInNewTab: e.target.checked })}
+                              className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {/* Visual Icon Picker */}
+                      {!selectedItemInfo.item.isSubtitle && (
+                        <div className="space-y-1">
+                          <label className="font-medium text-zinc-600 dark:text-zinc-400 block">Icon</label>
+                          <MenuIconPicker
+                            value={selectedItemInfo.item.iconName}
+                            onChange={(iconName) => updateSelectedItemInSections({ iconName })}
+                          />
                         </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                          {selectedItemSite?.description || 'Published site portal with custom branding, public forms, and knowledge base.'}
-                        </p>
-                      </div>
+                      )}
 
-                      <div className="flex items-center gap-3 text-[10px] text-zinc-400 font-medium">
-                        <span>Category: {selectedItemSite?.category || 'Public'}</span>
-                        <span>•</span>
-                        <span className="font-mono truncate max-w-[140px]">{selectedItemInfo.item.to}</span>
-                      </div>
+                      {/* Optional Badge Pill */}
+                      {!selectedItemInfo.item.isSubtitle && (
+                        <div className="space-y-1">
+                          <label className="font-medium text-zinc-600 dark:text-zinc-400 block">Badge Pill (Optional)</label>
+                          <input
+                            type="text"
+                            maxLength={20}
+                            placeholder="e.g., New, Beta, VIP"
+                            value={selectedItemInfo.item.badge || ''}
+                            onChange={(e) => updateSelectedItemInSections({ badge: e.target.value || undefined })}
+                            className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-800 dark:text-zinc-200 outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      )}
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            if (selectedItemInfo.item.to) {
-                              window.open(selectedItemInfo.item.to, '_blank');
-                            }
-                          }}
-                          className="gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                      {/* Visibility Toggle */}
+                      <div className="flex items-center justify-between border-t border-zinc-100 dark:border-zinc-800 pt-3">
+                        <div>
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200 block">Visible in Menu</span>
+                          <span className="text-[11px] text-zinc-400">Hide without removing this item.</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedItemInSections({ isVisible: selectedItemInfo.item.isVisible === false })
+                          }
+                          className={cn(
+                            'p-2 rounded-xl border transition-all cursor-pointer',
+                            selectedItemInfo.item.isVisible !== false
+                              ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30'
+                              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                          )}
                         >
-                          <ExternalLink size={12} /> View Portal
-                        </Button>
-                        {selectedItemSite && (
+                          {selectedItemInfo.item.isVisible !== false ? <Eye size={15} /> : <EyeOff size={15} />}
+                        </button>
+                      </div>
+
+                      {/* Per-Item Role Visibility (RBAC) */}
+                      <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                            <Lock size={12} className="text-indigo-500" />
+                            Limit Visibility by Role
+                          </span>
+                          {(selectedItemInfo.item.visibleToRoles?.length || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => updateSelectedItemInSections({ visibleToRoles: [] })}
+                              className="text-[10px] text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              Show to all
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-400">
+                          Leave unchecked to show to everyone in this menu.
+                        </p>
+                        <div className="max-h-32 overflow-y-auto space-y-1 rounded-xl border border-zinc-200 dark:border-zinc-800 p-2 bg-zinc-50/50 dark:bg-zinc-950/50">
+                          {[
+                            ...permissionGroups.map((g) => ({ id: g.id, label: g.name })),
+                            { id: 'ADMIN', label: 'Workspace Admin' },
+                            { id: 'USER', label: 'Standard Member' },
+                          ].map((roleOpt) => {
+                            const selectedRoles = selectedItemInfo.item.visibleToRoles || [];
+                            const checked = selectedRoles.includes(roleOpt.id);
+                            return (
+                              <label key={roleOpt.id} className="flex items-center gap-2 py-0.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const next = checked
+                                      ? selectedRoles.filter((r) => r !== roleOpt.id)
+                                      : [...selectedRoles, roleOpt.id];
+                                    updateSelectedItemInSections({ visibleToRoles: next });
+                                  }}
+                                  className="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                />
+                                <span className="truncate">{roleOpt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Contextual Queue Studio Deep Link */}
+                      {!selectedItemInfo.item.isSubtitle && isSelectedItemQueue && (
+                        <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3">
                           <Button
                             variant="secondary"
                             size="sm"
                             onClick={() => {
-                              navigate(`/workspace/settings/builder/site/${selectedItemSite.id}`);
-                            }}
-                            className="gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                          >
-                            <Sliders size={12} /> Site Studio
-                          </Button>
-                        )}
-                      </div>
-
-                      {/* Switch Site from Library */}
-                      <div className="pt-2 border-t border-zinc-200/60 dark:border-white/5 space-y-1.5">
-                        <label className="text-xs font-medium text-zinc-400 block">Switch Linked Site</label>
-                        <select
-                          value={selectedItemSite?.id || ''}
-                          onChange={(e) => {
-                            const targetSiteId = e.target.value;
-                            if (!targetSiteId) return;
-                            const targetSite = sites.find(s => s.id === targetSiteId);
-                            if (targetSite) {
-                              updateSelectedItemInSections({
-                                id: `site:${targetSite.id}-${Date.now()}`,
-                                label: targetSite.name,
-                                iconName: selectedItemInfo.item.iconName || 'Globe',
-                                to: `/public/portal/${targetSite.id}`
+                              setEditingQueueForStudio({
+                                id: selectedItemInfo.item.id,
+                                tenantId: tenant?.id || '',
+                                name: selectedItemInfo.item.label,
+                                slug: slugify(selectedItemInfo.item.label),
+                                description: selectedItemInfo.item.description,
+                                iconName: selectedItemInfo.item.iconName || 'ListOrdered',
+                                isGlobal: true,
+                                isUnifiedQueue: Boolean(selectedItemInfo.item.isUnifiedQueue),
+                                moduleId: selectedItemInfo.item.moduleId,
+                                moduleIds: selectedItemInfo.item.moduleIds,
+                                queueConfig: selectedItemInfo.item.queueConfig || {
+                                  conditions: { type: 'group', logicalOperator: 'AND', rules: [] },
+                                  columns: ['id', 'moduleId', 'title', 'status', 'priority', 'assigneeId', 'createdAt'],
+                                },
+                                status: 'PUBLISHED',
                               });
-                              toast.success(`Switched to site "${targetSite.name}"`);
-                            }
-                          }}
-                          className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 text-[11px] outline-none text-zinc-700 dark:text-zinc-300"
-                        >
-                          <option value="">Select site to switch...</option>
-                          {sites.map(s => (
-                            <option key={s.id} value={s.id}>{s.name} ({s.category})</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Remove Item */}
-                <div className="border-t border-zinc-200/50 dark:border-white/5 pt-4">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      handleSectionsChange(activeSections.map(sec => {
-                        if (sec.id !== selectedItemInfo.sectionId) return sec;
-                        return {
-                          ...sec,
-                          items: sec.items.filter(it => it.id !== selectedItemInfo.item.id).map(it => ({
-                            ...it,
-                            children: it.children?.filter(c => c.id !== selectedItemInfo.item.id)
-                          }))
-                        };
-                      }));
-                      setSelectedItemId(null);
-                      toast.success(`Removed "${selectedItemInfo.item.label}"`);
-                    }}
-                    className="w-full gap-2 text-red-500 hover:text-red-600 hover:bg-red-500/10 font-bold"
-                  >
-                    <Trash2 size={14} /> Remove Item
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
-              <Settings size={28} className="text-zinc-300 dark:text-zinc-500" />
-              <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300">No Item Selected</h4>
-              <p className="text-[10px] text-zinc-500 leading-normal">Click on any menu item on the canvas to configure its settings.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* QUICK ADD MODAL DRAWERS FOR TOOLBOX ITEMS */}
-      <AuroraModal
-        isOpen={activeAddTool === 'link'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <ListPlus size={16} className="text-indigo-500" /> Add Custom Link
-          </h3>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-4 overflow-y-auto text-xs">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Label</label>
-            <input
-              type="text"
-              placeholder="E.g., Client Portal"
-              value={customLabel}
-              onChange={(e) => setCustomLabel(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Route Path</label>
-            <input
-              type="text"
-              placeholder="E.g., /workspace/custom"
-              value={customPath}
-              onChange={(e) => setCustomPath(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all font-mono"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Icon</label>
-            <select
-              value={customIcon}
-              onChange={(e) => setCustomIcon(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
-            >
-              {COMMON_ICONS.map(i => (
-                <option key={i} value={i} className="bg-white dark:bg-zinc-900">{i}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-          <Button onClick={() => handleAddCustomItem('link')}>Add to Canvas</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'subtitle'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Sliders size={16} className="text-indigo-500" /> Add Subtitle Header
-          </h3>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto text-xs">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Subtitle Text</label>
-            <input
-              type="text"
-              placeholder="E.g., MANAGEMENT PANELS"
-              value={customLabel}
-              onChange={(e) => setCustomLabel(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
-            />
-          </div>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-          <Button onClick={() => handleAddCustomItem('subtitle')}>Add Subtitle</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'queue'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-              <ListPlus size={16} className="text-indigo-500" /> Add Work Queue
-            </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Select an existing queue from your library or build a new one in the Queue Studio.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">Select Queue from Library</label>
-            <select
-              value={selectedLibraryQueueId}
-              onChange={(e) => setSelectedLibraryQueueId(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
-            >
-              <option value="">Choose a queue...</option>
-              {allAvailableLibraryQueues.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.name} ({q.isUnifiedQueue ? 'Unified Multi-Module' : 'Single Module'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {selectedLibraryQueueId && (() => {
-            const selectedQ = allAvailableLibraryQueues.find(q => q.id === selectedLibraryQueueId);
-            if (!selectedQ) return null;
-            const ruleCount = selectedQ.queueConfig?.conditions?.rules?.length || 0;
-            const colCount = selectedQ.queueConfig?.columns?.length || 0;
-            return (
-              <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-1.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{selectedQ.name}</span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                    {selectedQ.isUnifiedQueue ? 'Unified' : 'Single Module'}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">{selectedQ.description || 'Dynamic work queue with visual condition filtering.'}</p>
-                <div className="flex items-center gap-3 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span>{ruleCount} {ruleCount === 1 ? 'Rule' : 'Rules'}</span>
-                  <span>•</span>
-                  <span>{colCount} Columns</span>
-                </div>
-              </div>
-            );
-          })()}
-
-          <div className="relative flex py-2 items-center">
-            <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
-            <span className="flex-shrink mx-3 text-xs font-medium text-zinc-400 dark:text-zinc-500">or</span>
-            <div className="flex-grow border-t border-zinc-200 dark:border-zinc-800"></div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingQueueForStudio(null);
-              setIsQueueStudioOpen(true);
-            }}
-            className="w-full flex items-center justify-center gap-2 p-3 border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-500/60 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 rounded-xl text-xs font-medium text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
-          >
-            <Plus size={16} /> Create New in Queue Studio
-          </button>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
-          <Button onClick={() => handleAddQueueItem()} disabled={!selectedLibraryQueueId}>
-            Add to Navigation
-          </Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'page'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Layout size={16} className="text-indigo-500" /> Select Workspace Page
-          </h3>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
-          {modules.filter((mod: any) => mod.type === 'PAGE' && (mod.status === 'ACTIVE' || mod.enabled)).map(page => (
-            <button
-              key={page.id}
-              type="button"
-              onClick={() => {
-                addItemToActiveSection({
-                  id: `module:${page.id}`,
-                  label: page.name,
-                  iconName: (page as any).iconName || (page as any).icon || 'Layers',
-                  to: `/workspace/pages/${slugify(page.name)}`,
-                  isVisible: true
-                });
-                setActiveAddTool(null);
-              }}
-              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
-            >
-              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{page.name}</span>
-              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-            </button>
-          ))}
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'system'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Shield size={16} className="text-indigo-500" /> Select Platform Module
-          </h3>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
-          {PLATFORM_MODULES_LIST.map(mod => (
-            <button
-              key={mod.path}
-              type="button"
-              onClick={() => {
-                addItemToActiveSection({
-                  id: `platform-${mod.path.split('/').pop()}-${Date.now()}`,
-                  label: mod.label,
-                  iconName: mod.icon,
-                  to: mod.path,
-                  isVisible: true
-                });
-                setActiveAddTool(null);
-              }}
-              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
-            >
-              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{mod.label}</span>
-              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-            </button>
-          ))}
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'custom'}
-        onClose={() => setActiveAddTool(null)}
-        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Layers size={16} className="text-indigo-500" /> Select Custom Module
-          </h3>
-          <button
-            type="button"
-            onClick={() => setActiveAddTool(null)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
-          {activeCustomModules.map(mod => (
-            <button
-              key={mod.id}
-              type="button"
-              onClick={() => {
-                addItemToActiveSection({
-                  id: `module:${mod.id}`,
-                  label: mod.name,
-                  iconName: mod.icon || 'Box',
-                  to: `/workspace/modules/${mod.id}`,
-                  isVisible: true
-                });
-                setActiveAddTool(null);
-              }}
-              className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
-            >
-              <span className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{mod.name}</span>
-              <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500" />
-            </button>
-          ))}
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'app'}
-        onClose={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}
-        className="max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-              <LayoutGrid size={16} className="text-indigo-500" /> Select Catalog App
-            </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Pin Aurora workspace suite apps directly into your navigation menu.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-4 overflow-y-auto custom-scrollbar flex-1 min-h-0">
-          {/* Search Filter & Category Tabs */}
-          <div className="space-y-2.5">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search catalog apps (e.g. Searches, Query, Drive, Docs)..."
-                value={appSearchQuery}
-                onChange={(e) => setAppSearchQuery(e.target.value)}
-                autoFocus
-                className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
-              />
-              {appSearchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setAppSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-
-            {/* Category Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-medium custom-scrollbar">
-              {(['All', 'Productivity', 'Data & Search', 'Communication', 'Creation & Tools'] as const).map(cat => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setAppCategoryFilter(cat)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap cursor-pointer",
-                    appCategoryFilter === cat
-                      ? "bg-indigo-600 text-white"
-                      : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700"
-                  )}
-                >
-                  {cat}
-                </button>
-              ))}
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 ml-auto pl-2 shrink-0">
-                {filteredCatalogApps.length} apps
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {filteredCatalogApps.length === 0 ? (
-              <div className="col-span-2 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                No catalog apps matching &quot;{appSearchQuery}&quot; in {appCategoryFilter}
-              </div>
-            ) : (
-              filteredCatalogApps.map((app) => {
-                const IconComp = (LucideIcons as any)[app.iconName] || LucideIcons.Layout;
-                return (
-                  <button
-                    key={app.id}
-                    type="button"
-                    onClick={() => {
-                      addItemToActiveSection({
-                        id: `app:${app.id}-${Date.now()}`,
-                        label: app.label,
-                        iconName: app.iconName,
-                        to: app.to,
-                        isVisible: true
-                      });
-                      setActiveAddTool(null);
-                      setAppSearchQuery('');
-                      setAppCategoryFilter('All');
-                    }}
-                    className="flex items-start justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <div className={cn(
-                        "p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shrink-0 group-hover:scale-105 transition-all",
-                        app.color || "text-indigo-500"
-                      )}>
-                        <IconComp size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-xs truncate text-zinc-900 dark:text-zinc-100">{app.label}</span>
-                          {app.category && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                              {app.category}
-                            </span>
-                          )}
-                          {app.status === 'coming_soon' && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-                              Preview
-                            </span>
-                          )}
+                              setIsQueueStudioOpen(true);
+                            }}
+                            className="w-full gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                          >
+                            <Sliders size={13} /> Edit in Queue Studio
+                          </Button>
                         </div>
-                        {app.description && (
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
-                            {app.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <Plus size={14} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-1.5 mt-0.5" />
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      <AuroraModal
-        isOpen={activeAddTool === 'site'}
-        onClose={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}
-        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-            <Globe size={16} className="text-emerald-500" /> Select Site or Portal
-          </h3>
-          <button
-            type="button"
-            onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
-          {/* Search Filter */}
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-            <input
-              type="text"
-              placeholder="Search published sites & portals..."
-              value={siteSearchQuery}
-              onChange={(e) => setSiteSearchQuery(e.target.value)}
-              autoFocus
-              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
-            />
-            {siteSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setSiteSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {loadingSites ? (
-              <PageLoader variant="compact" label="Loading sites..." className="py-8" />
-            ) : filteredSites.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
-                <p>No sites found matching &quot;{siteSearchQuery}&quot;</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setActiveAddTool(null);
-                    navigate('/workspace/settings/platform-modules/sites');
-                  }}
-                  className="gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
-                >
-                  <Plus size={13} /> Create Site in Site Studio
-                </Button>
-              </div>
-            ) : (
-              filteredSites.map((site) => (
-                <button
-                  key={site.id}
-                  type="button"
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `site:${site.id}-${Date.now()}`,
-                      label: site.name,
-                      iconName: 'Globe',
-                      to: `/public/portal/${site.id}`,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                    setSiteSearchQuery('');
-                  }}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 text-left transition-all group cursor-pointer"
-                >
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-emerald-500 shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors mt-0.5">
-                      <Globe size={16} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{site.name}</span>
-                        <span className={cn(
-                          "text-[10px] font-medium px-1.5 py-0.5 rounded capitalize",
-                          site.status === 'active'
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            : "bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
-                        )}>
-                          {site.status || 'draft'}
-                        </span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize">
-                          {site.category || 'public'}
-                        </span>
-                      </div>
-                      {site.description && (
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{site.description}</p>
                       )}
-                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/public/portal/{site.id}</p>
+
+                      {/* Duplicate & Remove */}
+                      <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={duplicateSelectedItem}
+                          className="gap-1.5 text-xs cursor-pointer"
+                        >
+                          <Copy size={13} /> Duplicate
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            handleSectionsChange(
+                              activeSections.map((sec) => {
+                                if (sec.id !== selectedItemInfo.sectionId) return sec;
+                                return {
+                                  ...sec,
+                                  items: sec.items
+                                    .filter((it) => it.id !== selectedItemInfo.item.id)
+                                    .map((it) => ({
+                                      ...it,
+                                      children: it.children?.filter((c) => c.id !== selectedItemInfo.item.id),
+                                    })),
+                                };
+                              })
+                            );
+                            setSelectedItemId(null);
+                            toast.success(`Removed "${selectedItemInfo.item.label}"`);
+                          }}
+                          className="gap-1.5 text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          <Trash2 size={13} /> Remove
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-emerald-500 shrink-0 ml-2" />
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      {/* SEARCH TOOL MODAL */}
-      <AuroraModal
-        isOpen={activeAddTool === 'search'}
-        onClose={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}
-        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-              <Search size={16} className="text-indigo-500" /> Select Saved Search
-            </h3>
-            {activeSections.find(s => s.id === selectedSectionId) && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Adding to Category: <span className="font-medium text-indigo-600 dark:text-indigo-400">{activeSections.find(s => s.id === selectedSectionId)?.title}</span>
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
-          {/* Search Filter */}
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-            <input
-              type="text"
-              placeholder="Search across saved searches..."
-              value={searchFilterQuery}
-              onChange={(e) => setSearchFilterQuery(e.target.value)}
-              autoFocus
-              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
-            />
-            {searchFilterQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchFilterQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {loadingSearches ? (
-              <PageLoader variant="compact" label="Loading searches..." className="py-8" />
-            ) : filteredSavedSearches.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
-                <p>No searches found matching &quot;{searchFilterQuery}&quot;</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setActiveAddTool(null);
-                    navigate('/workspace/settings/platform-modules/searches-library');
-                  }}
-                  className="gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
-                >
-                  <Plus size={13} /> Create in Searches Studio
-                </Button>
-              </div>
-            ) : (
-              filteredSavedSearches.map((search) => (
-                <button
-                  key={search.id}
-                  type="button"
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `search:${search.id}-${Date.now()}`,
-                      label: search.name,
-                      iconName: search.iconName || 'Search',
-                      description: search.description,
-                      to: `/workspace/searches/${search.id}`,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                    setSearchFilterQuery('');
-                    toast.success(`Added "${search.name}" to navigation`);
-                  }}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-left transition-all group cursor-pointer"
-                >
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-indigo-500 shrink-0 group-hover:bg-indigo-500 group-hover:text-white transition-colors mt-0.5">
-                      <Search size={16} />
+                ) : (
+                  <div className="space-y-4">
+                    <div className="border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                        <Compass size={14} className="text-indigo-500" />
+                        Menu Summary
+                      </h3>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{search.name}</span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                          {search.category || 'Operations'}
-                        </span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                          {search.targetModuleIds?.length || 0} modules
-                        </span>
+                    <div className="space-y-2.5 text-xs">
+                      <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Audience</span>
+                          <span className="font-medium text-zinc-900 dark:text-white">
+                            {resolveScopeDisplayName(activeScope.type, activeScope.id)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Affected Members</span>
+                          <span className="font-medium text-zinc-900 dark:text-white">{currentAffectedSeats}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Sections</span>
+                          <span className="font-medium text-zinc-900 dark:text-white">{activeSections.length}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Layout</span>
+                          <span className="font-medium text-zinc-900 dark:text-white capitalize">{layoutStyle}</span>
+                        </div>
                       </div>
-                      {search.description && (
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{search.description}</p>
-                      )}
-                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">/workspace/searches/{search.id}</p>
-                    </div>
-                  </div>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-indigo-500 shrink-0 ml-2" />
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}>Close</Button>
-        </div>
-      </AuroraModal>
-
-      {/* Select Report Modal */}
-      <AuroraModal
-        isOpen={activeAddTool === 'report'}
-        onClose={() => { setActiveAddTool(null); setReportFilterQuery(''); }}
-        className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
-      >
-        <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-              <BarChart3 size={16} className="text-amber-500" /> Select Report / Dashboard
-            </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Pin BI charts, operational reports, or cross-module KPI dashboards to your menu.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1 min-h-0">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
-            <input
-              type="text"
-              placeholder="Search across reports..."
-              value={reportFilterQuery}
-              onChange={(e) => setReportFilterQuery(e.target.value)}
-              autoFocus
-              className="w-full pl-9 pr-8 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
-            />
-            {reportFilterQuery && (
-              <button
-                type="button"
-                onClick={() => setReportFilterQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {loadingReports ? (
-              <PageLoader variant="compact" label="Loading reports..." className="py-8" />
-            ) : filteredReports.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
-                <p>No reports found matching &quot;{reportFilterQuery}&quot;</p>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setActiveAddTool(null);
-                    navigate('/workspace/settings/platform-modules/reports-management');
-                  }}
-                  className="gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-                >
-                  <Plus size={13} /> Open Report Studio
-                </Button>
-              </div>
-            ) : (
-              filteredReports.map((report) => (
-                <button
-                  key={report.id}
-                  type="button"
-                  onClick={() => {
-                    addItemToActiveSection({
-                      id: `report:${report.id}-${Date.now()}`,
-                      label: report.name,
-                      iconName: 'BarChart2',
-                      description: report.description,
-                      to: `/workspace/settings/platform-modules/reports-management?reportId=${report.id}`,
-                      isVisible: true
-                    });
-                    setActiveAddTool(null);
-                    setReportFilterQuery('');
-                    toast.success(`Added "${report.name}" to navigation`);
-                  }}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-amber-500 hover:bg-amber-50/50 dark:hover:bg-amber-500/10 text-left transition-all group cursor-pointer"
-                >
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-amber-500 shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors mt-0.5">
-                      <BarChart3 size={16} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">{report.name}</span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 capitalize">
-                          {report.status || 'Report'}
-                        </span>
-                      </div>
-                      {report.description && (
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{report.description}</p>
-                      )}
-                      <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mt-1">
-                        {report.config?.widgets?.length || 0} Widgets
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        Click any menu item on the canvas to edit its label, icon, destination, badge, or role visibility rules.
                       </p>
                     </div>
                   </div>
-                  <Plus size={16} className="text-zinc-400 group-hover:text-amber-500 shrink-0 ml-2" />
-                </button>
-              ))
+                )}
+              </div>
             )}
+
+            {/* UNIFIED AURORA AI COPILOT DRAWER (Exact Module Studio Pattern) */}
+            <StudioAICopilotDrawer
+              isOpen={isAIOpen}
+              onClose={() => setIsAIOpen(false)}
+              entityContext={aiEntityContext}
+            />
           </div>
-        </div>
 
-        <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end shrink-0">
-          <Button variant="ghost" onClick={() => { setActiveAddTool(null); setReportFilterQuery(''); }}>Close</Button>
-        </div>
-      </AuroraModal>
+          {/* ADD CUSTOM / EXTERNAL LINK MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'link'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <ListPlus size={16} className="text-indigo-500" /> Add Custom or External Link
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3.5 text-xs">
+              <div className="space-y-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block">Label</label>
+                <input
+                  type="text"
+                  placeholder="e.g., Xero Accounting or Support Portal"
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block">Destination URL</label>
+                <input
+                  type="text"
+                  placeholder="/workspace/... or https://..."
+                  value={customPath}
+                  onChange={(e) => setCustomPath(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-medium text-zinc-700 dark:text-zinc-300 block">Icon</label>
+                <MenuIconPicker value={customIcon} onChange={setCustomIcon} />
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={customOpenInNewTab}
+                  onChange={(e) => setCustomOpenInNewTab(e.target.checked)}
+                  className="rounded border-zinc-300 text-indigo-600"
+                />
+                <span className="text-zinc-700 dark:text-zinc-300">Open link in a new browser tab</span>
+              </label>
+            </div>
+            <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+              <Button onClick={() => handleAddCustomItem('link')}>Add to Menu</Button>
+            </div>
+          </AuroraModal>
 
-      {/* In-Context Queue Studio Modal */}
-      {isQueueStudioOpen && (
-        <InContextBuilderModal
-          isOpen={isQueueStudioOpen}
-          onClose={() => {
-            setIsQueueStudioOpen(false);
-            setEditingQueueForStudio(null);
-          }}
-          builderContext={{ mode: 'global' }}
-          builderName="Queue Studio"
-          backLabel="Back to Menus"
-          title={editingQueueForStudio ? editingQueueForStudio.name : 'New Queue'}
-        >
-          <QueueBuilder
-            initialQueue={editingQueueForStudio || undefined}
-            onSave={handleSaveFromStudio}
-            onCancel={() => {
-              setIsQueueStudioOpen(false);
-              setEditingQueueForStudio(null);
+          {/* ADD GROUP HEADING MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'subtitle'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Sliders size={16} className="text-indigo-500" /> Add Group Heading
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 text-xs space-y-1">
+              <label className="font-medium text-zinc-700 dark:text-zinc-300 block">Heading Text</label>
+              <input
+                type="text"
+                placeholder="e.g., OPERATIONS"
+                value={customLabel}
+                onChange={(e) => setCustomLabel(e.target.value)}
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+              <Button onClick={() => handleAddCustomItem('subtitle')}>Add Heading</Button>
+            </div>
+          </AuroraModal>
+
+          {/* ADD WORK QUEUE MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'queue'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[85vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Cpu size={16} className="text-indigo-500" /> Add Work Queue
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 text-xs">
+              <select
+                value={selectedLibraryQueueId}
+                onChange={(e) => setSelectedLibraryQueueId(e.target.value)}
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs outline-none focus:border-indigo-500"
+              >
+                <option value="">Choose a queue...</option>
+                {libraryQueues.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.name} ({q.isUnifiedQueue ? 'Unified' : 'Single Module'})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingQueueForStudio(null);
+                  setIsQueueStudioOpen(true);
+                }}
+                className="w-full flex items-center justify-center gap-1.5 p-2.5 border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-indigo-500 rounded-xl text-xs font-medium text-indigo-600 dark:text-indigo-400 cursor-pointer"
+              >
+                <Plus size={14} /> Create New in Queue Studio
+              </button>
+            </div>
+            <div className="px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setActiveAddTool(null)}>Cancel</Button>
+              <Button onClick={() => handleAddQueueItem()} disabled={!selectedLibraryQueueId}>Add to Menu</Button>
+            </div>
+          </AuroraModal>
+
+          {/* ADD WORKSPACE PAGE MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'page'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Layout size={16} className="text-indigo-500" /> Select Workspace Page
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+              {modules.filter((m: any) => m.type === 'PAGE' && (m.status === 'ACTIVE' || m.enabled)).map((page: any) => (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => {
+                    addItemToActiveSection({
+                      id: `module:${page.id}`,
+                      label: page.name,
+                      iconName: page.iconName || page.icon || 'Layers',
+                      to: `/workspace/pages/${slugify(page.name)}`,
+                      isVisible: true,
+                    });
+                    setActiveAddTool(null);
+                  }}
+                  className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                >
+                  <span>{page.name}</span>
+                  <Plus size={14} className="text-zinc-400" />
+                </button>
+              ))}
+            </div>
+          </AuroraModal>
+
+          {/* ADD AURORA PLATFORM MODULE MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'system'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Shield size={16} className="text-indigo-500" /> Aurora Platform Modules
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+              {PLATFORM_MODULES.map((mod) => (
+                <button
+                  key={mod.path}
+                  type="button"
+                  onClick={() => {
+                    addItemToActiveSection({
+                      id: `platform-${mod.path.split('/').pop()}-${Date.now()}`,
+                      label: mod.name,
+                      iconName: mod.iconName,
+                      to: mod.path,
+                      isVisible: true,
+                    });
+                    setActiveAddTool(null);
+                  }}
+                  className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                >
+                  <span>{mod.name}</span>
+                  <Plus size={14} className="text-zinc-400" />
+                </button>
+              ))}
+            </div>
+          </AuroraModal>
+
+          {/* ADD CUSTOM MODULE MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'custom'}
+            onClose={() => setActiveAddTool(null)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Layers size={16} className="text-indigo-500" /> Select Module
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+              {activeCustomModules.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-400">No active custom modules found.</p>
+              ) : (
+                activeCustomModules.map((mod: any) => (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `module:${mod.id}`,
+                        label: mod.name,
+                        iconName: mod.icon || 'Box',
+                        to: `/workspace/modules/${mod.id}`,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <span>{mod.name}</span>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* ADD FORM MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'form'}
+            onClose={() => { setActiveAddTool(null); setFormFilterQuery(''); }}
+            className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <FileText size={16} className="text-indigo-500" /> Select Form
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+              <input
+                type="text"
+                placeholder="Search forms..."
+                value={formFilterQuery}
+                onChange={(e) => setFormFilterQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              {loadingForms ? (
+                <PageLoader variant="compact" label="Loading forms..." className="py-6" />
+              ) : filteredForms.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-400">No forms found.</p>
+              ) : (
+                filteredForms.map((form: any) => (
+                  <button
+                    key={form.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `form:${form.id}-${Date.now()}`,
+                        label: form.name || form.title || 'Form',
+                        iconName: 'FileText',
+                        to: `/public/forms/${form.id}`,
+                        openInNewTab: true,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <div>
+                      <div>{form.name || form.title}</div>
+                      {form.description && <div className="text-[11px] text-zinc-400 truncate">{form.description}</div>}
+                    </div>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* ADD GLOBAL LIST MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'list'}
+            onClose={() => { setActiveAddTool(null); setListFilterQuery(''); }}
+            className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <ListChecks size={16} className="text-indigo-500" /> Select Global List
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+              <input
+                type="text"
+                placeholder="Search global lists..."
+                value={listFilterQuery}
+                onChange={(e) => setListFilterQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              {loadingLists ? (
+                <PageLoader variant="compact" label="Loading global lists..." className="py-6" />
+              ) : filteredGlobalLists.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-400">No global lists found.</p>
+              ) : (
+                filteredGlobalLists.map((list: any) => (
+                  <button
+                    key={list.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `list:${list.id}-${Date.now()}`,
+                        label: list.name,
+                        iconName: 'ListChecks',
+                        to: `/workspace/platform/global-lists?listId=${list.id}`,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <span>{list.name}</span>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* ADD WORKSPACE APP MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'app'}
+            onClose={() => { setActiveAddTool(null); setAppSearchQuery(''); setAppCategoryFilter('All'); }}
+            className="max-w-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[82vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <LayoutGrid size={16} className="text-indigo-500" /> Select Workspace App
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar flex-1">
+              <input
+                type="text"
+                placeholder="Search workspace apps..."
+                value={appSearchQuery}
+                onChange={(e) => setAppSearchQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+                {(['All', 'Productivity', 'Data & Search', 'Communication', 'Creation & Tools'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAppCategoryFilter(cat)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg whitespace-nowrap cursor-pointer',
+                      appCategoryFilter === cat ? 'bg-indigo-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                    )}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {filteredCatalogApps.map((app) => {
+                  const IconComp = (LucideIcons as any)[app.iconName] || LucideIcons.Layout;
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => {
+                        addItemToActiveSection({
+                          id: `app:${app.id}-${Date.now()}`,
+                          label: app.label,
+                          iconName: app.iconName,
+                          to: app.to,
+                          isVisible: true,
+                        });
+                        setActiveAddTool(null);
+                      }}
+                      className="flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <IconComp size={15} className={app.color || 'text-indigo-500'} />
+                        <span className="text-xs font-medium truncate">{app.label}</span>
+                      </div>
+                      <Plus size={14} className="text-zinc-400 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </AuroraModal>
+
+          {/* ADD SITE / PORTAL MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'site'}
+            onClose={() => { setActiveAddTool(null); setSiteSearchQuery(''); }}
+            className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Globe size={16} className="text-emerald-500" /> Select Site or Portal
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+              <input
+                type="text"
+                placeholder="Search sites & portals..."
+                value={siteSearchQuery}
+                onChange={(e) => setSiteSearchQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              {loadingSites ? (
+                <PageLoader variant="compact" label="Loading sites..." className="py-6" />
+              ) : (
+                filteredSites.map((site) => (
+                  <button
+                    key={site.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `site:${site.id}-${Date.now()}`,
+                        label: site.name,
+                        iconName: 'Globe',
+                        to: `/public/portal/${site.id}`,
+                        openInNewTab: true,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <span>{site.name}</span>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* ADD SAVED SEARCH MODAL */}
+          <AuroraModal
+            isOpen={activeAddTool === 'search'}
+            onClose={() => { setActiveAddTool(null); setSearchFilterQuery(''); }}
+            className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Search size={16} className="text-indigo-500" /> Select Saved Search
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+              <input
+                type="text"
+                placeholder="Search saved searches..."
+                value={searchFilterQuery}
+                onChange={(e) => setSearchFilterQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              {loadingSearches ? (
+                <PageLoader variant="compact" label="Loading saved searches..." className="py-6" />
+              ) : (
+                filteredSavedSearches.map((search) => (
+                  <button
+                    key={search.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `search:${search.id}-${Date.now()}`,
+                        label: search.name,
+                        iconName: search.iconName || 'Search',
+                        description: search.description,
+                        to: `/workspace/searches/${search.id}`,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <span>{search.name}</span>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* ADD REPORT MODAL (Fixed canonical /workspace/platform/reports route) */}
+          <AuroraModal
+            isOpen={activeAddTool === 'report'}
+            onClose={() => { setActiveAddTool(null); setReportFilterQuery(''); }}
+            className="max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col max-h-[80vh]"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <BarChart3 size={16} className="text-amber-500" /> Select Report or Dashboard
+              </h3>
+              <button type="button" onClick={() => setActiveAddTool(null)} className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3 overflow-y-auto custom-scrollbar">
+              <input
+                type="text"
+                placeholder="Search reports..."
+                value={reportFilterQuery}
+                onChange={(e) => setReportFilterQuery(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs outline-none focus:border-indigo-500"
+              />
+              {loadingReports ? (
+                <PageLoader variant="compact" label="Loading reports..." className="py-6" />
+              ) : (
+                filteredReports.map((report) => (
+                  <button
+                    key={report.id}
+                    type="button"
+                    onClick={() => {
+                      addItemToActiveSection({
+                        id: `report:${report.id}-${Date.now()}`,
+                        label: report.name,
+                        iconName: 'BarChart2',
+                        description: report.description,
+                        to: `/workspace/platform/reports?reportId=${report.id}`,
+                        isVisible: true,
+                      });
+                      setActiveAddTool(null);
+                    }}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-amber-500 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <span>{report.name}</span>
+                    <Plus size={14} className="text-zinc-400" />
+                  </button>
+                ))
+              )}
+            </div>
+          </AuroraModal>
+
+          {/* LINK HEALTH AUDIT MODAL */}
+          <MenuHealthModal
+            isOpen={showHealthModal}
+            onClose={() => setShowHealthModal(false)}
+            issues={healthIssues}
+            totalItems={healthTotalItems}
+            loading={loadingHealth}
+            onRefresh={fetchHealth}
+            activeScopeType={activeScope.type}
+            activeScopeId={activeScope.id}
+            onSelectIssue={(issue) => {
+              setActiveScope({ type: issue.scopeType as any, id: issue.scopeId || '' });
+              setSelectedItemId(issue.itemId);
+              setShowPropertiesPanel(true);
+              setShowHealthModal(false);
+            }}
+            onRemoveBrokenInCurrentScope={handleRemoveBrokenLinksInCurrentScope}
+          />
+
+          {/* MENU USAGE ANALYTICS MODAL */}
+          <MenuAnalyticsModal
+            isOpen={showAnalyticsModal}
+            onClose={() => setShowAnalyticsModal(false)}
+            analytics={analyticsData}
+            loading={loadingAnalytics}
+            onRefresh={fetchAnalytics}
+            onSelectItem={(itemId) => {
+              setSelectedItemId(itemId);
+              setShowPropertiesPanel(true);
             }}
           />
-        </InContextBuilderModal>
-      )}
 
-      {showUnsavedConfirm && (
-        <UnsavedChangesModal
-          isOpen={showUnsavedConfirm}
-          entityName="navigation layout"
-          isSaving={saving}
-          onSaveAndExit={async () => {
-            await handleSave();
-            setIsDirty(false);
-            setShowUnsavedConfirm(false);
-            triggerMenuExit(performExitMenu);
-          }}
-          onDiscardAndExit={() => {
-            setIsDirty(false);
-            setShowUnsavedConfirm(false);
-            triggerMenuExit(performExitMenu);
-          }}
-          onCancel={() => setShowUnsavedConfirm(false)}
-        />
-      )}
-    </div>
-    </BuilderOverlayShell>
+          {/* FULL-SCREEN END-USER PREVIEW-AS MODAL */}
+          <MenuPreviewAsModal
+            isOpen={showPreviewModal}
+            onClose={() => setShowPreviewModal(false)}
+            tenantId={tenant?.id}
+            token={(import.meta as any).env.VITE_DEV_TOKEN || session?.access_token}
+            layoutStyle={layoutStyle}
+            showBreadcrumbs={showBreadcrumbs}
+            permissionGroups={permissionGroups}
+            teams={teams}
+            positions={positions}
+            members={members}
+            fallbackSections={activeSections}
+          />
+
+          {/* REVERT OVERRIDE CONFIRMATION MODAL */}
+          <AuroraModal
+            isOpen={showRevertConfirm}
+            onClose={() => !reverting && setShowRevertConfirm(false)}
+            className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <RotateCcw size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Revert to Default Menu?</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  <strong>{currentAffectedSeats}</strong>{' '}
+                  {currentAffectedSeats === 1 ? 'member' : 'members'} in{' '}
+                  <strong>{resolveScopeDisplayName(activeScope.type, activeScope.id)}</strong> will immediately inherit
+                  the Default Workspace Menu.
+                </p>
+              </div>
+            </div>
+            <div className="px-5 py-3.5 flex justify-end gap-2 bg-zinc-50/70 dark:bg-zinc-950/40">
+              <Button variant="ghost" disabled={reverting} onClick={() => setShowRevertConfirm(false)}>
+                Cancel
+              </Button>
+              <Button disabled={reverting} onClick={handleConfirmRevertOverride} className="bg-rose-600 hover:bg-rose-700 text-white">
+                {reverting ? 'Reverting...' : 'Revert to Default'}
+              </Button>
+            </div>
+          </AuroraModal>
+
+          {/* IN-CONTEXT QUEUE STUDIO */}
+          {isQueueStudioOpen && (
+            <InContextBuilderModal
+              isOpen={isQueueStudioOpen}
+              onClose={() => {
+                setIsQueueStudioOpen(false);
+                setEditingQueueForStudio(null);
+              }}
+              builderContext={{ mode: 'global' }}
+              builderName="Queue Studio"
+              backLabel="Back to Menu Studio"
+              title={editingQueueForStudio ? editingQueueForStudio.name : 'New Queue'}
+            >
+              <QueueBuilder
+                initialQueue={editingQueueForStudio || undefined}
+                onSave={handleSaveFromQueueStudio}
+                onCancel={() => {
+                  setIsQueueStudioOpen(false);
+                  setEditingQueueForStudio(null);
+                }}
+              />
+            </InContextBuilderModal>
+          )}
+
+          {/* UNSAVED CHANGES GUARD */}
+          {showUnsavedConfirm && (
+            <UnsavedChangesModal
+              isOpen={showUnsavedConfirm}
+              entityName="menu"
+              isSaving={saving}
+              onSaveAndExit={async () => {
+                await handleSave();
+                setIsDirty(false);
+                setShowUnsavedConfirm(false);
+                triggerMenuExit(performExitMenu);
+              }}
+              onDiscardAndExit={() => {
+                setIsDirty(false);
+                setShowUnsavedConfirm(false);
+                triggerMenuExit(performExitMenu);
+              }}
+              onCancel={() => setShowUnsavedConfirm(false)}
+            />
+          )}
+        </div>
+      </BuilderOverlayShell>
+    </StudioAccessGuard>
   );
 };

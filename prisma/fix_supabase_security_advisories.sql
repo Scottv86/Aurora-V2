@@ -98,7 +98,7 @@ CREATE POLICY tenant_isolation_recycling_bin_items ON "recycling_bin_items"
     FOR ALL USING (has_tenant_access(tenant_id));
 
 CREATE POLICY tenant_isolation_sites ON "sites"
-    FOR ALL USING (tenant_id IS NULL OR has_tenant_access(tenant_id));
+    FOR ALL USING (has_tenant_access(tenant_id)) WITH CHECK (has_tenant_access(tenant_id));
 
 CREATE POLICY tenant_isolation_connector_logs ON "connector_logs"
     FOR ALL USING (has_tenant_access(tenant_id));

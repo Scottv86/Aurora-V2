@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T08:41:20.193Z",
+  "generatedAt": "2026-12-21T03:18:11.792Z",
   "sourceFiles": [
     "src/types/platform.ts",
     "src/components/ModuleEditor.tsx",
@@ -315,6 +315,7 @@
         "SEND_EMAIL",
         "WEBHOOK",
         "RUN_AUTOMATION",
+        "RUN_TEST_SUITE",
         "GEMINI_PROMPT",
         "GENERATE_PDF",
         "GOOGLE_SHEETS_SYNC",
@@ -505,6 +506,7 @@
         "SEND_EMAIL",
         "WEBHOOK",
         "RUN_AUTOMATION",
+        "RUN_TEST_SUITE",
         "GEMINI_PROMPT",
         "GENERATE_PDF",
         "GOOGLE_SHEETS_SYNC",
@@ -599,6 +601,79 @@
         "ai:document_version_diff",
         "ai:document_obligation_extractor"
       ]
+    },
+    "REPORT": {
+      "widgetTypes": [
+        "bar",
+        "line",
+        "area",
+        "pie",
+        "kpi",
+        "table",
+        "global_metric"
+      ],
+      "aggregateTypes": [
+        "count",
+        "sum",
+        "avg",
+        "min",
+        "max"
+      ],
+      "numberFormats": [
+        "number",
+        "currency",
+        "percent",
+        "compact"
+      ],
+      "sortOrders": [
+        "none",
+        "value_desc",
+        "value_asc",
+        "label_asc",
+        "label_desc"
+      ],
+      "dateRangePresets": [
+        "all",
+        "7d",
+        "30d",
+        "90d",
+        "this_month",
+        "this_quarter",
+        "ytd",
+        "custom"
+      ],
+      "dataSourceProperties": {
+        "type": "'local' | 'external' | 'saved_query'",
+        "connectorId": "string",
+        "connectorEndpoint": "string",
+        "queryId": "string",
+        "querySql": "string",
+        "tables": "string[]",
+        "relationships": "TableRelationship[]"
+      },
+      "widgetProperties": {
+        "xAxisKey": "string",
+        "yAxisKey": "string",
+        "aggregate": "ReportAggregateType",
+        "color": "string",
+        "showGridlines": "boolean",
+        "showLegend": "boolean",
+        "showTooltip": "boolean",
+        "showDataLabels": "boolean",
+        "numberFormat": "ReportNumberFormat",
+        "currencySymbol": "string",
+        "sortOrder": "ReportSortOrder",
+        "topN": "number",
+        "metricConfig": "GlobalMetricEmbedConfig"
+      },
+      "reportConfigProperties": {
+        "dataSource": "ReportDataSourceConfig",
+        "widgets": "ReportWidget[]",
+        "slicers": "string[]",
+        "dateRange": "ReportDateRangeConfig",
+        "calculatedFields": "CalculatedField[]",
+        "sourceModuleId": "string"
+      }
     }
   }
 }

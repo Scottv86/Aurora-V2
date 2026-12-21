@@ -732,6 +732,8 @@ const TRIGGER_CATALOG = [
   { id: 'LIST_REPLACEMENT_ACTIVATED', label: 'List Replacement Went Live', category: 'Lists & Reference Data', desc: 'When a scheduled effective-dated replacement cuts over and becomes active' },
   { id: 'LIST_CONNECTOR_SYNCED', label: 'List Synced from Connector', category: 'Lists & Reference Data', desc: 'When a connector-bound list completes syncing external data' },
   { id: 'KPI_THRESHOLD_BREACH', label: 'Metric Threshold Breached', category: 'Metrics & Governance', desc: 'When a KPI crosses its warning or critical threshold' },
+  { id: 'TEST_RUN_FAILED', label: 'Test Suite Run Failed', category: 'Metrics & Governance', desc: 'When an automated Test Studio run fails (ideal for alerts & defect routing)' },
+  { id: 'TEST_RUN_PASSED', label: 'Test Suite Run Passed', category: 'Metrics & Governance', desc: 'When an automated Test Studio run passes all checks' },
   { id: 'INBOUND_WEBHOOK', label: 'Inbound Webhook', category: 'Manual & API', desc: 'Triggered by an external HTTP POST with HMAC-SHA256 signature' },
 ];
 
@@ -1035,6 +1037,11 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
       triggersPayload.push({
         type: 'KPI_THRESHOLD_BREACH',
         kpiId: ''
+      });
+    } else if (newType === 'TEST_RUN_FAILED' || newType === 'TEST_RUN_PASSED') {
+      triggersPayload.push({
+        type: newType,
+        suiteId: 'ANY'
       });
     } else if (newType === 'INBOUND_WEBHOOK') {
       triggersPayload.push({
@@ -2265,6 +2272,25 @@ export const AutomationsTab: React.FC<AutomationsTabProps> = ({
                               <option key={m.id} value={m.id}>{m.name}</option>
                             ))}
                           </select>
+                        </div>
+                      )}
+
+                      {(triggerType === 'TEST_RUN_FAILED' || triggerType === 'TEST_RUN_PASSED') && (
+                        <div className="space-y-1 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                          <label className="text-[11px] font-medium text-zinc-500 block">
+                            Test Suite ID (leave &quot;ANY&quot; to listen to all suites)
+                          </label>
+                          <input
+                            type="text"
+                            value={triggerConfig?.suiteId || 'ANY'}
+                            onChange={(e) =>
+                              handleUpdateRuleProperty({
+                                triggers: [{ ...triggerConfig, type: triggerType, suiteId: e.target.value || 'ANY' }],
+                              })
+                            }
+                            placeholder="ANY or specific Test Suite ID"
+                            className="w-full h-8 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs font-mono"
+                          />
                         </div>
                       )}
 

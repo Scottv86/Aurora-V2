@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as LucideIcons from 'lucide-react';
-import { LayoutGrid, Search, ExternalLink, X } from 'lucide-react';
+import { LayoutGrid, Search, ExternalLink, X, Compass, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { usePlatform } from '../../hooks/usePlatform';
+import { useAuth } from '../../hooks/useAuth';
+import { API_BASE_URL } from '../../config';
+import { toast } from 'sonner';
 import { getEnabledApps } from '../../config/appsCatalog';
 import { getWorkspaceAppById } from '../../config/workspaceAppViews';
+import { MenuAppProfile } from '../../types/menu';
 
 export const AppLauncher = () => {
   const navigate = useNavigate();
@@ -16,9 +20,60 @@ export const AppLauncher = () => {
     setIsAppLauncherOpen, 
     inboxUnreadCount, 
     launchWorkspaceApp,
-    setIsRecyclingBinOpen 
+    setIsRecyclingBinOpen,
+    setMenuConfig,
+    refetchContext,
   } = usePlatform();
+  const { session } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const [appMenuProfiles, setAppMenuProfiles] = useState<MenuAppProfile[]>([]);
+  const [activeAppMenuId, setActiveAppMenuId] = useState<string>(() =>
+    tenant?.id ? localStorage.getItem(`aurora_active_app_menu_${tenant.id}`) || '' : ''
+  );
+
+  useEffect(() => {
+    if (!tenant?.id) return;
+    const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+    if (!token) return;
+    fetch(`${API_BASE_URL}/api/menus/apps`, {
+      headers: { Authorization: `Bearer ${token}`, 'x-tenant-id': tenant.id },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.apps)) setAppMenuProfiles(d.apps);
+      })
+      .catch(() => {});
+  }, [tenant?.id, session?.access_token]);
+
+  const handleSwitchAppMenu = async (appId: string) => {
+    if (!tenant?.id) return;
+    const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+    setActiveAppMenuId(appId);
+    if (!appId) {
+      localStorage.removeItem(`aurora_active_app_menu_${tenant.id}`);
+      await refetchContext();
+      toast.success('Switched to Default Workspace Menu');
+      setIsAppLauncherOpen(false);
+      return;
+    }
+    localStorage.setItem(`aurora_active_app_menu_${tenant.id}`, appId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/menus/resolved?appId=${encodeURIComponent(appId)}`, {
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'x-tenant-id': tenant.id },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.menuConfig?.sections) {
+          setMenuConfig(data.menuConfig);
+          const profile = appMenuProfiles.find((a) => a.id === appId);
+          toast.success(`Switched to "${profile?.name || appId}" menu`);
+        }
+      }
+    } catch {
+      toast.error('Failed to switch app menu');
+    }
+    setIsAppLauncherOpen(false);
+  };
 
   // Sourced from centralized apps catalog with core suite app persistence
   const visibleApps = getEnabledApps(tenant?.enabledApps);
@@ -94,7 +149,58 @@ export const AppLauncher = () => {
       </div>
 
       {/* App Grid */}
-      <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-5">
+        {appMenuProfiles.length > 0 && (
+          <div className="space-y-2 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                App Menu Switcher
+              </span>
+              <span className="text-[10px] text-zinc-400">{appMenuProfiles.length + 1} views</span>
+            </div>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchAppMenu('')}
+                className={cn(
+                  'w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer',
+                  !activeAppMenuId
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold'
+                    : 'bg-zinc-50/60 dark:bg-zinc-950/40 border-zinc-200/70 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-indigo-300'
+                )}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Compass size={14} className="shrink-0 text-indigo-500" />
+                  <span className="truncate">Default Workspace</span>
+                </span>
+                {!activeAppMenuId && <Check size={13} className="shrink-0" />}
+              </button>
+              {appMenuProfiles.map((profile) => {
+                const ProfileIcon = (LucideIcons as any)[profile.iconName || 'Compass'] || Compass;
+                const isSelected = activeAppMenuId === profile.id;
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    onClick={() => handleSwitchAppMenu(profile.id)}
+                    className={cn(
+                      'w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer',
+                      isSelected
+                        ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold'
+                        : 'bg-zinc-50/60 dark:bg-zinc-950/40 border-zinc-200/70 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-indigo-300'
+                    )}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ProfileIcon size={14} className="shrink-0 text-indigo-500" />
+                      <span className="truncate">{profile.name}</span>
+                    </span>
+                    {isSelected && <Check size={13} className="shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-3">
           {filteredApps.map((app) => {
             const Icon = (LucideIcons as any)[app.iconName] || LayoutGrid;

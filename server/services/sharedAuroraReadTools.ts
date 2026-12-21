@@ -1193,7 +1193,7 @@ export async function executeAuroraReadTool(
         case 'REPORT':
           return { reports: await globalPrisma.report.findMany({ where: { tenantId }, take: 25, select: { id: true, name: true, status: true, description: true } }).catch(() => []) };
         case 'SITE':
-          return { sites: await (globalPrisma as any).site?.findMany({ where: { tenantId }, take: 20, select: { id: true, name: true, domain: true, access: true, status: true } }).catch(() => []) || [] };
+          return { sites: await (globalPrisma as any).site?.findMany({ where: { tenantId }, take: 20, select: { id: true, name: true, domain: true, category: true, type: true, access: true, status: true, brandId: true } }).catch(() => []) || [] };
         case 'KPI':
           return { kpis: await globalPrisma.kpiDefinition.findMany({ where: { tenantId }, take: 25, select: { id: true, name: true, slug: true, sourceType: true, format: true, targetValue: true } }).catch(() => []) };
         case 'QUERY':

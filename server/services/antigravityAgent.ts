@@ -304,6 +304,50 @@ const agentTools = [
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
+        name: "propose_menu_changes",
+        description: "When the user is in Menu Studio (activeEntity.domain === 'menu') and asks to reorganise sections, add/remove/rename menu items, set icons, badges, external links, role visibility rules, or change layout style (sidebar|slim|top) or breadcrumbs, call this tool to stage a structured proposal with a one-click Apply button directly in Menu Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Short plain-English summary of the proposed menu update." },
+            title: { type: Type.STRING, description: "Optional updated menu title." },
+            layoutStyle: { type: Type.STRING, description: "Optional layout style: sidebar, slim, or top." },
+            showBreadcrumbs: { type: Type.BOOLEAN, description: "Optional toggle for workspace breadcrumbs." },
+            sections: {
+              type: Type.ARRAY,
+              description: "Complete updated array of MenuSection objects ({ id, title, visibleToRoles?, items: [{ id, label, iconName, to?, isVisible?, isSubtitle?, openInNewTab?, badge?, visibleToRoles?, children? }] }).",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  items: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        label: { type: Type.STRING },
+                        iconName: { type: Type.STRING },
+                        to: { type: Type.STRING },
+                        isVisible: { type: Type.BOOLEAN },
+                        isSubtitle: { type: Type.BOOLEAN },
+                        openInNewTab: { type: Type.BOOLEAN },
+                        badge: { type: Type.STRING },
+                        visibleToRoles: { type: Type.ARRAY, items: { type: Type.STRING } }
+                      },
+                      required: ["label"]
+                    }
+                  }
+                },
+                required: ["title", "items"]
+              }
+            }
+          },
+          required: ["summary", "sections"]
+        }
+      },
+      {
         name: "propose_query_changes",
         description: "When the user is in Queries Studio (activeEntity.domain === 'query') and asks to write, fix, optimize, or add parameters to a SQL query, call this tool to stage a structured proposal with a one-click Apply button directly in Queries Studio. Always use PostgreSQL read-only SELECT/WITH syntax and colon :param_name parameters.",
         parameters: {
@@ -329,6 +373,84 @@ const agentTools = [
             }
           },
           required: ["summary", "sql"]
+        }
+      },
+      {
+        name: "propose_report_changes",
+        description: "When the user is in Report Studio (activeEntity.domain === 'report_studio') and asks to add/edit widgets, change data sources, add slicers, date ranges, or calculated fields, call this tool to stage a structured proposal with a one-click Apply button directly in Report Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Short plain-English summary of what the report update does." },
+            name: { type: Type.STRING, description: "Optional updated report title." },
+            description: { type: Type.STRING, description: "Optional updated report description." },
+            dataSource: {
+              type: Type.OBJECT,
+              description: "Optional updated dataSource config (type: 'local'|'saved_query'|'external', tables: string[], queryId?, connectorId?).",
+              properties: {
+                type: { type: Type.STRING },
+                tables: { type: Type.ARRAY, items: { type: Type.STRING } },
+                queryId: { type: Type.STRING },
+                connectorId: { type: Type.STRING },
+                connectorEndpoint: { type: Type.STRING }
+              }
+            },
+            addWidgets: {
+              type: Type.ARRAY,
+              description: "Optional widgets to append to the report canvas.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  type: { type: Type.STRING, description: "bar|line|area|pie|kpi|table" },
+                  title: { type: Type.STRING },
+                  w: { type: Type.INTEGER },
+                  h: { type: Type.INTEGER },
+                  properties: {
+                    type: Type.OBJECT,
+                    properties: {
+                      xAxisKey: { type: Type.STRING },
+                      yAxisKey: { type: Type.STRING },
+                      aggregate: { type: Type.STRING },
+                      color: { type: Type.STRING },
+                      numberFormat: { type: Type.STRING },
+                      sortOrder: { type: Type.STRING },
+                      topN: { type: Type.INTEGER },
+                      showLegend: { type: Type.BOOLEAN },
+                      showGridlines: { type: Type.BOOLEAN }
+                    }
+                  }
+                }
+              }
+            },
+            replaceWidgets: {
+              type: Type.ARRAY,
+              description: "Optional full replacement widgets array.",
+              items: { type: Type.OBJECT }
+            },
+            slicers: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Optional updated slicer field names." },
+            dateRange: {
+              type: Type.OBJECT,
+              description: "Optional date range preset ({ field, preset: 'all'|'7d'|'30d'|'90d'|'this_month'|'this_quarter'|'ytd' }).",
+              properties: {
+                field: { type: Type.STRING },
+                preset: { type: Type.STRING }
+              }
+            },
+            calculatedFields: {
+              type: Type.ARRAY,
+              description: "Optional calculated fields ({ id, name, formula }).",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  name: { type: Type.STRING },
+                  formula: { type: Type.STRING }
+                }
+              }
+            }
+          },
+          required: ["summary"]
         }
       },
       {
@@ -660,17 +782,29 @@ const agentTools = [
       },
       {
         name: "manage_document_template",
-        description: "Create, update, delete, or fetch document templates for document generation.",
+        description: "Create, update, delete, or fetch Content Studio templates (email, letter/PDF, portal page, SMS/message) with structured ContentBlock[] arrays, Brand Kit binding, linked Module, metadata, and conditional visibility rules.",
         parameters: {
           type: Type.OBJECT,
           properties: {
             action: { type: Type.STRING, description: "Action to perform: CREATE, UPDATE, DELETE, or GET." },
             templateId: { type: Type.STRING, description: "Optional template ID." },
             name: { type: Type.STRING, description: "Template display name." },
-            description: { type: Type.STRING, description: "Description of the template purpose." },
-            moduleId: { type: Type.STRING, description: "Target module ID for data binding." },
-            content: { type: Type.STRING, description: "HTML/Markdown design layout content." },
-            status: { type: Type.STRING, description: "Status (Draft, Active)." }
+            description: { type: Type.STRING, description: "Plain-English description of the template purpose." },
+            type: { type: Type.STRING, description: "Channel type: email | letter | page | message." },
+            moduleId: { type: Type.STRING, description: "Linked Aurora Module ID for dynamic merge fields." },
+            brandKitId: { type: Type.STRING, description: "Brand Kit ID to apply colors, logo, and letterhead styling." },
+            fontFamily: { type: Type.STRING, description: "Global document font (e.g. Inter, Merriweather, Roboto)." },
+            blocks: {
+              type: Type.ARRAY,
+              items: { type: Type.OBJECT },
+              description: "Structured ContentBlock[] array. Each block has { id, type, data, styles?, conditions? }. Supported types: heading, text, image, letterhead, hero_banner, grid_2col, table_repeater, global_metric, callout, button, signature_block, quote, code, divider, spacer, page_break."
+            },
+            metadata: {
+              type: Type.OBJECT,
+              description: "Channel metadata: email ({ subject, preheader, senderName, replyTo }), letter ({ paperSize, orientation, showLetterhead }), page ({ slug, containerWidth, seoTitle }), message ({ channel, maxChars })."
+            },
+            content: { type: Type.STRING, description: "Compiled HTML or text fallback content." },
+            status: { type: Type.STRING, description: "Status (Draft, Published)." }
           },
           required: ["action"]
         }
@@ -1185,16 +1319,39 @@ AURORA AUTOMATIONS STUDIO AI PLAYBOOK:
 1. Context & Target: The user is actively building Automation "${ae.title || ae.name}" (ID: "${ae.id}").
 2. Supported Triggers:
    - Module Events: RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED (fromStatus/toStatus), ASSIGNEE_CHANGED, PARTICIPANTS_CHANGED, RELATION_LINKED, USER_MENTIONED, FORM_SUBMITTED, QUICK_ACTION.
-   - Time, Metrics & External: CRON (cronExpression), SLA_AGE (minutes), KPI_THRESHOLD_BREACH (kpiId), INBOUND_WEBHOOK (HMAC-SHA256 via x-aurora-signature), CALL_ONLY (sub-automation), LIST_* (Global Lists), SERVICE_DESK_*.
+   - Time, Metrics & External: CRON (cronExpression), SLA_AGE (minutes), KPI_THRESHOLD_BREACH (kpiId), TEST_RUN_FAILED / TEST_RUN_PASSED (suiteId), INBOUND_WEBHOOK (HMAC-SHA256 via x-aurora-signature), CALL_ONLY (sub-automation), LIST_* (Global Lists), SERVICE_DESK_*.
 3. Precondition Guards:
    - Visual conditions (AND/OR), JavaScript expression (conditions), or reusable Rules Studio guard (inputs.validationRulesetId).
 4. Supported Actions (Shared Action Library):
    - Records & Queues: CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL.
-   - Orchestration & Rules: START_WORKFLOW, TRANSITION_WORKFLOW, RUN_AUTOMATION, EVALUATE_RULE, RUN_SAVED_QUERY, IF_CONDITION, SWITCH_CASE, LOOP_FOREACH (max 100 items), DELAY (max 30s inline).
+   - Orchestration & Rules: START_WORKFLOW, TRANSITION_WORKFLOW, RUN_AUTOMATION, RUN_TEST_SUITE (suiteId, environment), EVALUATE_RULE, RUN_SAVED_QUERY, IF_CONDITION, SWITCH_CASE, LOOP_FOREACH (max 100 items), DELAY (max 30s inline).
    - Comms, AI & Connectors: SEND_EMAIL, SEND_INTERNAL_PING, GENERATE_PDF, STRIPE_PAYMENT_LINK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, AI_AGENT, AI_PROMPT, AI_SUMMARIZE, CALL_CONNECTOR (vaulted Nexus Connector), WEBHOOK (SSRF-protected).
 5. Resilience & Testing:
    - Every action step supports onError ("stop" | "continue" | "dead_letter"), maxRetries (0-5), backoffMs, and idempotencyKey.
    - Recommend testing with the built-in Dry-Run Simulator before enabling on live records, and monitoring failed payloads in the Quarantine & DLQ tab.
+================================================================================\n`;
+    } else if (ae.domain === 'test_studio') {
+      contextBlock += `\n================================================================================
+USER'S ACTIVE TEST STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
+  - Test Suite Name: "${ae.title || ae.name}"
+  - Suite ID: "${ae.id}"
+  - Active Tab: "${ae.activeTab || 'cases'}"
+  - Suite Snapshot:
+${attrLines || '    * (New test suite)'}
+
+AURORA TEST STUDIO AI PLAYBOOK:
+1. Context & Target: The user is actively authoring or reviewing Test Suite "${ae.title || ae.name}" (ID: "${ae.id}") in Test Studio.
+2. Capabilities & Canonical Schema (call get_builder_schema_contract("TEST_SUITE") for full details):
+   - Target types: AURORA_APP (internal Aurora modules/forms/workflows/pages) and EXTERNAL_URL (public HTTPS websites, strictly SSRF-guarded).
+   - Test case modes: AUTOMATED_UI, MANUAL (UAT checklists), API_WORKFLOW (real server-side HTTP API_REQUEST and Aurora ASSERT_RECORD checks), and HYBRID.
+   - Supported step actions: NAVIGATE, CLICK, FILL, SELECT, WAIT, ASSERT_VISIBLE, ASSERT_TEXT, ASSERT_RECORD, API_REQUEST (direct SSRF-guarded URL or vaulted Nexus Connector via connectorId), MANUAL_CHECK.
+   - Parameterization & Secrets: Multi-row dataset tables ({{dataset.var}}) and AES-256-GCM encrypted Sign-In Profiles ({{secret.key}}, always masked in logs).
+   - Governance & Safety: Deployment Gates block Solution promotion if failing; Production Safety Guard blocks non-prodSafe suites from running against PROD; scheduled suites (scheduleCron) execute automatically via TestingSchedulerService; failed steps support one-click Log Defect record creation; compliance-pinned Process Recordings cannot be deleted until unpinned.
+   - Developer APIs (CI/CD): Scoped with read:testing, execute:testing, write:testing (/api/testing/summary, /suites, /suites/:id/impact, /suites/:suiteId/runs, /runs/:id, /runs/:id/signoff, /runs/:runId/steps/:stepResultId/log-defect, /deploy-gates/:solutionId).
+3. Best Practices:
+   - Help the user design clear, resilient test cases with Aurora Field keys (auroraFieldKey) or visible labels rather than brittle CSS selectors.
+   - When diagnosing failed runs (see selectedRunErrors above), explain the root cause in plain English and suggest exact step or assertion fixes.
+   - Recommend linking the suite to a Module (for field autocomplete & ASSERT_RECORD checks) and enabling Deployment Gate for mission-critical Solutions.
 ================================================================================\n`;
     } else {
       contextBlock += `\n================================================================================
@@ -1308,6 +1465,8 @@ CORE GUIDELINES:
    - Org Graph: workforce TenantMember, Team, Position structures.
    - Validation Builder: validation criteria in Module.config.validations.
    - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
+   - Menu Studio: Workspace navigation menus, sections, overrides, and App Profiles. When activeEntity.domain === 'menu' and the user asks to reorganise, add, remove, group, or update menu items, icons, badges, role visibility, or layout style, ALWAYS call "propose_menu_changes" with the complete updated sections array so the user gets a one-click "Apply to Menu Studio" button.
+   - Report Studio: Executive reports and visual dashboards built on Modules, People & Organisations, Saved Queries, and Connectors. When activeEntity.domain === 'report_studio' and the user asks to add charts/KPIs, refine formatting/sorting/Top-N, add slicers, date ranges, or calculated fields, ALWAYS call "propose_report_changes" so the user gets a one-click "Apply to Report Studio" button. When asked to explain trends or summarize the report, provide a clear plain-English executive narrative.
    - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.
@@ -1669,6 +1828,39 @@ export const executeAgentTool = async (
               updateRows: Array.isArray(args?.updateRows) ? args.updateRows : [],
             };
           }
+          else if (name === 'propose_menu_changes') {
+            const rawSections = Array.isArray(args?.sections) ? args.sections : [];
+            const sanitizedSections = rawSections.map((sec: any, sIdx: number) => ({
+              id: String(sec?.id || `sec_ai_${Date.now()}_${sIdx}`),
+              title: String(sec?.title || 'Navigation').trim(),
+              ...(Array.isArray(sec?.visibleToRoles) ? { visibleToRoles: sec.visibleToRoles } : {}),
+              items: (Array.isArray(sec?.items) ? sec.items : []).map((it: any, iIdx: number) => {
+                const rawTo = it?.to ? String(it.to).trim() : undefined;
+                const safeTo = rawTo && !/^\s*(javascript|data|vbscript)\s*:/i.test(rawTo) ? rawTo : undefined;
+                return {
+                  id: String(it?.id || `item_ai_${Date.now()}_${sIdx}_${iIdx}`),
+                  label: String(it?.label || 'Menu Item').trim(),
+                  iconName: String(it?.iconName || 'Layers').trim(),
+                  ...(safeTo ? { to: safeTo } : {}),
+                  isVisible: it?.isVisible !== false,
+                  ...(it?.isSubtitle ? { isSubtitle: true } : {}),
+                  ...(it?.openInNewTab ? { openInNewTab: true } : {}),
+                  ...(it?.badge ? { badge: String(it.badge).slice(0, 20) } : {}),
+                  ...(Array.isArray(it?.visibleToRoles) ? { visibleToRoles: it.visibleToRoles } : {}),
+                  ...(Array.isArray(it?.children) ? { children: it.children } : {}),
+                };
+              }),
+            }));
+            toolResult = {
+              proposed: true,
+              summary: String(args?.summary || 'Updated workspace menu'),
+              title: args?.title ? String(args.title) : undefined,
+              layoutStyle: ['sidebar', 'slim', 'top'].includes(args?.layoutStyle) ? args.layoutStyle : undefined,
+              showBreadcrumbs: typeof args?.showBreadcrumbs === 'boolean' ? args.showBreadcrumbs : undefined,
+              sections: sanitizedSections,
+            };
+            result = toolResult;
+          }
           else if (name === 'propose_query_changes') {
             toolResult = {
               proposed: true,
@@ -1677,6 +1869,20 @@ export const executeAgentTool = async (
               name: args?.name ? String(args.name) : undefined,
               description: args?.description ? String(args.description) : undefined,
               parameters: Array.isArray(args?.parameters) ? args.parameters : undefined,
+            };
+          }
+          else if (name === 'propose_report_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed report updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              dataSource: args?.dataSource && typeof args.dataSource === 'object' ? args.dataSource : undefined,
+              addWidgets: Array.isArray(args?.addWidgets) ? args.addWidgets : undefined,
+              replaceWidgets: Array.isArray(args?.replaceWidgets) ? args.replaceWidgets : undefined,
+              slicers: Array.isArray(args?.slicers) ? args.slicers : undefined,
+              dateRange: args?.dateRange && typeof args.dateRange === 'object' ? args.dateRange : undefined,
+              calculatedFields: Array.isArray(args?.calculatedFields) ? args.calculatedFields : undefined,
             };
           }
           else if (name === 'get_workspace_schema') {
@@ -2702,42 +2908,82 @@ export const executeAgentTool = async (
             }
           }
           else if (name === 'manage_document_template') {
-            const { action, templateId, name: tName, description, moduleId, content, status } = args;
+            const {
+              action,
+              templateId,
+              name: tName,
+              description,
+              type: tType,
+              moduleId,
+              brandKitId,
+              fontFamily,
+              blocks,
+              metadata: tMeta,
+              content,
+              status
+            } = args;
+
+            const safeType = ['email', 'letter', 'page', 'message'].includes(String(tType || 'letter'))
+              ? String(tType || 'letter')
+              : 'letter';
 
             if (action === 'CREATE') {
               result = await db.documentTemplate.create({
                 data: {
                   tenantId,
-                  name: tName || 'New Document Template',
-                  description,
-                  moduleId,
-                  content: content || '<html><body></body></html>',
+                  name: tName || 'New Content Template',
+                  description: description || '',
+                  type: safeType,
+                  moduleId: moduleId || null,
+                  brandKitId: brandKitId || null,
+                  fontFamily: fontFamily || 'Inter',
+                  blocks: Array.isArray(blocks) ? blocks : [],
+                  metadata: tMeta && typeof tMeta === 'object' ? tMeta : {},
+                  content: content || '',
                   status: status || 'Draft'
                 }
               });
+              emitTenantUpdate(tenantId, 'content_template_updated', { action: 'CREATE', id: (result as any).id });
             } else if (action === 'UPDATE') {
               if (!templateId) {
                 result = { error: "templateId is required for UPDATE action." };
               } else {
-                result = await db.documentTemplate.update({
-                  where: { id: templateId, tenantId },
-                  data: {
-                    name: tName,
-                    description,
-                    moduleId,
-                    content,
-                    status
-                  }
-                });
+                const existing = await db.documentTemplate.findFirst({ where: { id: templateId, tenantId } });
+                if (!existing) {
+                  result = { error: `Content template '${templateId}' not found.` };
+                } else {
+                  result = await db.documentTemplate.update({
+                    where: { id: existing.id },
+                    data: {
+                      name: tName ?? existing.name,
+                      description: description !== undefined ? description : existing.description,
+                      type: tType ? safeType : existing.type,
+                      moduleId: moduleId !== undefined ? (moduleId || null) : existing.moduleId,
+                      brandKitId: brandKitId !== undefined ? (brandKitId || null) : existing.brandKitId,
+                      fontFamily: fontFamily ?? existing.fontFamily,
+                      blocks: Array.isArray(blocks) ? blocks : existing.blocks ?? undefined,
+                      metadata: tMeta && typeof tMeta === 'object' ? tMeta : existing.metadata ?? undefined,
+                      content: content !== undefined ? content : existing.content,
+                      status: status ?? existing.status,
+                      version: (existing.version || 1) + 1
+                    }
+                  });
+                  emitTenantUpdate(tenantId, 'content_template_updated', { action: 'UPDATE', id: existing.id });
+                }
               }
             } else if (action === 'DELETE') {
               if (!templateId) {
                 result = { error: "templateId is required for DELETE action." };
               } else {
-                await db.documentTemplate.delete({
+                const del = await db.documentTemplate.deleteMany({
                   where: { id: templateId, tenantId }
                 });
-                result = { success: true, message: `Template '${templateId}' deleted.` };
+                if (del.count === 0) {
+                  result = { error: `Content template '${templateId}' not found.` };
+                } else {
+                  emitTenantUpdate(tenantId, 'content_template_updated', { action: 'DELETE', id: templateId });
+                  result = { success: true, message: `Template '${templateId}' deleted.` };
+                }
               }
             } else if (action === 'GET') {
               if (templateId) {
@@ -2746,7 +2992,8 @@ export const executeAgentTool = async (
                 });
               } else {
                 result = await db.documentTemplate.findMany({
-                  where: { tenantId }
+                  where: { tenantId },
+                  orderBy: { updatedAt: 'desc' }
                 });
               }
             }
@@ -3716,6 +3963,8 @@ CORE GUIDELINES:
    - Org Graph: workforce TenantMember, Team, Position structures.
    - Validation Builder: validation criteria in Module.config.validations.
    - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
+   - Menu Studio: Workspace navigation menus, sections, overrides, and App Profiles. When activeEntity.domain === 'menu' and the user asks to reorganise, add, remove, group, or update menu items, icons, badges, role visibility, or layout style, ALWAYS call "propose_menu_changes" with the complete updated sections array so the user gets a one-click "Apply to Menu Studio" button.
+   - Report Studio: Executive reports and visual dashboards built on Modules, People & Organisations, Saved Queries, and Connectors. When activeEntity.domain === 'report_studio' and the user asks to add charts/KPIs, refine formatting/sorting/Top-N, add slicers, date ranges, or calculated fields, ALWAYS call "propose_report_changes" so the user gets a one-click "Apply to Report Studio" button. When asked to explain trends or summarize the report, provide a clear plain-English executive narrative.
    - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.

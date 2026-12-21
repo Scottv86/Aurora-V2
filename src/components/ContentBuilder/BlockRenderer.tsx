@@ -3,7 +3,11 @@ import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { 
   Table as TableIcon, 
-  AlertCircle
+  AlertCircle,
+  Plus,
+  Trash2,
+  Image as ImageIcon,
+  Scissors
 } from 'lucide-react';
 import { ContentBlock } from '../../types/platform';
 import { getFontFamilyCSS } from './contentCompiler';
@@ -15,6 +19,7 @@ interface BlockRendererProps {
   block: ContentBlock;
   isDarkCanvas: boolean;
   globalFont: string;
+  brandLogoUrl?: string;
   onUpdateData: (newData: Record<string, any>) => void;
   onUpdateStyles: (newStyles: Record<string, any>) => void;
   onInsertTag?: (tag: string) => void;
@@ -24,6 +29,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
   block,
   isDarkCanvas,
   globalFont,
+  brandLogoUrl,
   onUpdateData,
   onUpdateStyles,
   onInsertTag: _onInsertTag
@@ -273,43 +279,131 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
     }
 
     case 'table_repeater': {
-      const cols = block.data.columns || [];
+      const cols: Array<{ key: string; title: string; align?: string; width?: string }> =
+        Array.isArray(block.data.columns) && block.data.columns.length > 0
+          ? block.data.columns
+          : [
+              { key: 'item_name', title: 'Description', align: 'left', width: '45%' },
+              { key: 'item_qty', title: 'Qty', align: 'center', width: '15%' },
+              { key: 'item_price', title: 'Unit Price', align: 'right', width: '20%' },
+              { key: 'item_total', title: 'Total', align: 'right', width: '20%' },
+            ];
+      const updateCol = (idx: number, patch: Partial<{ key: string; title: string; align: string }>) => {
+        const next = cols.map((c, i) => (i === idx ? { ...c, ...patch } : c));
+        onUpdateData({ columns: next });
+      };
+      const addCol = () => {
+        onUpdateData({
+          columns: [...cols, { key: `col_${cols.length + 1}`, title: `Column ${cols.length + 1}`, align: 'left' }],
+        });
+      };
+      const removeCol = (idx: number) => {
+        if (cols.length <= 1) return;
+        onUpdateData({ columns: cols.filter((_, i) => i !== idx) });
+      };
       return (
-        <div 
-          className="my-3 space-y-2 rounded-xl transition-all"
-          style={{ 
+        <div
+          className="my-2 space-y-2.5 rounded-xl transition-all"
+          style={{
             fontFamily: currentFont,
             fontSize: styles.fontSize,
             color: styles.textColor,
             backgroundColor: styles.bgColor && styles.bgColor !== 'None' ? styles.bgColor : undefined,
             padding: styles.padding && styles.padding !== 'default' ? styles.padding : undefined,
-            borderRadius: styles.borderRadius && styles.borderRadius !== 'default' ? styles.borderRadius : undefined
+            borderRadius: styles.borderRadius && styles.borderRadius !== 'default' ? styles.borderRadius : undefined,
           }}
         >
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span className="font-bold flex items-center gap-1.5" style={{ fontFamily: currentFont }}>
-              <TableIcon size={13} className="text-indigo-400" />
-              <span>Repeater Table: [[REPEAT {block.data.collection || 'items'}]]</span>
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300 font-medium">
+              <TableIcon size={13} className="text-indigo-600 dark:text-indigo-400" />
+              <span>Line-Item Table · Repeats over</span>
+              <input
+                type="text"
+                value={block.data.collection || 'items'}
+                onChange={(e) => onUpdateData({ collection: e.target.value })}
+                onClick={(e) => e.stopPropagation()}
+                className={cn(
+                  'px-2 py-0.5 rounded-md border text-xs font-mono w-28 focus:outline-none focus:border-indigo-500',
+                  isDarkCanvas
+                    ? 'bg-zinc-900 border-zinc-700 text-indigo-300'
+                    : 'bg-white border-zinc-200 text-indigo-700'
+                )}
+                placeholder="items"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                addCol();
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors cursor-pointer"
+            >
+              <Plus size={11} />
+              <span>Add Column</span>
+            </button>
           </div>
-          <div className={cn(
-            "rounded-xl border overflow-hidden",
-            isDarkCanvas ? "border-zinc-800 bg-zinc-950" : "border-zinc-200 bg-white"
-          )}>
-            <div className={cn("grid grid-cols-4 p-3 border-b text-xs font-bold", isDarkCanvas ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-zinc-100 border-zinc-200 text-zinc-700")}>
-              {cols.map((col: any, idx: number) => (
-                <div key={idx} style={{ textAlign: col.align || 'left', fontFamily: currentFont }}>
-                  {col.title}
-                </div>
-              ))}
-            </div>
-            <div className={cn("grid grid-cols-4 p-3 text-xs font-mono border-b border-dashed", isDarkCanvas ? "border-zinc-800/80 text-indigo-400 bg-zinc-900/30" : "border-zinc-200 text-indigo-600 bg-indigo-50/20")}>
-              {cols.map((col: any, idx: number) => (
-                <div key={idx} style={{ textAlign: col.align || 'left' }}>
-                  {`{{${col.key}}}`}
-                </div>
-              ))}
-            </div>
+          <div
+            className={cn(
+              'rounded-xl border overflow-x-auto',
+              isDarkCanvas ? 'border-zinc-800 bg-zinc-950' : 'border-zinc-200 bg-white'
+            )}
+          >
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className={cn('border-b', isDarkCanvas ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200')}>
+                  {cols.map((col, idx) => (
+                    <th key={idx} className="p-2 font-semibold min-w-[110px]">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={col.title}
+                          onChange={(e) => updateCol(idx, { title: e.target.value })}
+                          onClick={(e) => e.stopPropagation()}
+                          placeholder="Header"
+                          className={cn(
+                            'w-full bg-transparent border-none p-0 text-xs font-semibold focus:outline-none',
+                            isDarkCanvas ? 'text-zinc-200' : 'text-zinc-700'
+                          )}
+                        />
+                        {cols.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeCol(idx);
+                            }}
+                            className="p-0.5 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer shrink-0"
+                            title="Remove column"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr className={cn('border-b border-dashed', isDarkCanvas ? 'border-zinc-800/80 bg-zinc-900/20' : 'border-zinc-200 bg-indigo-50/20')}>
+                  {cols.map((col, idx) => (
+                    <td key={idx} className="p-2">
+                      <input
+                        type="text"
+                        value={col.key}
+                        onChange={(e) => updateCol(idx, { key: e.target.value })}
+                        onClick={(e) => e.stopPropagation()}
+                        placeholder="field_key"
+                        className={cn(
+                          'w-full bg-transparent border-none p-0 text-xs font-mono focus:outline-none',
+                          isDarkCanvas ? 'text-indigo-400' : 'text-indigo-600'
+                        )}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       );
@@ -644,7 +738,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
           <GlobalMetricEmbed config={metricConfig} editMode={true} />
           <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 px-3 py-2 text-xs">
             <summary className="cursor-pointer font-semibold text-zinc-600 dark:text-zinc-300 select-none">
-              Configure Global Metric Block
+              Configure Metric Card
             </summary>
             <div className="pt-3">
               <GlobalMetricConfigPanel
@@ -653,6 +747,89 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               />
             </div>
           </details>
+        </div>
+      );
+    }
+
+    case 'image': {
+      return (
+        <div
+          className="my-2 space-y-2.5 rounded-xl"
+          style={{ textAlign: styles.align || 'center' }}
+        >
+          {block.data.url ? (
+            <div className="space-y-1.5">
+              <img
+                src={block.data.url}
+                alt={block.data.alt || 'Image'}
+                style={{
+                  maxWidth: block.data.width || '100%',
+                  borderRadius: styles.borderRadius && styles.borderRadius !== 'default' ? styles.borderRadius : '12px',
+                }}
+                className="inline-block max-h-72 object-contain border border-zinc-200 dark:border-zinc-800"
+              />
+              {block.data.caption && (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{block.data.caption}</p>
+              )}
+            </div>
+          ) : (
+            <div
+              className={cn(
+                'p-6 rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 text-xs',
+                isDarkCanvas ? 'border-zinc-700 bg-zinc-900/40 text-zinc-400' : 'border-zinc-300 bg-zinc-50 text-zinc-500'
+              )}
+            >
+              <ImageIcon size={20} className="text-indigo-500" />
+              <span>Paste an image URL below or use your Brand Kit logo</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left" onClick={(e) => e.stopPropagation()}>
+            <input
+              type="text"
+              value={block.data.url || ''}
+              onChange={(e) => onUpdateData({ url: e.target.value })}
+              placeholder="Image URL (https://...)"
+              className={cn(
+                'h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-indigo-500',
+                isDarkCanvas ? 'bg-zinc-900 border-zinc-800 text-zinc-200' : 'bg-white border-zinc-200 text-zinc-900'
+              )}
+            />
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={block.data.caption || ''}
+                onChange={(e) => onUpdateData({ caption: e.target.value })}
+                placeholder="Caption (optional)"
+                className={cn(
+                  'h-8 px-2.5 rounded-lg border text-xs flex-1 focus:outline-none focus:border-indigo-500',
+                  isDarkCanvas ? 'bg-zinc-900 border-zinc-800 text-zinc-200' : 'bg-white border-zinc-200 text-zinc-900'
+                )}
+              />
+              {brandLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateData({ url: brandLogoUrl, alt: 'Brand Logo', width: '180px' })}
+                  className="h-8 px-2.5 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors cursor-pointer shrink-0"
+                >
+                  Use Brand Logo
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case 'page_break': {
+      return (
+        <div className="py-2 flex items-center gap-3 text-[11px] font-medium text-zinc-400">
+          <div className={cn('h-px flex-1 border-t border-dashed', isDarkCanvas ? 'border-zinc-700' : 'border-zinc-300')} />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+            <Scissors size={11} />
+            <span>Page Break (PDF / Print)</span>
+          </span>
+          <div className={cn('h-px flex-1 border-t border-dashed', isDarkCanvas ? 'border-zinc-700' : 'border-zinc-300')} />
         </div>
       );
     }

@@ -27,8 +27,114 @@ import {
 const router = Router();
 
 /**
+ * Helper: Build a strict, sanitized public DTO for a Site (never exposes tenantId, auth secrets, or internal RBAC maps)
+ */
+function toPublicSiteDto(site: any, chatAllowed: boolean) {
+  const brandingObj = (site.branding && typeof site.branding === 'object') ? (site.branding as any) : {};
+  const pages = Array.isArray(site.pagesConfig) ? site.pagesConfig : [];
+  const publicPages = pages.filter((p: any) => !p?.visibility || p.visibility === 'public');
+
+  const safeChatConfig = brandingObj.chatConfig
+    ? {
+        enabled: Boolean(brandingObj.chatConfig.enabled) && chatAllowed,
+        widgetTitle: brandingObj.chatConfig.widgetTitle,
+        welcomeMessage: brandingObj.chatConfig.welcomeMessage,
+        position: brandingObj.chatConfig.position,
+        requirePreChatForm: Boolean(brandingObj.chatConfig.requirePreChatForm),
+        preChatFields: brandingObj.chatConfig.preChatFields,
+        offlineMessage: brandingObj.chatConfig.offlineMessage,
+      }
+    : undefined;
+
+  const safeBranding = {
+    accentColor: brandingObj.accentColor,
+    logoUrl: brandingObj.logoUrl,
+    headerTitle: brandingObj.headerTitle,
+    footerText: brandingObj.footerText,
+    headerLayout: brandingObj.headerLayout,
+    navLinkStyle: brandingObj.navLinkStyle,
+    themeConfig: brandingObj.themeConfig,
+  };
+
+  const safeBrand = site.brand
+    ? {
+        id: site.brand.id,
+        name: site.brand.name,
+        logoUrl: site.brand.logoUrl,
+        primaryColor: site.brand.primaryColor,
+        secondaryColor: site.brand.secondaryColor,
+        accentColor: site.brand.accentColor,
+        fontFamily: site.brand.fontFamily,
+        borderRadius: site.brand.borderRadius,
+      }
+    : undefined;
+
+  return {
+    id: site.id,
+    name: site.name,
+    description: site.description,
+    category: site.category,
+    type: site.type,
+    domain: site.domain,
+    status: site.status,
+    access: site.access,
+    brandId: site.brandId || undefined,
+    brand: safeBrand,
+    branding: safeBranding,
+    navConfig: Array.isArray(site.navConfig) ? site.navConfig : [],
+    pagesConfig: publicPages,
+    chatConfig: safeChatConfig,
+    seoConfig: brandingObj.seoConfig
+      ? {
+          metaTitle: brandingObj.seoConfig.metaTitle,
+          metaDescription: brandingObj.seoConfig.metaDescription,
+          ogImageUrl: brandingObj.seoConfig.ogImageUrl,
+          faviconUrl: brandingObj.seoConfig.faviconUrl,
+          noIndex: Boolean(brandingObj.seoConfig.noIndex),
+        }
+      : undefined,
+    typographyConfig: brandingObj.typographyConfig || undefined,
+    localizationConfig: brandingObj.localizationConfig
+      ? {
+          defaultLanguage: brandingObj.localizationConfig.defaultLanguage || 'en',
+          supportedLanguages: brandingObj.localizationConfig.supportedLanguages || ['en'],
+        }
+      : undefined,
+    portalCapabilities: {
+      chatAllowed,
+    },
+    updatedAt: site.updatedAt,
+  };
+}
+
+function getBoundModuleIdsForSite(site: any): Set<string> {
+  const ids = new Set<string>();
+  const pages = Array.isArray(site.pagesConfig) ? site.pagesConfig : [];
+  for (const page of pages) {
+    const widgets = Array.isArray(page?.widgets) ? page.widgets : [];
+    for (const w of widgets) {
+      if (w?.enabled === false) continue;
+      if (w?.targetModuleId) ids.add(String(w.targetModuleId));
+      if (w?.moduleId) ids.add(String(w.moduleId));
+    }
+  }
+  return ids;
+}
+
+const SENSITIVE_FIELD_RE = /(password|secret|token|apiKey|api_key|ssn|taxId|tax_id|creditCard|cardNumber|cvv|bankAccount|privateKey)/i;
+
+function stripSensitiveRecordFields(data: Record<string, any>): Record<string, any> {
+  const clean: Record<string, any> = {};
+  for (const [k, v] of Object.entries(data || {})) {
+    if (SENSITIVE_FIELD_RE.test(k) || k.startsWith('_internal')) continue;
+    clean[k] = v;
+  }
+  return clean;
+}
+
+/**
  * GET /api/public/sites/:id
- * Public endpoint to fetch site configuration for portal view
+ * Public endpoint to fetch sanitized site configuration for portal view
  */
 router.get('/sites/:id', async (req, res) => {
   try {
@@ -50,52 +156,157 @@ router.get('/sites/:id', async (req, res) => {
     }
 
     if (site.status === 'offline') {
-      return res.status(403).json({ error: 'Site is currently offline for maintenance' });
+      return res.status(503).json({ error: 'This site is currently offline for maintenance.' });
+    }
+
+    if (site.status !== 'active') {
+      return res.status(404).json({ error: 'Site not found' });
+    }
+
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
     }
 
     const brandingObj = (site.branding && typeof site.branding === 'object') ? (site.branding as any) : {};
 
-    // Resolve active PORTAL Role policy governing this Site (if configured or present for tenant)
-    let portalPolicy: any = undefined;
+    let chatAllowed = true;
     try {
       const configuredRoleId = brandingObj.authConfig?.portalRoleId || (site as any).config?.portalRoleId;
       const portalRole = configuredRoleId
         ? await globalPrisma.permissionGroup.findFirst({
             where: { id: configuredRoleId, tenantId: site.tenantId, status: 'ACTIVE' },
-            select: { id: true, name: true, modulePolicies: true, aiPolicies: true },
+            select: { aiPolicies: true },
           })
         : await globalPrisma.permissionGroup.findFirst({
             where: { tenantId: site.tenantId, type: 'PORTAL', status: 'ACTIVE' },
-            select: { id: true, name: true, modulePolicies: true, aiPolicies: true },
+            select: { aiPolicies: true },
             orderBy: { updatedAt: 'desc' },
           });
       if (portalRole) {
         const aiPols = (portalRole.aiPolicies && typeof portalRole.aiPolicies === 'object' ? portalRole.aiPolicies : {}) as Record<string, string>;
-        portalPolicy = {
-          roleId: portalRole.id,
-          roleName: portalRole.name,
-          modulePolicies: portalRole.modulePolicies || {},
-          portalChatAllowed: aiPols['ai:public_portal_chat'] !== 'DENY',
-        };
+        chatAllowed = aiPols['ai:public_portal_chat'] !== 'DENY';
       }
     } catch {
       // Non-fatal fallback
     }
 
-    res.json({
-      ...site,
-      chatConfig: brandingObj.chatConfig || undefined,
-      seoConfig: brandingObj.seoConfig || undefined,
-      typographyConfig: brandingObj.typographyConfig || undefined,
-      customCode: brandingObj.customCode || undefined,
-      localizationConfig: brandingObj.localizationConfig || undefined,
-      authConfig: brandingObj.authConfig || undefined,
-      appExportConfig: brandingObj.appExportConfig || undefined,
-      portalPolicy,
-    });
+    res.json(toPublicSiteDto(site, chatAllowed));
   } catch (err: any) {
     console.error('[PublicAPI] GET /sites/:id Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to fetch public site' });
+    res.status(500).json({ error: 'Failed to load site' });
+  }
+});
+
+/**
+ * GET /api/public/sites/:id/pages/*
+ * Headless CMS read endpoint for a single published page
+ */
+router.get('/sites/:id/pages/*', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const rawSlug = '/' + String((req.params as any)[0] || '').replace(/^\/+/, '');
+    const site = await globalPrisma.site.findFirst({
+      where: { OR: [{ id }, { domain: id }] }
+    });
+    if (!site || site.status !== 'active') {
+      return res.status(404).json({ error: 'Site not found' });
+    }
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
+    }
+    const pages = Array.isArray(site.pagesConfig) ? (site.pagesConfig as any[]) : [];
+    const page = pages.find(
+      (p) => (p.slug === rawSlug || (rawSlug === '/' && p.isHome)) && (!p.visibility || p.visibility === 'public')
+    );
+    if (!page) {
+      return res.status(404).json({ error: 'Page not found' });
+    }
+    res.json({
+      siteId: site.id,
+      siteName: site.name,
+      page,
+    });
+  } catch (err: any) {
+    console.error('[PublicAPI] GET /sites/:id/pages Error:', err);
+    res.status(500).json({ error: 'Failed to fetch page' });
+  }
+});
+
+/**
+ * GET /api/public/sites/:id/sitemap.xml
+ * Auto-generated XML sitemap for public active sites
+ */
+router.get('/sites/:id/sitemap.xml', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const site = await globalPrisma.site.findFirst({
+      where: { OR: [{ id }, { domain: id }] }
+    });
+    if (!site || site.status !== 'active' || site.category === 'internal' || site.access !== 'Public') {
+      return res.status(404).type('text/plain').send('Not Found');
+    }
+    const brandingObj = (site.branding && typeof site.branding === 'object') ? (site.branding as any) : {};
+    if (brandingObj.seoConfig?.noIndex) {
+      return res.status(200).type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    }
+    const baseUrl = site.domain?.startsWith('http') ? site.domain.replace(/\/+$/, '') : `https://${site.domain || 'portal.aurora.app'}`;
+    const pages = Array.isArray(site.pagesConfig) ? (site.pagesConfig as any[]) : [];
+    const lastmod = new Date(site.updatedAt || Date.now()).toISOString().split('T')[0];
+    const urls = pages
+      .filter((p) => !p.visibility || p.visibility === 'public')
+      .map((p) => {
+        const slug = p.slug === '/' ? '' : (p.slug || '').startsWith('/') ? p.slug : `/${p.slug}`;
+        const loc = `${baseUrl}${slug}`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `  <url><loc>${loc}</loc><lastmod>${lastmod}</lastmod></url>`;
+      })
+      .join('\n');
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`);
+  } catch (err: any) {
+    console.error('[PublicAPI] GET /sites/:id/sitemap.xml Error:', err);
+    res.status(500).type('text/plain').send('Failed to generate sitemap');
+  }
+});
+
+/**
+ * GET /api/public/sites/:id/kb
+ * Real published Knowledge Base articles for public site KB Search widgets
+ */
+router.get('/sites/:id/kb', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const site = await globalPrisma.site.findFirst({
+      where: { OR: [{ id }, { domain: id }] }
+    });
+    if (!site || site.status !== 'active') {
+      return res.status(404).json({ error: 'Site not found' });
+    }
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
+    }
+    const articles = await (globalPrisma as any).knowledgeBaseArticle?.findMany({
+      where: {
+        tenantId: site.tenantId,
+        status: { in: ['PUBLISHED', 'published', 'active'] },
+        visibility: { in: ['PUBLIC', 'public', 'EXTERNAL', 'external'] },
+      },
+      take: 50,
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true, title: true, summary: true, content: true, category: true, updatedAt: true }
+    }).catch(() => []) || [];
+
+    const filtered = q
+      ? articles.filter((a: any) =>
+          (a.title || '').toLowerCase().includes(q) ||
+          (a.summary || '').toLowerCase().includes(q) ||
+          (a.category || '').toLowerCase().includes(q)
+        )
+      : articles;
+
+    res.json(filtered);
+  } catch (err: any) {
+    console.error('[PublicAPI] GET /sites/:id/kb Error:', err);
+    res.status(500).json({ error: 'Failed to fetch knowledge base articles' });
   }
 });
 
@@ -1523,8 +1734,11 @@ router.get('/sites/:id/records', async (req, res) => {
       where: { OR: [{ id }, { domain: id }] }
     });
 
-    if (!site) {
+    if (!site || site.status !== 'active') {
       return res.status(404).json({ error: 'Site not found' });
+    }
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
     }
 
     // Verify module exists, belongs to this tenant, and is explicitly allowed for public access
@@ -1539,6 +1753,7 @@ router.get('/sites/:id/records', async (req, res) => {
       return res.status(404).json({ error: 'Module not found for this site' });
     }
 
+    const boundModuleIds = getBoundModuleIdsForSite(site);
     const moduleConfig = (targetModule.config as any) || {};
     const isPublicAllowed = Boolean(
       moduleConfig.isPublicViewable ??
@@ -1546,14 +1761,14 @@ router.get('/sites/:id/records', async (req, res) => {
       moduleConfig.isPublicIntake
     );
 
-    if (!isPublicAllowed) {
-      return res.status(403).json({ error: 'Access denied: Module is not configured for public viewing' });
+    if (!isPublicAllowed || (boundModuleIds.size > 0 && !boundModuleIds.has(targetModule.id))) {
+      return res.status(403).json({ error: 'Access denied: Module is not configured for public viewing on this site' });
     }
 
     const whereClause: any = {
       tenantId: site.tenantId,
       moduleId: targetModule.id,
-      status: 'active'
+      status: { in: ['active', 'Active', 'Published', 'Lodged', 'Open', 'New'] }
     };
 
     const records = await globalPrisma.record.findMany({
@@ -1563,7 +1778,7 @@ router.get('/sites/:id/records', async (req, res) => {
     });
 
     let formattedRecords = records.map(r => {
-      const d = (r.data || {}) as Record<string, any>;
+      const d = stripSensitiveRecordFields((r.data || {}) as Record<string, any>);
       return {
         id: r.id,
         status: r.status,
@@ -1604,15 +1819,35 @@ router.post('/sites/:id/track', async (req, res) => {
       where: { OR: [{ id }, { domain: id }] }
     });
 
-    if (!site) {
+    if (!site || site.status !== 'active') {
       return res.status(404).json({ error: 'Site not found' });
     }
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
+    }
 
-    const cleanCode = trackingCode.trim();
+    const cleanCode = String(trackingCode).trim();
+    if (cleanCode.length < 3 || cleanCode.length > 80) {
+      return res.status(400).json({ error: 'Invalid reference code format' });
+    }
 
-    // Look for matching record in site tenant by ID or _customerRef or data matches
-    const allRecords = await globalPrisma.record.findMany({
+    const tenantModules = await globalPrisma.module.findMany({
       where: { tenantId: site.tenantId },
+      select: { id: true, config: true }
+    });
+    const publicModuleIds = tenantModules
+      .filter((m) => {
+        const cfg = (m.config as any) || {};
+        return Boolean(cfg.isPublicViewable || cfg.isPublicPortal || cfg.isPublicIntake);
+      })
+      .map((m) => m.id);
+
+    if (publicModuleIds.length === 0) {
+      return res.status(404).json({ error: `No record found matching code "${cleanCode}". Please verify your reference number.` });
+    }
+
+    const allRecords = await globalPrisma.record.findMany({
+      where: { tenantId: site.tenantId, moduleId: { in: publicModuleIds } },
       take: 200,
       orderBy: { createdAt: 'desc' }
     });
@@ -1622,57 +1857,34 @@ router.post('/sites/:id/track', async (req, res) => {
       return (
         r.id === cleanCode ||
         data._customerRef === cleanCode ||
-        data.bondNumber === cleanCode ||
         data.trackingCode === cleanCode ||
         data.referenceNumber === cleanCode
       );
     });
 
     if (!match) {
-      // Mock lookup response for sample test reference numbers like BND-9921 or APP-1002
-      if (cleanCode.toUpperCase().startsWith('BND') || cleanCode.toUpperCase().startsWith('APP') || cleanCode.toUpperCase().startsWith('REF')) {
-        return res.json({
-          found: true,
-          trackingCode: cleanCode.toUpperCase(),
-          status: 'Under Active Review',
-          stepIndex: 2,
-          steps: [
-            { label: 'Lodged & Registered', date: '2026-08-01', completed: true },
-            { label: 'Document Verification', date: '2026-08-05', completed: true },
-            { label: 'Under Active Review', date: '2026-08-10', completed: false, current: true },
-            { label: 'Final Approval & Issuance', date: 'Pending', completed: false }
-          ],
-          details: {
-            applicantName: 'Portal Applicant',
-            propertyAddress: '104 Aurora Boulevard, Suite 402',
-            bondAmount: '$2,400.00 AUD',
-            lodgedDate: '2026-08-01'
-          }
-        });
-      }
-
       return res.status(404).json({ error: `No record found matching code "${cleanCode}". Please verify your reference number.` });
     }
 
     const data = (match.data || {}) as Record<string, any>;
     const status = match.status || data.status || 'Received';
+    const createdDate = new Date(match.createdAt).toISOString().split('T')[0];
 
     res.json({
       found: true,
       trackingCode: cleanCode,
-      status: status,
-      stepIndex: status.toLowerCase().includes('approved') ? 3 : status.toLowerCase().includes('review') ? 2 : 1,
+      status,
+      stepIndex: status.toLowerCase().includes('approved') || status.toLowerCase().includes('completed') ? 3 : status.toLowerCase().includes('review') ? 2 : 1,
       steps: [
-        { label: 'Lodged & Registered', date: new Date(match.createdAt).toISOString().split('T')[0], completed: true },
-        { label: 'Document Verification', date: new Date(match.createdAt).toISOString().split('T')[0], completed: true },
+        { label: 'Submitted', date: createdDate, completed: true },
+        { label: 'Verification', date: createdDate, completed: true },
         { label: status, date: 'Current Stage', completed: false, current: true },
-        { label: 'Final Approval & Issuance', date: 'Pending', completed: false }
+        { label: 'Completed', date: 'Pending', completed: false }
       ],
       details: {
-        applicantName: data.submitted_by || data.applicantName || data.name || 'Portal User',
-        propertyAddress: data.propertyAddress || data.address || 'Property Record',
-        bondAmount: data.bondAmount ? `$${data.bondAmount} AUD` : '$1,500.00 AUD',
-        lodgedDate: new Date(match.createdAt).toISOString().split('T')[0]
+        reference: cleanCode,
+        status,
+        submittedDate: createdDate
       }
     });
 
@@ -1713,8 +1925,23 @@ router.post('/sites/:id/bonds', async (req, res) => {
       where: { OR: [{ id }, { domain: id }] }
     });
 
-    if (!site) {
+    if (!site || site.status !== 'active') {
       return res.status(404).json({ error: 'Site not found' });
+    }
+    if (site.category === 'internal' || site.access !== 'Public') {
+      return res.status(403).json({ error: 'Authentication is required to access this site.' });
+    }
+
+    const bondsModule = await globalPrisma.module.findFirst({
+      where: { id: 'mod-bonds-hub', tenantId: site.tenantId }
+    });
+    if (!bondsModule) {
+      return res.status(400).json({ error: 'Lodgement module is not configured for this workspace.' });
+    }
+
+    const screeningResult = SecurityScreeningService.screenPayload(bondData);
+    if (!screeningResult.isClean) {
+      return res.status(400).json({ error: 'Submission rejected by security screening.' });
     }
 
     const bondRef = 'BND-' + Math.floor(100000 + Math.random() * 900000);

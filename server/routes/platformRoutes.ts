@@ -2,6 +2,10 @@ import { Router, Response } from 'express';
 import { AuthRequest, authenticate } from '../middleware/authMiddleware';
 import { globalPrisma } from '../lib/prisma';
 import { resolveCapabilities, resolveEffectivePolicies } from '../lib/permissions';
+import {
+  resolveEffectiveMenuForUser,
+  validateAndMergeTenantMenuConfig,
+} from '../services/menuValidationService';
 
 const router = Router();
 
@@ -59,41 +63,33 @@ router.get('/context', async (req: AuthRequest, res: Response) => {
       : null;
     const capabilities = effectivePolicies?.capabilities || (tenant ? await resolveCapabilities(groupIds, tenant.id) : []);
     
-    // Menu Configuration Resolution: User Customization > Specific User Override > Team Override > Position Override > Role Override > Tenant Default
+    // Menu Configuration Resolution: User Customization > Specific User Override > Team Override > Position Override > Permission Group Override > Role Override > Tenant Default
     const memberId = primaryMembership?.id;
     const teamId = primaryMembership?.teamId;
     const positionId = primaryMembership?.positionId;
     const roleId = primaryMembership?.roleId || 'USER';
+    const licenceType = primaryMembership?.licenceType || (user.isSuperAdmin ? 'Developer' : 'Standard');
+    const groupNames = primaryMembership?.permissionGroups
+      ?.map((pg: any) => pg.permissionGroup?.name)
+      .filter(Boolean) || [];
+    const roleLower = String(roleId).toLowerCase();
+    const isAdminOrDev =
+      Boolean(user.isSuperAdmin) ||
+      licenceType === 'Developer' ||
+      ['admin', 'tenant_admin', 'owner', 'superadmin'].includes(roleLower);
 
-    const isValidMenu = (cfg: any) => cfg && typeof cfg === 'object' && Array.isArray(cfg.sections);
-
-    const memberMenuRaw = primaryMembership?.menuConfig as any;
-    let resolvedMenuConfig = isValidMenu(memberMenuRaw) ? memberMenuRaw : null;
-
-    if (!resolvedMenuConfig && tenant?.menuConfig) {
-      const tConfig = tenant.menuConfig as any;
-      if (tConfig && typeof tConfig === 'object' && !Array.isArray(tConfig) && (tConfig.default || tConfig.roles || tConfig.teams || tConfig.positions || tConfig.users)) {
-        const candidate = 
-          (memberId && tConfig.users?.[memberId]) ||
-          (teamId && tConfig.teams?.[teamId]) ||
-          (positionId && tConfig.positions?.[positionId]) ||
-          (roleId && tConfig.roles?.[roleId]) ||
-          tConfig.default ||
-          null;
-
-        if (isValidMenu(candidate)) {
-          resolvedMenuConfig = candidate;
-        } else if (isValidMenu(tConfig.default)) {
-          resolvedMenuConfig = tConfig.default;
-        } else {
-          resolvedMenuConfig = candidate;
-        }
-      } else if (isValidMenu(tenant.menuConfig)) {
-        resolvedMenuConfig = tenant.menuConfig;
-      }
-    }
-
-    const menuConfig = resolvedMenuConfig;
+    const { menuConfig } = resolveEffectiveMenuForUser({
+      tenantMenuConfig: tenant?.menuConfig,
+      memberMenuConfig: primaryMembership?.menuConfig,
+      memberId,
+      teamId,
+      positionId,
+      roleId,
+      licenceType,
+      permissionGroupIds: groupIds,
+      permissionGroupNames: groupNames,
+      isAdmin: isAdminOrDev,
+    });
 
     const contextData = {
       user: {
@@ -124,7 +120,8 @@ router.get('/context', async (req: AuthRequest, res: Response) => {
         status: tenant.status,
         createdAt: tenant.createdAt,
         environments: ['production'],
-        menuConfig: tenant.menuConfig,
+        // Only expose full tenant menu override map to Admins / Developers; standard users receive their resolved `menuConfig`
+        menuConfig: isAdminOrDev ? tenant.menuConfig : null,
         branding: tenant.branding,
         localization: tenant.localization,
         metadata: tenant.metadata,
@@ -174,16 +171,42 @@ router.put('/menu-config', authenticate, async (req: AuthRequest, res: Response)
         where: { userId_tenantId: { userId: uid, tenantId } }
       });
 
-      const canUpdate = membership?.licenceType === 'Developer' || membership?.roleId === 'Admin' || isSuperAdmin;
+      const roleLower = String(membership?.roleId || '').toLowerCase();
+      const canUpdate =
+        membership?.licenceType === 'Developer' ||
+        ['admin', 'tenant_admin', 'owner', 'superadmin'].includes(roleLower) ||
+        isSuperAdmin;
 
       if (!canUpdate) {
         return res.status(403).json({ error: 'An Admin role or Developer license seat is required to update the organization menu.' });
       }
 
+      const existingTenant = await globalPrisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { menuConfig: true }
+      });
+
+      let mergedMenu: Record<string, any>;
+      try {
+        mergedMenu = validateAndMergeTenantMenuConfig(config, existingTenant?.menuConfig);
+      } catch (validationErr: any) {
+        return res.status(400).json({ error: validationErr.message || 'Invalid menu configuration payload' });
+      }
+
       await globalPrisma.tenant.update({
         where: { id: tenantId },
-        data: { menuConfig: config }
+        data: { menuConfig: mergedMenu }
       });
+
+      await globalPrisma.auditLog.create({
+        data: {
+          tenantId,
+          actorId: uid,
+          action: 'MENU_CONFIG_UPDATED',
+          resourceId: `menu:${tenantId}`,
+          newValue: { source: 'PUT /api/platform/menu-config' },
+        },
+      }).catch(() => {});
     } else {
       // Default scope: user (TenantMember profile)
       const existing = await globalPrisma.tenantMember.findUnique({
@@ -390,15 +413,41 @@ router.patch('/config', authenticate, async (req: AuthRequest, res: Response) =>
       where: { userId_tenantId: { userId: uid, tenantId } }
     });
 
-    const canUpdate = membership?.licenceType === 'Developer' || membership?.roleId === 'Admin' || isSuperAdmin;
+    const roleLower = String(membership?.roleId || '').toLowerCase();
+    const canUpdate =
+      membership?.licenceType === 'Developer' ||
+      ['admin', 'tenant_admin', 'owner', 'superadmin'].includes(roleLower) ||
+      isSuperAdmin;
     if (!canUpdate) {
       return res.status(403).json({ error: 'An Admin role or Developer license seat is required to update organization config.' });
     }
 
+    const existingTenant = await globalPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { menuConfig: true }
+    });
+
+    let mergedMenu: Record<string, any>;
+    try {
+      mergedMenu = validateAndMergeTenantMenuConfig(navigation_manifest, existingTenant?.menuConfig);
+    } catch (validationErr: any) {
+      return res.status(400).json({ error: validationErr.message || 'Invalid navigation manifest' });
+    }
+
     await globalPrisma.tenant.update({
       where: { id: tenantId },
-      data: { menuConfig: navigation_manifest }
+      data: { menuConfig: mergedMenu }
     });
+
+    await globalPrisma.auditLog.create({
+      data: {
+        tenantId,
+        actorId: uid,
+        action: 'MENU_CONFIG_UPDATED',
+        resourceId: `menu:${tenantId}`,
+        newValue: { source: 'PATCH /api/platform/config' },
+      },
+    }).catch(() => {});
 
     res.json({ success: true });
   } catch (error) {

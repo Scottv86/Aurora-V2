@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 
 import { useNavigate } from 'react-router-dom';
-import { Site } from '../../services/siteService';
+import { Site, SitePage } from '../../services/siteService';
+import { executeServerCompletion } from '../../services/aiService';
 import { useBrandKits } from '../../hooks/useBrandKits';
 import { usePlatform } from '../../hooks/usePlatform';
 import { queryTemplateCatalog, getTemplateById, getCachedTemplateCatalog } from '../../services/templateService';
@@ -332,10 +333,9 @@ export const NewSiteModal: React.FC<NewSiteModalProps> = ({ isOpen, onClose, onS
       ]
     };
 
-    if (onSiteCreated) onSiteCreated(draftSite as Site);
     onClose();
     navigate('/workspace/settings/builder/site/new', { state: { draftSite } });
-    toast.success(`Created blank portal draft for "${name}"`);
+    toast.success(`Created blank site draft for "${name}".`);
   };
 
   const handleInstallTemplate = (template: SiteTemplate) => {
@@ -346,91 +346,131 @@ export const NewSiteModal: React.FC<NewSiteModalProps> = ({ isOpen, onClose, onS
       description: template.description,
       category: template.category,
       type: template.type,
-      domain: `${template.name.toLowerCase().replace(/\s+/g, '-')}.aurora.internal`,
-      status: 'active',
+      domain: `${template.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.aurora.app`,
+      status: 'draft',
       access: template.category === 'public' ? 'Public' : 'Authenticated',
       brandId: selectedBrandId || defaultBrandKit?.id || undefined,
       branding: {
-        accentColor: brandTokens.accentColor || (template.category === 'public' ? '#10b981' : template.category === 'external' ? '#f59e0b' : '#3b82f6'),
+        accentColor: brandTokens.accentColor || (template.category === 'public' ? '#10b981' : template.category === 'external' ? '#f59e0b' : '#4f46e5'),
         logoUrl: brandTokens.logoLight || brandTokens.logoDark || '',
         headerTitle: template.name,
-        footerText: `Powered by ${brandTokens.brandName || 'Aurora Platform'}`,
+        footerText: `© ${new Date().getFullYear()} ${brandTokens.brandName || template.name}`,
         headerLayout: 'top_right'
       },
       pages: template.pages
     };
 
-    if (onSiteCreated) onSiteCreated(draftSite as Site);
     onClose();
     navigate('/workspace/settings/builder/site/new', { state: { draftSite } });
-    toast.success(`Loaded "${template.name}" template into site builder draft`);
+    toast.success(`Loaded "${template.name}" template into Sites Studio.`);
   };
 
-  const handleGenerateAI = () => {
+  const handleGenerateAI = async () => {
     if (!aiPrompt.trim()) {
-      toast.error('Please enter a description for AI site generation.');
+      toast.error('Please describe the site or portal you want to create.');
       return;
     }
     setAiGenerating(true);
-    toast.info('Aurora AI is generating your site schema & layout...');
+    try {
+      const brandTokens = resolveBrandTokens(selectedBrandId || defaultBrandKit?.id);
+      const systemInstruction = `You are Aurora Sites Studio AI. Return ONLY valid JSON (no markdown fences) matching this schema:
+{
+  "name": "Short clear site name",
+  "description": "1-sentence summary",
+  "category": "public" | "external" | "internal",
+  "type": "Customer Portal" | "Knowledge Base" | "Landing Page" | "Intranet Hub" | "Partner Hub",
+  "access": "Public" | "Authenticated",
+  "accentColor": "#4f46e5",
+  "pages": [
+    {
+      "id": "page-home",
+      "title": "Home",
+      "slug": "/",
+      "description": "Main page",
+      "isHome": true,
+      "visibility": "public",
+      "widgets": [
+        { "id": "w-1", "type": "hero", "enabled": true, "title": "Headline", "subtitle": "Subheadline" }
+      ]
+    }
+  ]
+}
+Allowed widget types: hero, announcements, kb_search, ticket_form, form_embed, record_grid, status_tracker, live_chat, feature_grid, faq_accordion, cta_strip, heading_block, text_paragraph.
+Generate 2 to 4 realistic pages with 2 to 3 enabled widgets each tailored to the user's request.`;
 
-    setTimeout(() => {
-      try {
-        const titleMatch = aiPrompt.match(/(?:for|a|an)\s+([A-Za-z0-9\s]+?)(?:\s+portal|\s+site|\s+hub|\s+page|$)/i);
-        const siteName = titleMatch ? `${titleMatch[1].trim()} Portal` : 'AI Generated Portal';
-        
-        const draftSite: Partial<Site> = {
-          id: 'new',
-          name: siteName,
-          description: aiPrompt,
-          category: 'internal',
-          type: 'AI Custom Portal',
-          domain: `${siteName.toLowerCase().replace(/\s+/g, '-')}.aurora.internal`,
-          status: 'active',
-          access: 'Authenticated',
-          branding: {
-            accentColor: '#6366f1',
-            headerTitle: siteName,
-            footerText: 'Powered by Aurora AI Platform',
-            headerLayout: 'top_right'
-          },
-          pages: [
+      const raw = await executeServerCompletion(
+        `Create an Aurora site blueprint for: ${aiPrompt.trim()}`,
+        systemInstruction,
+        'application/json',
+        undefined,
+        'ai:site_generator'
+      );
+
+      const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      const siteName = String(parsed.name || 'New Portal').trim();
+      const pages: SitePage[] = Array.isArray(parsed.pages) && parsed.pages.length > 0
+        ? parsed.pages.map((p: any, idx: number) => ({
+            id: p.id || `p-ai-${Date.now()}-${idx}`,
+            title: p.title || (idx === 0 ? 'Home' : `Page ${idx + 1}`),
+            slug: p.slug || (idx === 0 ? '/' : `/page-${idx + 1}`),
+            description: p.description || '',
+            isHome: idx === 0 ? true : Boolean(p.isHome),
+            visibility: p.visibility || 'public',
+            parentId: null as string | null,
+            widgets: Array.isArray(p.widgets)
+              ? p.widgets.map((w: any, wIdx: number) => ({
+                  id: w.id || `w-ai-${Date.now()}-${idx}-${wIdx}`,
+                  type: w.type || 'hero',
+                  enabled: w.enabled !== false,
+                  title: w.title || 'Section',
+                  subtitle: w.subtitle || ''
+                }))
+              : []
+          }))
+        : [
             {
               id: `p-ai-home-${Date.now()}`,
-              title: 'Overview',
+              title: 'Home',
               slug: '/',
-              description: 'AI Generated portal overview.',
+              description: 'Home page',
               isHome: true,
+              visibility: 'public',
               parentId: null,
-              widgets: [
-                { id: `w-ai-1`, type: 'hero', enabled: true, title: siteName, subtitle: aiPrompt },
-                { id: `w-ai-2`, type: 'announcements', enabled: true, title: 'Portal Updates & Highlights' }
-              ]
-            },
-            {
-              id: `p-ai-intake-${Date.now()}`,
-              title: 'Triage & Intake',
-              slug: '/intake',
-              description: 'AI Form Intake Page.',
-              isHome: false,
-              parentId: null,
-              widgets: [
-                { id: `w-ai-3`, type: 'ticket_form', enabled: true, title: 'AI Triage Form' }
-              ]
+              widgets: [{ id: `w-ai-1`, type: 'hero', enabled: true, title: siteName, subtitle: aiPrompt.trim() }]
             }
-          ]
-        };
+          ];
 
-        if (onSiteCreated) onSiteCreated(draftSite as Site);
-        toast.success(`AI Portal "${siteName}" draft generated!`);
-        onClose();
-        navigate('/workspace/settings/builder/site/new', { state: { draftSite } });
-      } catch (err: any) {
-        toast.error(err.message || 'Failed to generate AI site.');
-      } finally {
-        setAiGenerating(false);
-      }
-    }, 600);
+      const draftSite: Partial<Site> = {
+        id: 'new',
+        name: siteName,
+        description: parsed.description || aiPrompt.trim(),
+        category: ['internal', 'external', 'public'].includes(parsed.category) ? parsed.category : 'external',
+        type: parsed.type || 'Customer Portal',
+        domain: `${siteName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.aurora.app`,
+        status: 'draft',
+        access: parsed.access === 'Authenticated' ? 'Authenticated' : 'Public',
+        brandId: selectedBrandId || defaultBrandKit?.id || undefined,
+        branding: {
+          accentColor: brandTokens.accentColor || parsed.accentColor || '#4f46e5',
+          logoUrl: brandTokens.logoLight || brandTokens.logoDark || '',
+          headerTitle: siteName,
+          footerText: `© ${new Date().getFullYear()} ${brandTokens.brandName || siteName}`,
+          headerLayout: 'top_right'
+        },
+        navConfig: pages.map((p, i) => ({ id: `nav-${i + 1}`, label: p.title, path: p.slug })),
+        pages,
+        pagesConfig: pages
+      };
+
+      toast.success(`Generated "${siteName}" draft with Aurora AI.`);
+      onClose();
+      navigate('/workspace/settings/builder/site/new', { state: { draftSite } });
+    } catch (err: any) {
+      toast.error(err.message || 'Aurora AI could not generate the site. Please try again.');
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   return (
@@ -459,10 +499,10 @@ export const NewSiteModal: React.FC<NewSiteModalProps> = ({ isOpen, onClose, onS
               {view === 'templates'
                 ? 'Pick a pre-configured site blueprint to deploy into your workspace.'
                 : view === 'blank_form'
-                ? 'Set up basic name and domain details to open Site Studio.'
+                ? 'Set up basic name and domain details to open Sites Studio.'
                 : view === 'ai_prompt'
-                ? 'Describe your desired portal vision and let AI architect it.'
-                : 'Choose how you want to architect your next portal and web site.'}
+                ? 'Describe your site or portal and Aurora AI will generate a ready-to-edit draft.'
+                : 'Choose how you want to start your new site or portal.'}
             </p>
           </div>
         </div>

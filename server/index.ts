@@ -85,6 +85,8 @@ import testingRoutes from './routes/testingRoutes';
 import studioLifecycleRoutes from './routes/studioLifecycleRoutes';
 import apiKeyRoutes from './routes/apiKeyRoutes';
 import agentRoutes from './routes/agentRoutes';
+import menuRoutes from './routes/menuRoutes';
+import contentRoutes from './routes/contentRoutes';
 
 
 
@@ -95,6 +97,7 @@ import { initSocket } from './socket';
 import { AutomationScheduler } from './services/scheduler';
 import { EmailWorker } from './services/emailWorker';
 import { ListSchedulerService } from './services/listSchedulerService';
+import { TestingSchedulerService } from './services/testingSchedulerService';
 
 dotenv.config();
 
@@ -278,6 +281,7 @@ app.use('/api/trash', authenticate, requireTenantAccess, trashRoutes);
 app.use('/api/digital-twin', authenticate, requireTenantAccess, digitalTwinRoutes);
 app.use('/api/sites', authenticate, requireTenantAccess, siteRoutes);
 app.use('/api/pages', authenticate, requireTenantAccess, pageRoutes);
+app.use('/api/menus', authenticate, requireTenantAccess, menuRoutes);
 app.use('/api/forms', authenticate, requireTenantAccess, formRoutes);
 app.use('/api/workflows', authenticate, requireTenantAccess, workflowRoutes);
 app.use('/api/api-keys', authenticate, requireTenantAccess, apiKeyRoutes);
@@ -302,6 +306,7 @@ app.use('/api/calculations', authenticate, requireTenantAccess, calculationRoute
 app.use('/api/service-desk', authenticate, requireTenantAccess, serviceDeskRoutes);
 app.use('/api/testing', authenticate, requireTenantAccess, testingRoutes);
 app.use('/api/studio-lifecycle', authenticate, requireTenantAccess, studioLifecycleRoutes);
+app.use('/api/content', authenticate, requireTenantAccess, contentRoutes);
 
 // Commerce & Financial Suite Routes
 app.use('/api/finance', authenticate, requireTenantAccess, financeRoutes);
@@ -360,5 +365,6 @@ httpServer.listen(PORT, () => {
   AutomationScheduler.start();
   EmailWorker.start();
   ListSchedulerService.start();
+  TestingSchedulerService.start();
 });
 // Server reload trigger timestamp: 2026-08-17T22:30:00Z

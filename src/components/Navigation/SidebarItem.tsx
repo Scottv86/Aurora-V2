@@ -2,17 +2,20 @@ import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { fetchModule, fetchRecords } from '../../services/dataService';
+import { API_BASE_URL } from '../../config';
 import { cn, slugify } from '../../lib/utils';
 
 interface SidebarItemProps {
+  itemId?: string;
   icon: any;
   label: string;
   active?: boolean;
   to?: string;
+  openInNewTab?: boolean;
   badge?: string;
   nested?: boolean;
   collapsed?: boolean;
@@ -26,10 +29,12 @@ interface SidebarItemProps {
 }
 
 export const SidebarItem = ({ 
+  itemId,
   icon: Icon, 
   label, 
   active, 
   to, 
+  openInNewTab,
   badge, 
   nested, 
   collapsed, 
@@ -124,7 +129,29 @@ export const SidebarItem = ({
             onToggleExpand(e);
             return;
           }
-          if (to) navigate(to);
+          if (to) {
+            if (!disablePrefetch && tenant?.id) {
+              const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token');
+              if (token && token !== 'undefined') {
+                fetch(`${API_BASE_URL}/api/menus/analytics/track`, {
+                  method: 'POST',
+                  keepalive: true,
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                    'x-tenant-id': tenant.id,
+                  },
+                  body: JSON.stringify({ itemId: itemId || to, label, to }),
+                }).catch(() => {});
+              }
+            }
+            const isExternal = /^https?:\/\//i.test(to) || /^mailto:/i.test(to);
+            if (isExternal || openInNewTab) {
+              window.open(to, '_blank', 'noopener,noreferrer');
+            } else {
+              navigate(to);
+            }
+          }
         }}
         disabled={isComingSoon}
         className={cn(
@@ -152,6 +179,9 @@ export const SidebarItem = ({
               <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20 shadow-xs">
                 {badge}
               </span>
+            )}
+            {(openInNewTab || (to && /^https?:\/\//i.test(to))) && (
+              <ExternalLink size={11} className="text-zinc-400 dark:text-zinc-500 shrink-0" />
             )}
             {isComingSoon && (
               <span className="text-[8px] font-semibold px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 uppercase tracking-tighter">

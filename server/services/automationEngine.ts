@@ -113,6 +113,68 @@ export class AutomationEngine {
   }
 
   /**
+   * Entrypoint for Test Studio run lifecycle events (TEST_RUN_FAILED | TEST_RUN_PASSED).
+   */
+  static async handleTestEvent(
+    event: {
+      type: 'TEST_RUN_FAILED' | 'TEST_RUN_PASSED';
+      tenantId: string;
+      suiteId: string;
+      suiteName: string;
+      runId: string;
+      environment: string;
+      passedCases: number;
+      failedCases: number;
+      totalCases: number;
+    },
+    db: any
+  ) {
+    try {
+      const automations = await db.automation.findMany({
+        where: {
+          tenantId: event.tenantId,
+          isActive: true,
+        },
+      });
+
+      for (const automation of automations) {
+        const triggersConfig = Array.isArray(automation.triggers) ? automation.triggers : [];
+        const matchingTrigger = triggersConfig.find((t: any) => {
+          if (t.type !== event.type) return false;
+          if (t.suiteId && t.suiteId !== event.suiteId && t.suiteId !== 'ANY') return false;
+          return true;
+        });
+
+        if (matchingTrigger) {
+          console.log(`[AutomationEngine] Firing test automation "${automation.name}" on ${event.type} (${event.suiteName})`);
+          const syntheticRecord = {
+            id: event.runId,
+            suiteId: event.suiteId,
+            suiteName: event.suiteName,
+            runId: event.runId,
+            environment: event.environment,
+            status: event.type === 'TEST_RUN_FAILED' ? 'FAILED' : 'PASSED',
+            passedCases: event.passedCases,
+            failedCases: event.failedCases,
+            totalCases: event.totalCases,
+            data: {
+              suiteName: event.suiteName,
+              environment: event.environment,
+              passedCases: event.passedCases,
+              failedCases: event.failedCases,
+              totalCases: event.totalCases,
+              runId: event.runId,
+            },
+          };
+          await this.runPipeline(automation, syntheticRecord, { testEvent: event }, event.type, db);
+        }
+      }
+    } catch (err) {
+      console.error('[AutomationEngine] handleTestEvent error:', err);
+    }
+  }
+
+  /**
    * Main entrypoint for database event triggers.
    */
   static async handleEvent(

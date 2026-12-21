@@ -1325,6 +1325,31 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                         );
                       })()}
                       {Array.isArray(m.steps) && (() => {
+                        const menuProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_menu_changes' && s?.result?.proposed && Array.isArray(s?.result?.sections)
+                        );
+                        if (!menuProposalStep) return null;
+                        const prop = menuProposalStep.result;
+                        const secCount = prop.sections.length;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed menu update'}
+                              {` · ${secCount} ${secCount === 1 ? 'section' : 'sections'}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:apply_menu_changes', { detail: prop }));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Apply to Menu Studio
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
                         const queryProposalStep = [...m.steps].reverse().find(
                           (s: any) => s?.name === 'propose_query_changes' && s?.result?.proposed && s?.result?.sql
                         );
@@ -1345,6 +1370,35 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                               className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                             >
                               Apply to Queries Studio
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const reportProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_report_changes' && s?.result?.proposed
+                        );
+                        if (!reportProposalStep) return null;
+                        const prop = reportProposalStep.result;
+                        const widgetCount = Array.isArray(prop.addWidgets)
+                          ? prop.addWidgets.length
+                          : Array.isArray(prop.replaceWidgets)
+                            ? prop.replaceWidgets.length
+                            : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed report update'}
+                              {widgetCount > 0 ? ` · ${widgetCount} ${widgetCount === 1 ? 'visual' : 'visuals'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:apply_report_changes', { detail: prop }));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Apply to Report Studio
                             </button>
                           </div>
                         );

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { TenantRequest } from '../middleware/tenantMiddleware';
+import { authorize, requireApiScope } from '../middleware/authorize';
 import {
   TestingService,
   getRunnerRuntimeConfig,
@@ -17,7 +18,7 @@ const MAX_RECORDING_MB = Math.min(100, Math.max(5, Number(process.env.TEST_RECOR
 // =========================================================================
 // OVERVIEW SUMMARY
 // =========================================================================
-router.get('/summary', async (req: TenantRequest, res) => {
+router.get('/summary', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -72,7 +73,7 @@ router.get('/summary', async (req: TenantRequest, res) => {
 // =========================================================================
 // TEST SUITES
 // =========================================================================
-router.get('/suites', async (req: TenantRequest, res) => {
+router.get('/suites', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -119,7 +120,7 @@ router.get('/suites', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/suites', async (req: TenantRequest, res) => {
+router.post('/suites', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -178,8 +179,35 @@ router.post('/suites', async (req: TenantRequest, res) => {
   }
 });
 
+// List tenant Nexus Connectors for API_REQUEST steps
+router.get('/connectors', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const rows = await db.tenantConnector.findMany({
+      where: { tenantId, isActive: true },
+      orderBy: { displayName: 'asc' },
+      include: {
+        connector: {
+          select: { id: true, name: true, category: true, isCustom: true },
+        },
+      },
+    });
+    const connectors = rows.map((row) => ({
+      id: row.connectorId,
+      name: row.displayName || row.connector?.name || row.connectorId,
+      provider: row.connector?.name || (row.connector?.isCustom ? 'Custom' : 'Nexus'),
+      category: row.connector?.category ?? null,
+    }));
+    res.json(connectors);
+  } catch (err: any) {
+    console.error('[TestingRoutes] GET /connectors Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to list connectors' });
+  }
+});
+
 // List tenant Solutions for Test Studio linking & scaffolding
-router.get('/solutions', async (req: TenantRequest, res) => {
+router.get('/solutions', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -212,7 +240,7 @@ router.get('/solutions', async (req: TenantRequest, res) => {
 });
 
 // Auto-scaffold a Deploy Gate Test Suite + draft Test Cases from a Solution Blueprint
-router.post('/suites/scaffold-from-solution', async (req: TenantRequest, res) => {
+router.post('/suites/scaffold-from-solution', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -372,7 +400,22 @@ router.post('/suites/scaffold-from-solution', async (req: TenantRequest, res) =>
   }
 });
 
-router.get('/suites/:id', async (req: TenantRequest, res) => {
+router.get('/suites/:id/impact', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const impact = await TestingService.getSuiteImpact(db, tenantId, req.params.id);
+    if (!impact) {
+      return res.status(404).json({ error: 'Test suite not found' });
+    }
+    res.json(impact);
+  } catch (err: any) {
+    console.error('[TestingRoutes] GET /suites/:id/impact Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to inspect test suite impact' });
+  }
+});
+
+router.get('/suites/:id', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -417,7 +460,7 @@ router.get('/suites/:id', async (req: TenantRequest, res) => {
   }
 });
 
-router.patch('/suites/:id', async (req: TenantRequest, res) => {
+router.patch('/suites/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -463,7 +506,7 @@ router.patch('/suites/:id', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/suites/:id', async (req: TenantRequest, res) => {
+router.delete('/suites/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -485,7 +528,7 @@ router.delete('/suites/:id', async (req: TenantRequest, res) => {
 // =========================================================================
 // TEST CASES
 // =========================================================================
-router.post('/suites/:suiteId/cases', async (req: TenantRequest, res) => {
+router.post('/suites/:suiteId/cases', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -532,7 +575,50 @@ router.post('/suites/:suiteId/cases', async (req: TenantRequest, res) => {
   }
 });
 
-router.patch('/cases/:id', async (req: TenantRequest, res) => {
+router.post('/suites/:suiteId/cases/:caseId/duplicate', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const userId = req.user?.id;
+    const { suiteId, caseId } = req.params;
+
+    const existing = await db.testCase.findFirst({ where: { id: caseId, suiteId, tenantId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Test case not found.' });
+    }
+
+    const [key, count] = await Promise.all([
+      TestingService.generateNextCaseKey(db, tenantId),
+      db.testCase.count({ where: { tenantId, suiteId } }),
+    ]);
+
+    const copy = await db.testCase.create({
+      data: {
+        tenantId,
+        suiteId,
+        key,
+        title: `${existing.title} (Copy)`,
+        description: existing.description,
+        mode: existing.mode,
+        priority: existing.priority,
+        status: existing.status,
+        preconditions: existing.preconditions,
+        steps: existing.steps as any,
+        dataset: existing.dataset as any,
+        tags: existing.tags as any,
+        orderIndex: count,
+        createdBy: userId || null,
+      },
+    });
+
+    res.status(201).json(copy);
+  } catch (err: any) {
+    console.error('[TestingRoutes] POST /suites/:suiteId/cases/:caseId/duplicate Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to duplicate test case' });
+  }
+});
+
+router.patch('/cases/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -569,7 +655,7 @@ router.patch('/cases/:id', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/cases/:id', async (req: TenantRequest, res) => {
+router.delete('/cases/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -591,7 +677,7 @@ router.delete('/cases/:id', async (req: TenantRequest, res) => {
 // =========================================================================
 // TEST RUNS & EXECUTION
 // =========================================================================
-router.get('/runs', async (req: TenantRequest, res) => {
+router.get('/runs', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -620,7 +706,7 @@ router.get('/runs', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/suites/:suiteId/runs', async (req: TenantRequest, res) => {
+router.post('/suites/:suiteId/runs', requireApiScope('execute:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -698,7 +784,7 @@ router.post('/suites/:suiteId/runs', async (req: TenantRequest, res) => {
 });
 
 // Persist results from an In-App Live Browser Replay run
-router.post('/suites/:suiteId/runs/in-app', async (req: TenantRequest, res) => {
+router.post('/suites/:suiteId/runs/in-app', requireApiScope('execute:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -707,17 +793,30 @@ router.post('/suites/:suiteId/runs/in-app', async (req: TenantRequest, res) => {
     const { suiteId } = req.params;
     const { environment, durationMs, outcomes } = req.body || {};
 
-    const suite = await db.testSuite.findFirst({ where: { id: suiteId, tenantId } });
+    const suite = await db.testSuite.findFirst({
+      where: { id: suiteId, tenantId },
+      include: { testCases: { select: { id: true } } },
+    });
     if (!suite) {
       return res.status(404).json({ error: 'Test suite not found.' });
     }
 
-    const stepList: any[] = Array.isArray(outcomes) ? outcomes : [];
+    const targetEnv = environment || suite.environment || 'DEV';
+    if (targetEnv === 'PROD' && !suite.prodSafe) {
+      return res.status(403).json({
+        error: 'Blocked by Production Safety Guard: mark this suite as "Safe for Production (Read-Only)" before running against PROD.',
+      });
+    }
+
+    const validCaseIds = new Set(suite.testCases.map((tc) => tc.id));
+    const stepList: any[] = Array.isArray(outcomes)
+      ? outcomes.filter((o) => o && typeof o.testCaseId === 'string' && validCaseIds.has(o.testCaseId))
+      : [];
     const run = await db.testRun.create({
       data: {
         tenantId,
         suiteId,
-        environment: environment || suite.environment || 'DEV',
+        environment: targetEnv,
         triggerSource: 'MANUAL',
         runnerMode: 'IN_APP',
         status: 'RUNNING',
@@ -764,7 +863,7 @@ router.post('/suites/:suiteId/runs/in-app', async (req: TenantRequest, res) => {
 });
 
 // Evaluate Solution Deploy Gate status before environment promotion
-router.get('/deploy-gates/:solutionId', async (req: TenantRequest, res) => {
+router.get('/deploy-gates/:solutionId', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -777,7 +876,7 @@ router.get('/deploy-gates/:solutionId', async (req: TenantRequest, res) => {
   }
 });
 
-router.get('/runs/:id', async (req: TenantRequest, res) => {
+router.get('/runs/:id', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -803,7 +902,7 @@ router.get('/runs/:id', async (req: TenantRequest, res) => {
   }
 });
 
-router.patch('/runs/:runId/steps/:stepResultId', async (req: TenantRequest, res) => {
+router.patch('/runs/:runId/steps/:stepResultId', requireApiScope('execute:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -839,7 +938,91 @@ router.patch('/runs/:runId/steps/:stepResultId', async (req: TenantRequest, res)
   }
 });
 
-router.post('/runs/:id/signoff', async (req: TenantRequest, res) => {
+router.post('/runs/:runId/steps/:stepResultId/log-defect', requireApiScope('execute:testing'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { runId, stepResultId } = req.params;
+    const { moduleId, title, notes } = req.body || {};
+
+    if (!moduleId || !String(moduleId).trim()) {
+      return res.status(400).json({ error: 'Target moduleId is required to log a defect.' });
+    }
+
+    const [mod, stepResult] = await Promise.all([
+      db.module.findFirst({ where: { id: String(moduleId), tenantId }, select: { id: true, name: true } }),
+      db.testStepResult.findFirst({
+        where: { id: stepResultId, runId, tenantId },
+        include: {
+          run: {
+            select: {
+              id: true,
+              environment: true,
+              suite: { select: { id: true, name: true } },
+            },
+          },
+          testCase: { select: { key: true, title: true } },
+        },
+      }),
+    ]);
+
+    if (!mod) {
+      return res.status(404).json({ error: 'Target module not found.' });
+    }
+    if (!stepResult) {
+      return res.status(404).json({ error: 'Test step result not found.' });
+    }
+
+    const defectTitle =
+      String(title || '').trim() ||
+      `[${stepResult.testCase?.key || 'TEST'}] ${stepResult.stepTitle || stepResult.action || 'Failed test step'}`;
+
+    const descriptionLines = [
+      `Logged from Test Studio (${stepResult.run?.suite?.name || 'Test Suite'} · ${stepResult.run?.environment || 'DEV'})`,
+      stepResult.testCase ? `Test Case: ${stepResult.testCase.key} — ${stepResult.testCase.title}` : null,
+      `Failed Step #${stepResult.stepIndex + 1}: ${stepResult.stepTitle || stepResult.action || 'Step'}`,
+      stepResult.expectedResult ? `Expected: ${stepResult.expectedResult}` : null,
+      stepResult.actualResult ? `Actual: ${stepResult.actualResult}` : null,
+      stepResult.errorMessage ? `Error: ${stepResult.errorMessage}` : null,
+      notes ? `\nNotes:\n${String(notes).trim()}` : null,
+    ].filter(Boolean);
+
+    const record = await db.record.create({
+      data: {
+        tenantId,
+        moduleId: mod.id,
+        status: 'active',
+        data: {
+          title: defectTitle,
+          name: defectTitle,
+          description: descriptionLines.join('\n'),
+          status: 'Open',
+          priority: 'High',
+          source: 'Test Studio',
+          testRunId: runId,
+          testStepResultId: stepResultId,
+          testSuiteId: stepResult.run?.suite?.id || null,
+        },
+      },
+    });
+
+    const linkRef = `${mod.id}:${record.id}`;
+    const updatedStep = await db.testStepResult.update({
+      where: { id: stepResultId },
+      data: { linkedDefectRecordId: linkRef },
+    });
+
+    res.status(201).json({
+      record: { id: record.id, moduleId: mod.id, moduleName: mod.name, title: defectTitle },
+      stepResult: updatedStep,
+    });
+  } catch (err: any) {
+    console.error('[TestingRoutes] POST /runs/:runId/steps/:stepResultId/log-defect Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to log defect record' });
+  }
+});
+
+router.post('/runs/:id/signoff', authorize('manage:settings'), requireApiScope('execute:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -878,7 +1061,7 @@ router.post('/runs/:id/signoff', async (req: TenantRequest, res) => {
 // =========================================================================
 // AUTH PROFILES (ENCRYPTED AT REST, MASKED ON READ)
 // =========================================================================
-router.get('/auth-profiles', async (req: TenantRequest, res) => {
+router.get('/auth-profiles', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -907,7 +1090,7 @@ router.get('/auth-profiles', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/auth-profiles', async (req: TenantRequest, res) => {
+router.post('/auth-profiles', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -936,7 +1119,19 @@ router.post('/auth-profiles', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/auth-profiles/:id', async (req: TenantRequest, res) => {
+router.get('/auth-profiles/:id/impact', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const impact = await TestingService.getAuthProfileImpact(db, tenantId, req.params.id);
+    res.json(impact);
+  } catch (err: any) {
+    console.error('[TestingRoutes] GET /auth-profiles/:id/impact Error:', err);
+    res.status(500).json({ error: err.message || 'Failed to inspect sign-in profile impact' });
+  }
+});
+
+router.delete('/auth-profiles/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -958,7 +1153,7 @@ router.delete('/auth-profiles/:id', async (req: TenantRequest, res) => {
 // =========================================================================
 // RECORDINGS REGISTRY (PHASE 3 RECORDER HOOKS)
 // =========================================================================
-router.get('/recordings', async (req: TenantRequest, res) => {
+router.get('/recordings', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -981,7 +1176,7 @@ router.get('/recordings', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/recordings', async (req: TenantRequest, res) => {
+router.post('/recordings', requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1044,6 +1239,7 @@ router.post('/recordings', async (req: TenantRequest, res) => {
 // Upload raw WebM/MP4/PNG recording media (tenant-isolated, MIME & size validated)
 router.post(
   '/recordings/:id/media',
+  requireApiScope('write:testing'),
   express.raw({
     type: ['video/webm', 'video/mp4', 'image/png', 'image/webp'],
     limit: `${MAX_RECORDING_MB}mb`,
@@ -1107,7 +1303,7 @@ router.post(
 );
 
 // Stream tenant-isolated recording media
-router.get('/recordings/:id/media', async (req: TenantRequest, res) => {
+router.get('/recordings/:id/media', requireApiScope('read:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1135,7 +1331,7 @@ router.get('/recordings/:id/media', async (req: TenantRequest, res) => {
   }
 });
 
-router.patch('/recordings/:id', async (req: TenantRequest, res) => {
+router.patch('/recordings/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1166,7 +1362,7 @@ router.patch('/recordings/:id', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/recordings/:id', async (req: TenantRequest, res) => {
+router.delete('/recordings/:id', authorize('manage:settings'), requireApiScope('write:testing'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1175,6 +1371,11 @@ router.delete('/recordings/:id', async (req: TenantRequest, res) => {
     const existing = await db.testRecording.findFirst({ where: { id, tenantId } });
     if (!existing) {
       return res.status(404).json({ error: 'Recording not found.' });
+    }
+    if (existing.pinnedForCompliance) {
+      return res.status(409).json({
+        error: 'This recording is pinned for compliance. Unpin it before deleting.',
+      });
     }
 
     if (existing.thumbnailUrl) {

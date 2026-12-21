@@ -1655,29 +1655,44 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
         const cContent = cArt.content || {};
         const rawModId = cContent.moduleId || cArt.linkedModuleId;
         const resolvedModId = rawModId ? (draftToLiveId.get(rawModId) || rawModId) : null;
+        const rawBrandId = cContent.brandKitId;
+        const resolvedBrandId = rawBrandId ? (draftToLiveId.get(rawBrandId) || rawBrandId) : null;
+        const safeType = ['email', 'letter', 'page', 'message'].includes(String(cContent.type || 'letter'))
+          ? String(cContent.type || 'letter')
+          : 'letter';
         if (db.documentTemplate) {
           await db.documentTemplate.upsert({
             where: { id: `tmpl_${cArt.id}` },
             update: {
               name: cArt.name,
-              type: cContent.type || 'letter',
+              type: safeType,
               moduleId: resolvedModId,
-              description: cArt.description || '',
+              brandKitId: resolvedBrandId,
+              fontFamily: cContent.fontFamily || 'Inter',
+              slug: cContent.slug || cContent.metadata?.slug || null,
+              folder: cContent.folder || null,
+              tags: Array.isArray(cContent.tags) ? cContent.tags : [],
+              description: cArt.description || cContent.description || '',
               content: typeof cContent === 'string' ? cContent : (cContent.content || ''),
-              blocks: cContent.blocks || [],
-              metadata: cContent.metadata || {},
+              blocks: Array.isArray(cContent.blocks) ? cContent.blocks : [],
+              metadata: cContent.metadata && typeof cContent.metadata === 'object' ? cContent.metadata : {},
               status: 'Published'
             },
             create: {
               id: `tmpl_${cArt.id}`,
               tenantId,
               moduleId: resolvedModId,
+              brandKitId: resolvedBrandId,
+              fontFamily: cContent.fontFamily || 'Inter',
+              slug: cContent.slug || cContent.metadata?.slug || null,
+              folder: cContent.folder || null,
+              tags: Array.isArray(cContent.tags) ? cContent.tags : [],
               name: cArt.name,
-              type: cContent.type || 'letter',
-              description: cArt.description || '',
+              type: safeType,
+              description: cArt.description || cContent.description || '',
               content: typeof cContent === 'string' ? cContent : (cContent.content || ''),
-              blocks: cContent.blocks || [],
-              metadata: cContent.metadata || {},
+              blocks: Array.isArray(cContent.blocks) ? cContent.blocks : [],
+              metadata: cContent.metadata && typeof cContent.metadata === 'object' ? cContent.metadata : {},
               status: 'Published',
               createdBy: 'SolutionDeployer'
             }
@@ -2068,47 +2083,141 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
       }
     }
 
-    // 12. Provision Sites & Portals (Site Table — persisting theme, pages, navigation, chatConfig & linkedFormId)
+    // 12. Provision Sites & Portals (writes canonical pagesConfig, navConfig, brandId, category, access & unpacked configs)
     const siteArtifacts = artifacts.filter((a: any) => a.type === 'SITE');
     for (const sArt of siteArtifacts) {
       try {
         const sContent = sArt.content || {};
         const siteModel: any = (db as any).site || globalPrisma.site;
         if (siteModel) {
-          const siteDomain = (sContent.domain || `${(sArt.name || 'portal').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.aurora.app`);
+          const siteDomain = String(sContent.domain || `${(sArt.name || 'portal').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.aurora.app`)
+            .trim()
+            .toLowerCase()
+            .replace(/^https?:\/\//, '')
+            .replace(/\/+$/, '');
           const resolvedFormId = sContent.linkedFormId ? `form_${sContent.linkedFormId}` : undefined;
+          const resolvedBrandId = sContent.brandId ? `brand_${sContent.brandId}` : null;
+          const siteAccess = sContent.access || 'Public';
+          const siteCategory = sContent.category || (siteAccess === 'Public' ? 'public' : 'external');
+
+          // Normalize pagesConfig & rewrite solution artifact references inside widgets
+          const rawPages = Array.isArray(sContent.pagesConfig) && sContent.pagesConfig.length > 0
+            ? sContent.pagesConfig
+            : Array.isArray(sContent.pages) && sContent.pages.length > 0
+            ? sContent.pages
+            : [{
+                id: 'page-home',
+                title: 'Home',
+                slug: '/',
+                isHome: true,
+                visibility: siteAccess === 'Public' ? 'public' : 'authenticated',
+                widgets: [
+                  { id: 'w-hero', type: 'hero', enabled: true, title: sArt.name, subtitle: sArt.description || '' },
+                  ...(resolvedFormId ? [{ id: 'w-form', type: 'custom_form', enabled: true, title: 'Submit a Request', formId: resolvedFormId }] : []),
+                ],
+              }];
+
+          const normalizedPages = rawPages.map((p: any, idx: number) => ({
+            ...p,
+            id: p.id || `page-${idx + 1}`,
+            title: p.title || (idx === 0 ? 'Home' : `Page ${idx + 1}`),
+            slug: p.slug || (idx === 0 ? '/' : `/page-${idx + 1}`),
+            isHome: idx === 0 ? true : Boolean(p.isHome),
+            visibility: p.visibility || (siteAccess === 'Public' ? 'public' : 'authenticated'),
+            widgets: Array.isArray(p.widgets)
+              ? p.widgets.map((w: any, wIdx: number) => {
+                  const type = w.type === 'standalone-form' ? 'custom_form' : (w.type || 'hero');
+                  const rawFormId = w.formId || w.properties?.formId;
+                  const widgetFormId = rawFormId
+                    ? (String(rawFormId).startsWith('form_') ? rawFormId : `form_${rawFormId}`)
+                    : (type === 'custom_form' ? resolvedFormId : undefined);
+                  const rawModId = w.targetModuleId || w.properties?.moduleId;
+                  const widgetModuleId = rawModId
+                    ? (String(rawModId).startsWith('mod_') ? rawModId : `mod_${rawModId}`)
+                    : undefined;
+                  return {
+                    ...w,
+                    id: w.id || `w-${idx + 1}-${wIdx + 1}`,
+                    type,
+                    enabled: w.enabled !== false,
+                    title: w.title || 'Section',
+                    ...(widgetFormId ? { formId: widgetFormId } : {}),
+                    ...(widgetModuleId ? { targetModuleId: widgetModuleId } : {}),
+                  };
+                })
+              : [],
+          }));
+
+          const normalizedNav = Array.isArray(sContent.navConfig) && sContent.navConfig.length > 0
+            ? sContent.navConfig
+            : Array.isArray(sContent.navigation) && sContent.navigation.length > 0
+            ? sContent.navigation.map((n: any, i: number) => {
+                const targetPage = normalizedPages.find((p: any) => p.id === n.pageId || p.slug === n.path);
+                return { id: n.id || `nav-${i + 1}`, label: n.label || targetPage?.title || 'Home', path: n.path || targetPage?.slug || '/' };
+              })
+            : normalizedPages.map((p: any, i: number) => ({ id: `nav-${i + 1}`, label: p.title, path: p.slug }));
+
+          const baseBranding = (sContent.branding && typeof sContent.branding === 'object') ? sContent.branding : {};
           const fullSiteBranding = {
-            ...(sContent.branding || {}),
-            ...(sContent.theme ? { theme: sContent.theme } : {}),
-            ...(Array.isArray(sContent.pages) ? { pages: sContent.pages } : {}),
-            ...(Array.isArray(sContent.navigation) ? { navigation: sContent.navigation } : {}),
+            accentColor: baseBranding.accentColor || sContent.theme?.accentColor || '#4f46e5',
+            headerTitle: baseBranding.headerTitle || sArt.name,
+            footerText: baseBranding.footerText || `© ${new Date().getFullYear()} ${sArt.name}`,
+            headerLayout: baseBranding.headerLayout || sContent.theme?.headerLayout || 'top_right',
+            ...baseBranding,
+            themeConfig: {
+              accentColor: baseBranding.accentColor || sContent.theme?.accentColor || '#4f46e5',
+              bgMode: sContent.theme?.bgMode || baseBranding.themeConfig?.bgMode || 'light_clean',
+              cardStyle: sContent.theme?.cardStyle || baseBranding.themeConfig?.cardStyle || 'bordered',
+              borderRadius: sContent.theme?.borderRadius || baseBranding.themeConfig?.borderRadius || 'xl',
+              fontFamily: sContent.theme?.fontFamily || baseBranding.themeConfig?.fontFamily || 'sans',
+              headerLayout: sContent.theme?.headerLayout || baseBranding.headerLayout || 'top_right',
+              ...(baseBranding.themeConfig || {}),
+            },
             ...(sContent.chatConfig ? { chatConfig: sContent.chatConfig } : {}),
+            ...(sContent.seoConfig ? { seoConfig: sContent.seoConfig } : {}),
+            ...(sContent.authConfig ? { authConfig: sContent.authConfig } : {}),
+            ...(sContent.typographyConfig ? { typographyConfig: sContent.typographyConfig } : {}),
+            ...(sContent.localizationConfig ? { localizationConfig: sContent.localizationConfig } : {}),
             ...(resolvedFormId ? { linkedFormId: resolvedFormId } : {}),
             solutionId: id,
           };
+
+          // Verify brandId exists in tenant before linking
+          let validBrandId: string | null = null;
+          if (resolvedBrandId && (db as any).brandKit?.findFirst) {
+            const b = await (db as any).brandKit.findFirst({ where: { id: resolvedBrandId, tenantId }, select: { id: true } }).catch(() => null);
+            if (b) validBrandId = b.id;
+          }
+
           await siteModel.upsert({
             where: { id: `site_${sArt.id}` },
             update: {
               name: sArt.name,
               description: sArt.description || sContent.description,
               domain: siteDomain,
-              category: sContent.category || 'internal',
+              category: siteCategory,
               type: sContent.type || 'Customer Portal',
-              status: 'active',
-              access: sContent.access || 'Public',
-              branding: fullSiteBranding
+              status: sContent.status || 'active',
+              access: siteAccess,
+              brandId: validBrandId,
+              branding: fullSiteBranding,
+              navConfig: normalizedNav,
+              pagesConfig: normalizedPages,
             },
             create: {
               id: `site_${sArt.id}`,
               tenantId,
               name: sArt.name,
-              description: sArt.description || sContent.description || 'Portal provisioned by Solution Builder',
+              description: sArt.description || sContent.description || 'Portal provisioned by Solution Studio',
               domain: siteDomain,
-              category: sContent.category || 'internal',
+              category: siteCategory,
               type: sContent.type || 'Customer Portal',
-              status: 'active',
-              access: sContent.access || 'Public',
-              branding: fullSiteBranding
+              status: sContent.status || 'active',
+              access: siteAccess,
+              brandId: validBrandId,
+              branding: fullSiteBranding,
+              navConfig: normalizedNav,
+              pagesConfig: normalizedPages,
             }
           });
           provisionedResources.push(`Site / Portal: ${sArt.name}`);
@@ -2244,19 +2353,50 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
 
         if (navArtifacts.length > 0) {
           const solutionMenus: any[] = Array.isArray(currentMenu.solutionMenus) ? [...currentMenu.solutionMenus] : [];
+          const resolveItemRoute = (it: any, remappedTargetId: string) => {
+            if (it.to) return it.to;
+            const targetArt = artifacts.find((a: any) => a.id === it.targetId);
+            const artType = String(targetArt?.type || '').toUpperCase();
+            if (artType === 'PAGE') return `/workspace/pages/${remappedTargetId}`;
+            if (artType === 'FORM') return `/public/forms/${remappedTargetId}`;
+            if (artType === 'QUEUE') return `/workspace/queues/${remappedTargetId}`;
+            if (artType === 'REPORT') return `/workspace/platform/reports?reportId=${remappedTargetId}`;
+            if (artType === 'SITE') return `/public/portal/${remappedTargetId}`;
+            return `/workspace/modules/${remappedTargetId}`;
+          };
+
+          const remapItems = (itemsList: any[]): any[] =>
+            itemsList.map((it: any) => {
+              const remappedTargetId = draftToLiveId.get(it.targetId) || it.targetId;
+              return {
+                ...it,
+                targetId: remappedTargetId,
+                ...(remappedTargetId && remappedTargetId !== '__home__'
+                  ? { to: resolveItemRoute(it, remappedTargetId) }
+                  : {}),
+                ...(Array.isArray(it.children) ? { children: remapItems(it.children) } : {}),
+              };
+            });
+
           for (const nArt of navArtifacts) {
             const nc = nArt.content || {};
-            const remappedItems = (Array.isArray(nc.items) ? nc.items : []).map((it: any) => ({
-              ...it,
-              targetId: draftToLiveId.get(it.targetId) || it.targetId
-            }));
+            const remappedItems = Array.isArray(nc.items) ? remapItems(nc.items) : [];
+            const remappedSections = Array.isArray(nc.sections)
+              ? nc.sections.map((sec: any) => ({
+                  ...sec,
+                  items: Array.isArray(sec.items) ? remapItems(sec.items) : [],
+                }))
+              : [];
+
             const entry = {
               id: `nav_${nArt.id}`,
               solutionId: id,
               name: nArt.name,
               layoutStyle: nc.layoutStyle || 'sidebar',
+              showBreadcrumbs: nc.showBreadcrumbs !== false,
+              sections: remappedSections,
               items: remappedItems,
-              updatedAt: new Date().toISOString()
+              updatedAt: new Date().toISOString(),
             };
             const idx = solutionMenus.findIndex((m) => m.id === entry.id);
             if (idx >= 0) solutionMenus[idx] = entry;
@@ -2264,17 +2404,54 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
             provisionedResources.push(`Navigation Menu: ${nArt.name}`);
           }
           currentMenu.solutionMenus = solutionMenus;
-          // Also merge non-home solution items into live menuConfig.items so they appear in the workspace sidebar
-          if (Array.isArray(currentMenu.items)) {
-            const existingIds = new Set(currentMenu.items.map((it: any) => it.id));
-            for (const m of solutionMenus) {
-              for (const it of m.items || []) {
-                if (it.targetId && it.targetId !== '__home__' && !existingIds.has(it.targetId)) {
-                  currentMenu.items.push({ id: it.targetId, label: it.label, type: 'module', solutionId: id });
-                  existingIds.add(it.targetId);
-                }
-              }
+
+          // Sync non-home solution items into live default.sections so they appear in the workspace sidebar
+          const existingDefaultSections: any[] = Array.isArray(currentMenu.default?.sections)
+            ? [...currentMenu.default.sections]
+            : Array.isArray(currentMenu.sections)
+              ? [...currentMenu.sections]
+              : [];
+
+          const solutionSectionId = `solution_${id}`;
+          const newSolutionItems: any[] = [];
+          const seenTargets = new Set<string>();
+          for (const m of solutionMenus.filter((sm) => sm.solutionId === id)) {
+            const sourceItems =
+              Array.isArray(m.sections) && m.sections.length > 0
+                ? m.sections.flatMap((s: any) => s.items || [])
+                : m.items || [];
+            for (const it of sourceItems) {
+              if (!it.targetId || it.targetId === '__home__' || seenTargets.has(it.targetId)) continue;
+              seenTargets.add(it.targetId);
+              newSolutionItems.push({
+                id: `sol_${id}_${it.targetId}`,
+                label: it.label || 'Screen',
+                iconName: it.iconName || 'Layers',
+                to: it.to || `/workspace/modules/${it.targetId}`,
+                isVisible: it.isVisible !== false,
+                ...(it.badge ? { badge: it.badge } : {}),
+                ...(it.openInNewTab ? { openInNewTab: true } : {}),
+                ...(Array.isArray(it.visibleToRoles) && it.visibleToRoles.length > 0
+                  ? { visibleToRoles: it.visibleToRoles }
+                  : {}),
+              });
             }
+          }
+
+          if (newSolutionItems.length > 0) {
+            const nextSection = {
+              id: solutionSectionId,
+              title: solution.name || navArtifacts[0]?.name || 'Solution',
+              items: newSolutionItems,
+            };
+            const existingIdx = existingDefaultSections.findIndex((s: any) => s.id === solutionSectionId);
+            if (existingIdx >= 0) existingDefaultSections[existingIdx] = nextSection;
+            else existingDefaultSections.push(nextSection);
+
+            currentMenu.default = {
+              ...(currentMenu.default || {}),
+              sections: existingDefaultSections,
+            };
           }
         }
 

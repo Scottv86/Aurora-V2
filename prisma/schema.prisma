@@ -42,6 +42,7 @@ model Tenant {
   connectorLogs          ConnectorLog[]
   catalogItems           CatalogItem[]
   antigravitySessions    AntigravitySession[]
+  reports                Report[]
   antigravityScheduledTasks AntigravityScheduledTask[]
   scheduledJobs          ScheduledJob[]
   webhookSubscriptions   WebhookSubscription[]
@@ -344,7 +345,15 @@ model DocumentTemplate {
   tenantId    String   @map("tenant_id")
   name        String
   description String?
+  type        String   @default("letter")
   moduleId    String?  @map("module_id")
+  brandKitId  String?  @map("brand_kit_id")
+  slug        String?
+  folder      String?
+  tags        Json?
+  fontFamily  String?  @map("font_family")
+  blocks      Json?
+  metadata    Json?
   content     String
   status      String   @default("Draft")
   version     Int      @default(1)
@@ -353,6 +362,9 @@ model DocumentTemplate {
   createdBy   String?  @map("created_by")
 
   @@index([tenantId], map: "DocumentTemplate_tenantId_idx")
+  @@index([tenantId, moduleId], map: "DocumentTemplate_tenantId_moduleId_idx")
+  @@index([tenantId, status], map: "DocumentTemplate_tenantId_status_idx")
+  @@index([tenantId, updatedAt], map: "DocumentTemplate_tenantId_updatedAt_idx")
   @@map("document_templates")
 }
 
@@ -373,6 +385,8 @@ model GeneratedDocument {
 
   @@index([recordId], map: "GeneratedDocument_recordId_idx")
   @@index([tenantId], map: "GeneratedDocument_tenantId_idx")
+  @@index([tenantId, recordId], map: "GeneratedDocument_tenantId_recordId_idx")
+  @@index([tenantId, templateId], map: "GeneratedDocument_tenantId_templateId_idx")
   @@map("generated_documents")
 }
 
@@ -1335,7 +1349,10 @@ model Report {
   updatedAt   DateTime @updatedAt @map("updated_at")
   createdBy   String?  @map("created_by")
 
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@index([tenantId])
+  @@index([tenantId, updatedAt])
   @@map("reports")
 }
 
@@ -1533,6 +1550,7 @@ model Site {
   @@index([tenantId])
   @@index([tenantId, category])
   @@index([tenantId, brandId])
+  @@index([domain])
   @@map("sites")
 }
 

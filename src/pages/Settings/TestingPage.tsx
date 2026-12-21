@@ -23,12 +23,16 @@ import {
 } from '../../components/Builders/Common/BuilderLibraryCard';
 import { EmptyState } from '../../components/UI/EmptyState';
 import { DeleteConfirmationModal } from '../../components/Common/DeleteConfirmationModal';
-import { TestStudio } from '../../components/Builders/TestStudio/TestStudio';
+import { StudioAccessGuard } from '../../components/Builders/Common/StudioAccessGuard';
 import {
-  CONFIGURE_INPUT,
-  CONFIGURE_PRIMARY_BTN,
-  CONFIGURE_SECONDARY_BTN,
-} from '../../components/Settings/ConfigurePrimitives';
+  AuroraModal,
+  AuroraModalHeader,
+  AuroraModalFooter,
+  AURORA_MODAL_CANCEL_BTN,
+  AURORA_MODAL_PRIMARY_BTN,
+} from '../../components/UI/AuroraModal';
+import { TestStudio } from '../../components/Builders/TestStudio/TestStudio';
+import { CONFIGURE_INPUT } from '../../components/Settings/ConfigurePrimitives';
 import { useAuth } from '../../hooks/useAuth';
 import { usePlatform } from '../../hooks/usePlatform';
 import { testingApi } from '../../services/testingService';
@@ -67,7 +71,20 @@ export const TestingPage: React.FC = () => {
   }, [selectedSuite?.id, isStudioOpen]);
 
   const [suiteToDelete, setSuiteToDelete] = useState<TestSuite | null>(null);
+  const [suiteDeleteWarnings, setSuiteDeleteWarnings] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const openDeleteSuiteModal = async (suite: TestSuite) => {
+    setSuiteToDelete(suite);
+    setSuiteDeleteWarnings([]);
+    if (!token || !tenantId) return;
+    try {
+      const impact = await testingApi.getSuiteImpact(token, tenantId, suite.id);
+      setSuiteDeleteWarnings(impact.warnings || []);
+    } catch {
+      // Fallback to default confirmation text
+    }
+  };
 
   // Scaffold from Solution modal
   const [solutions, setSolutions] = useState<Array<{ id: string; name: string; category: string; status: string; artifactCount: number }>>([]);
@@ -83,7 +100,7 @@ export const TestingPage: React.FC = () => {
     try {
       const [suitesData, solData] = await Promise.all([
         testingApi.listSuites(token, tenantId),
-        testingApi.listSolutions(token, tenantId).catch(() => []),
+        testingApi.listSolutions(token, tenantId).catch((): Array<{ id: string; name: string; category: string; status: string; artifactCount: number }> => []),
       ]);
       setSuites(suitesData);
       builderCache.set(cacheKey, suitesData);
@@ -129,7 +146,7 @@ export const TestingPage: React.FC = () => {
         selectedSolutionId,
         environment || 'DEV'
       );
-      toast.success(`Scaffolded "${created.name}"`);
+      toast.success(`Generated "${created.name}"`);
       setShowScaffoldModal(false);
       setSelectedSolutionId('');
       await fetchSuites();
@@ -169,11 +186,12 @@ export const TestingPage: React.FC = () => {
   });
 
   return (
+    <StudioAccessGuard studioName="Test Studio">
     <div className="flex flex-col w-full relative min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50 overflow-y-auto">
       {/* Standardized Studio PageHeader matching Workflows, Forms, Queries, etc. */}
       <PageHeader
         title="Tests"
-        description="Automated test studio for authoring test suites, recording process steps, and enforcing deploy gates across Aurora and external websites."
+        description="Build automated test suites, record business processes, run guided UAT checks, and enforce deployment gates across Aurora and external websites."
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -182,7 +200,7 @@ export const TestingPage: React.FC = () => {
               className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium text-xs px-3.5 py-2.5 rounded-xl transition-all cursor-pointer"
             >
               <Boxes size={15} />
-              <span>From Solution</span>
+              <span>Generate from Solution</span>
             </button>
             <Button
               onClick={() => {
@@ -287,7 +305,7 @@ export const TestingPage: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSuiteToDelete(suite);
+                      openDeleteSuiteModal(suite);
                     }}
                     className="p-1 rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
                     title="Delete Test Suite"
@@ -399,40 +417,41 @@ export const TestingPage: React.FC = () => {
         />
       </InContextBuilderModal>
 
-      {/* Delete Confirmation */}
+      {/* Delete Confirmation with Impact Awareness */}
       <DeleteConfirmationModal
         isOpen={Boolean(suiteToDelete)}
-        onClose={() => setSuiteToDelete(null)}
+        onClose={() => {
+          setSuiteToDelete(null);
+          setSuiteDeleteWarnings([]);
+        }}
         onConfirm={confirmDeleteSuite}
         title="Delete Test Suite"
-        description="Are you sure you want to delete this test suite and all its test cases and run history?"
+        description={
+          suiteDeleteWarnings.length > 0
+            ? `Deleting this suite has the following impact:\n• ${suiteDeleteWarnings.join('\n• ')}`
+            : 'Are you sure you want to delete this test suite and all its test cases and run history?'
+        }
         itemName={suiteToDelete?.name}
         isDeleting={isDeleting}
       />
 
-      {/* Scaffold from Solution Modal */}
-      {showScaffoldModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleScaffoldFromSolution}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Scaffold Test Suite from Solution</h3>
-              <button
-                type="button"
-                onClick={() => setShowScaffoldModal(false)}
-                className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Automatically generates a Deploy Gate test suite with draft UI, workflow, validation, and UAT test cases from a Solution Blueprint.
-            </p>
+      {/* Generate from Solution Modal */}
+      <AuroraModal
+        isOpen={showScaffoldModal}
+        onClose={() => setShowScaffoldModal(false)}
+        size="md"
+      >
+        <form onSubmit={handleScaffoldFromSolution}>
+          <AuroraModalHeader
+            title="Generate Test Suite from Solution"
+            subtitle="Creates a Deployment Gate suite with starter UI, workflow, validation, and UAT checks for every item in the selected Solution."
+            icon={<Boxes size={18} />}
+            onClose={() => setShowScaffoldModal(false)}
+          />
+          <div className="p-5 space-y-3">
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Select Solution Blueprint
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Solution
               </label>
               <select
                 required
@@ -443,22 +462,31 @@ export const TestingPage: React.FC = () => {
                 <option value="">Choose a Solution...</option>
                 {solutions.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.artifactCount} artifacts · {s.status})
+                    {s.name} ({s.artifactCount} items · {s.status})
                   </option>
                 ))}
               </select>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowScaffoldModal(false)} className={CONFIGURE_SECONDARY_BTN}>
-                Cancel
-              </button>
-              <button type="submit" disabled={scaffolding || !selectedSolutionId} className={CONFIGURE_PRIMARY_BTN}>
-                {scaffolding ? 'Scaffolding...' : 'Generate Test Suite'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <AuroraModalFooter>
+            <button
+              type="button"
+              onClick={() => setShowScaffoldModal(false)}
+              className={AURORA_MODAL_CANCEL_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={scaffolding || !selectedSolutionId}
+              className={AURORA_MODAL_PRIMARY_BTN}
+            >
+              {scaffolding ? 'Generating...' : 'Generate Test Suite'}
+            </button>
+          </AuroraModalFooter>
+        </form>
+      </AuroraModal>
     </div>
+    </StudioAccessGuard>
   );
 };

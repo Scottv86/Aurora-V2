@@ -18,6 +18,7 @@ import { ContentBlock, ContentBlockType, ContentType } from '../../types/platfor
 import { BlockItem } from './BlockItem';
 import { BlockInserter } from './BlockInserter';
 import { Plus, Sparkles } from 'lucide-react';
+import { cn } from '../../lib/utils';
 
 interface BlockCanvasProps {
   blocks: ContentBlock[];
@@ -25,6 +26,7 @@ interface BlockCanvasProps {
   contentType: ContentType;
   isDarkCanvas: boolean;
   globalFont: string;
+  brandLogoUrl?: string;
   onSelectBlock: (id: string | null) => void;
   onUpdateBlockData: (id: string, data: Record<string, any>) => void;
   onUpdateBlockStyles: (id: string, styles: Record<string, any>) => void;
@@ -42,6 +44,7 @@ export const BlockCanvas: React.FC<BlockCanvasProps> = ({
   contentType: _contentType,
   isDarkCanvas,
   globalFont,
+  brandLogoUrl,
   onSelectBlock,
   onUpdateBlockData,
   onUpdateBlockStyles,
@@ -84,18 +87,21 @@ export const BlockCanvas: React.FC<BlockCanvasProps> = ({
   if (blocks.length === 0) {
     return (
       <div className="py-16 text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mx-auto">
-          <Sparkles size={24} />
+        <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+          <Sparkles size={22} />
         </div>
         <div>
-          <h3 className="text-sm font-bold text-zinc-300">No content blocks yet</h3>
-          <p className="text-xs text-zinc-500 mt-1 max-w-xs mx-auto">
-            Get started by adding your first heading, text block, letterhead, or table.
+          <h3 className={cn('text-sm font-semibold', isDarkCanvas ? 'text-zinc-100' : 'text-zinc-900')}>
+            Start building your template
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs mx-auto">
+            Add a heading, rich text paragraph, letterhead, or line-item table from the sidebar.
           </p>
         </div>
         <button
+          type="button"
           onClick={() => onInsertBlock('text', 0)}
-          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-md transition-all inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Plus size={14} />
           <span>Add First Block</span>
@@ -125,6 +131,7 @@ export const BlockCanvas: React.FC<BlockCanvasProps> = ({
                 isSelected={selectedBlockId === block.id}
                 isDarkCanvas={isDarkCanvas}
                 globalFont={globalFont}
+                brandLogoUrl={brandLogoUrl}
                 onSelect={() => onSelectBlock(block.id)}
                 onUpdateData={(newData) => onUpdateBlockData(block.id, newData)}
                 onUpdateStyles={(newStyles) => onUpdateBlockStyles(block.id, newStyles)}

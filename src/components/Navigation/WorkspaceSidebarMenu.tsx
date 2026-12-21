@@ -146,9 +146,11 @@ const SidebarItemRenderer = ({
     <div className="flex items-center gap-1">
       <div className="flex-1 min-w-0">
         <SidebarItem
+          itemId={item.id}
           icon={IconComponent}
           label={item.label}
           to={studio ? undefined : item.to}
+          openInNewTab={item.openInNewTab}
           badge={displayBadge}
           active={isEditMode ? isSelected : active}
           collapsed={collapsed}

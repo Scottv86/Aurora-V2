@@ -374,7 +374,7 @@ const App = () => {
 
 
                 <Route path="platform/automations" element={<StudioAccessGuard studioName="Automations Studio"><AutomationsPage /></StudioAccessGuard>} />
-                <Route path="platform/content" element={<DocumentAutomation />} />
+                <Route path="platform/content" element={<StudioAccessGuard studioName="Content Studio"><DocumentAutomation /></StudioAccessGuard>} />
                 <Route path="platform/templates" element={<Navigate to="/workspace/platform/content" replace />} />
                 <Route path="platform/reports" element={<ReportManagementSettings />} />
                 <Route path="platform/api" element={<APISettings />} />
@@ -507,7 +507,7 @@ const App = () => {
                    <Route path="workflows-library" element={<WorkflowsLibraryPage />} />
                    <Route path="validations-library" element={<ValidationsLibraryPage />} />
                    <Route path="roles-library" element={<StudioAccessGuard studioName="Roles Library"><RolesLibraryPage /></StudioAccessGuard>} />
-                   <Route path="document-generation" element={<DocumentAutomation />} />
+                   <Route path="document-generation" element={<StudioAccessGuard studioName="Content Studio"><DocumentAutomation /></StudioAccessGuard>} />
 
                    <Route path="report-management" element={<ReportManagementSettings />} />
                    <Route path="api-management" element={<APISettings />} />

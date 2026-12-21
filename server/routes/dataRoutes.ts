@@ -4107,7 +4107,7 @@ router.put('/scheduled-deployments', async (req: TenantRequest, res) => {
 // DATABASE-BACKED DOCUMENT TEMPLATES & GENERATED DOCUMENTS
 // ============================================================================
 
-router.get('/document-templates', async (req: TenantRequest, res) => {
+router.get('/document-templates', requireApiScope('read:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -4124,27 +4124,56 @@ router.get('/document-templates', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/document-templates', async (req: TenantRequest, res) => {
+router.post('/document-templates', authorize('manage:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
-    const { id, name, description, moduleId, content, status, version, createdBy, type, metadata } = req.body;
-    const serializedDescription = JSON.stringify({
-      text: description || '',
-      type: type || 'letter',
-      metadata: metadata || {}
-    });
+    const {
+      id,
+      name,
+      description,
+      moduleId,
+      brandKitId,
+      slug,
+      folder,
+      tags,
+      fontFamily,
+      blocks,
+      content,
+      status,
+      version,
+      createdBy,
+      type,
+      metadata
+    } = req.body || {};
+
+    const safeType = ['email', 'letter', 'page', 'message'].includes(String(type || 'letter'))
+      ? String(type || 'letter')
+      : 'letter';
+    const safeMetadata = metadata && typeof metadata === 'object' ? metadata : {};
+    const safeBlocks = Array.isArray(blocks) ? blocks : undefined;
+    const safeTags = Array.isArray(tags) ? tags : undefined;
 
     let saved;
     if (id) {
-      const existing = await db.documentTemplate.findUnique({ where: { id } }).catch(() => null);
+      const existing = await db.documentTemplate.findFirst({
+        where: { id: String(id), tenantId }
+      }).catch(() => null);
       if (existing) {
         saved = await db.documentTemplate.update({
-          where: { id },
+          where: { id: existing.id },
           data: {
             name: name ?? existing.name,
-            description: serializedDescription,
+            description: description !== undefined ? String(description || '') : existing.description,
+            type: safeType,
             moduleId: moduleId !== undefined ? (moduleId || null) : existing.moduleId,
+            brandKitId: brandKitId !== undefined ? (brandKitId || null) : existing.brandKitId,
+            slug: slug !== undefined ? (slug || null) : (safeMetadata.slug || existing.slug),
+            folder: folder !== undefined ? (folder || null) : existing.folder,
+            tags: safeTags !== undefined ? safeTags : existing.tags ?? undefined,
+            fontFamily: fontFamily !== undefined ? (fontFamily || 'Inter') : existing.fontFamily,
+            blocks: safeBlocks !== undefined ? safeBlocks : existing.blocks ?? undefined,
+            metadata: safeMetadata,
             content: content ?? existing.content,
             status: status ?? existing.status,
             version: (existing.version || 1) + 1
@@ -4156,11 +4185,19 @@ router.post('/document-templates', async (req: TenantRequest, res) => {
     if (!saved) {
       saved = await db.documentTemplate.create({
         data: {
-          ...(id ? { id } : {}),
+          ...(id ? { id: String(id) } : {}),
           tenantId,
           name: name || 'Untitled Template',
-          description: serializedDescription,
+          description: description ? String(description) : '',
+          type: safeType,
           moduleId: moduleId || null,
+          brandKitId: brandKitId || null,
+          slug: slug || safeMetadata.slug || null,
+          folder: folder || null,
+          tags: safeTags ?? [],
+          fontFamily: fontFamily || 'Inter',
+          blocks: safeBlocks ?? [],
+          metadata: safeMetadata,
           content: content || '',
           status: status || 'Draft',
           version: version || 1,
@@ -4175,17 +4212,23 @@ router.post('/document-templates', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/document-templates/:id', async (req: TenantRequest, res) => {
+router.delete('/document-templates/:id', authorize('manage:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
-    await db.documentTemplate.delete({ where: { id: req.params.id } });
+    const tenantId = req.tenantId!;
+    const deleted = await db.documentTemplate.deleteMany({
+      where: { id: req.params.id, tenantId }
+    });
+    if (deleted.count === 0) {
+      return res.status(404).json({ error: 'Content template not found' });
+    }
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.get('/generated-documents', async (req: TenantRequest, res) => {
+router.get('/generated-documents', requireApiScope('read:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -4202,7 +4245,7 @@ router.get('/generated-documents', async (req: TenantRequest, res) => {
   }
 });
 
-router.post('/generated-documents', async (req: TenantRequest, res) => {
+router.post('/generated-documents', requireApiScope('execute:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -4229,10 +4272,16 @@ router.post('/generated-documents', async (req: TenantRequest, res) => {
   }
 });
 
-router.delete('/generated-documents/:id', async (req: TenantRequest, res) => {
+router.delete('/generated-documents/:id', authorize('manage:content'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
-    await db.generatedDocument.delete({ where: { id: req.params.id } });
+    const tenantId = req.tenantId!;
+    const deleted = await db.generatedDocument.deleteMany({
+      where: { id: req.params.id, tenantId }
+    });
+    if (deleted.count === 0) {
+      return res.status(404).json({ error: 'Generated document not found' });
+    }
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

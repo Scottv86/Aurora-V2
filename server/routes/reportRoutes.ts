@@ -1,8 +1,13 @@
 import { Router, Response } from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
-import { Type } from '@google/genai';
-import { resolveTenantAIClient, executeAICompletion } from '../services/aiProviderService';
+import { authorize, requireApiScope } from '../middleware/authorize';
 import { checkAIFeatureOrThrow } from '../lib/aiPermissions';
+import {
+  executeReportConfig,
+  formatReportExportCsv,
+  generateReportWithAI,
+  getReportDependencies,
+} from '../services/reportExecutionService';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -10,14 +15,14 @@ dotenv.config();
 const router = Router();
 
 // GET all reports for the tenant
-router.get('/', async (req: TenantRequest, res: Response) => {
+router.get('/', requireApiScope('read:reports'), async (req: TenantRequest, res: Response) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
 
     const reports = await db.report.findMany({
       where: { tenantId },
-      orderBy: { updatedAt: 'desc' }
+      orderBy: { updatedAt: 'desc' },
     });
 
     res.json(reports);
@@ -27,15 +32,86 @@ router.get('/', async (req: TenantRequest, res: Response) => {
   }
 });
 
+// POST execute an ad-hoc report configuration (Report Studio live preview & sandbox)
+router.post(
+  '/execute',
+  requireApiScope('execute:reports'),
+  authorize('view:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { config, filters, dateRange, maxRows } = req.body || {};
+
+      if (!config || typeof config !== 'object') {
+        return res.status(400).json({ error: 'Report config is required' });
+      }
+
+      const result = await executeReportConfig({
+        db,
+        tenantId,
+        user: {
+          uid: req.user?.uid || 'system',
+          email: req.user?.email,
+          isSuperAdmin: req.user?.isSuperAdmin,
+        },
+        config,
+        filters: filters || {},
+        dateRange,
+        maxRows: Math.min(Number(maxRows || 2000), 5000),
+      });
+
+      res.json(result);
+    } catch (err: any) {
+      console.error('[ReportsAPI] POST /execute Error:', err);
+      res.status(err.statusCode || 500).json({ error: err.message || 'Failed to execute report' });
+    }
+  }
+);
+
+// POST generate report with AI (dynamically grounded in tenant Modules, People, Queries & Connectors)
+router.post(
+  '/ai-builder',
+  requireApiScope('write:reports'),
+  authorize('manage:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const { prompt } = req.body || {};
+      const tenantId = req.tenantId;
+      const userId = req.user?.uid;
+
+      if (!tenantId) {
+        return res.status(401).json({ error: 'Tenant context is required' });
+      }
+      if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+        return res.status(400).json({ error: 'Prompt is required' });
+      }
+
+      await checkAIFeatureOrThrow(tenantId, userId, 'ai:report_generator', req.db);
+
+      const reportData = await generateReportWithAI({
+        db: req.db!,
+        tenantId,
+        prompt: prompt.trim(),
+      });
+
+      res.json(reportData);
+    } catch (err: any) {
+      console.error('[ReportsAPI] AI Builder Error:', err);
+      res.status(err.statusCode || 500).json({ error: err.message || 'Failed to generate report via Aurora AI.' });
+    }
+  }
+);
+
 // GET single report by ID
-router.get('/:id', async (req: TenantRequest, res: Response) => {
+router.get('/:id', requireApiScope('read:reports'), async (req: TenantRequest, res: Response) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
     const { id } = req.params;
 
     const report = await db.report.findFirst({
-      where: { id, tenantId }
+      where: { id, tenantId },
     });
 
     if (!report) {
@@ -49,217 +125,287 @@ router.get('/:id', async (req: TenantRequest, res: Response) => {
   }
 });
 
-// POST create a report
-router.post('/', async (req: TenantRequest, res: Response) => {
-  try {
-    const db = req.db!;
-    const tenantId = req.tenantId!;
-    const { name, description, config, status, createdBy } = req.body;
+// GET report dependencies (Where Used across Workspace Pages & Automations)
+router.get(
+  '/:id/dependencies',
+  requireApiScope('read:reports'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
 
-    if (!name) {
-      return res.status(400).json({ error: 'Report name is required' });
-    }
-
-    const report = await db.report.create({
-      data: {
-        tenantId,
-        name,
-        description: description || '',
-        config: config || { dataSource: { type: 'local', tables: [] }, widgets: [] },
-        status: status || 'Draft',
-        createdBy: createdBy || 'System'
+      const existing = await db.report.findFirst({ where: { id, tenantId } });
+      if (!existing) {
+        return res.status(404).json({ error: 'Report not found' });
       }
-    });
 
-    res.status(201).json(report);
-  } catch (err: any) {
-    console.error('[ReportsAPI] POST / Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to create report' });
+      const dependencies = await getReportDependencies(db, tenantId, id);
+      res.json({ reportId: id, dependencies });
+    } catch (err: any) {
+      console.error('[ReportsAPI] GET /:id/dependencies Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to inspect report dependencies' });
+    }
   }
-});
+);
+
+// POST execute a saved report by ID (used by Workspace Pages, Preview & Developer API)
+router.post(
+  '/:id/execute',
+  requireApiScope('execute:reports'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
+      const { filters, dateRange, maxRows } = req.body || {};
+
+      const report = await db.report.findFirst({
+        where: { id, tenantId },
+      });
+
+      if (!report) {
+        return res.status(404).json({ error: 'Report not found' });
+      }
+
+      const result = await executeReportConfig({
+        db,
+        tenantId,
+        user: {
+          uid: req.user?.uid || 'system',
+          email: req.user?.email,
+          isSuperAdmin: req.user?.isSuperAdmin,
+        },
+        config: (report.config || { dataSource: { type: 'local', tables: [] }, widgets: [] }) as any,
+        filters: filters || {},
+        dateRange,
+        maxRows: Math.min(Number(maxRows || 2000), 5000),
+      });
+
+      res.json({
+        report: {
+          id: report.id,
+          name: report.name,
+          description: report.description,
+          status: report.status,
+          updatedAt: report.updatedAt,
+        },
+        ...result,
+      });
+    } catch (err: any) {
+      console.error('[ReportsAPI] POST /:id/execute Error:', err);
+      res.status(err.statusCode || 500).json({ error: err.message || 'Failed to execute report' });
+    }
+  }
+);
+
+// POST export a saved report (CSV or JSON)
+router.post(
+  '/:id/export',
+  requireApiScope('execute:reports'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
+      const { format = 'csv', filters, dateRange, widgetId } = req.body || {};
+
+      const report = await db.report.findFirst({
+        where: { id, tenantId },
+      });
+
+      if (!report) {
+        return res.status(404).json({ error: 'Report not found' });
+      }
+
+      const result = await executeReportConfig({
+        db,
+        tenantId,
+        user: {
+          uid: req.user?.uid || 'system',
+          email: req.user?.email,
+          isSuperAdmin: req.user?.isSuperAdmin,
+        },
+        config: (report.config || { dataSource: { type: 'local', tables: [] }, widgets: [] }) as any,
+        filters: filters || {},
+        dateRange,
+        maxRows: 5000,
+      });
+
+      const exportRows =
+        widgetId && result.widgets[widgetId]
+          ? result.widgets[widgetId].data.map((d) => ({
+              Category: d.name,
+              Value: d.value,
+              Count: d.count,
+            }))
+          : result.rows;
+
+      const safeFilename = String(report.name || 'report')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'report';
+
+      if (String(format).toLowerCase() === 'json') {
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}.json"`);
+        return res.json({
+          reportId: report.id,
+          name: report.name,
+          exportedAt: new Date().toISOString(),
+          rowCount: exportRows.length,
+          rows: exportRows,
+        });
+      }
+
+      const csv = formatReportExportCsv(exportRows);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}.csv"`);
+      return res.send(csv);
+    } catch (err: any) {
+      console.error('[ReportsAPI] POST /:id/export Error:', err);
+      res.status(err.statusCode || 500).json({ error: err.message || 'Failed to export report' });
+    }
+  }
+);
+
+// POST duplicate a report
+router.post(
+  '/:id/duplicate',
+  requireApiScope('write:reports'),
+  authorize('manage:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
+
+      const existing = await db.report.findFirst({ where: { id, tenantId } });
+      if (!existing) {
+        return res.status(404).json({ error: 'Report not found' });
+      }
+
+      const createdBy = req.user?.email || req.user?.uid || 'System';
+      const clone = await db.report.create({
+        data: {
+          tenantId,
+          name: req.body?.name || `${existing.name} (Copy)`,
+          description: existing.description || '',
+          config: existing.config || { dataSource: { type: 'local', tables: [] }, widgets: [] },
+          status: 'Draft',
+          createdBy,
+        },
+      });
+
+      res.status(201).json(clone);
+    } catch (err: any) {
+      console.error('[ReportsAPI] POST /:id/duplicate Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to duplicate report' });
+    }
+  }
+);
+
+// POST create a report
+router.post(
+  '/',
+  requireApiScope('write:reports'),
+  authorize('manage:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { name, description, config, status } = req.body || {};
+
+      if (!name || !String(name).trim()) {
+        return res.status(400).json({ error: 'Report name is required' });
+      }
+
+      const createdBy = req.user?.email || req.user?.uid || 'System';
+      const report = await db.report.create({
+        data: {
+          tenantId,
+          name: String(name).trim(),
+          description: description || '',
+          config: config || { dataSource: { type: 'local', tables: [] }, widgets: [] },
+          status: status === 'Published' ? 'Published' : 'Draft',
+          createdBy,
+        },
+      });
+
+      res.status(201).json(report);
+    } catch (err: any) {
+      console.error('[ReportsAPI] POST / Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to create report' });
+    }
+  }
+);
 
 // PUT update a report
-router.put('/:id', async (req: TenantRequest, res: Response) => {
-  try {
-    const db = req.db!;
-    const tenantId = req.tenantId!;
-    const { id } = req.params;
-    const { name, description, config, status } = req.body;
+router.put(
+  '/:id',
+  requireApiScope('write:reports'),
+  authorize('manage:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
+      const { name, description, config, status } = req.body || {};
 
-    // Check if exists
-    const existing = await db.report.findFirst({
-      where: { id, tenantId }
-    });
+      const existing = await db.report.findFirst({
+        where: { id, tenantId },
+      });
 
-    if (!existing) {
-      return res.status(404).json({ error: 'Report not found' });
-    }
-
-    const updated = await db.report.update({
-      where: { id },
-      data: {
-        name: name !== undefined ? name : existing.name,
-        description: description !== undefined ? description : existing.description,
-        config: config !== undefined ? config : existing.config,
-        status: status !== undefined ? status : existing.status
+      if (!existing) {
+        return res.status(404).json({ error: 'Report not found' });
       }
-    });
 
-    res.json(updated);
-  } catch (err: any) {
-    console.error('[ReportsAPI] PUT /:id Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to update report' });
+      const updated = await db.report.update({
+        where: { id: existing.id },
+        data: {
+          name: name !== undefined ? String(name).trim() || existing.name : existing.name,
+          description: description !== undefined ? description : existing.description,
+          config: config !== undefined ? config : existing.config,
+          status: status !== undefined ? (status === 'Published' ? 'Published' : 'Draft') : existing.status,
+        },
+      });
+
+      res.json(updated);
+    } catch (err: any) {
+      console.error('[ReportsAPI] PUT /:id Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to update report' });
+    }
   }
-});
+);
 
 // DELETE a report
-router.delete('/:id', async (req: TenantRequest, res: Response) => {
-  try {
-    const db = req.db!;
-    const tenantId = req.tenantId!;
-    const { id } = req.params;
+router.delete(
+  '/:id',
+  requireApiScope('write:reports'),
+  authorize('manage:settings'),
+  async (req: TenantRequest, res: Response) => {
+    try {
+      const db = req.db!;
+      const tenantId = req.tenantId!;
+      const { id } = req.params;
 
-    const existing = await db.report.findFirst({
-      where: { id, tenantId }
-    });
+      const existing = await db.report.findFirst({
+        where: { id, tenantId },
+      });
 
-    if (!existing) {
-      return res.status(404).json({ error: 'Report not found' });
-    }
-
-    await db.report.delete({
-      where: { id }
-    });
-
-    res.json({ success: true });
-  } catch (err: any) {
-    console.error('[ReportsAPI] DELETE /:id Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete report' });
-  }
-});
-
-// POST generate report with AI
-router.post('/ai-builder', async (req: TenantRequest, res: Response) => {
-  try {
-    const { prompt } = req.body;
-
-    if (!prompt) {
-      return res.status(400).json({ error: 'Prompt is required' });
-    }
-
-    const tenantId = req.tenantId || 'default-tenant';
-    const userId = req.user?.uid;
-
-    await checkAIFeatureOrThrow(tenantId, userId, 'ai:report_generator', req.db);
-
-    const client = await resolveTenantAIClient(tenantId);
-
-    const promptText = `You are Aurora BI AI, an expert business intelligence designer.
-      Generate a report dashboard layout based on the user's request: "${prompt}".
-      
-      Available local tables in Aurora tenancy:
-      1. 'records': contains general items, fields: 'id', 'status', 'created_at', 'module_id'
-      2. 'service_desk_sessions': contains customer chats and voice calls with wrap-up dispositions, fields: 'id', 'channel_type', 'site_name', 'status', 'priority', 'visitor_name', 'allocated_assignee_type', 'allocated_member_name', 'allocated_agent_name', 'wrap_up_outcome', 'wrap_up_topic', 'wrap_up_subtopic', 'wrap_up_sentiment', 'first_contact_resolution', 'wrapped_up_by_name', 'handle_duration_seconds', 'acw_duration_seconds', 'csat_score', 'sla_status', 'created_at', 'resolved_at'
-      3. 'service_desk_wrap_ups': contains interaction wrap-up and disposition logs, fields: 'id', 'session_id', 'channel_type', 'site_name', 'outcome', 'topic', 'subtopic', 'sentiment', 'first_contact_resolution', 'wrapped_up_by_type', 'wrapped_up_by_name', 'handle_duration_seconds', 'acw_duration_seconds', 'csat_score', 'created_at'
-      4. 'tenant_members': contains workforce staff members, fields: 'id', 'first_name', 'family_name', 'status', 'role_id'
-      5. 'teams': contains tenant teams, fields: 'id', 'name', 'description'
-      6. 'automations': contains workflow automation rules, fields: 'id', 'name', 'trigger_type', 'enabled'
-      7. 'automation_runs': contains logs of runs, fields: 'id', 'status', 'started_at'
-      8. 'catalog_items': contains pricing catalog products/services, fields: 'id', 'name', 'type', 'base_price'
-      9. 'audit_logs': contains compliance logs, fields: 'id', 'action', 'timestamp'
-      
-      Design a report that contains 2 to 4 charts/widgets matching the user's request.
-      Select one or more matching tables as data sources.
-      Determine proper mapping parameters: xAxisKey, yAxisKey, and aggregate (count, sum, avg).
-      
-      If the user prompt implies filtering (e.g. "by team status" or "recent items"), you can configure global filter dropdown fields in 'slicers' (array of database field paths).
-      If the user wants custom calculations (e.g. "case age in days"), you can configure calculated fields in 'calculatedFields'. Formula expressions should use standard Excel-like syntax, e.g. TIMESPAN("days", {created_at}, TODAY()).
-      
-      Provide a suitable title, description, and config schema.
-      Return the output as a valid structured JSON object matching the report schema.`;
-
-    const response = await executeAICompletion(client, {
-      contents: [{ role: 'user', parts: [{ text: promptText }] }],
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            name: { type: Type.STRING },
-            description: { type: Type.STRING },
-            config: {
-              type: Type.OBJECT,
-              properties: {
-                dataSource: {
-                  type: Type.OBJECT,
-                  properties: {
-                    type: { type: Type.STRING, enum: ['local', 'external'] },
-                    tables: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING }
-                    }
-                  },
-                  required: ['type', 'tables']
-                },
-                widgets: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      type: { type: Type.STRING, enum: ['bar', 'line', 'area', 'pie', 'kpi', 'table'] },
-                      title: { type: Type.STRING },
-                      w: { type: Type.INTEGER },
-                      properties: {
-                        type: Type.OBJECT,
-                        properties: {
-                          xAxisKey: { type: Type.STRING },
-                          yAxisKey: { type: Type.STRING },
-                          aggregate: { type: Type.STRING, enum: ['count', 'sum', 'avg', 'min', 'max'] },
-                          color: { type: Type.STRING }
-                        },
-                        required: ['xAxisKey', 'yAxisKey', 'aggregate']
-                      }
-                    },
-                    required: ['id', 'type', 'title', 'w', 'properties']
-                  }
-                },
-                slicers: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING }
-                },
-                calculatedFields: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      name: { type: Type.STRING },
-                      formula: { type: Type.STRING }
-                    },
-                    required: ['id', 'name', 'formula']
-                  }
-                }
-              },
-              required: ['dataSource', 'widgets']
-            }
-          },
-          required: ['name', 'description', 'config']
-        }
+      if (!existing) {
+        return res.status(404).json({ error: 'Report not found' });
       }
-    });
 
-    const resultText = response.text;
-    if (!resultText) {
-      throw new Error('Empty response from AI builder');
+      await db.report.delete({
+        where: { id: existing.id },
+      });
+
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error('[ReportsAPI] DELETE /:id Error:', err);
+      res.status(500).json({ error: err.message || 'Failed to delete report' });
     }
-
-    const reportData = JSON.parse(resultText);
-    res.json(reportData);
-  } catch (err: any) {
-    console.error('[ReportsAPI] AI Builder Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to generate report configuration via AI.' });
   }
-});
+);
 
 export default router;

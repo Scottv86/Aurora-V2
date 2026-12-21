@@ -83,12 +83,24 @@ import {
   Box,
   MoveVertical,
   Headset,
-  Bot
+  Bot,
+  TrendingUp,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Pencil,
+  ShoppingBag,
+  Receipt
 } from 'lucide-react';
 export { PageBuilderEngine } from '../../components/PageEngine';
 
 
-import { Site, SiteService, SiteNavItem, SiteWidget, SitePage, FormFieldConfig, PRESET_THEMES, PresetTheme, SiteThemeConfig, ENTERPRISE_FONTS } from '../../services/siteService';
+import { Site, SiteService, SiteNavItem, SiteWidget, SitePage, FormFieldConfig, PRESET_THEMES, PresetTheme, SiteThemeConfig, ENTERPRISE_FONTS, SiteAnalytics, SiteDomainStatus } from '../../services/siteService';
+import { StudioAccessGuard } from '../../components/Builders/Common/StudioAccessGuard';
+import { StudioArtifactDetailsModal } from '../../components/Builders/Common/StudioArtifactDetailsModal';
+import { StudioVersionHistoryDrawer } from '../../components/Builders/Common/StudioVersionHistoryDrawer';
+import { SiteBuilderAICopilotDrawer } from '../../components/Builders/SiteBuilder/SiteBuilderAICopilotDrawer';
 import { SiteChatConfig, DEFAULT_SITE_CHAT_CONFIG } from '../../types/serviceDesk';
 import { ServiceDeskService } from '../../services/serviceDeskService';
 import { usePlatform } from '../../hooks/usePlatform';
@@ -120,7 +132,23 @@ export type InspectableElement =
   | { type: 'footer' }
   | null;
 
-export const SiteBuilderPage: React.FC = () => {
+export interface SiteBuilderPageProps {
+  draftMode?: boolean;
+  initialDraftSite?: Partial<Site>;
+  onSaveDraft?: (site: Partial<Site>) => void;
+  onDirtyChange?: (isDirty: boolean) => void;
+  onOpenStandalone?: () => void;
+  onClose?: () => void;
+}
+
+export const SiteBuilderPage: React.FC<SiteBuilderPageProps> = ({
+  draftMode = false,
+  initialDraftSite,
+  onSaveDraft,
+  onDirtyChange,
+  onOpenStandalone,
+  onClose,
+}) => {
   const { siteId } = useParams<{ siteId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -136,6 +164,18 @@ export const SiteBuilderPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'pages' | 'branding' | 'widgets' | 'service_desk' | 'nav' | 'seo' | 'inbox' | 'code' | 'typography' | 'localization' | 'access' | 'analytics' | 'history'>('pages');
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [isLeftCollapsed, setIsLeftCollapsed] = useState(false);
+  const [isRightCollapsed, setIsRightCollapsed] = useState(false);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
+  const [pendingTemplatePreset, setPendingTemplatePreset] = useState<string | null>(null);
+  const [realSubmissions, setRealSubmissions] = useState<any[]>([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [siteAnalytics, setSiteAnalytics] = useState<SiteAnalytics | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+  const [domainStatus, setDomainStatus] = useState<SiteDomainStatus | null>(null);
+  const [verifyingDomain, setVerifyingDomain] = useState(false);
   const [chatConfig, setChatConfig] = useState<SiteChatConfig>(DEFAULT_SITE_CHAT_CONFIG);
   const [availableRoster, setAvailableRoster] = useState<{ aiAgents: any[]; humanMembers: any[]; teams: any[] }>({
     aiAgents: [],
@@ -238,19 +278,27 @@ export const SiteBuilderPage: React.FC = () => {
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
 
+  // Localization Config State
+  const [defaultLanguage, setDefaultLanguage] = useState('en');
+  const [supportedLanguages, setSupportedLanguages] = useState<string[]>(['en', 'es', 'fr']);
+  const [autoTranslate, setAutoTranslate] = useState(false);
+
   // Track site modifications via baseline snapshot (immune to StrictMode & async hydration)
   const serializedSiteState = useMemo(() => JSON.stringify({
     name, description, category, type, domain, status, access,
+    brandId: site?.brandId || '',
     accentColor, logoUrl, headerTitle, footerText, headerLayout,
     pages, navItems, metaTitle, metaDescription, ogImageUrl, noIndex, canonicalUrl,
     fontFamily, borderRadius, fontScale, headScripts, bodyScripts, customCss,
-    navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig
+    navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig,
+    defaultLanguage, supportedLanguages, autoTranslate
   }), [
-    name, description, category, type, domain, status, access,
+    name, description, category, type, domain, status, access, site?.brandId,
     accentColor, logoUrl, headerTitle, footerText, headerLayout,
     pages, navItems, metaTitle, metaDescription, ogImageUrl, noIndex, canonicalUrl,
     fontFamily, borderRadius, fontScale, headScripts, bodyScripts, customCss,
-    navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig
+    navLinkStyle, themeBgMode, themeCardStyle, themeRadius, themeFont, chatConfig,
+    defaultLanguage, supportedLanguages, autoTranslate
   ]);
   const baselineSiteSnapshotRef = React.useRef<string | null>(null);
   const pendingSiteBaselineRef = React.useRef<boolean>(true);
@@ -261,10 +309,23 @@ export const SiteBuilderPage: React.FC = () => {
       baselineSiteSnapshotRef.current = serializedSiteState;
       pendingSiteBaselineRef.current = false;
       setIsDirty(false);
+      onDirtyChange?.(false);
       return;
     }
-    setIsDirty(serializedSiteState !== baselineSiteSnapshotRef.current);
-  }, [serializedSiteState, loading]);
+    const dirty = serializedSiteState !== baselineSiteSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
+  }, [serializedSiteState, loading, onDirtyChange]);
+
+  useEffect(() => {
+    if (draftMode || !isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [draftMode, isDirty]);
 
   const handleApplyPresetTheme = (preset: PresetTheme) => {
     setAccentColor(preset.accentColor);
@@ -399,37 +460,30 @@ export const SiteBuilderPage: React.FC = () => {
     return 'bg-zinc-900 border-b border-zinc-800 text-white';
   };
 
-  // Localization Config State
-  const [defaultLanguage, setDefaultLanguage] = useState('en');
-  const [supportedLanguages, setSupportedLanguages] = useState<string[]>(['en', 'es', 'fr']);
-  const [autoTranslate, setAutoTranslate] = useState(false);
-
-  // Form Submissions Inbox Sample Data
-  const [submissions] = useState([
-
-    {
-      id: 'sub-101',
-      formName: 'Internal Intake Triage Form',
-      submittedBy: 'Kenny Powers (Systems Analyst)',
-      submittedAt: '10 mins ago',
-      data: { Urgency: 'High', Category: 'Infrastructure', Notes: 'DB connection latency spike on US-East' }
-    },
-    {
-      id: 'sub-102',
-      formName: 'Customer Support Ticket Form',
-      submittedBy: 'Sarah Connor (Security Admin)',
-      submittedAt: '1 hour ago',
-      data: { Subject: 'API Token Rotation', Priority: 'Urgent', Department: 'SecOps' }
-    },
-    {
-      id: 'sub-103',
-      formName: 'Product Feedback Survey',
-      submittedBy: 'David Miller (Product Manager)',
-      submittedAt: '3 hours ago',
-      data: { Score: '10/10', Experience: 'Site Builder is lightning fast!', Feature: 'Multi-Page & Drag-Drop' }
-    }
-  ]);
   const [selectedSubmission, setSelectedSubmission] = useState<any | null>(null);
+
+  // Load real backend data when switching to Inbox, Analytics, or Access/Domain tabs
+  useEffect(() => {
+    const activeSiteId = site?.id;
+    if (!activeSiteId || activeSiteId === 'new' || draftMode) return;
+    if (activeTab === 'inbox') {
+      setLoadingSubmissions(true);
+      SiteService.getSiteSubmissions(activeSiteId)
+        .then(setRealSubmissions)
+        .catch(() => setRealSubmissions([]))
+        .finally(() => setLoadingSubmissions(false));
+    } else if (activeTab === 'analytics') {
+      setLoadingAnalytics(true);
+      SiteService.getSiteAnalytics(activeSiteId)
+        .then(setSiteAnalytics)
+        .catch(() => setSiteAnalytics(null))
+        .finally(() => setLoadingAnalytics(false));
+    } else if (activeTab === 'access') {
+      SiteService.getDomainStatus(activeSiteId)
+        .then(setDomainStatus)
+        .catch(() => setDomainStatus(null));
+    }
+  }, [activeTab, site?.id, draftMode]);
 
   // Workspace Modules List for Form Embed
   const [availableModules, setAvailableModules] = useState<{ id: string; name: string; type: string }[]>([]);
@@ -456,19 +510,65 @@ export const SiteBuilderPage: React.FC = () => {
 
   useEffect(() => {
     const fetchSiteAndModules = async () => {
+      if (draftMode && initialDraftSite) {
+        const draftSite = initialDraftSite;
+        setSite({ id: draftSite.id || 'draft', name: draftSite.name || 'Untitled Site', description: draftSite.description || '', category: draftSite.category || 'external', type: draftSite.type || 'Customer Portal', domain: draftSite.domain || 'portal.aurora.app', status: draftSite.status || 'draft', access: draftSite.access || 'Public', brandId: draftSite.brandId, ...draftSite } as Site);
+        setName(draftSite.name || 'Untitled Site');
+        setDescription(draftSite.description || '');
+        setCategory(draftSite.category || 'external');
+        setType(draftSite.type || 'Customer Portal');
+        setDomain(draftSite.domain || 'portal.aurora.app');
+        setStatus(draftSite.status || 'draft');
+        setAccess(draftSite.access || 'Public');
+        const branding = draftSite.branding || {
+          accentColor: (draftSite as any).theme?.accentColor || '#4f46e5',
+          logoUrl: '',
+          headerTitle: draftSite.name || 'Untitled Site',
+          footerText: `© ${new Date().getFullYear()} ${draftSite.name || 'Aurora'}`,
+          headerLayout: 'top_right'
+        };
+        setAccentColor(branding.accentColor || '#4f46e5');
+        setLogoUrl(branding.logoUrl || '');
+        setHeaderTitle(branding.headerTitle || draftSite.name || 'Untitled Site');
+        setFooterText(branding.footerText || `© ${new Date().getFullYear()} ${draftSite.name || 'Aurora'}`);
+        setHeaderLayout(branding.headerLayout || 'top_right');
+        const rawPages = Array.isArray(draftSite.pagesConfig) && draftSite.pagesConfig.length > 0
+          ? draftSite.pagesConfig
+          : Array.isArray(draftSite.pages) && draftSite.pages.length > 0
+          ? draftSite.pages
+          : [{
+              id: 'page-home',
+              title: 'Home',
+              slug: '/',
+              description: 'Main portal home page.',
+              isHome: true,
+              visibility: 'public',
+              parentId: null,
+              widgets: [{ id: 'w-hero', type: 'hero', enabled: true, title: `Welcome to ${draftSite.name || 'Portal'}`, subtitle: draftSite.description || '' }]
+            }];
+        setPages(rawPages);
+        setActivePageId(rawPages[0]?.id || 'page-home');
+        const navSource = Array.isArray(draftSite.navConfig) && draftSite.navConfig.length > 0
+          ? draftSite.navConfig
+          : rawPages.map((p: any) => ({ id: `nav-${p.id}`, label: p.title, path: p.slug }));
+        setNavItems(navSource);
+        setLoading(false);
+        return;
+      }
+
       if (!siteId) return;
 
       if (siteId === 'new') {
         const draftSite = (location.state as any)?.draftSite;
         if (draftSite) {
           setSite(draftSite);
-          setName(draftSite.name || 'New Portal');
+          setName(draftSite.name || 'New Site');
           setDescription(draftSite.description || '');
-          setCategory(draftSite.category || 'internal');
+          setCategory(draftSite.category || 'external');
           setType(draftSite.type || '');
           setDomain(draftSite.domain || '');
           setStatus(draftSite.status || 'draft');
-          setAccess(draftSite.access || 'Authenticated');
+          setAccess(draftSite.access || 'Public');
 
           const branding = draftSite.branding || {
             accentColor: '#6366f1',
@@ -699,18 +799,39 @@ export const SiteBuilderPage: React.FC = () => {
 
   const siteLifecycle = useStudioLifecycle({
     studioType: 'site',
-    artifactId: site?.id && site.id !== 'new' ? site.id : null,
-    artifactName: site?.name || headerTitle || 'Untitled Site',
+    artifactId: !draftMode && site?.id && site.id !== 'new' ? site.id : null,
+    artifactName: name || site?.name || headerTitle || 'Untitled Site',
     isDirty,
     getSnapshot: () => ({
-      name: site?.name,
+      name,
+      description,
+      category,
+      type,
+      domain,
+      status,
+      access,
+      brandId: site?.brandId,
       headerTitle,
+      footerText,
       accentColor,
+      logoUrl,
+      headerLayout,
       pages,
+      navItems,
+      seoConfig: { metaTitle, metaDescription, ogImageUrl, noIndex, canonicalUrl },
+      chatConfig,
     }),
     onApplySnapshot: (snap: any) => {
       if (!snap) return;
+      if (snap.name) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
+      if (snap.domain) setDomain(snap.domain);
+      if (snap.accentColor) setAccentColor(snap.accentColor);
+      if (snap.headerTitle) setHeaderTitle(snap.headerTitle);
+      if (snap.footerText !== undefined) setFooterText(snap.footerText);
       if (Array.isArray(snap.pages)) setPages(snap.pages);
+      if (Array.isArray(snap.navItems)) setNavItems(snap.navItems);
+      if (snap.chatConfig) setChatConfig(snap.chatConfig);
       setIsDirty(true);
     },
     onPersistDraft: async () => {
@@ -1179,7 +1300,12 @@ export const SiteBuilderPage: React.FC = () => {
     }));
   };
 
-  const handleApplyTemplatePreset = (presetId: string) => {
+  const handleApplyTemplatePreset = (presetId: string, confirmed = false) => {
+    if (!confirmed && pages.length > 0) {
+      setPendingTemplatePreset(presetId);
+      return;
+    }
+    setPendingTemplatePreset(null);
     let newPages: SitePage[] = [];
     let newColor = '#6366f1';
     let newCategory: 'internal' | 'external' | 'public' = 'internal';
@@ -1311,6 +1437,7 @@ export const SiteBuilderPage: React.FC = () => {
         domain,
         status,
         access,
+        brandId: site?.brandId || undefined,
         branding: {
           accentColor,
           logoUrl,
@@ -1357,6 +1484,15 @@ export const SiteBuilderPage: React.FC = () => {
         chatConfig
       };
 
+      if (draftMode && onSaveDraft) {
+        onSaveDraft(updatedData);
+        baselineSiteSnapshotRef.current = serializedSiteState;
+        setIsDirty(false);
+        onDirtyChange?.(false);
+        toast.success(`Saved draft changes for "${name}".`);
+        return;
+      }
+
 
 
       let updated: Site;
@@ -1395,35 +1531,48 @@ export const SiteBuilderPage: React.FC = () => {
 
   handleSaveRef.current = handleSave;
 
-  return (
-    <BuilderOverlayShell
-      isOpen={isVisible}
-      onBackdropClick={requestExitSite}
-      onEscape={showUnsavedConfirm ? undefined : requestExitSite}
-      onExitComplete={handleExitComplete}
-      loaderLabel="Loading Site Studio..."
-      loaderIcon={Globe}
-      isLoading={loading}
-    >
+  const studioContent = (
     <div className={`h-full w-full flex flex-col overflow-hidden font-sans ${editorBgClass}`}>
       
-      {/* UNIFIED GOOGLE-STYLE FULL-SCREEN BUILDER TOP TOOLBAR (48px) */}
-      <header className="h-12 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 px-3.5 flex items-center justify-between gap-2 shrink-0 z-30">
+      {/* UNIFIED GOOGLE-STYLE FULL-SCREEN BUILDER TOP TOOLBAR (48px / 44px in draftMode) */}
+      <header className={`${draftMode ? 'h-11 px-3' : 'h-12 px-3.5'} border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 flex items-center justify-between gap-2 shrink-0 z-30`}>
         <div className="flex items-center gap-2 min-w-0">
-          {/* Site Builder Identity & Title */}
+          <button
+            type="button"
+            onClick={() => setIsLeftCollapsed((v) => !v)}
+            className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title={isLeftCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          >
+            {isLeftCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
           <div className="flex items-center gap-2 min-w-0">
             <div 
               className="h-7 w-7 rounded-lg flex items-center justify-center font-semibold text-white text-xs shadow-xs shrink-0"
               style={{ backgroundColor: accentColor }}
             >
-              {headerTitle ? headerTitle.charAt(0) : 'S'}
+              {headerTitle ? headerTitle.charAt(0).toUpperCase() : 'S'}
             </div>
-            <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-              Site Studio
-            </span>
-            <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
-            <h1 className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-[180px]">{name}</h1>
-            <StudioVersionBadge lifecycle={siteLifecycle} />
+            {!draftMode && (
+              <>
+                <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+                  Sites Studio
+                </span>
+                <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsDetailsModalOpen(true)}
+              className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 truncate max-w-[200px] px-1.5 py-0.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="Edit site name & description"
+            >
+              <span className="truncate">{name || 'Untitled Site'}</span>
+              <Pencil size={11} className="text-zinc-400 shrink-0" />
+            </button>
+            {isDirty && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
+            )}
+            {!draftMode && <StudioVersionBadge lifecycle={siteLifecycle} />}
             <span className="hidden xl:inline text-[11px] text-zinc-400 font-mono truncate max-w-[160px]">
               {domain} · {activePage?.slug}
             </span>
@@ -1459,7 +1608,6 @@ export const SiteBuilderPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Canvas Zoom Level Controls */}
           <div className={`flex items-center p-1 rounded-xl border ${editorCardBgClass}`}>
             {[100, 85, 75].map(z => (
               <button
@@ -1477,14 +1625,28 @@ export const SiteBuilderPage: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
-            onClick={() => setIsTemplateModalOpen(true)}
-            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-            title="Browse Enterprise Site Templates"
+            type="button"
+            onClick={() => setIsCopilotOpen((v) => !v)}
+            className={`h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 cursor-pointer ${
+              isCopilotOpen
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30'
+                : 'bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+            }`}
+            title="Toggle Aurora AI Copilot"
           >
             <Sparkles size={13} className="text-indigo-500" />
-            <span className="hidden sm:inline">Templates</span>
+            <span className="hidden sm:inline">AI Copilot</span>
+          </button>
+
+          <button
+            onClick={() => setIsTemplateModalOpen(true)}
+            className="h-8 px-2.5 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Browse site templates"
+          >
+            <LayoutGrid size={13} />
+            <span className="hidden xl:inline">Templates</span>
           </button>
 
           <BuilderSaveButton
@@ -1493,40 +1655,69 @@ export const SiteBuilderPage: React.FC = () => {
             isSaving={saving}
           />
 
-          <StudioLifecycleToolbar lifecycle={siteLifecycle} showStatusPill={false} />
+          {!draftMode && <StudioLifecycleToolbar lifecycle={siteLifecycle} showStatusPill={false} />}
 
-          <button
-            onClick={() => window.open(`/public/portal/${site.id}`, '_blank')}
-            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>Launch</span>
-            <ExternalLink size={13} />
-          </button>
+          {draftMode && onOpenStandalone && (
+            <button
+              type="button"
+              onClick={onOpenStandalone}
+              className="h-8 px-2.5 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Full Studio</span>
+              <ExternalLink size={12} />
+            </button>
+          )}
 
-          <button
-            onClick={() => setIsExportModalOpen(true)}
-            className="h-8 px-3 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <Smartphone size={13} />
-            <span>Export</span>
-          </button>
+          {!draftMode && (
+            <>
+              <button
+                onClick={() => window.open(`/portal/${site.id}`, '_blank', 'noopener,noreferrer')}
+                className="h-8 px-2.5 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Open live portal in new tab"
+              >
+                <span className="hidden md:inline">Preview</span>
+                <ExternalLink size={13} />
+              </button>
+
+              <button
+                onClick={() => setIsExportModalOpen(true)}
+                className="h-8 px-2.5 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Export mobile app manifest"
+              >
+                <Smartphone size={13} />
+                <span className="hidden xl:inline">Export</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
-            onClick={requestExitSite}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-            title="Close (Esc)"
+            onClick={() => setIsRightCollapsed((v) => !v)}
+            className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title={isRightCollapsed ? 'Show inspector' : 'Hide inspector'}
           >
-            <X size={16} />
+            {isRightCollapsed ? <PanelRightOpen size={15} /> : <PanelRightClose size={15} />}
           </button>
+
+          {!draftMode && (
+            <button
+              type="button"
+              onClick={onClose || requestExitSite}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+              title="Close (Esc)"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </header>
 
       {/* SPLIT-SCREEN WORKSPACE */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden relative">
         
-        {/* LEFT INSPECTOR SIDEBAR (400px split into 56px Vertical Icon Rail + 344px Tool Panel) */}
-        <aside className={`w-[400px] shrink-0 border-r flex h-full overflow-hidden ${editorPanelClass}`}>
+        {/* LEFT INSPECTOR SIDEBAR (Collapsible 340px: 52px Icon Rail + 288px Panel) */}
+        {!isLeftCollapsed && (
+        <aside className={`w-[348px] shrink-0 border-r flex h-full overflow-hidden ${editorPanelClass}`}>
           
           {/* VERTICAL ICON RAIL (56px) - Modern animated edge-aligned tab rail */}
           <div className={`w-[56px] shrink-0 border-r flex flex-col items-center py-3 space-y-1 z-10 overflow-y-auto no-scrollbar ${editorRailClass}`}>
@@ -2020,26 +2211,20 @@ export const SiteBuilderPage: React.FC = () => {
                       { type: 'content_panel', title: 'Visual Layout Panel', desc: 'Styled container box card panel for grouping child content.', icon: Box, color: 'text-teal-400 bg-teal-500/10' },
                       { type: 'vertical_spacer', title: 'Vertical Spacer & Gap', desc: 'Configurable vertical spacing gap (16px to 96px).', icon: MoveVertical, color: 'text-purple-400 bg-purple-500/10' },
                     ]},
-                    { category: '📊 Data, Records & Database', items: [
-                      { type: 'cms_collection_list', title: 'Dynamic Repeater', desc: 'Dynamic repeater linked to workspace modules or submodules with contextual data binding.', icon: Database, color: 'text-indigo-400 bg-indigo-500/10' },
-                      { type: 'search_embed', title: 'Federated Search View', desc: 'Embed a saved cross-module search with live filters, cards/table view, and record inspection.', icon: Search, color: 'text-indigo-400 bg-indigo-500/10' },
-              { type: 'global_metric', title: 'Global Metric KPI', desc: 'Embed a portal-safe Global Metric from Metric Studio (live counter, SLA, or trust badge).', icon: TrendingUp, color: 'text-emerald-400 bg-emerald-500/10' },
-                      { type: 'data_table', title: 'Dynamic Data Table', desc: 'Searchable data table with custom columns, filters, and record modal.', icon: Layers, color: 'text-cyan-400 bg-cyan-500/10' },
-                      { type: 'record_card', title: 'Record Profile Card', desc: 'Inspector card for key-value record attributes & avatars.', icon: ShieldCheck, color: 'text-blue-400 bg-blue-500/10' },
-                      { type: 'record_lookup', title: 'Reference Lookup Bar', desc: 'Universal search bar for tracking codes and reference IDs.', icon: Search, color: 'text-amber-400 bg-amber-500/10' },
-                      { type: 'card_grid', title: 'Catalog Card Grid', desc: 'Grid catalog of items, services, products, or portfolios.', icon: Building2, color: 'text-teal-400 bg-teal-500/10' },
-                      { type: 'kanban_board', title: 'Kanban Pipeline Board', desc: 'Status column board for task, lead, or application stages.', icon: LayoutGrid, color: 'text-purple-400 bg-purple-500/10' },
-                      { type: 'event_calendar', title: 'Interactive Calendar', desc: 'Monthly/weekly event scheduler and booking slot selector.', icon: Calendar, color: 'text-rose-400 bg-rose-500/10' },
-                      { type: 'file_vault', title: 'Document & File Vault', desc: 'Drag-and-drop file uploader, PDF viewer, and file library.', icon: FileText, color: 'text-indigo-400 bg-indigo-500/10' },
-                      { type: 'kpi_stat_group', title: 'KPI Stat Counters', desc: 'Dashboard stat counter cards with delta indicators.', icon: Activity, color: 'text-emerald-400 bg-emerald-500/10' },
+                    { category: '📊 Data, Records & Search', items: [
+                      { type: 'record_grid', title: 'Module Record Grid', desc: 'Display live records from a workspace Module with search and filtering.', icon: Database, color: 'text-indigo-400 bg-indigo-500/10' },
+                      { type: 'search_embed', title: 'Saved Search View', desc: 'Embed a saved search with live filters, table/card toggle, and record inspection.', icon: Search, color: 'text-indigo-400 bg-indigo-500/10' },
+                      { type: 'global_metric', title: 'Global Metric KPI', desc: 'Embed a portal-safe Global Metric from Metric Studio (live counter, SLA, or status).', icon: TrendingUp, color: 'text-emerald-400 bg-emerald-500/10' },
+                      { type: 'status_tracker', title: 'Reference Status Tracker', desc: 'Let visitors look up application or request status by reference code.', icon: Search, color: 'text-amber-400 bg-amber-500/10' },
                     ]},
-                    { category: '📝 Forms, Surveys & Inputs', items: [
-                      { type: 'booking_widget', title: 'Booking & Slot Scheduler', desc: 'Embed 1:1 meeting scheduler, Airbnb stay calendar, or dispatch picker.', icon: CalendarClock, color: 'text-indigo-400 bg-indigo-500/10' },
-                      { type: 'custom_form', title: 'Dynamic Form Builder', desc: 'Configurable multi-field intake form.', icon: FormInput, color: 'text-emerald-400 bg-emerald-500/10' },
-                      { type: 'form_wizard', title: 'Multi-Step Form Wizard', desc: 'Step-by-step progress intake wizard with step navigation.', icon: Clock, color: 'text-indigo-400 bg-indigo-500/10' },
-                      { type: 'feedback_survey', title: 'NPS & Rating Survey', desc: 'Star ratings, emoji satisfaction scale, and NPS score slider.', icon: Star, color: 'text-amber-400 bg-amber-500/10' },
-                      { type: 'calculator_widget', title: 'Pricing & Cost Calculator', desc: 'Dynamic quote builder with sliders and add-on toggles.', icon: Calculator, color: 'text-cyan-400 bg-cyan-500/10' },
-                      { type: 'signature_pad', title: 'Digital E-Signature Pad', desc: 'Touch and mouse signature capture pad.', icon: PenTool, color: 'text-rose-400 bg-rose-500/10' },
+                    { category: '📝 Forms & Intake', items: [
+                      { type: 'custom_form', title: 'Aurora Form', desc: 'Embed any form built in Forms Studio with real validation and submissions.', icon: FormInput, color: 'text-emerald-400 bg-emerald-500/10' },
+                      { type: 'ticket_form', title: 'Support Request Form', desc: 'Quick intake form for customer inquiries and support requests.', icon: Send, color: 'text-indigo-400 bg-indigo-500/10' },
+                      { type: 'booking_widget', title: 'Appointment Booking', desc: 'Let visitors pick available time slots from your Scheduling settings.', icon: CalendarClock, color: 'text-indigo-400 bg-indigo-500/10' },
+                    ]},
+                    { category: '💳 Commerce & Billing', items: [
+                      { type: 'checkout_widget', title: 'Online Checkout', desc: 'Accept online orders with catalog items, voucher codes, and payment processing.', icon: ShoppingBag, color: 'text-emerald-400 bg-emerald-500/10' },
+                      { type: 'customer_billing_widget', title: 'Invoices & Billing Portal', desc: 'Let customers look up invoices, pay online, and submit return requests.', icon: Receipt, color: 'text-amber-400 bg-amber-500/10' },
                     ]},
                     { category: '🔐 User Identity & Accounts', items: [
                       { type: 'auth_box', title: 'Member Login & SSO Card', desc: 'Login, registration, and social SSO buttons.', icon: Lock, color: 'text-rose-400 bg-rose-500/10' },
@@ -2220,8 +2405,8 @@ export const SiteBuilderPage: React.FC = () => {
 
                 <div className={`p-3 border rounded-xl flex items-center justify-between ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
                   <div>
-                    <p className={`text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-white'}`}>Block Search Indexing (noindex)</p>
-                    <p className={`text-[10px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Prevent search engines from indexing this portal</p>
+                    <p className={`text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-white'}`}>Hide from search engines</p>
+                    <p className={`text-[10px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Ask Google and other search engines not to list this site</p>
                   </div>
                   <input
                     type="checkbox"
@@ -2487,42 +2672,55 @@ export const SiteBuilderPage: React.FC = () => {
             {activeTab === 'inbox' && (
               <div className="space-y-4">
                 <div>
-                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Form Submissions Inbox</h4>
-                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>View live form responses submitted on embedded site pages.</p>
+                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Form Submissions</h4>
+                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Recent responses collected from forms embedded on this site.</p>
                 </div>
 
-                {/* Submissions List */}
-                <div className="space-y-2">
-                  {submissions.map(sub => (
-                    <div
-                      key={sub.id}
-                      onClick={() => setSelectedSubmission(selectedSubmission?.id === sub.id ? null : sub)}
-                      className={`p-3 border rounded-2xl cursor-pointer transition-all ${
-                        selectedSubmission?.id === sub.id
-                          ? 'bg-indigo-500/10 border-indigo-500 shadow-md'
-                          : (isLight ? 'bg-zinc-50 border-zinc-200 hover:border-zinc-300' : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700')
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">{sub.formName}</span>
-                        <span className="text-[10px] font-mono opacity-60">{sub.submittedAt}</span>
-                      </div>
-                      <p className={`text-xs font-bold mt-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>{sub.submittedBy}</p>
-
-                      {/* Expanded Submission Payload */}
-                      {selectedSubmission?.id === sub.id && (
-                        <div className="mt-3 pt-3 border-t border-zinc-500/20 space-y-1.5 font-mono text-[11px]">
-                          {Object.entries(sub.data).map(([key, val]) => (
-                            <div key={key} className={`flex items-start justify-between p-2 rounded-lg border ${isLight ? 'bg-white border-zinc-200 text-zinc-800' : 'bg-zinc-950 border-zinc-800 text-white'}`}>
-                              <span className="opacity-70">{key}:</span>
-                              <span className="text-emerald-500 font-bold text-right ml-2">{String(val)}</span>
-                            </div>
-                          ))}
+                {loadingSubmissions ? (
+                  <p className="text-xs text-zinc-500 py-6 text-center">Loading submissions...</p>
+                ) : realSubmissions.length === 0 ? (
+                  <div className={`p-5 rounded-xl border text-center space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                    <Inbox size={20} className="mx-auto text-zinc-400" />
+                    <p className={`text-xs font-semibold ${isLight ? 'text-zinc-800' : 'text-zinc-200'}`}>No submissions yet</p>
+                    <p className="text-[11px] text-zinc-500">Responses from embedded forms will appear here automatically.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {realSubmissions.map(sub => (
+                      <div
+                        key={sub.id}
+                        onClick={() => setSelectedSubmission(selectedSubmission?.id === sub.id ? null : sub)}
+                        className={`p-3 border rounded-xl cursor-pointer transition-all ${
+                          selectedSubmission?.id === sub.id
+                            ? 'bg-indigo-500/10 border-indigo-500'
+                            : (isLight ? 'bg-zinc-50 border-zinc-200 hover:border-zinc-300' : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700')
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold text-indigo-500 truncate">{sub.formName}</span>
+                          <span className="text-[10px] font-mono opacity-60 shrink-0">
+                            {sub.date ? new Date(sub.date).toLocaleDateString() : ''}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                        <p className={`text-xs font-semibold mt-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>{sub.sender}</p>
+
+                        {selectedSubmission?.id === sub.id && sub.payload && (
+                          <div className="mt-3 pt-3 border-t border-zinc-500/20 space-y-1.5 font-mono text-[11px]">
+                            {Object.entries(sub.payload)
+                              .filter(([k]) => !k.startsWith('_'))
+                              .slice(0, 12)
+                              .map(([key, val]) => (
+                                <div key={key} className={`flex items-start justify-between p-2 rounded-lg border ${isLight ? 'bg-white border-zinc-200 text-zinc-800' : 'bg-zinc-950 border-zinc-800 text-white'}`}>
+                                  <span className="opacity-70">{key}:</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-right ml-2 break-all">{String(val)}</span>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2727,15 +2925,24 @@ export const SiteBuilderPage: React.FC = () => {
 
                 {/* Custom Domain DNS Verification & SSL Manager */}
                 <div className={`p-4 border rounded-2xl space-y-3 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       <label className={`block text-xs font-medium ${isLight ?'text-zinc-900':'text-white'}`}>
-                        Custom Domain & SSL Setup
+                        Custom Domain & SSL
                       </label>
-                      <p className={`text-[10px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Map custom apex domain or sub-domain</p>
+                      <p className={`text-[10px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Connect your own web address</p>
                     </div>
-                    <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 rounded-full flex items-center gap-1">
-                      <ShieldCheck size={10} /> SSL Active
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+                      domainStatus?.dnsVerified
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                    }`}>
+                      <ShieldCheck size={10} />
+                      {domainStatus?.sslStatus === 'managed'
+                        ? 'Managed SSL'
+                        : domainStatus?.dnsVerified
+                        ? 'SSL Active'
+                        : 'Pending DNS'}
                     </span>
                   </div>
 
@@ -2750,28 +2957,50 @@ export const SiteBuilderPage: React.FC = () => {
                   <div className={`p-3 border rounded-xl space-y-2 text-[10px] font-mono ${isLight ? 'bg-white border-zinc-200' : 'bg-zinc-900/80 border-zinc-800'}`}>
                     <div className="flex items-center justify-between opacity-60">
                       <span>Type</span>
-                      <span>Record Name</span>
-                      <span>Target Value</span>
+                      <span>Target</span>
                       <span>Status</span>
                     </div>
-                    <div className={`flex items-center justify-between font-bold pt-1 border-t ${isLight ? 'border-zinc-200 text-zinc-900' : 'border-zinc-800 text-white'}`}>
+                    <div className={`flex items-center justify-between font-semibold pt-1 border-t ${isLight ? 'border-zinc-200 text-zinc-900' : 'border-zinc-800 text-white'}`}>
                       <span className="text-indigo-500">CNAME</span>
-                      <span>@ / www</span>
-                      <span className="opacity-80">cname.aurora-platform.io</span>
-                      <span className="text-emerald-500 font-sans font-bold flex items-center gap-0.5">
-                        <Check size={10} /> Validated
+                      <span className="opacity-80">{domainStatus?.expectedCname || 'edge.aurora.app'}</span>
+                      <span className={domainStatus?.dnsVerified ? 'text-emerald-600 dark:text-emerald-400 font-sans' : 'text-amber-600 dark:text-amber-400 font-sans'}>
+                        {domainStatus?.dnsVerified ? 'Verified' : 'Not Verified'}
                       </span>
                     </div>
+                    {domainStatus?.message && (
+                      <p className="font-sans text-[11px] text-zinc-500 pt-1">{domainStatus.message}</p>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => toast.success(`DNS records for ${domain || 'custom domain'} verified! TLS 1.3 Certificate issued cleanly.`)}
-                    className={`w-full py-2 border text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    disabled={verifyingDomain || !site?.id || site.id === 'new'}
+                    onClick={async () => {
+                      if (!site?.id || site.id === 'new') {
+                        toast.info('Save your site first to verify its domain.');
+                        return;
+                      }
+                      setVerifyingDomain(true);
+                      try {
+                        const result = await SiteService.verifyDomain(site.id, domain);
+                        setDomainStatus(result);
+                        if (result.dnsVerified) {
+                          toast.success(result.message);
+                        } else {
+                          toast.warning(result.message);
+                        }
+                      } catch (err: any) {
+                        toast.error(err.message || 'Could not verify domain DNS.');
+                      } finally {
+                        setVerifyingDomain(false);
+                      }
+                    }}
+                    className={`w-full py-2 border text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 ${
                       isLight ? 'bg-white border-zinc-300 text-zinc-800 hover:bg-zinc-100' : 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:bg-zinc-700'
                     }`}
                   >
-                    <RefreshCw size={12} /> Verify DNS & Reissue SSL
+                    <RefreshCw size={12} className={verifyingDomain ? 'animate-spin' : ''} />
+                    {verifyingDomain ? 'Checking DNS...' : 'Verify DNS'}
                   </button>
                 </div>
 
@@ -2814,132 +3043,88 @@ export const SiteBuilderPage: React.FC = () => {
             {activeTab === 'analytics' && (
               <div className="space-y-4">
                 <div>
-                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Site Traffic & Performance</h4>
-                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Real-time visitor analytics and portal engagement metrics.</p>
+                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Site Analytics</h4>
+                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Live counts for pages, embedded forms, submissions, and chat sessions.</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className={`p-3.5 border rounded-2xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                    <span className="text-[10px] font-bold opacity-60 uppercase tracking-wider">Unique Visitors</span>
-                    <p className={`text-xl font-black ${isLight ? 'text-zinc-900' : 'text-white'}`}>1,482</p>
-                    <p className="text-[10px] text-emerald-500 font-bold flex items-center gap-0.5">
-                      <ArrowUp size={10} /> +18.4% this week
-                    </p>
+                {loadingAnalytics ? (
+                  <p className="text-xs text-zinc-500 py-6 text-center">Loading analytics...</p>
+                ) : !siteAnalytics ? (
+                  <div className={`p-4 rounded-xl border text-center space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                    <BarChart3 size={20} className="mx-auto text-zinc-400" />
+                    <p className="text-xs font-semibold">Save your site to view analytics</p>
                   </div>
-                  <div className={`p-3.5 border rounded-2xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                    <span className="text-[10px] font-bold opacity-60 uppercase tracking-wider">Page Views</span>
-                    <p className="text-xl font-black text-indigo-500">8,920</p>
-                    <p className="text-[10px] text-emerald-500 font-bold flex items-center gap-0.5">
-                      <ArrowUp size={10} /> +24.1% vs last period
-                    </p>
-                  </div>
-                  <div className={`p-3.5 border rounded-2xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                    <span className="text-[10px] font-bold opacity-60 uppercase tracking-wider">Avg Session Time</span>
-                    <p className="text-xl font-black text-emerald-500">3m 42s</p>
-                    <p className="text-[10px] opacity-60 font-mono">High Engagement</p>
-                  </div>
-                  <div className={`p-3.5 border rounded-2xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                    <span className="text-[10px] font-bold opacity-60 uppercase tracking-wider">Form Conversions</span>
-                    <p className="text-xl font-black text-amber-500">94.2%</p>
-                    <p className="text-[10px] text-emerald-500 font-bold">142 Inquiries</p>
-                  </div>
-                </div>
-
-                <div className={`p-4 border rounded-2xl space-y-3 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
-                  <h5 className={`text-xs font-bold uppercase tracking-wider flex items-center justify-between ${isLight ? 'text-zinc-900' : 'text-white'}`}>
-                    <span>Popular Site Pages</span>
-                    <BarChart3 size={14} className="text-indigo-500" />
-                  </h5>
-                  <div className="space-y-2">
-                    {[
-                      { path: '/', title: 'Home Portal', views: '5,120 views', share: 62 },
-                      { path: '/services', title: 'Services & Knowledge', views: '2,410 views', share: 28 },
-                      { path: '/contact', title: 'Contact / Intake', views: '1,390 views', share: 10 }
-                    ].map(p => (
-                      <div key={p.path} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span className={isLight ? 'text-zinc-900' : 'text-white'}>{p.title} <span className="text-[10px] opacity-60 font-mono">({p.path})</span></span>
-                          <span className="text-indigo-500 font-mono">{p.views}</span>
-                        </div>
-                        <div className={`h-1.5 w-full rounded-full overflow-hidden ${isLight ? 'bg-zinc-200' : 'bg-zinc-900'}`}>
-                          <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full" style={{ width: `${p.share}%` }} />
-                        </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className={`p-3.5 border rounded-xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                        <span className="text-[10px] font-semibold opacity-60 uppercase">Pages</span>
+                        <p className={`text-xl font-bold ${isLight ? 'text-zinc-900' : 'text-white'}`}>{siteAnalytics.pageCount}</p>
                       </div>
-                    ))}
-                  </div>
-                </div>
+                      <div className={`p-3.5 border rounded-xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                        <span className="text-[10px] font-semibold opacity-60 uppercase">Form Submissions</span>
+                        <p className="text-xl font-bold text-indigo-500">{siteAnalytics.formSubmissionCount}</p>
+                      </div>
+                      <div className={`p-3.5 border rounded-xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                        <span className="text-[10px] font-semibold opacity-60 uppercase">Chat Sessions</span>
+                        <p className="text-xl font-bold text-emerald-500">{siteAnalytics.totalChatSessions}</p>
+                      </div>
+                      <div className={`p-3.5 border rounded-xl space-y-1 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                        <span className="text-[10px] font-semibold opacity-60 uppercase">Active Chats</span>
+                        <p className="text-xl font-bold text-amber-500">{siteAnalytics.activeChatSessions}</p>
+                      </div>
+                    </div>
+
+                    <div className={`p-4 border rounded-xl space-y-2.5 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                      <h5 className={`text-xs font-semibold flex items-center justify-between ${isLight ? 'text-zinc-900' : 'text-white'}`}>
+                        <span>Pages Overview</span>
+                        <BarChart3 size={14} className="text-indigo-500" />
+                      </h5>
+                      <div className="space-y-2">
+                        {siteAnalytics.pages.map(p => (
+                          <div key={p.id} className="flex items-center justify-between text-xs">
+                            <span className={isLight ? 'text-zinc-800' : 'text-zinc-200'}>
+                              {p.title} <span className="text-[10px] opacity-60 font-mono">({p.slug})</span>
+                            </span>
+                            <span className="text-[11px] text-zinc-500">{p.widgetCount} widgets</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
-            {/* TAB: REVISION HISTORY & ROLLBACK */}
+            {/* TAB: VERSION HISTORY & ROLLBACK (Wired to Studio Lifecycle) */}
             {activeTab === 'history' && (
               <div className="space-y-4">
                 <div>
-                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Version Revision History</h4>
-                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Restore past portal snapshots with 1-click rollback safety.</p>
+                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-1 ${isLight ? 'text-zinc-900' : 'text-white'}`}>Version History</h4>
+                  <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>Review saved versions, compare changes, and roll back safely.</p>
                 </div>
 
-                <div className="space-y-3">
-                  {[
-                    {
-                      version: 'v2.4 (Current Active)',
-                      time: 'Just now',
-                      author: 'Scott (Admin)',
-                      notes: 'Added interactive canvas widget controls and Form Builder.',
-                      active: true
-                    },
-                    {
-                      version: 'v2.3 Snapshot',
-                      time: '2 hours ago',
-                      author: 'System Auto-Save',
-                      notes: 'Configured top navbar alignment and access control badge cleanup.',
-                      active: false
-                    },
-                    {
-                      version: 'v2.2 Snapshot',
-                      time: 'Yesterday at 16:45',
-                      author: 'Scott (Admin)',
-                      notes: 'Applied Intranet Hub template preset.',
-                      active: false
-                    }
-                  ].map((rev, rIdx) => (
-                    <div key={rIdx} className={`p-4 border rounded-2xl space-y-2 transition-all ${
-                      rev.active 
-                        ? 'bg-indigo-500/10 border-indigo-500 ring-1 ring-indigo-500/30' 
-                        : (isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950/60 border-zinc-800')
-                    }`}>
-                      <div className="flex items-center justify-between">
-                        <span className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? 'text-zinc-900' : 'text-white'}`}>
-                          <History size={14} className={rev.active ? 'text-indigo-500' : 'opacity-50'} />
-                          {rev.version}
-                        </span>
-                        {rev.active ? (
-                          <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 rounded-md">
-                            Live Version
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => toast.success(`Rolled back portal layout to snapshot ${rev.version}!`)}
-                            className="px-2.5 py-1 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-500 border border-indigo-500/40 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
-                          >
-                            Restore Version
-                          </button>
-                        )}
-                      </div>
-                      <p className={`text-xs leading-relaxed ${isLight ? 'text-zinc-600' : 'text-zinc-400'}`}>{rev.notes}</p>
-                      <div className="flex items-center justify-between text-[10px] opacity-60 font-mono pt-1 border-t border-zinc-500/20">
-                        <span>Author: {rev.author}</span>
-                        <span>{rev.time}</span>
-                      </div>
-                    </div>
-                  ))}
+                <div className={`p-4 border rounded-xl space-y-3 ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-zinc-600 dark:text-zinc-400">Saved versions</span>
+                    <span className="font-semibold text-zinc-900 dark:text-white">{siteLifecycle.versions.length}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsHistoryDrawerOpen(true)}
+                    disabled={draftMode || !site?.id || site.id === 'new'}
+                    className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <History size={13} />
+                    Open Versions & Releases
+                  </button>
                 </div>
               </div>
             )}
           </div>
         </div>
       </aside>
+      )}
 
 
 
@@ -3892,7 +4077,7 @@ export const SiteBuilderPage: React.FC = () => {
                             </div>
                             <div className="p-3 bg-zinc-950/60 border border-zinc-800 rounded-xl">
                               <span className="text-[10px] font-bold uppercase text-zinc-400 block">Assigned Module</span>
-                              <span className="font-bold text-zinc-200 mt-1 block">Tenancy Engine</span>
+                              <span className="font-bold text-zinc-200 mt-1 block">Workspace Module</span>
                             </div>
                           </div>
                         </div>
@@ -4246,7 +4431,7 @@ export const SiteBuilderPage: React.FC = () => {
                           </h4>
                           <div className="space-y-2 text-xs">
                             <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between font-bold text-white cursor-pointer">
-                              <span>How do I lodge a new bond request?</span>
+                              <span>How do I submit a new request?</span>
                               <ChevronDown size={14} className="text-blue-400" />
                             </div>
                           </div>
@@ -4418,15 +4603,15 @@ export const SiteBuilderPage: React.FC = () => {
                               <h4 className="text-sm font-bold text-white">{w.title || 'Dynamic Repeater Collection'}</h4>
                             </div>
                             <span className="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full border border-indigo-500/20 font-mono">
-                              Source: {w.targetModuleName || 'Tenancies'} {w.targetSubmoduleId ? `➔ ${w.targetSubmoduleId}` : ''} ({w.contextSource || 'all_records'})
+                              Source: {w.targetModuleName || 'Records'} {w.targetSubmoduleId ? `➔ ${w.targetSubmoduleId}` : ''} ({w.contextSource || 'all_records'})
                             </span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {[
-                              { title: 'Tenancy Agreement #1092', badge: 'Active', price: '$2,400/mo', date: 'Refined 2h ago' },
-                              { title: 'Property Bond Lodgement #881', badge: 'Verified', price: '$3,800.00', date: 'Refined 1d ago' },
-                              { title: 'Maintenance Request #402', badge: 'Pending Approval', price: '$450.00', date: 'Refined 3d ago' }
+                              { title: 'Service Request #1092', badge: 'Active', price: '$2,400', date: 'Updated 2h ago' },
+                              { title: 'Application #881', badge: 'Verified', price: '$3,800', date: 'Updated 1d ago' },
+                              { title: 'Support Case #402', badge: 'In Review', price: '$450', date: 'Updated 3d ago' }
                             ].map((item, idx) => (
                               <div key={idx} className="p-4 bg-zinc-950 border border-zinc-800/90 rounded-2xl space-y-2.5 relative group hover:border-indigo-500/50 transition-all">
                                 <div className="flex items-center justify-between gap-2">
@@ -4534,20 +4719,21 @@ export const SiteBuilderPage: React.FC = () => {
 
         </main>
 
-        {/* RIGHT DEDICATED PROPERTY INSPECTOR SIDEBAR (360px) */}
-        <aside className={`w-[360px] shrink-0 border-l flex flex-col h-full z-20 overflow-hidden ${editorPanelClass}`}>
+        {/* RIGHT DEDICATED PROPERTY INSPECTOR SIDEBAR (Collapsible 340px) */}
+        {!isRightCollapsed && (
+        <aside className={`w-[340px] shrink-0 border-l flex flex-col h-full z-20 overflow-hidden ${editorPanelClass}`}>
           
           {/* Header */}
           <div className={`p-4 border-b flex items-center justify-between ${isLight ? 'bg-zinc-100/80 border-zinc-200' : 'bg-zinc-950/40 border-zinc-800'}`}>
             <div className="flex items-center gap-2">
               <Sliders size={16} className="text-indigo-500" />
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider">Property Inspector</h3>
-                <p className="text-[10px] opacity-70">
-                  {selectedElement?.type === 'header' && 'Header & Navigation Bar'}
+                <h3 className="text-xs font-bold uppercase tracking-wider">Inspector</h3>
+                <p className="text-[10px] opacity-70 capitalize">
+                  {selectedElement?.type === 'header' && 'Header & Navigation'}
                   {selectedElement?.type === 'page_header' && `Page: ${activePage?.title || ''}`}
-                  {selectedElement?.type === 'widget' && `Widget: ${activePage?.widgets.find(w => w.id === selectedElement.id)?.type.replace('_', ' ') || ''}`}
-                  {selectedElement?.type === 'footer' && 'Footer Bar'}
+                  {selectedElement?.type === 'widget' && `${activePage?.widgets.find(w => w.id === selectedElement.id)?.type.replace(/_/g, ' ') || 'Block'}`}
+                  {selectedElement?.type === 'footer' && 'Footer'}
                   {!selectedElement && 'Select an element on canvas'}
                 </p>
               </div>
@@ -4781,6 +4967,24 @@ export const SiteBuilderPage: React.FC = () => {
                     className={`w-full px-3 py-2 border rounded-xl text-xs font-mono focus:outline-none focus:border-indigo-500 ${isLight ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-zinc-950 border-zinc-800 text-white'}`}
                   />
                 </div>
+
+                <div>
+                  <label className="block text-xs font-medium opacity-70 mb-1">
+                    Page Visibility
+                  </label>
+                  <select
+                    value={activePage.visibility || 'public'}
+                    onChange={e => {
+                      const nextVis = e.target.value as 'public' | 'authenticated' | 'restricted';
+                      setPages(prev => prev.map(p => p.id === activePage.id ? { ...p, visibility: nextVis } : p));
+                    }}
+                    className={`w-full px-3 py-2 border rounded-xl text-xs focus:outline-none focus:border-indigo-500 ${isLight ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-zinc-950 border-zinc-800 text-white'}`}
+                  >
+                    <option value="public">Public (Anyone with link)</option>
+                    <option value="authenticated">Signed-in Users Only</option>
+                    <option value="restricted">Restricted Roles Only</option>
+                  </select>
+                </div>
               </div>
             )}
 
@@ -4791,10 +4995,9 @@ export const SiteBuilderPage: React.FC = () => {
                 return (
                   <div className="space-y-4 animate-in fade-in duration-150">
                     <div className="flex items-center justify-between pb-2 border-b border-zinc-500/20">
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 bg-indigo-500/10 text-indigo-500 rounded font-mono">
-                        {selWidget.type.replace('_', ' ')}
+                      <span className="text-[11px] font-semibold capitalize px-2.5 py-0.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-md">
+                        {selWidget.type.replace(/_/g, ' ')}
                       </span>
-                      <span className="text-[10px] opacity-60 font-mono">ID: {selWidget.id}</span>
                     </div>
 
                     <div>
@@ -5116,9 +5319,9 @@ export const SiteBuilderPage: React.FC = () => {
                             className={`w-full px-2.5 py-1.5 border rounded-xl text-xs ${isLight ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-zinc-950 border-zinc-800 text-white'}`}
                           >
                             <option value="">-- None (Direct Module Collection) --</option>
-                            <option value="submod-maintenance">Maintenance Requests (Submodule)</option>
-                            <option value="submod-inspections">Property Inspections (Submodule)</option>
-                            <option value="submod-payouts">Claim Payout Ledger (Submodule)</option>
+                            <option value="submod-requests">Requests (Submodule)</option>
+                            <option value="submod-reviews">Reviews (Submodule)</option>
+                            <option value="submod-ledger">Activity Ledger (Submodule)</option>
                             <option value="submod-documents">Associated Document Vault (Submodule)</option>
                           </select>
                         </div>
@@ -5446,6 +5649,21 @@ export const SiteBuilderPage: React.FC = () => {
 
           </div>
         </aside>
+        )}
+
+        {/* DOCKED UNIFIED AURORA AI COPILOT SIDEBAR */}
+        <SiteBuilderAICopilotDrawer
+          isOpen={isCopilotOpen}
+          onClose={() => setIsCopilotOpen(false)}
+          siteId={site?.id}
+          siteName={name}
+          domain={domain}
+          status={status}
+          activeTab={activeTab}
+          pages={pages}
+          activePage={activePage}
+          selectedWidget={selectedElement?.type === 'widget' ? activePage?.widgets.find(w => w.id === selectedElement.id) || null : null}
+        />
 
       </div>
 
@@ -5768,7 +5986,7 @@ export const SiteBuilderPage: React.FC = () => {
                 type="text"
                 value={appId}
                 onChange={e => setAppId(e.target.value)}
-                placeholder="com.aurora.tenancyportal"
+                placeholder="com.yourcompany.portal"
                 className={`w-full px-3 py-2 border rounded-xl text-xs font-mono ${isLight ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-zinc-950 border-zinc-800 text-white'}`}
               />
             </div>
@@ -6043,6 +6261,59 @@ export const SiteBuilderPage: React.FC = () => {
         />
       </InContextBuilderModal>
 
+      {/* SITE DETAILS MODAL (Module Studio Exemplar) */}
+      <StudioArtifactDetailsModal
+        isOpen={isDetailsModalOpen}
+        mode="edit"
+        artifactType="Site"
+        icon={Globe}
+        name={name}
+        description={description}
+        onCancel={() => setIsDetailsModalOpen(false)}
+        onConfirm={({ name: nextName, description: nextDesc }) => {
+          setName(nextName);
+          if (nextDesc !== undefined) setDescription(nextDesc);
+          if (!headerTitle || headerTitle === name) setHeaderTitle(nextName);
+          setIsDetailsModalOpen(false);
+        }}
+      />
+
+      {/* VERSION HISTORY DRAWER */}
+      <StudioVersionHistoryDrawer
+        isOpen={isHistoryDrawerOpen}
+        onClose={() => setIsHistoryDrawerOpen(false)}
+        lifecycle={siteLifecycle}
+      />
+
+      {/* TEMPLATE OVERWRITE CONFIRMATION */}
+      <AuroraModal
+        isOpen={Boolean(pendingTemplatePreset)}
+        onClose={() => setPendingTemplatePreset(null)}
+        className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl"
+      >
+        <AuroraModalHeader
+          title="Replace current pages?"
+          subtitle="Applying this template will replace all existing pages and blocks on this site."
+          onClose={() => setPendingTemplatePreset(null)}
+        />
+        <AuroraModalFooter>
+          <button
+            type="button"
+            onClick={() => setPendingTemplatePreset(null)}
+            className={AURORA_MODAL_CANCEL_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => pendingTemplatePreset && handleApplyTemplatePreset(pendingTemplatePreset, true)}
+            className={AURORA_MODAL_DANGER_BTN}
+          >
+            Replace Pages
+          </button>
+        </AuroraModalFooter>
+      </AuroraModal>
+
       {showUnsavedConfirm && (
         <UnsavedChangesModal
           isOpen={showUnsavedConfirm}
@@ -6063,7 +6334,26 @@ export const SiteBuilderPage: React.FC = () => {
         />
       )}
     </div>
-    </BuilderOverlayShell>
+  );
+
+  if (draftMode) {
+    return studioContent;
+  }
+
+  return (
+    <StudioAccessGuard studioName="Sites Studio" requiredCapability="manage:sites">
+      <BuilderOverlayShell
+        isOpen={isVisible}
+        onBackdropClick={requestExitSite}
+        onEscape={showUnsavedConfirm ? undefined : requestExitSite}
+        onExitComplete={handleExitComplete}
+        loaderLabel="Loading Sites Studio..."
+        loaderIcon={Globe}
+        isLoading={loading}
+      >
+        {studioContent}
+      </BuilderOverlayShell>
+    </StudioAccessGuard>
   );
 };
 

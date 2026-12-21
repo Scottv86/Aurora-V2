@@ -114,6 +114,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
   const [proactivePrompt, setProactivePrompt] = useState<string | null>(null);
   const [proactiveDismissed, setProactiveDismissed] = useState<boolean>(false);
   const [showPreChatForm, setShowPreChatForm] = useState<boolean>(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<Socket | null>(null);
 
@@ -121,6 +122,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
   const ensureSession = async (overrideProfile?: { name?: string; email?: string; company?: string }) => {
     if (isLoadingSession) return;
     setIsLoadingSession(true);
+    setChatError(null);
     try {
       const activeProfile = overrideProfile || visitorProfile;
       const loaded = await ServiceDeskService.initPublicSiteSession(site.id, {
@@ -132,6 +134,8 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
         currentPageSlug
       });
       setSession(loaded);
+    } catch (err: any) {
+      setChatError(err?.message || 'Unable to connect to live support right now.');
     } finally {
       setIsLoadingSession(false);
     }
@@ -226,6 +230,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
     if (! customText) setInputText('');
 
     setIsSending(true);
+    setChatError(null);
     try {
       const updated = await ServiceDeskService.sendPublicSiteMessage(site.id, {
         sessionId: session?.id,
@@ -237,6 +242,8 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
         requestHumanHandoff
       });
       setSession(updated);
+    } catch (err: any) {
+      setChatError(err?.message || 'Message failed to send. Please try again.');
     } finally {
       setIsSending(false);
     }
@@ -249,6 +256,7 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
   ) => {
     if (!session) return;
     setIsSending(true);
+    setChatError(null);
     try {
       const updated = await ServiceDeskService.executePublicCardAction(site.id, {
         sessionId: session.id,
@@ -257,6 +265,8 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
         data
       });
       setSession(updated);
+    } catch (err: any) {
+      setChatError(err?.message || 'Action could not be completed. Please try again.');
     } finally {
       setIsSending(false);
     }
@@ -506,6 +516,18 @@ export const CustomerSiteChatWidget: React.FC<CustomerSiteChatWidgetProps> = ({
                         ? `${session.assignedOwnerName || 'Specialist'} is responding...`
                         : 'Searching knowledge base & records...'}
                     </span>
+                  </div>
+                )}
+                {chatError && (
+                  <div className="mx-1 my-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                    <span>{chatError}</span>
+                    <button
+                      type="button"
+                      onClick={() => { setChatError(null); if (!session) ensureSession(); }}
+                      className="text-[11px] font-semibold underline shrink-0 cursor-pointer"
+                    >
+                      Retry
+                    </button>
                   </div>
                 )}
                 <div ref={messagesEndRef} />

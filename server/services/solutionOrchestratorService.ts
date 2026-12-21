@@ -363,10 +363,33 @@ function normalizeAndWireResult(
       art.content = content;
     }
 
-    if ((art.type === 'VALIDATION' || art.type === 'AUTOMATION' || art.type === 'QUEUE' || art.type === 'KPI' || art.type === 'REPORT') && !art.linkedModuleId && primaryCustomMod) {
+    if ((art.type === 'VALIDATION' || art.type === 'AUTOMATION' || art.type === 'QUEUE' || art.type === 'KPI' || art.type === 'REPORT' || art.type === 'CONTENT') && !art.linkedModuleId && primaryCustomMod) {
       art.linkedModuleId = primaryCustomMod.id;
       if (art.type === 'REPORT' && !content.sourceModuleId) content.sourceModuleId = primaryCustomMod.id;
-      if (art.type === 'QUEUE' && !content.moduleId) content.moduleId = primaryCustomMod.id;
+      if ((art.type === 'QUEUE' || art.type === 'CONTENT') && !content.moduleId) content.moduleId = primaryCustomMod.id;
+      art.content = content;
+    }
+
+    if (art.type === 'CONTENT') {
+      const validChannels = new Set(['email', 'letter', 'page', 'message']);
+      content.id = content.id || art.id;
+      content.name = content.name || art.name;
+      content.type = validChannels.has(String(content.type)) ? content.type : 'letter';
+      content.fontFamily = content.fontFamily || 'Inter';
+      content.metadata = content.metadata && typeof content.metadata === 'object' ? content.metadata : {};
+      if (!Array.isArray(content.blocks) || content.blocks.length === 0) {
+        const htmlBody = typeof content.content === 'string' && content.content.trim()
+          ? content.content
+          : `<p>Hello {{first_name}},</p><p>${art.description || art.name}</p>`;
+        content.blocks = [
+          { id: `blk_${art.id}_1`, type: 'heading', data: { text: art.name, level: 'h2' } },
+          { id: `blk_${art.id}_2`, type: 'text', data: { html: htmlBody } },
+        ];
+      }
+      if (!content.brandKitId) {
+        const draftBrand = [...existing, ...result.patches.map((p) => p.artifact)].find((a: any) => a?.type === 'BRAND');
+        if (draftBrand?.id) content.brandKitId = draftBrand.id;
+      }
       art.content = content;
     }
   }
@@ -388,6 +411,41 @@ function normalizeAndWireResult(
     if (allNavigable.length > 0) {
       const navId = `art_nav_${Date.now()}`;
       const appLabel = result.solutionName || input.solutionName || 'Solution';
+      const iconForType = (t: string) => {
+        const up = String(t || '').toUpperCase();
+        if (up === 'MODULE') return 'Layers';
+        if (up === 'FORM') return 'FileText';
+        if (up === 'PAGE') return 'Layout';
+        if (up === 'QUEUE') return 'Inbox';
+        if (up === 'REPORT') return 'BarChart3';
+        if (up === 'SITE') return 'Globe';
+        return 'Box';
+      };
+      const flatItems = [
+        { id: '__home__', label: 'Home Overview', iconName: 'LayoutDashboard', targetId: '__home__', isVisible: true },
+        ...allNavigable.map((a: any) => ({
+          id: a.id,
+          label: a.name,
+          iconName: iconForType(a.type),
+          targetId: a.id,
+          isVisible: true,
+        })),
+      ];
+      const coreItems = flatItems.filter((it) => {
+        const art = allNavigable.find((a: any) => a.id === it.targetId);
+        return !art || ['MODULE', 'FORM', 'QUEUE', 'PAGE'].includes(String(art.type).toUpperCase());
+      });
+      const portalReportItems = flatItems.filter((it) => {
+        const art = allNavigable.find((a: any) => a.id === it.targetId);
+        return art && ['REPORT', 'SITE'].includes(String(art.type).toUpperCase());
+      });
+      const sections: any[] = [
+        { id: `sec_${navId}_main`, title: appLabel, items: coreItems },
+      ];
+      if (portalReportItems.length > 0) {
+        sections.push({ id: `sec_${navId}_insights`, title: 'Reports & Portals', items: portalReportItems });
+      }
+
       result.patches.push({
         op: 'add_component',
         artifact: {
@@ -401,14 +459,9 @@ function normalizeAndWireResult(
             id: navId,
             name: `${appLabel} App Menu`,
             layoutStyle: 'sidebar',
-            items: [
-              { id: '__home__', label: 'Home Overview', targetId: '__home__' },
-              ...allNavigable.map((a: any) => ({
-                id: a.id,
-                label: a.name,
-                targetId: a.id,
-              })),
-            ],
+            showBreadcrumbs: true,
+            sections,
+            items: flatItems,
           },
         },
       });
@@ -609,6 +662,7 @@ export async function buildEcosystemManifest(
         kpis,
         views,
         driveDocs,
+        contentTemplates,
       ] = await Promise.all([
         globalPrisma.tenant.findUnique({
           where: { id: tenantId },
@@ -639,6 +693,11 @@ export async function buildEcosystemManifest(
           take: 25,
           select: { id: true, name: true, category: true, folderPath: true },
         }).catch(() => []) || [],
+        globalPrisma.documentTemplate.findMany({
+          where: { tenantId },
+          take: 15,
+          select: { id: true, name: true, type: true, moduleId: true },
+        }).catch(() => []),
       ]);
 
       workspaces = wsRows || [];
@@ -676,6 +735,7 @@ export async function buildEcosystemManifest(
         kpis: kpis.length,
         savedViews: views.length,
         queues: queues.length,
+        contentTemplates: contentTemplates.length,
       };
       liveAssetNames = {
         forms: forms.map((x: any) => x.name),
@@ -686,6 +746,7 @@ export async function buildEcosystemManifest(
         sites: sites.map((x: any) => x.name),
         kpis: kpis.map((x: any) => x.name),
         queues: queues.slice(0, 12).map((q: any) => q.name).filter(Boolean),
+        contentTemplates: contentTemplates.map((x: any) => x.name),
       };
 
       const kb = wsSettings.knowledgeBaseArticles;

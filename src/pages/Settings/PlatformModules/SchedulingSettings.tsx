@@ -988,7 +988,7 @@ export const SchedulingSettings = () => {
                 }
               />
               <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                In Site Studio (<a href="/workspace/settings/site-builder" className="text-indigo-600 dark:text-indigo-400 hover:underline">SiteBuilderPage.tsx</a>), add the <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">custom_form</code> or <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono text-[11px]">booking-slot-picker</code> widget to let public visitors book instantly.
+                In <a href="/workspace/settings/platform-modules/sites" className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">Sites Studio</a>, add a Form or Booking widget to any page to let visitors book appointments online.
               </p>
               <pre className="p-3.5 bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 font-mono text-xs rounded-lg overflow-x-auto border border-zinc-200/80 dark:border-zinc-800 leading-relaxed">
 {`<!-- Site Builder Public Booking Widget -->

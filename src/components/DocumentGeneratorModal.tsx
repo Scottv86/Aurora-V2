@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { compileBlocksToHTML, evaluateMergePipes } from './ContentBuilder/contentCompiler';
 import {
   FileText,
   Sparkles,
@@ -80,6 +81,20 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({
     }
   };
 
+  const mergedPreviewHtml = useMemo(() => {
+    if (!selectedTemplate) return '';
+    const data = recordData || {};
+    if (selectedTemplate.blocks && selectedTemplate.blocks.length > 0) {
+      return compileBlocksToHTML(selectedTemplate.blocks, {
+        globalFont: selectedTemplate.fontFamily || 'Inter',
+        data,
+        evaluateConditions: true,
+        highlightVariables: false,
+      });
+    }
+    return evaluateMergePipes(selectedTemplate.content || '', data, false);
+  }, [selectedTemplate, recordData]);
+
   return (
     <AuroraModal
       isOpen={isOpen}
@@ -149,7 +164,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({
                   <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">Preview Mode</span>
                   <span className="text-[10px] text-zinc-500 italic">Data merged from current record</span>
                 </div>
-                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedTemplate.content) }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(mergedPreviewHtml) }} />
               </div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center p-12">

@@ -38,9 +38,17 @@ export const authorize = (capability: string) => {
               scopes.has('write:automations') ||
               scopes.has('execute:automations') ||
               scopes.has('write:queues') ||
-              scopes.has('execute:queues'))) ||
+              scopes.has('execute:queues') ||
+              scopes.has('write:menus') ||
+              scopes.has('write:reports') ||
+              scopes.has('execute:reports'))) ||
+          (capability === 'view:settings' && (scopes.has('read:reports') || scopes.has('write:reports') || scopes.has('execute:reports') || scopes.has('read:menus') || scopes.has('write:menus'))) ||
+          (capability === 'manage:reports' && (scopes.has('write:reports') || scopes.has('manage:settings'))) ||
           (capability === 'manage:pages' && (scopes.has('write:pages') || scopes.has('write:modules') || scopes.has('manage:settings'))) ||
-          (capability === 'manage:modules' && (scopes.has('write:modules') || scopes.has('write:pages') || scopes.has('manage:settings')));
+          (capability === 'manage:modules' && (scopes.has('write:modules') || scopes.has('write:pages') || scopes.has('manage:settings'))) ||
+          (capability === 'manage:sites' && (scopes.has('write:sites') || scopes.has('publish:sites') || scopes.has('manage:settings'))) ||
+          (capability === 'manage:content' && (scopes.has('write:content') || scopes.has('manage:settings'))) ||
+          (capability === 'view:content' && (scopes.has('read:content') || scopes.has('write:content') || scopes.has('execute:content') || scopes.has('manage:settings')));
         if (!allowed) {
           return res.status(403).json({
             error: `Forbidden: API key missing required scope [${capability}]`,
@@ -108,6 +116,9 @@ export const authorize = (capability: string) => {
         audit_logs: 'platform',
         security: 'platform',
         pages: 'platform',
+        reports: 'platform',
+        sites: 'platform',
+        content: 'platform',
         modules: 'data',
         records: 'data',
         workflows: 'data',

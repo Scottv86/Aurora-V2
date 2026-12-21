@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import * as LucideIcons from 'lucide-react';
-import { ChevronDown, Box, SlidersHorizontal, LayoutDashboard, Settings } from 'lucide-react';
+import { ChevronDown, Box, SlidersHorizontal, LayoutDashboard, Settings, ExternalLink } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { MenuConfig, MenuItem, MenuSection } from '../../types/menu';
 
@@ -346,7 +346,38 @@ const MegaMenuItemRenderer = ({
         <IconComponent size={13} />
       </div>
       <span className="truncate flex-1 text-left">{item.label}</span>
+      {item.badge && (
+        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+          {item.badge}
+        </span>
+      )}
+      {(item.openInNewTab || (item.to && /^https?:\/\//i.test(item.to))) && (
+        <ExternalLink size={11} className="text-zinc-400 shrink-0" />
+      )}
     </button>
+  ) : item.to && (item.openInNewTab || /^https?:\/\//i.test(item.to) || /^mailto:/i.test(item.to)) ? (
+    <a
+      href={item.to}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => onItemClick?.()}
+      className={cn(
+        'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150 group',
+        depth > 0 ? 'pl-8' : '',
+        'text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-900/70'
+      )}
+    >
+      <div className="p-1 rounded-lg bg-zinc-100/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-500 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/20 transition-colors shrink-0">
+        <IconComponent size={13} />
+      </div>
+      <span className="truncate flex-1 text-left">{item.label}</span>
+      {item.badge && (
+        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+          {item.badge}
+        </span>
+      )}
+      <ExternalLink size={11} className="text-zinc-400 shrink-0" />
+    </a>
   ) : (
     <NavLink
       to={item.to || '#'}
@@ -371,6 +402,11 @@ const MegaMenuItemRenderer = ({
         <IconComponent size={13} />
       </div>
       <span className="truncate flex-1 text-left">{item.label}</span>
+      {item.badge && (
+        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+          {item.badge}
+        </span>
+      )}
     </NavLink>
   );
 

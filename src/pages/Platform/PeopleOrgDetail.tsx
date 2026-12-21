@@ -38,7 +38,9 @@ import {
   Eye,
   Users,
   X,
+  FileText,
 } from 'lucide-react';
+import { DocumentGeneratorModal } from '../../components/DocumentGeneratorModal';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
 import { API_BASE_URL } from '../../config';
@@ -314,6 +316,7 @@ export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isDocGenOpen, setIsDocGenOpen] = useState(false);
 
   const resolvedInitialTab = initialTabProp || (!isModal ? searchParams.get('tab') : null) || 'overview';
   const [activeTab, setActiveTab] = useState<string>(resolvedInitialTab);
@@ -1693,6 +1696,16 @@ export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
                         </button>
                       )}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsDocGenOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-xs font-medium transition-colors cursor-pointer"
+                      title="Generate a document from a Content Studio template"
+                    >
+                      <FileText size={13} />
+                      <span>Generate Document</span>
+                    </button>
 
                     <button
                       type="button"
@@ -4008,6 +4021,29 @@ export const PeopleOrgDetail: React.FC<PeopleOrgDetailProps> = ({
           </div>
         </div>
       </AuroraModal>
+
+      <DocumentGeneratorModal
+        isOpen={isDocGenOpen}
+        onClose={() => setIsDocGenOpen(false)}
+        moduleId="people_organisations"
+        recordData={{
+          id: party?.id,
+          record_id: party?.id,
+          name: party?.displayName || party?.name || '',
+          recipient_name: party?.displayName || party?.name || '',
+          first_name: party?.person?.firstName || (party?.displayName || '').split(' ')[0] || '',
+          last_name: party?.person?.lastName || '',
+          email: party?.primaryEmail || party?.email || '',
+          phone_number: party?.primaryPhone || party?.phone || '',
+          recipient_organization: party?.organization?.legalName || party?.displayName || '',
+          'party.name': party?.displayName || party?.name || '',
+          'party.email': party?.primaryEmail || party?.email || '',
+          'party.organization': party?.organization?.legalName || '',
+        }}
+        onGenerated={() => {
+          fetchLinkedEverything();
+        }}
+      />
     </div>
   );
 };

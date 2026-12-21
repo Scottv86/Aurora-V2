@@ -1,6 +1,7 @@
 import { loadGlobalListsForValidation } from './builderSyncService';
 import { validateRecordRules } from '../../src/lib/validationEngine';
 import { executeConnectorRequest } from './connectorExecutionService';
+import { renderTemplateServer } from './contentRenderService';
 import { SmtpClient, autoDetectEmailSettings } from './emailEngine';
 
 function escapeHtmlBasic(val: unknown): string {
@@ -355,35 +356,48 @@ export async function executeFormPostSubmitIntegrations(params: {
           .catch(() => null);
         if (!template || !db.generatedDocument) return;
 
-        let renderedHtml = String(template.content || template.htmlContent || '');
-        const tokens: Record<string, string> = {
+        const tokens: Record<string, any> = {
           customerRef,
           formName: formatted.name || '',
           submittedAt: new Date().toLocaleString(),
+          record_id: record.id,
+          'record.id': record.id,
           ...Object.fromEntries(
-            Object.entries(submissionData)
-              .filter(([k]) => !k.startsWith('_'))
-              .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')])
+            Object.entries(submissionData).filter(([k]) => !k.startsWith('_'))
           ),
         };
-        for (const [key, val] of Object.entries(tokens)) {
-          renderedHtml = renderedHtml.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), escapeHtmlBasic(val));
+
+        let brandKit: any = null;
+        if ((template as any).brandKitId && (db as any).brandKit) {
+          brandKit = await (db as any).brandKit
+            .findFirst({ where: { id: String((template as any).brandKitId), tenantId } })
+            .catch(() => null);
         }
+
+        const rendered = renderTemplateServer(template as any, {
+          data: tokens,
+          evaluateConditions: true,
+          brandKit,
+          globalFont: (template as any).fontFamily || undefined,
+        });
 
         await db.generatedDocument.create({
           data: {
             tenantId,
             templateId: template.id,
+            templateVersion: template.version || 1,
             recordId: record.id,
             moduleId: targetModuleId,
-            title: `${formatted.name} — ${customerRef}`,
-            content: renderedHtml,
-            status: 'GENERATED',
-            metadata: {
+            name: `${formatted.name} — ${customerRef}`,
+            content: rendered.html,
+            status: 'Generated',
+            generatedBy: 'Form Submission',
+            dataSnapshot: {
               source: 'FORM_SUBMISSION',
               formId: formatted.id,
               customerRef,
-            },
+              ...tokens,
+            } as any,
           },
         });
       } catch (docErr: any) {

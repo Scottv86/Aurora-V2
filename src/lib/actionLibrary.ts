@@ -6,6 +6,7 @@ import {
   MessageSquare,
   RefreshCw,
   FileText,
+  FlaskConical,
   Globe,
   Sparkles,
   Wand2,
@@ -384,6 +385,16 @@ export const SHARED_ACTION_LIBRARY: ActionDefinition[] = [
     defaultConfig: { automationId: '', inputs: {} },
   },
   {
+    id: 'RUN_TEST_SUITE',
+    label: 'Run Test Suite',
+    category: 'Integrations & Automation',
+    desc: 'Trigger an automated Test Studio suite (UI/API/Workflow checks) and capture pass/fail results.',
+    icon: FlaskConical,
+    color: 'indigo',
+    scopes: ['workflow', 'automation'],
+    defaultConfig: { suiteId: '', environment: 'QA' },
+  },
+  {
     id: 'EVALUATE_RULE',
     label: 'Evaluate Rule / Decision Table',
     category: 'Integrations & Automation',
@@ -585,6 +596,11 @@ export function getActionSummary(
                 ? `Assign to ${config.assigneeId}`
                 : 'Configure assignee',
         needsConfig: !config.assigneeId && !config.teamId && !config.positionId,
+      };
+    case 'RUN_TEST_SUITE':
+      return {
+        text: config.suiteId ? `Test Suite (${config.environment || 'QA'})` : 'Select a Test Suite',
+        needsConfig: !config.suiteId,
       };
     default:
       return { text: meta?.desc || actionType };

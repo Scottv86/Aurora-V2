@@ -43,6 +43,8 @@ export interface TestStep {
   instruction: string;
   target?: TestStepLocator;
   url?: string;
+  connectorId?: string;
+  connectorActionId?: string;
   value?: string;
   expected?: string;
   timeoutMs?: number;

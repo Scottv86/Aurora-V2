@@ -1,4 +1,5 @@
 import { SiteChatConfig } from '../types/serviceDesk';
+import { API_BASE_URL } from '../config';
 
 export interface EnterpriseFont {
   id: string;
@@ -171,7 +172,7 @@ export interface SiteWidget {
     | 'testimonials' | 'cta_strip' | 'embed_iframe' | 'bottom_nav_bar' | 'floating_action_btn' 
     | 'push_prompt' | 'infinite_stream' | 'slider_carousel' | 'cms_collection_list'
     | 'heading_block' | 'text_paragraph' | 'horizontal_rule' | 'content_panel' | 'vertical_spacer'
-    | 'search_embed' | 'checkout_widget' | 'customer_billing_widget' | 'global_metric';
+    | 'search_embed' | 'checkout_widget' | 'customer_billing_widget' | 'global_metric' | 'booking_widget' | 'quick_links';
   enabled: boolean;
   title: string;
   subtitle?: string;
@@ -249,6 +250,7 @@ export interface SitePage {
   slug: string;
   description?: string;
   isHome?: boolean;
+  visibility?: 'public' | 'authenticated' | 'restricted';
   parentId?: string | null;
   widgets: SiteWidget[];
   seo?: {
@@ -303,6 +305,7 @@ export interface Site {
   access: 'Public' | 'Authenticated' | 'Restricted' | 'Admin Only';
   brandId?: string;
   brand?: any;
+  targetModuleId?: string;
   branding?: SiteBranding;
   navConfig?: SiteNavItem[];
   pagesConfig?: any;
@@ -324,11 +327,7 @@ export interface Site {
 }
 
 
-const getApiBaseUrl = () => {
-  return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
-    ? 'http://localhost:3001/api' 
-    : '/api';
-};
+const getApiBaseUrl = () => `${API_BASE_URL}/api`;
 
 const getHeaders = (tenantIdOverride?: string) => {
   const tenantId = tenantIdOverride || localStorage.getItem('aurora_tenant_id') || 'tenant-aurora-core';
@@ -339,6 +338,42 @@ const getHeaders = (tenantIdOverride?: string) => {
     'x-tenant-id': tenantId
   };
 };
+
+export interface SiteDependencies {
+  siteId: string;
+  name: string;
+  status: string;
+  access: string;
+  isLive: boolean;
+  activeChatSessions: number;
+  pageCount: number;
+  embeddedFormIds: string[];
+  boundModuleIds: string[];
+  brandKit: { id: string; name: string } | null;
+}
+
+export interface SiteAnalytics {
+  siteId: string;
+  status: string;
+  pageCount: number;
+  embeddedFormsCount: number;
+  totalChatSessions: number;
+  activeChatSessions: number;
+  formSubmissionCount: number;
+  pages: { id: string; title: string; slug: string; widgetCount: number; visibility: string }[];
+  updatedAt?: string;
+}
+
+export interface SiteDomainStatus {
+  domain: string;
+  isCustomDomain: boolean;
+  dnsVerified: boolean;
+  sslStatus: 'managed' | 'active' | 'pending_dns';
+  cnameRecords: string[];
+  txtRecords?: string[];
+  expectedCname?: string;
+  message: string;
+}
 
 export const SiteService = {
   async getSites(category: string = 'all', status: string = 'all', tenantId?: string): Promise<Site[]> {
@@ -494,6 +529,104 @@ export const SiteService = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Failed to generate mobile export package');
     }
+    return await res.json();
+  },
+
+  async duplicateSite(siteId: string, name?: string): Promise<Site> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/duplicate`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(name ? { name } : {})
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to duplicate site');
+    }
+    return await res.json();
+  },
+
+  async publishSite(siteId: string): Promise<Site> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/publish`, {
+      method: 'POST',
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to publish site');
+    }
+    return await res.json();
+  },
+
+  async unpublishSite(siteId: string): Promise<Site> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/unpublish`, {
+      method: 'POST',
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to take site offline');
+    }
+    return await res.json();
+  },
+
+  async getSiteDependencies(siteId: string): Promise<SiteDependencies> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/dependencies`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      throw new Error('Failed to inspect site dependencies');
+    }
+    return await res.json();
+  },
+
+  async getSiteAnalytics(siteId: string): Promise<SiteAnalytics> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/analytics`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      throw new Error('Failed to load site analytics');
+    }
+    return await res.json();
+  },
+
+  async getSiteSubmissions(siteId: string): Promise<any[]> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/submissions`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      throw new Error('Failed to load site submissions');
+    }
+    return await res.json();
+  },
+
+  async getDomainStatus(siteId: string): Promise<SiteDomainStatus> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/domain/status`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      throw new Error('Failed to check domain status');
+    }
+    return await res.json();
+  },
+
+  async verifyDomain(siteId: string, domain?: string): Promise<SiteDomainStatus> {
+    const res = await fetch(`${getApiBaseUrl()}/sites/${siteId}/domain/verify`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(domain ? { domain } : {})
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to verify custom domain');
+    }
+    return await res.json();
+  },
+
+  async fetchPublicKbArticles(siteId: string, q?: string): Promise<any[]> {
+    const url = new URL(`${getApiBaseUrl()}/public/sites/${siteId}/kb`, window.location.origin);
+    if (q) url.searchParams.append('q', q);
+    const res = await fetch(url.toString());
+    if (!res.ok) return [];
     return await res.json();
   }
 };

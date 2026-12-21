@@ -228,6 +228,32 @@ export const evaluateMergePipes = (
   return resolved;
 };
 
+export interface ContentBlockRegistryItem {
+  type: ContentBlockType;
+  label: string;
+  description: string;
+  category: 'content' | 'layout' | 'data';
+}
+
+export const CONTENT_BLOCK_REGISTRY: ContentBlockRegistryItem[] = [
+  { type: 'heading', label: 'Heading', description: 'Title or section heading', category: 'content' },
+  { type: 'text', label: 'Rich Text', description: 'Formatted paragraph with merge fields', category: 'content' },
+  { type: 'image', label: 'Image / Logo', description: 'Embedded image or brand logo', category: 'content' },
+  { type: 'letterhead', label: 'Letterhead', description: 'Company branding, date, and reference', category: 'layout' },
+  { type: 'hero_banner', label: 'Hero Banner', description: 'Highlighted top banner with CTA', category: 'layout' },
+  { type: 'grid_2col', label: '2-Column Summary', description: 'Side-by-side details layout', category: 'layout' },
+  { type: 'table_repeater', label: 'Line-Item Table', description: 'Repeating table for items or rows', category: 'data' },
+  { type: 'global_metric', label: 'Metric Card', description: 'Live KPI snapshot from Metrics Studio', category: 'data' },
+  { type: 'callout', label: 'Callout Box', description: 'Highlighted notice or warning', category: 'content' },
+  { type: 'button', label: 'Action Button', description: 'Clickable link or portal button', category: 'content' },
+  { type: 'signature_block', label: 'Signature Lines', description: 'Sender and recipient sign-off', category: 'layout' },
+  { type: 'quote', label: 'Quote', description: 'Highlighted quote or testimonial', category: 'content' },
+  { type: 'code', label: 'Code Block', description: 'Monospace payload or snippet', category: 'content' },
+  { type: 'divider', label: 'Divider', description: 'Horizontal separator line', category: 'layout' },
+  { type: 'spacer', label: 'Spacer', description: 'Vertical blank spacing', category: 'layout' },
+  { type: 'page_break', label: 'Page Break', description: 'Start a new page when printing PDF', category: 'layout' },
+];
+
 export const createBlockId = () => `blk_${Math.random().toString(36).substring(2, 9)}_${Date.now().toString(36)}`;
 
 export const createBlock = (type: ContentBlockType, initialData: Record<string, any> = {}, initialStyles: Record<string, any> = {}): ContentBlock => {
@@ -491,6 +517,39 @@ export const createBlock = (type: ContentBlockType, initialData: Record<string, 
           fontFamily: "'JetBrains Mono', monospace",
           borderRadius: '10px',
           padding: '16px',
+          ...initialStyles
+        }
+      };
+
+    case 'image':
+      return {
+        id,
+        type: 'image',
+        data: {
+          url: initialData.url || '',
+          alt: initialData.alt || 'Image',
+          caption: initialData.caption || '',
+          width: initialData.width || '100%',
+          ...initialData
+        },
+        styles: {
+          align: 'center',
+          borderRadius: '12px',
+          padding: '8px 0',
+          ...initialStyles
+        }
+      };
+
+    case 'page_break':
+      return {
+        id,
+        type: 'page_break',
+        data: {
+          label: initialData.label || 'Page Break',
+          ...initialData
+        },
+        styles: {
+          padding: '8px 0',
           ...initialStyles
         }
       };
@@ -819,6 +878,22 @@ export const compileBlocksToHTML = (
         const bg = s.bgColor || '#18181b';
         const textC = s.textColor || '#a5b4fc';
         html = `<pre style="background: ${bg}; color: ${textC}; padding: 14px; border-radius: 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-x: auto; margin: 16px 0;"><code>${(block.data.code || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`;
+        break;
+      }
+
+      case 'image': {
+        if (block.data.url) {
+          const safeAlt = String(block.data.alt || '').replace(/"/g, '&quot;');
+          html = `<div style="margin: 16px 0; text-align: ${align}; font-family: ${font};">
+  <img src="${block.data.url}" alt="${safeAlt}" style="max-width: ${block.data.width || '100%'}; height: auto; border-radius: ${s.borderRadius || '12px'}; display: inline-block;" />
+  ${block.data.caption ? `<p style="margin: 6px 0 0 0; font-size: 11px; color: #71717a;">${block.data.caption}</p>` : ''}
+</div>`;
+        }
+        break;
+      }
+
+      case 'page_break': {
+        html = `<div style="page-break-after: always; break-after: page; height: 0; margin: 0;"></div>`;
         break;
       }
 

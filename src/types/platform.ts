@@ -485,7 +485,9 @@ export type ContentBlockType =
   | 'spacer'
   | 'quote'
   | 'code'
-  | 'global_metric';
+  | 'global_metric'
+  | 'image'
+  | 'page_break';
 
 export interface ContentBlockStyles {
   fontFamily?: string;
@@ -566,6 +568,10 @@ export interface DocumentTemplate {
   type?: ContentType;
   description?: string;
   moduleId?: string;
+  brandKitId?: string;
+  slug?: string;
+  folder?: string;
+  tags?: string[];
   content: string;
   blocks?: ContentBlock[];
   fontFamily?: string;

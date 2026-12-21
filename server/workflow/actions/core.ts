@@ -2,6 +2,7 @@ import { globalPrisma, getScopedPrisma } from '../../lib/prisma';
 import { AutomationEngine } from '../../services/automationEngine';
 import { SmtpClient, autoDetectEmailSettings } from '../../services/emailEngine';
 import { DocumentService } from '../../services/documentService';
+import { renderTemplateServer } from '../../services/contentRenderService';
 import { emitTenantUpdate } from '../../socket';
 import { NotesService } from '../../services/notesService';
 import { RemindersService } from '../../services/remindersService';
@@ -124,6 +125,7 @@ async function generateDocumentFromAction(record: any, config: any, actionLabel:
 
   let templateName = String(templateRef);
   let rawHtml = config.content || '';
+  let resolvedTemplate: any = null;
 
   if (!rawHtml) {
     try {
@@ -134,6 +136,7 @@ async function generateDocumentFromAction(record: any, config: any, actionLabel:
         }
       });
       if (dbTemplate) {
+        resolvedTemplate = dbTemplate;
         templateName = dbTemplate.name;
         rawHtml = dbTemplate.content;
       } else {
@@ -151,7 +154,21 @@ async function generateDocumentFromAction(record: any, config: any, actionLabel:
     } catch (_) {}
   }
 
-  if (!rawHtml) {
+  if (resolvedTemplate) {
+    let brandKit: any = null;
+    if ((resolvedTemplate as any).brandKitId) {
+      brandKit = await (globalPrisma as any).brandKit
+        ?.findFirst({ where: { id: String((resolvedTemplate as any).brandKitId), tenantId } })
+        .catch(() => null);
+    }
+    const rendered = renderTemplateServer(resolvedTemplate, {
+      data: { record_id: recordId, 'record.id': recordId, ...recordData },
+      evaluateConditions: true,
+      brandKit,
+      globalFont: (resolvedTemplate as any).fontFamily || undefined,
+    });
+    rawHtml = rendered.html || rawHtml;
+  } else if (!rawHtml) {
     const entriesHtml = Object.entries(recordData)
       .filter(([k]) => !k.startsWith('_'))
       .map(([k, v]) => `<tr><td style="padding:8px;border:1px solid #e4e4e7;font-weight:600;">${k}</td><td style="padding:8px;border:1px solid #e4e4e7;">${v ?? ''}</td></tr>`)
@@ -703,8 +720,33 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
     async execute(record, config, ctx) {
       const { tenantId, recordId, recordData, db } = await resolveRecordContext(record, ctx);
       const to = interpolateTemplate(config.to || recordData.email || '', recordData);
-      const subject = interpolateTemplate(config.subject || 'Aurora Operational Notification', recordData);
-      const body = interpolateTemplate(config.body || '', recordData);
+      let subject = interpolateTemplate(config.subject || 'Aurora Operational Notification', recordData);
+      let body = interpolateTemplate(config.body || '', recordData);
+
+      // Resolve Content Studio Email Template when templateId is configured
+      if (config.templateId) {
+        try {
+          const emailTmpl = await globalPrisma.documentTemplate.findFirst({
+            where: { tenantId, id: String(config.templateId) }
+          });
+          if (emailTmpl) {
+            let brandKit: any = null;
+            if ((emailTmpl as any).brandKitId) {
+              brandKit = await (globalPrisma as any).brandKit
+                ?.findFirst({ where: { id: String((emailTmpl as any).brandKitId), tenantId } })
+                .catch(() => null);
+            }
+            const rendered = renderTemplateServer(emailTmpl as any, {
+              data: { record_id: recordId, 'record.id': recordId, ...recordData },
+              evaluateConditions: true,
+              brandKit,
+              globalFont: (emailTmpl as any).fontFamily || undefined,
+            });
+            if (!config.subject && rendered.subject) subject = rendered.subject;
+            if (rendered.html) body = rendered.html;
+          }
+        } catch (_) {}
+      }
 
       let smtpSent = false;
       try {
@@ -869,6 +911,70 @@ export const ActionRegistry: Record<string, WorkflowAction> = {
 
       await AutomationEngine.runPipeline(automation, record, interpolatedInputs, 'WORKFLOW_NODE', db);
       return { success: true, automationId: automation.id };
+    }
+  },
+  'RUN_TEST_SUITE': {
+    type: 'RUN_TEST_SUITE',
+    async execute(record, config, ctx) {
+      const { tenantId, db } = await resolveRecordContext(record, ctx);
+      const suiteId = config?.suiteId;
+      if (!suiteId) {
+        throw new Error('RUN_TEST_SUITE requires a suiteId.');
+      }
+
+      const suite = await db.testSuite.findFirst({
+        where: { id: String(suiteId), tenantId },
+        include: {
+          testCases: {
+            where: { status: 'ACTIVE' },
+            orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
+          },
+        },
+      });
+      if (!suite) {
+        throw new Error(`Test Suite ${suiteId} not found in this workspace.`);
+      }
+
+      const targetEnv = String(config?.environment || suite.environment || 'DEV');
+      if (targetEnv === 'PROD' && !suite.prodSafe) {
+        throw new Error('Blocked by Production Safety Guard: mark suite as Safe for Production before running against PROD.');
+      }
+
+      const { TestingService, testRunnerAdapter } = await import('../../services/testingService');
+      if (suite.targetType === 'EXTERNAL_URL') {
+        await TestingService.validateTargetUrl(suite.targetType, suite.baseUrl);
+      }
+
+      const run = await db.testRun.create({
+        data: {
+          tenantId,
+          suiteId: suite.id,
+          environment: targetEnv,
+          triggerSource: 'API',
+          runnerMode: testRunnerAdapter.mode,
+          status: 'QUEUED',
+          totalCases: suite.testCases.length,
+          triggeredByName: 'Automation Runner',
+        },
+      });
+
+      await testRunnerAdapter.executeRun({
+        tenantId,
+        runId: run.id,
+        suite,
+        testCases: suite.testCases,
+        db,
+      });
+
+      const finished = await db.testRun.findFirst({ where: { id: run.id, tenantId } });
+      return {
+        success: finished?.status === 'PASSED',
+        runId: run.id,
+        status: finished?.status || 'FAILED',
+        passedCases: finished?.passedCases ?? 0,
+        failedCases: finished?.failedCases ?? 0,
+        totalCases: finished?.totalCases ?? 0,
+      };
     }
   },
   'GEMINI_PROMPT': {

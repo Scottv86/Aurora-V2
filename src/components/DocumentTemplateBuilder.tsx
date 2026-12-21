@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
 import {
   StudioArtifactDetailsModal,
@@ -10,14 +10,13 @@ import {
   StudioLifecycleToolbar,
   StudioVersionBadge,
 } from './Builders/Common/StudioLifecycleControls';
+import { StudioAICopilotDrawer } from './Builders/Common/StudioAICopilotDrawer';
 import { useStudioLifecycle } from '../hooks/useStudioLifecycle';
-import { 
-  Save, 
-  Plus, 
-  X, 
-  Variable, 
-  Type as TypeIcon, 
-  Table as TableIcon, 
+import {
+  Plus,
+  X,
+  Variable,
+  Type as TypeIcon,
   Sparkles,
   Mail,
   FileText,
@@ -26,12 +25,6 @@ import {
   Smartphone,
   Monitor,
   Tablet,
-  Layout,
-  MousePointerClick,
-  Columns,
-  Minus,
-  PenTool,
-  AlertCircle,
   Layers,
   Check,
   Sun,
@@ -39,21 +32,9 @@ import {
   Sliders,
   Printer,
   RotateCcw,
-  ShieldCheck,
   Tag,
-  Wand2,
-  Scale,
-  Scissors,
-  PanelRightClose,
-  ChevronRight,
-  Heading,
-  Quote,
-  Code,
-  ArrowUpDown,
   Building2,
   Users,
-  Briefcase,
-  DollarSign,
   Calendar,
   Boxes,
   Search,
@@ -61,273 +42,580 @@ import {
   Filter,
   ChevronDown,
   Database,
-  Pencil
+  Pencil,
+  Undo2,
+  Redo2,
+  Copy,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Eye,
+  Palette,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { StudioDeviceFrame } from './Builders/Common/StudioDeviceFrame';
-import { 
-  DocumentTemplate, 
-  ContentType, 
-  ContentMetadata, 
-  ContentBlock, 
+import {
+  DocumentTemplate,
+  ContentType,
+  ContentMetadata,
+  ContentBlock,
   ContentBlockType,
-  ContentBlockCondition
+  ContentBlockCondition,
 } from '../types/platform';
 import { DocumentService } from '../services/documentService';
-import { executeServerCompletion } from '../services/aiService';
 import { usePlatform } from '../hooks/usePlatform';
+import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useBrandKits } from '../hooks/useBrandKits';
+import { getSharedSocket } from '../lib/socketClient';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
+import { API_BASE_URL } from '../config';
 import { toast } from 'sonner';
 import { UnsavedChangesModal } from './Common/UnsavedChangesModal';
 import { BuilderOverlayShell, useBuilderExit } from './Builders/Common/BuilderOverlayShell';
 import { BlockCanvas } from './ContentBuilder/BlockCanvas';
 import { BlockSettingsDrawer } from './ContentBuilder/BlockSettingsDrawer';
-import { AuroraSpinner } from './UI/Primitives';
-import { 
-  compileBlocksToHTML, 
-  createBlock, 
-  createDefaultBlocksForType, 
-  parseHTMLToInitialBlocks, 
+import { BLOCK_TYPE_ICONS } from './ContentBuilder/BlockInserter';
+import {
+  compileBlocksToHTML,
+  createBlock,
+  createDefaultBlocksForType,
+  parseHTMLToInitialBlocks,
   FONT_FAMILIES,
+  CONTENT_BLOCK_REGISTRY,
   getFontFamilyCSS,
-  evaluateMergePipes
+  evaluateMergePipes,
 } from './ContentBuilder/contentCompiler';
 
-interface DocumentTemplateBuilderProps {
+export interface DocumentTemplateBuilderProps {
   template?: DocumentTemplate;
   initialType?: ContentType;
   moduleId?: string;
   onSave?: (template: DocumentTemplate) => void;
   onCancel?: () => void;
+  /** In-context Solution Studio draft mode */
+  draftMode?: boolean;
+  initialDraft?: Partial<DocumentTemplate>;
+  onSaveDraft?: (draft: Partial<DocumentTemplate>) => void;
+  onDirtyChange?: (isDirty: boolean) => void;
+  draftModules?: Array<{
+    id: string;
+    name: string;
+    fields?: Array<{ name?: string; key?: string; label?: string; type?: string }>;
+  }>;
+  draftBrandKits?: Array<{
+    id: string;
+    name: string;
+    colors?: any;
+    assets?: any;
+    styling?: any;
+  }>;
 }
 
+const CHANNEL_OPTIONS: Array<{ id: ContentType; label: string; icon: React.ElementType }> = [
+  { id: 'email', label: 'Email', icon: Mail },
+  { id: 'letter', label: 'Letter / PDF', icon: FileText },
+  { id: 'page', label: 'Portal Page', icon: Globe },
+  { id: 'message', label: 'SMS / Message', icon: MessageSquare },
+];
+
+const PIPE_PRESETS = [
+  { id: 'none', label: 'As-is (No formatting)', suffix: '', description: 'Direct value' },
+  { id: 'currency', label: 'Currency ($)', suffix: " | currency:'USD'", description: '$12,450.00' },
+  { id: 'date_long', label: 'Date (Long)', suffix: " | date:'long'", description: 'September 7, 2026' },
+  { id: 'date_short', label: 'Date (Short)', suffix: " | date:'short'", description: 'Sep 7, 2026' },
+  { id: 'uppercase', label: 'Uppercase', suffix: ' | uppercase', description: 'UPPERCASE' },
+  { id: 'capitalize', label: 'Title Case', suffix: ' | capitalize', description: 'Title Case' },
+  { id: 'default', label: 'Fallback Value', suffix: " | default:'Valued Client'", description: 'Text if empty' },
+  { id: 'percent', label: 'Percentage (%)', suffix: ' | percent', description: '15.0%' },
+  { id: 'number', label: 'Number (2 decimals)', suffix: ' | number:2', description: '1,250.00' },
+];
+
 export const DocumentTemplateBuilder: React.FC<DocumentTemplateBuilderProps> = ({
-  template,
+  template: templateProp,
   initialType = 'letter',
-  moduleId,
+  moduleId: initialModuleIdProp,
   onSave,
-  onCancel
+  onCancel,
+  draftMode = false,
+  initialDraft,
+  onSaveDraft,
+  onDirtyChange,
+  draftModules,
+  draftBrandKits,
 }) => {
-  const { tenant, user, setIsBuilderFullscreen } = usePlatform();
+  const sourceTemplate = (draftMode && initialDraft ? initialDraft : templateProp) as
+    | Partial<DocumentTemplate>
+    | undefined;
+
+  const { tenant, user, modules: workspaceModules, setIsBuilderFullscreen } = usePlatform();
+  const { session } = useAuth();
   const { theme } = useTheme();
-  const { defaultBrandKit } = useBrandKits();
+  const { brandKits: workspaceBrandKits, defaultBrandKit } = useBrandKits();
 
-  // Make the builder fullscreen across the viewport on mount and restore on unmount
+  const availableModules = useMemo(() => {
+    if (draftMode && Array.isArray(draftModules) && draftModules.length > 0) return draftModules;
+    return (workspaceModules || []) as any[];
+  }, [draftMode, draftModules, workspaceModules]);
+
+  const availableBrandKits = useMemo(() => {
+    if (draftMode && Array.isArray(draftBrandKits) && draftBrandKits.length > 0) return draftBrandKits;
+    return (workspaceBrandKits || []) as any[];
+  }, [draftMode, draftBrandKits, workspaceBrandKits]);
+
+  // Fullscreen only in standalone mode
   useEffect(() => {
+    if (draftMode) return;
     setIsBuilderFullscreen(true);
-    return () => {
-      setIsBuilderFullscreen(false);
-    };
-  }, [setIsBuilderFullscreen]);
+    return () => setIsBuilderFullscreen(false);
+  }, [draftMode, setIsBuilderFullscreen]);
 
-  // Primary document state
-  const [name, setName] = useState(template?.name || '');
-  const [description, setDescription] = useState((template as any)?.description || (template?.metadata as any)?.description || '');
+  // Primary template state
+  const [name, setName] = useState(sourceTemplate?.name || '');
+  const [description, setDescription] = useState(
+    sourceTemplate?.description || (sourceTemplate?.metadata as any)?.description || ''
+  );
   const [detailsModalMode, setDetailsModalMode] = useState<'create' | 'edit' | null>(() =>
-    !template?.id && isPlaceholderArtifactName(template?.name, 'Content') ? 'create' : null
+    !draftMode && !sourceTemplate?.id && isPlaceholderArtifactName(sourceTemplate?.name, 'Content')
+      ? 'create'
+      : null
   );
-  const [contentType, setContentType] = useState<ContentType>(template?.type || initialType);
+  const [contentType, setContentType] = useState<ContentType>(
+    (sourceTemplate?.type as ContentType) || initialType
+  );
   const [status, setStatus] = useState<'draft' | 'published'>(
-    template?.status?.toLowerCase() === 'published' ? 'published' : 'draft'
+    String(sourceTemplate?.status || 'draft').toLowerCase() === 'published' ? 'published' : 'draft'
   );
-  const [globalFont, setGlobalFont] = useState<string>(template?.fontFamily || 'Inter');
+  const [globalFont, setGlobalFont] = useState<string>(sourceTemplate?.fontFamily || 'Inter');
+  const [linkedModuleId, setLinkedModuleId] = useState<string>(
+    sourceTemplate?.moduleId || initialModuleIdProp || ''
+  );
+  const [brandKitId, setBrandKitId] = useState<string>(sourceTemplate?.brandKitId || '');
 
-  // Studio tabs & viewports
-  const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
-  const [leftSidebarTab, setLeftSidebarTab] = useState<'blocks' | 'schema'>('blocks');
-  const [schemaSearchQuery, setSchemaSearchQuery] = useState('');
+  const activeBrandKit = useMemo(() => {
+    if (brandKitId) {
+      return availableBrandKits.find((b: any) => b.id === brandKitId) || defaultBrandKit || null;
+    }
+    return defaultBrandKit || null;
+  }, [brandKitId, availableBrandKits, defaultBrandKit]);
+
+  // Tabs & layout state (aligned with Module Studio)
+  const [activeTab, setActiveTab] = useState<'design' | 'preview' | 'settings'>('design');
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  const [leftSidebarTab, setLeftSidebarTab] = useState<'blocks' | 'fields'>('blocks');
+  const [blockSearchQuery, setBlockSearchQuery] = useState('');
+  const [fieldSearchQuery, setFieldSearchQuery] = useState('');
   const [selectedPipePreset, setSelectedPipePreset] = useState<string>('none');
-  const [expandedSchemaGroups, setExpandedSchemaGroups] = useState<Record<string, boolean>>({
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    module: true,
+    people: true,
     tenant: true,
-    contact: true,
-    account: true,
-    deal: true,
     today: true,
-    items: false
+    items: false,
   });
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
-  const [previewMode, setPreviewMode] = useState<'dark' | 'light'>(() => theme || 'dark');
+  const [previewMode, setPreviewMode] = useState<'dark' | 'light'>(() => theme || 'light');
+  const [showAiCopilot, setShowAiCopilot] = useState(false);
 
-  // Modular Blocks state
-  const [blocks, setBlocks] = useState<ContentBlock[]>(() => {
-    if (template?.blocks && template.blocks.length > 0) {
-      return template.blocks;
+  // Blocks + Undo/Redo history
+  const [blocks, setBlocksState] = useState<ContentBlock[]>(() => {
+    if (Array.isArray(sourceTemplate?.blocks) && sourceTemplate!.blocks!.length > 0) {
+      return sourceTemplate!.blocks!;
     }
-    if (template?.content && template.content.trim()) {
-      return parseHTMLToInitialBlocks(template.content, template.type || initialType || 'letter');
+    if (sourceTemplate?.content && sourceTemplate.content.trim()) {
+      return parseHTMLToInitialBlocks(
+        sourceTemplate.content,
+        (sourceTemplate.type as ContentType) || initialType || 'letter'
+      );
     }
-    return createDefaultBlocksForType(template?.type || initialType || 'letter');
+    return createDefaultBlocksForType((sourceTemplate?.type as ContentType) || initialType || 'letter');
   });
+  const [undoStack, setUndoStack] = useState<ContentBlock[][]>([]);
+  const [redoStack, setRedoStack] = useState<ContentBlock[][]>([]);
+
+  const setBlocks = useCallback(
+    (updater: ContentBlock[] | ((prev: ContentBlock[]) => ContentBlock[]), recordHistory = true) => {
+      setBlocksState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (recordHistory && next !== prev) {
+          setUndoStack((u) => [...u.slice(-29), prev]);
+          setRedoStack([]);
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setBlocksState((curr) => {
+        setRedoStack((r) => [...r.slice(-29), curr]);
+        return previous;
+      });
+      return u.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setBlocksState((curr) => {
+        setUndoStack((u) => [...u.slice(-29), curr]);
+        return next;
+      });
+      return r.slice(0, -1);
+    });
+  }, []);
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [showBlockSettings, setShowBlockSettings] = useState<boolean>(false);
+  const [pendingChannelSwitch, setPendingChannelSwitch] = useState<ContentType | null>(null);
 
   useEffect(() => {
-    if (theme) {
-      setPreviewMode(theme);
-    }
+    if (theme) setPreviewMode(theme);
   }, [theme]);
 
   // Type-specific metadata
   const [metadata, setMetadata] = useState<ContentMetadata>(() => ({
-    subject: template?.metadata?.subject || '',
-    preheader: template?.metadata?.preheader || '',
-    senderName: template?.metadata?.senderName || tenant?.name || 'Aurora Team',
-    replyTo: template?.metadata?.replyTo || 'support@aurora.io',
-    paperSize: template?.metadata?.paperSize || 'A4',
-    orientation: template?.metadata?.orientation || 'portrait',
-    showLetterhead: template?.metadata?.showLetterhead ?? true,
-    slug: template?.metadata?.slug || '',
-    containerWidth: template?.metadata?.containerWidth || 'contained',
-    seoTitle: template?.metadata?.seoTitle || '',
-    channel: template?.metadata?.channel || 'sms',
-    maxChars: template?.metadata?.maxChars || 160,
-    ...template?.metadata
+    subject: sourceTemplate?.metadata?.subject || '',
+    preheader: sourceTemplate?.metadata?.preheader || '',
+    senderName: sourceTemplate?.metadata?.senderName || tenant?.name || 'Workspace Team',
+    replyTo: sourceTemplate?.metadata?.replyTo || user?.email || '',
+    paperSize: sourceTemplate?.metadata?.paperSize || 'A4',
+    orientation: sourceTemplate?.metadata?.orientation || 'portrait',
+    showLetterhead: sourceTemplate?.metadata?.showLetterhead ?? true,
+    slug: sourceTemplate?.slug || sourceTemplate?.metadata?.slug || '',
+    containerWidth: sourceTemplate?.metadata?.containerWidth || 'contained',
+    seoTitle: sourceTemplate?.metadata?.seoTitle || '',
+    channel: sourceTemplate?.metadata?.channel || 'sms',
+    maxChars: sourceTemplate?.metadata?.maxChars || 160,
+    ...sourceTemplate?.metadata,
   }));
 
-  // Interactive Preview & Condition Evaluation Sample Data
+  // Live Test Record Picker (loads real records from linked Module)
+  const [liveRecords, setLiveRecords] = useState<any[]>([]);
+  const [selectedTestRecordId, setSelectedTestRecordId] = useState<string>('');
+  const [loadingLiveRecords, setLoadingLiveRecords] = useState(false);
+
+  useEffect(() => {
+    if (draftMode || !linkedModuleId || !tenant?.id) {
+      setLiveRecords([]);
+      setSelectedTestRecordId('');
+      return;
+    }
+    let cancelled = false;
+    setLoadingLiveRecords(true);
+    (async () => {
+      try {
+        const { supabase } = await import('../lib/supabase');
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token || localStorage.getItem('aurora_token') || '';
+        const res = await fetch(
+          `${API_BASE_URL}/api/data/records?moduleId=${encodeURIComponent(linkedModuleId)}&limit=20`,
+          {
+            headers: {
+              'x-tenant-id': tenant.id,
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+          }
+        );
+        if (res.ok && !cancelled) {
+          const rows = await res.json();
+          setLiveRecords(Array.isArray(rows) ? rows : Array.isArray(rows?.records) ? rows.records : []);
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (!cancelled) setLoadingLiveRecords(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [draftMode, linkedModuleId, tenant?.id]);
+
+  // Default preview test data
+  const buildDefaultSampleData = useCallback(
+    (): Record<string, any> => ({
+      tenant_name: activeBrandKit?.name || tenant?.name || 'Acme Global',
+      tenant_signer_name: user?.name || 'Alex Morgan',
+      tenant_signer_title: 'Operations Director',
+      'tenant.name': activeBrandKit?.name || tenant?.name || 'Acme Global',
+      'tenant.phone': '+1 (800) 555-0199',
+      'tenant.address': '100 Innovation Way, Suite 400',
+      recipient_name: 'Sarah Jenkins',
+      recipient_organization: 'Nexus Technologies Ltd',
+      recipient_address: '452 Market Street, Suite 300',
+      first_name: 'Sarah',
+      last_name: 'Jenkins',
+      name: 'Sarah Jenkins',
+      email: 's.jenkins@nexustech.io',
+      phone_number: '+1 (555) 234-5678',
+      'contact.first_name': 'Sarah',
+      'contact.last_name': 'Jenkins',
+      'contact.email': 's.jenkins@nexustech.io',
+      'contact.phone': '+1 (555) 234-5678',
+      'contact.title': 'VP of Operations',
+      'party.name': 'Sarah Jenkins',
+      'party.email': 's.jenkins@nexustech.io',
+      'party.organization': 'Nexus Technologies Ltd',
+      'account.name': 'Nexus Technologies Ltd',
+      'account.tier': 'Enterprise',
+      'account.status': 'Active',
+      'deal.title': 'Annual Enterprise Agreement',
+      'deal.amount': '48500',
+      'deal.stage': 'Closed Won',
+      project_title: 'Enterprise Onboarding',
+      status: 'Active',
+      record_id: 'REC-2026-8492',
+      'record.id': 'REC-2026-8492',
+      createdAt: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      today_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      'today.year': String(new Date().getFullYear()),
+      'today.month': new Date().toLocaleDateString('en-US', { month: 'long' }),
+      portal_url: '#',
+      action_url: '#',
+      unsubscribe_url: '#',
+    }),
+    [activeBrandKit?.name, tenant?.name, user?.name]
+  );
+
   const [highlightVariables, setHighlightVariables] = useState(false);
   const [evaluateConditionLogic, setEvaluateConditionLogic] = useState(true);
-  const [sampleData, setSampleData] = useState<Record<string, any>>({
-    tenant_name: tenant?.name || 'Acme Global Enterprises',
-    tenant_signer_name: user?.name || 'David Vance',
-    tenant_signer_title: 'Chief Operating Officer',
-    'tenant.name': tenant?.name || 'Acme Global Enterprises',
-    'tenant.domain': 'acme-enterprise.io',
-    'tenant.phone': '+1 (800) 555-0199',
-    'tenant.address': '100 Tech Blvd, Suite 400, Austin, TX',
-    'tenant.tax_id': 'US-94-8219481',
-    recipient_name: 'Sarah Jenkins',
-    recipient_organization: 'Nexus Technologies Ltd',
-    recipient_address: '452 Innovation Blvd, Suite 300, San Francisco, CA',
-    first_name: 'Sarah',
-    last_name: 'Jenkins',
-    name: 'Sarah Jenkins',
-    email: 's.jenkins@nexustech.io',
-    email_address: 's.jenkins@nexustech.io',
-    phone_number: '+1 (555) 234-5678',
-    'contact.first_name': 'Sarah',
-    'contact.last_name': 'Jenkins',
-    'contact.email': 's.jenkins@nexustech.io',
-    'contact.phone': '+1 (555) 234-5678',
-    'contact.title': 'VP of Infrastructure',
-    'contact.department': 'Engineering',
-    'contact.role': 'Executive Decision Maker',
-    organization: 'Nexus Technologies Ltd',
-    organization_name: 'Nexus Technologies Ltd',
-    account_name: 'Nexus Enterprise Pro',
-    account_id: 'ACC-98214',
-    'account.name': 'Nexus Technologies Ltd',
-    'account.id': 'ACC-98214',
-    'account.tier': 'Enterprise',
-    'account.status': 'Active',
-    'account.industry': 'Cloud Software',
-    'account.annual_revenue': '12500000',
-    project_title: 'Project Aurora Horizon',
-    'deal.title': 'Annual Enterprise Cloud Agreement',
-    'deal.amount': '48500',
-    'deal.stage': 'Closed Won',
-    'deal.close_date': '2026-09-30',
-    'deal.currency': 'USD',
-    'invoice.number': 'INV-2026-0491',
-    'invoice.total': '12450',
-    'invoice.status': 'Paid',
-    'invoice.due_date': '2026-10-15',
-    button_url: '#',
-    portal_link: '#',
-    action_link: '#',
-    header_title: 'Quarterly Operations Summary',
-    header_subtitle: 'Overview of performance and compliance metrics',
-    status: 'Active',
-    record_id: 'REC-2026-8492',
-    'record.id': 'REC-2026-8492',
-    createdAt: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-    today_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-    current_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-    today: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-    'today.year': '2026',
-    'today.month': 'September',
-    item_name: 'Enterprise Cloud License',
-    item_qty: '1',
-    item_price: '2400',
-    item_total: '2400',
-    'items.item_name': 'Enterprise Cloud License',
-    'items.item_qty': '1',
-    'items.item_price': '2400',
-    'items.item_total': '2400',
-    unsubscribe_url: '#',
-  });
+  const [sampleData, setSampleData] = useState<Record<string, any>>(buildDefaultSampleData);
+  const [testEmailTo, setTestEmailTo] = useState<string>(() => user?.email || '');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
-  // Helper to compile live preview HTML from blocks with conditional logic & pipe resolving
+  // Live AI-to-Canvas sync: refresh template when unified Copilot updates it via manage_document_template
+  useEffect(() => {
+    if (draftMode || !sourceTemplate?.id || !tenant?.id) return;
+    const effectiveToken = session?.access_token || localStorage.getItem('aurora_token') || '';
+    if (!effectiveToken) return;
+    const socket = getSharedSocket(effectiveToken, tenant.id);
+    if (!socket) return;
+
+    const handleTemplateUpdated = async (payload: any) => {
+      if (payload?.id && payload.id !== sourceTemplate.id) return;
+      try {
+        const fresh = await DocumentService.getTemplate(tenant.id, sourceTemplate.id!);
+        if (fresh.name) setName(fresh.name);
+        if (fresh.description !== undefined) setDescription(fresh.description || '');
+        if (fresh.type) setContentType(fresh.type);
+        if (fresh.fontFamily) setGlobalFont(fresh.fontFamily);
+        if (fresh.moduleId !== undefined) setLinkedModuleId(fresh.moduleId || '');
+        if (fresh.brandKitId !== undefined) setBrandKitId(fresh.brandKitId || '');
+        if (fresh.metadata && typeof fresh.metadata === 'object') setMetadata(fresh.metadata);
+        if (Array.isArray(fresh.blocks) && fresh.blocks.length > 0) {
+          setBlocks(fresh.blocks, false);
+        }
+        toast.success('Canvas updated by Aurora AI');
+      } catch {
+        // non-fatal
+      }
+    };
+
+    socket.on('content_template_updated', handleTemplateUpdated);
+    return () => {
+      socket.off('content_template_updated', handleTemplateUpdated);
+    };
+  }, [draftMode, sourceTemplate?.id, tenant?.id, session?.access_token, setBlocks]);
+
+  const handleSendTestEmail = async () => {
+    if (!tenant?.id || !sourceTemplate?.id) {
+      toast.error('Please save this template first before sending a test email.');
+      return;
+    }
+    const target = (testEmailTo || user?.email || '').trim();
+    if (!target || !target.includes('@')) {
+      toast.error('Enter a valid email address.');
+      return;
+    }
+    setSendingTestEmail(true);
+    try {
+      const res = await DocumentService.sendTestEmail(
+        tenant.id,
+        sourceTemplate.id,
+        target,
+        effectivePreviewData,
+        brandKitId || undefined
+      );
+      toast.success(
+        res.smtpSent
+          ? `Test email sent to ${res.to}`
+          : `Test email logged to Sent outbox for ${res.to} (connect SMTP in Settings → Mailbox for live delivery)`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to send test email');
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const effectivePreviewData = useMemo(() => {
+    if (!selectedTestRecordId) return sampleData;
+    const rec = liveRecords.find((r) => r.id === selectedTestRecordId);
+    if (!rec) return sampleData;
+    const recData = rec.data && typeof rec.data === 'object' ? rec.data : rec;
+    return {
+      ...sampleData,
+      ...recData,
+      record_id: rec.id,
+      'record.id': rec.id,
+    };
+  }, [selectedTestRecordId, liveRecords, sampleData]);
+
   const compiledPreviewHTML = useMemo(() => {
     return compileBlocksToHTML(blocks, {
       globalFont,
-      data: sampleData,
+      data: effectivePreviewData,
       evaluateConditions: evaluateConditionLogic,
-      highlightVariables
+      highlightVariables,
     });
-  }, [blocks, globalFont, sampleData, evaluateConditionLogic, highlightVariables]);
+  }, [blocks, globalFont, effectivePreviewData, evaluateConditionLogic, highlightVariables]);
 
-  // AI & Editor state
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiTone, setAiTone] = useState<'professional' | 'formal' | 'friendly' | 'urgent'>('professional');
-  const [showAiSidebar, setShowAiSidebar] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
+  // Dirty tracking
   const [isDirty, setIsDirty] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
 
-  // Suggestions tailored to content type
-  const aiSuggestions = useMemo(() => {
-    switch (contentType) {
-      case 'email':
-        return [
-          { label: 'Welcome Onboarding', prompt: 'Create an engaging customer onboarding welcome email with credentials overview, portal action button, and support contact.' },
-          { label: 'Account Verification', prompt: 'Draft a security-focused account verification email with 6-digit one-time code and link.' },
-          { label: 'Monthly Digest', prompt: 'Create an executive monthly activity digest with 2-column metrics grid and status report.' },
-          { label: 'Payment Receipt', prompt: 'Design a clean transactional payment confirmation email with receipt breakdown and invoice download link.' }
-        ];
-      case 'letter':
-        return [
-          { label: 'Mutual NDA', prompt: 'Create a comprehensive mutual non-disclosure agreement with 2-year confidentiality period, definition of proprietary assets, and dual signature blocks.' },
-          { label: 'Employment Offer', prompt: 'Draft a formal full-time employment offer letter specifying title, annual compensation, benefits commencement, and acceptance signature lines.' },
-          { label: 'SLA Contract', prompt: 'Draft a professional SLA contract with uptime guarantees, response windows, and escalation tiers.' },
-          { label: 'Termination Notice', prompt: 'Draft a formal vendor service termination notice citing contractual notice period and asset return terms.' }
-        ];
-      case 'page':
-        return [
-          { label: 'Maintenance Banner', prompt: 'Create a stylish service maintenance announcement banner with scheduled window, affected systems list, and emergency support.' },
-          { label: 'FAQ Section', prompt: 'Build a comprehensive 4-question frequently asked questions section with clear accordion-style layout.' },
-          { label: 'Terms Update', prompt: 'Draft a terms of service and compliance update page informing users of privacy policy enhancements.' },
-          { label: 'Feature Launch', prompt: 'Create a new feature release announcement page with highlight cards and call-to-action.' }
-        ];
-      case 'message':
-        return [
-          { label: 'Appointment Reminder', prompt: 'Write an SMS appointment reminder asking user to reply YES to confirm or NO to reschedule.' },
-          { label: '2FA Code Alert', prompt: 'Write a secure SMS verification message with {{code}} valid for 10 minutes.' },
-          { label: 'Urgent Dispatch', prompt: 'Write a high-priority dispatch notice informing user of status update #{{record_id}}.' }
-        ];
-    }
-  }, [contentType]);
+  const serializedTemplateState = useMemo(
+    () =>
+      JSON.stringify({
+        name,
+        description,
+        blocks,
+        globalFont,
+        status,
+        contentType,
+        metadata,
+        linkedModuleId,
+        brandKitId,
+      }),
+    [name, description, blocks, globalFont, status, contentType, metadata, linkedModuleId, brandKitId]
+  );
+  const baselineSnapshotRef = useRef<string | null>(null);
+  const lastTemplateIdRef = useRef<string | undefined>(sourceTemplate?.id);
 
-  // Block Manipulation Handlers
+  useEffect(() => {
+    if (baselineSnapshotRef.current === null || lastTemplateIdRef.current !== sourceTemplate?.id) {
+      baselineSnapshotRef.current = serializedTemplateState;
+      lastTemplateIdRef.current = sourceTemplate?.id;
+      setIsDirty(false);
+      return;
+    }
+    const dirty = serializedTemplateState !== baselineSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
+  }, [serializedTemplateState, sourceTemplate?.id, onDirtyChange]);
+
+  // Dynamic Data Fields Explorer (Linked Module + People & Org + Workspace + Dates + Line Items)
+  const linkedModule = useMemo(
+    () => availableModules.find((m: any) => m.id === linkedModuleId) || null,
+    [availableModules, linkedModuleId]
+  );
+
+  const DATA_FIELD_GROUPS = useMemo(() => {
+    const groups: Array<{
+      id: string;
+      title: string;
+      icon: React.ElementType;
+      fields: Array<{ key: string; label: string }>;
+    }> = [];
+
+    if (linkedModule) {
+      const modFields = Array.isArray(linkedModule.fields) ? linkedModule.fields : [];
+      if (modFields.length > 0) {
+        groups.push({
+          id: 'module',
+          title: `${linkedModule.name} Fields`,
+          icon: Database,
+          fields: modFields.map((f: any) => ({
+            key: f.key || f.name || f.id,
+            label: f.label || f.name || f.key,
+          })),
+        });
+      }
+    }
+
+    groups.push(
+      {
+        id: 'people',
+        title: 'People & Organisations',
+        icon: Users,
+        fields: [
+          { key: 'first_name', label: 'First Name' },
+          { key: 'last_name', label: 'Last Name' },
+          { key: 'recipient_name', label: 'Full Name' },
+          { key: 'email', label: 'Email Address' },
+          { key: 'phone_number', label: 'Phone Number' },
+          { key: 'recipient_organization', label: 'Organisation Name' },
+          { key: 'recipient_address', label: 'Billing Address' },
+          { key: 'contact.title', label: 'Job Title' },
+          { key: 'account.tier', label: 'Account Tier' },
+          { key: 'deal.amount', label: 'Deal Amount' },
+        ],
+      },
+      {
+        id: 'tenant',
+        title: 'Your Organisation',
+        icon: Building2,
+        fields: [
+          { key: 'tenant_name', label: 'Organisation Name' },
+          { key: 'tenant.phone', label: 'Support Phone' },
+          { key: 'tenant.address', label: 'Office Address' },
+          { key: 'tenant_signer_name', label: 'Signatory Name' },
+          { key: 'tenant_signer_title', label: 'Signatory Title' },
+        ],
+      },
+      {
+        id: 'today',
+        title: 'Dates & Record Info',
+        icon: Calendar,
+        fields: [
+          { key: 'today_date', label: 'Today’s Date' },
+          { key: 'createdAt', label: 'Created Date' },
+          { key: 'today.year', label: 'Current Year' },
+          { key: 'record_id', label: 'Record ID' },
+          { key: 'status', label: 'Record Status' },
+        ],
+      },
+      {
+        id: 'items',
+        title: 'Line Items (For Tables)',
+        icon: Boxes,
+        fields: [
+          { key: 'item_name', label: 'Item Description' },
+          { key: 'item_qty', label: 'Quantity' },
+          { key: 'item_price', label: 'Unit Price' },
+          { key: 'item_total', label: 'Line Total' },
+        ],
+      }
+    );
+
+    return groups;
+  }, [linkedModule]);
+
+  // Block Manipulation
   const handleUpdateBlockData = (id: string, newData: Record<string, any>) => {
-    setBlocks(prev => prev.map(b => b.id === id ? { ...b, data: { ...b.data, ...newData } } : b));
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, data: { ...b.data, ...newData } } : b)));
   };
 
   const handleUpdateBlockStyles = (id: string, newStyles: Record<string, any>) => {
-    setBlocks(prev => prev.map(b => b.id === id ? { ...b, styles: { ...b.styles, ...newStyles } } : b));
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, styles: { ...b.styles, ...newStyles } } : b)));
   };
 
-  const handleReorderBlocks = (newBlocks: ContentBlock[]) => {
-    setBlocks(newBlocks);
+  const handleUpdateBlockConditions = (id: string, newConditions: ContentBlockCondition) => {
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, conditions: newConditions } : b)));
   };
 
   const handleInsertBlock = (type: ContentBlockType, atIndex?: number) => {
     const newBlock = createBlock(type);
-    setBlocks(prev => {
+    setBlocks((prev) => {
       if (typeof atIndex === 'number' && atIndex >= 0 && atIndex <= prev.length) {
         const next = [...prev];
         next.splice(atIndex, 0, newBlock);
@@ -336,348 +624,245 @@ export const DocumentTemplateBuilder: React.FC<DocumentTemplateBuilderProps> = (
       return [...prev, newBlock];
     });
     setSelectedBlockId(newBlock.id);
-    toast.success(`Added ${type.replace('_', ' ')} block`);
+    const meta = CONTENT_BLOCK_REGISTRY.find((b) => b.type === type);
+    toast.success(`Added ${meta?.label || type} block`);
   };
 
   const handleDuplicateBlock = (id: string) => {
-    const blockIndex = blocks.findIndex(b => b.id === id);
-    if (blockIndex === -1) return;
-    const original = blocks[blockIndex];
+    const idx = blocks.findIndex((b) => b.id === id);
+    if (idx === -1) return;
+    const original = blocks[idx];
     const duplicated: ContentBlock = {
       ...original,
-      id: `block_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      data: JSON.parse(JSON.stringify(original.data))
+      id: `blk_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      data: JSON.parse(JSON.stringify(original.data)),
     };
-    setBlocks(prev => {
+    setBlocks((prev) => {
       const next = [...prev];
-      next.splice(blockIndex + 1, 0, duplicated);
+      next.splice(idx + 1, 0, duplicated);
       return next;
     });
     setSelectedBlockId(duplicated.id);
-    toast.success('Block duplicated');
   };
 
   const handleDeleteBlock = (id: string) => {
-    setBlocks(prev => prev.filter(b => b.id !== id));
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
     if (selectedBlockId === id) {
       setSelectedBlockId(null);
       setShowBlockSettings(false);
     }
-    toast.success('Block removed');
   };
 
   const handleOpenSettings = (id: string) => {
     setSelectedBlockId(id);
     setShowBlockSettings(true);
+    if (window.innerWidth < 1680) setShowAiCopilot(false);
   };
 
+  // Fixed Merge Tag Insertion (supports text.html, heading.text, callout.message, hero_banner.subtitle, quote.text + clipboard)
   const handleInsertTag = (tag: string) => {
+    navigator.clipboard?.writeText(tag).catch(() => {});
     if (selectedBlockId) {
-      const activeBlock = blocks.find(b => b.id === selectedBlockId);
+      const activeBlock = blocks.find((b) => b.id === selectedBlockId);
       if (activeBlock) {
-        if (typeof activeBlock.data.text === 'string') {
-          handleUpdateBlockData(selectedBlockId, { text: activeBlock.data.text + ' ' + tag });
-          toast.success(`Inserted ${tag} into active block`);
+        if (activeBlock.type === 'text') {
+          const currentHtml = activeBlock.data.html || '';
+          const updatedHtml = currentHtml.endsWith('</p>')
+            ? currentHtml.replace(/<\/p>$/, ` ${tag}</p>`)
+            : `${currentHtml} ${tag}`;
+          handleUpdateBlockData(selectedBlockId, { html: updatedHtml });
+          toast.success(`Inserted ${tag} into text block`);
           return;
-        } else if (typeof activeBlock.data.content === 'string') {
-          handleUpdateBlockData(selectedBlockId, { content: activeBlock.data.content + ' ' + tag });
-          toast.success(`Inserted ${tag} into active block`);
+        }
+        if (typeof activeBlock.data.text === 'string') {
+          handleUpdateBlockData(selectedBlockId, { text: `${activeBlock.data.text} ${tag}`.trim() });
+          toast.success(`Inserted ${tag}`);
+          return;
+        }
+        if (typeof activeBlock.data.message === 'string') {
+          handleUpdateBlockData(selectedBlockId, { message: `${activeBlock.data.message} ${tag}`.trim() });
+          toast.success(`Inserted ${tag}`);
+          return;
+        }
+        if (typeof activeBlock.data.subtitle === 'string') {
+          handleUpdateBlockData(selectedBlockId, { subtitle: `${activeBlock.data.subtitle} ${tag}`.trim() });
+          toast.success(`Inserted ${tag}`);
           return;
         }
       }
     }
-    const newBlock = createBlock('text', { text: `Dynamic Value: ${tag}` });
-    setBlocks(prev => [...prev, newBlock]);
+    const newBlock = createBlock('text', { html: `<p>${tag}</p>` });
+    setBlocks((prev) => [...prev, newBlock]);
     setSelectedBlockId(newBlock.id);
     toast.success(`Added text block with ${tag}`);
   };
 
-  const handleAIRefine = async (instruction: string) => {
-    if (blocks.length === 0) {
-      toast.error('No content blocks to refine yet. Add blocks or generate content first.');
-      return;
-    }
-    setIsGenerating(true);
-    try {
-      const currentHTML = compileBlocksToHTML(blocks, globalFont);
-      const systemPrompt = `You are an expert copywriter and document designer for enterprise software.
-Refine the provided ${contentType.toUpperCase()} HTML according to this instruction: "${instruction}".
-Selected tone: ${aiTone.toUpperCase()}.
-Preserve all HTML block structure, inline styling, and existing merge variables like {{first_name}}, {{tenant_name}}, {{recipient_name}}.
-Return ONLY the refined HTML, without markdown fences or additional explanation.`;
-
-      const res = await executeServerCompletion(currentHTML, systemPrompt, 'text/plain');
-      if (res && res.trim()) {
-        const refinedBlocks = parseHTMLToInitialBlocks(res.trim(), contentType);
-        setBlocks(refinedBlocks);
-        toast.success(`Content refined: ${instruction}`);
-      }
-    } catch (error) {
-      console.error('Error refining content:', error);
-      toast.error('Failed to refine content');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  const serializedTemplateState = React.useMemo(
-    () => JSON.stringify({ name, blocks, globalFont, status, contentType, metadata }),
-    [name, blocks, globalFont, status, contentType, metadata]
-  );
-  const baselineTemplateSnapshotRef = React.useRef<string | null>(null);
-  const lastTemplateIdRef = React.useRef<string | undefined>(template?.id);
-
-  useEffect(() => {
-    if (baselineTemplateSnapshotRef.current === null || lastTemplateIdRef.current !== template?.id) {
-      baselineTemplateSnapshotRef.current = serializedTemplateState;
-      lastTemplateIdRef.current = template?.id;
-      setIsDirty(false);
-      return;
-    }
-    setIsDirty(serializedTemplateState !== baselineTemplateSnapshotRef.current);
-  }, [serializedTemplateState, template?.id]);
-
-  // Default starter templates if switching type on new items
-  const handleTypeChange = (newType: ContentType) => {
-    setContentType(newType);
-    const defaultBlocks = createDefaultBlocksForType(newType);
-    setBlocks(defaultBlocks);
-    setSelectedBlockId(null);
-    setShowBlockSettings(false);
-  };
-
-  // Modular Block Library Options
-  const blockLibraryItems = useMemo(() => [
-    { type: 'heading' as ContentBlockType, label: 'Section Heading', icon: Heading, description: 'Title or section divider' },
-    { type: 'text' as ContentBlockType, label: 'Rich Text Body', icon: TypeIcon, description: 'Formatted paragraph text' },
-    { type: 'letterhead' as ContentBlockType, label: 'Official Letterhead', icon: Layout, description: 'Organization logo & date' },
-    { type: 'signature_block' as ContentBlockType, label: 'Dual Signatures', icon: PenTool, description: 'Signer & counter-signer lines' },
-    { type: 'table_repeater' as ContentBlockType, label: 'Repeater Table', icon: TableIcon, description: 'Dynamic line-item grid' },
-    { type: 'callout' as ContentBlockType, label: 'Notice & Callout', icon: AlertCircle, description: 'Highlighted info or warning' },
-    { type: 'hero_banner' as ContentBlockType, label: 'Hero Banner', icon: Layout, description: 'High-impact color banner' },
-    { type: 'grid_2col' as ContentBlockType, label: '2-Column Summary', icon: Columns, description: 'Side-by-side key-values' },
-    { type: 'button' as ContentBlockType, label: 'Action Button / CTA', icon: MousePointerClick, description: 'Styled portal link button' },
-    { type: 'quote' as ContentBlockType, label: 'Blockquote', icon: Quote, description: 'Highlighted quotation' },
-    { type: 'code' as ContentBlockType, label: 'Code Snippet', icon: Code, description: 'Monospace payload or script' },
-    { type: 'divider' as ContentBlockType, label: 'Divider Line', icon: Minus, description: 'Horizontal boundary line' },
-    { type: 'spacer' as ContentBlockType, label: 'Vertical Spacer', icon: ArrowUpDown, description: 'Adjustable blank spacing' },
-  ], []);
-
-  const handleUpdateBlockConditions = (id: string, newConditions: ContentBlockCondition) => {
-    setBlocks(prev => prev.map(b => b.id === id ? { ...b, conditions: newConditions } : b));
-  };
-
-  // Schema Categories & Merge Field Explorer Model
-  const SCHEMA_CATEGORIES = useMemo(() => [
-    {
-      id: 'tenant',
-      title: 'Organization & Workspace',
-      icon: Building2,
-      fields: [
-        { key: 'tenant_name', label: 'Company / Tenant Name', sample: 'Acme Global Enterprises', type: 'string' },
-        { key: 'tenant.domain', label: 'Primary Domain', sample: 'acme-enterprise.io', type: 'string' },
-        { key: 'tenant.phone', label: 'Support Phone', sample: '+1 (800) 555-0199', type: 'string' },
-        { key: 'tenant.address', label: 'Headquarters Address', sample: '100 Tech Blvd, Suite 400', type: 'string' },
-        { key: 'tenant.tax_id', label: 'Tax Identification Number', sample: 'US-94-8219481', type: 'string' },
-        { key: 'tenant_signer_name', label: 'Corporate Signatory Name', sample: 'David Vance', type: 'string' },
-        { key: 'tenant_signer_title', label: 'Corporate Signatory Title', sample: 'Chief Operating Officer', type: 'string' },
-      ]
-    },
-    {
-      id: 'contact',
-      title: 'Recipient & Contact',
-      icon: Users,
-      fields: [
-        { key: 'first_name', label: 'First Name', sample: 'Sarah', type: 'string' },
-        { key: 'last_name', label: 'Last Name', sample: 'Jenkins', type: 'string' },
-        { key: 'recipient_name', label: 'Full Recipient Name', sample: 'Sarah Jenkins', type: 'string' },
-        { key: 'email', label: 'Email Address', sample: 's.jenkins@nexustech.io', type: 'string' },
-        { key: 'phone_number', label: 'Phone Number', sample: '+1 (555) 234-5678', type: 'string' },
-        { key: 'contact.title', label: 'Job Title / Designation', sample: 'VP of Infrastructure', type: 'string' },
-        { key: 'contact.department', label: 'Department', sample: 'Engineering', type: 'string' },
-        { key: 'contact.role', label: 'CRM Buying Role', sample: 'Executive Decision Maker', type: 'string' },
-        { key: 'recipient_organization', label: 'Client Organization', sample: 'Nexus Technologies Ltd', type: 'string' },
-        { key: 'recipient_address', label: 'Physical Billing Address', sample: '452 Innovation Blvd, Suite 300', type: 'string' }
-      ]
-    },
-    {
-      id: 'account',
-      title: 'Account & CRM Criteria',
-      icon: Briefcase,
-      fields: [
-        { key: 'account_name', label: 'Account Name', sample: 'Nexus Enterprise Pro', type: 'string' },
-        { key: 'account_id', label: 'Account CRM Identifier', sample: 'ACC-98214', type: 'string' },
-        { key: 'account.tier', label: 'Service / License Tier', sample: 'Enterprise', type: 'string' },
-        { key: 'account.status', label: 'Account Status', sample: 'Active', type: 'string' },
-        { key: 'account.industry', label: 'Industry Vertical', sample: 'Cloud Software', type: 'string' },
-        { key: 'account.annual_revenue', label: 'Annual Revenue', sample: '12500000', type: 'currency' },
-      ]
-    },
-    {
-      id: 'deal',
-      title: 'Deals & Commercials',
-      icon: DollarSign,
-      fields: [
-        { key: 'project_title', label: 'Project / Subject Title', sample: 'Project Aurora Horizon', type: 'string' },
-        { key: 'deal.title', label: 'Deal / Opportunity Name', sample: 'Annual Enterprise Cloud License', type: 'string' },
-        { key: 'deal.amount', label: 'Deal Value / Amount', sample: '48500', type: 'currency' },
-        { key: 'deal.stage', label: 'Deal Pipeline Stage', sample: 'Closed Won', type: 'string' },
-        { key: 'deal.currency', label: 'Deal Currency', sample: 'USD', type: 'string' },
-        { key: 'invoice.number', label: 'Invoice Reference', sample: 'INV-2026-0491', type: 'string' },
-        { key: 'invoice.total', label: 'Invoice Amount Due', sample: '12450', type: 'currency' },
-        { key: 'invoice.status', label: 'Invoice Payment Status', sample: 'Paid', type: 'string' },
-      ]
-    },
-    {
-      id: 'today',
-      title: 'Date & System Macros',
-      icon: Calendar,
-      fields: [
-        { key: 'today_date', label: 'Current Date (Standard)', sample: '07 Sep 2026', type: 'date' },
-        { key: 'createdAt', label: 'Record Created Date', sample: 'September 7, 2026', type: 'date' },
-        { key: 'today.year', label: 'Current Year Macro', sample: '2026', type: 'string' },
-        { key: 'today.month', label: 'Current Month Name', sample: 'September', type: 'string' },
-        { key: 'record_id', label: 'Current Record ID', sample: 'REC-2026-8492', type: 'string' },
-        { key: 'status', label: 'Record Status', sample: 'Active', type: 'string' },
-      ]
-    },
-    {
-      id: 'items',
-      title: 'Relational Repeating Items',
-      icon: Boxes,
-      fields: [
-        { key: 'items.item_name', label: 'Line Item Name', sample: 'Enterprise Cloud License', type: 'string' },
-        { key: 'items.item_qty', label: 'Line Item Quantity', sample: '1', type: 'number' },
-        { key: 'items.item_price', label: 'Unit Price', sample: '2400', type: 'currency' },
-        { key: 'items.item_total', label: 'Line Total', sample: '2400', type: 'currency' },
-      ]
-    }
-  ], []);
-
-  const PIPE_PRESETS = useMemo(() => [
-    { id: 'none', label: 'Raw Token', suffix: '', description: 'Direct unformatted value' },
-    { id: 'currency', label: 'Currency ($)', suffix: " | currency:'USD'", description: 'Format as $12,450.00' },
-    { id: 'date_long', label: 'Date (Long)', suffix: " | date:'long'", description: 'September 7, 2026' },
-    { id: 'date_short', label: 'Date (Short)', suffix: " | date:'short'", description: 'Sep 7, 2026' },
-    { id: 'uppercase', label: 'Uppercase', suffix: ' | uppercase', description: 'UPPERCASE' },
-    { id: 'capitalize', label: 'Capitalize', suffix: ' | capitalize', description: 'Capitalized Name' },
-    { id: 'default', label: 'Fallback Default', suffix: " | default:'Valued Client'", description: 'Fallback text if empty' },
-    { id: 'percent', label: 'Percentage (%)', suffix: ' | percent', description: 'Format as 15.0%' },
-    { id: 'number', label: 'Number (2 dec)', suffix: ' | number:2', description: '1,250.00' },
-  ], []);
-
-  const toggleSchemaGroup = (groupId: string) => {
-    setExpandedSchemaGroups(prev => ({
-      ...prev,
-      [groupId]: !prev[groupId]
-    }));
-  };
-
   const copyMergeTag = (key: string) => {
-    const pipe = PIPE_PRESETS.find(p => p.id === selectedPipePreset);
-    const pipeSuffix = pipe ? pipe.suffix : '';
-    const tag = `{{${key}${pipeSuffix}}}`;
+    const pipe = PIPE_PRESETS.find((p) => p.id === selectedPipePreset);
+    const tag = `{{${key}${pipe?.suffix || ''}}}`;
     handleInsertTag(tag);
     setCopiedTag(key);
     setTimeout(() => setCopiedTag(null), 1500);
   };
 
-  const detailsGuard = useArtifactDetailsGuard('Content', name);
-
-  const handleSave = async (override?: StudioArtifactDetailsValues) => {
-    if (!override) {
-      const ok = detailsGuard.ensureNamed('saving', (vals) => {
-        void handleSave(vals);
-      });
-      if (!ok) return;
-    }
-    const effectiveName = (override?.name ?? name).trim();
-    const effectiveDescription = (override?.description ?? description).trim();
-    const tenantId = tenant?.id || 'default';
-    const userId = user?.id || 'user';
-    if (!effectiveName) {
-      toast.error('Please enter a content title');
+  const requestChannelChange = (newType: ContentType) => {
+    if (newType === contentType) return;
+    if (blocks.length > 0 && isDirty) {
+      setPendingChannelSwitch(newType);
       return;
     }
+    setContentType(newType);
+    setBlocks(createDefaultBlocksForType(newType, activeBrandKit?.name || '{{tenant_name}}'));
+    setSelectedBlockId(null);
+    setShowBlockSettings(false);
+  };
 
-    try {
+  const detailsGuard = useArtifactDetailsGuard('Content', name);
+
+  const handleSave = useCallback(
+    async (override?: StudioArtifactDetailsValues) => {
+      if (!draftMode && !override) {
+        const ok = detailsGuard.ensureNamed('saving', (vals) => {
+          void handleSave(vals);
+        });
+        if (!ok) return;
+      }
+      const effectiveName = (override?.name ?? name).trim() || (draftMode ? 'Untitled Template' : '');
+      const effectiveDescription = (override?.description ?? description).trim();
+      if (!effectiveName) {
+        toast.error('Please enter a template name');
+        return;
+      }
+
       const compiledHTML = compileBlocksToHTML(blocks, globalFont);
-      const savedTemplate = await DocumentService.saveTemplate(tenantId, {
-        ...template,
+      const payload: Partial<DocumentTemplate> = {
+        ...sourceTemplate,
         name: effectiveName,
         description: effectiveDescription,
         type: contentType,
         content: compiledHTML,
         blocks,
         fontFamily: globalFont,
-        metadata: { ...metadata, description: effectiveDescription },
+        moduleId: linkedModuleId || undefined,
+        brandKitId: brandKitId || undefined,
+        slug: metadata.slug || undefined,
+        metadata: { ...metadata },
         status: status === 'published' ? 'Published' : 'Draft',
-        moduleId,
-        createdBy: userId
-      } as any);
-      baselineTemplateSnapshotRef.current = serializedTemplateState;
-      setIsDirty(false);
-      toast.success('Content saved successfully');
-      onSave?.(savedTemplate);
-    } catch (error) {
-      console.error('Error saving content:', error);
-      toast.error('Failed to save content');
-    }
-  };
-
-  const handleAIGenerate = async () => {
-    if (!aiPrompt.trim()) {
-      toast.error('Please describe what you want to generate');
-      return;
-    }
-
-    setIsGenerating(true);
-    try {
-      const typeInstructions: Record<ContentType, string> = {
-        email: 'Design an engaging, responsive HTML email template with header banner, body copy, 2-column highlights, CTA button, and footer.',
-        letter: 'Design a formal, structured printable HTML letter or agreement with letterhead, recipient address, contractual terms, and dual signature blocks.',
-        page: 'Design a clean, modern web/portal snippet with hero section, cards grid, and notice callouts.',
-        message: 'Write a concise SMS text (under 160 characters) with placeholders like {{first_name}} and {{portal_url}}.'
+        createdBy: user?.id || 'user',
       };
 
-      const systemPrompt = `You are a professional content and document designer for enterprise business software.
-Format your output as valid JSON with:
-{
-  "name": "Concise descriptive title",
-  "content": "HTML or plain text depending on format",
-  "subject": "Email subject line if applicable"
-}
-Target Content Type: ${contentType.toUpperCase()}
-Rule: ${typeInstructions[contentType]}`;
+      if (draftMode) {
+        onSaveDraft?.(payload);
+        baselineSnapshotRef.current = serializedTemplateState;
+        setIsDirty(false);
+        onDirtyChange?.(false);
+        toast.success('Draft template updated');
+        return;
+      }
 
-      const res = await executeServerCompletion(aiPrompt, systemPrompt, 'application/json');
-      const parsed = JSON.parse(res);
-      if (parsed.name) setName(parsed.name);
-      if (parsed.subject && contentType === 'email') {
-        setMetadata(prev => ({ ...prev, subject: parsed.subject }));
+      if (!tenant?.id) {
+        toast.error('No active workspace selected');
+        return;
       }
-      if (parsed.content) {
-        const generatedBlocks = parseHTMLToInitialBlocks(parsed.content, contentType);
-        setBlocks(generatedBlocks);
+
+      setIsSaving(true);
+      try {
+        const savedTemplate = await DocumentService.saveTemplate(tenant.id, payload);
+        baselineSnapshotRef.current = serializedTemplateState;
+        setIsDirty(false);
+        toast.success('Template saved');
+        onSave?.(savedTemplate);
+      } catch (error: any) {
+        console.error('Error saving template:', error);
+        toast.error(error?.message || 'Failed to save template');
+      } finally {
+        setIsSaving(false);
       }
-      toast.success('Content generated with AI');
-    } catch (error) {
-      console.error('Error generating with AI:', error);
-      toast.error('Failed to generate content with AI');
-    } finally {
-      setIsGenerating(false);
+    },
+    [
+      draftMode,
+      detailsGuard,
+      name,
+      description,
+      blocks,
+      globalFont,
+      sourceTemplate,
+      contentType,
+      linkedModuleId,
+      brandKitId,
+      metadata,
+      status,
+      user?.id,
+      onSaveDraft,
+      serializedTemplateState,
+      onDirtyChange,
+      tenant?.id,
+      onSave,
+    ]
+  );
+
+  // Keyboard shortcuts (Ctrl+S, Ctrl+Z, Ctrl+Y)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSave();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) return;
+        e.preventDefault();
+        handleUndo();
+      } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) return;
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSave, handleUndo, handleRedo]);
+
+  // Clean print-only PDF export (does not print Studio sidebars!)
+  const handlePrintPdf = () => {
+    const win = window.open('', '_blank', 'width=900,height=750');
+    if (!win) {
+      toast.error('Please allow pop-ups to print or save as PDF');
+      return;
     }
+    const pageRule =
+      metadata.paperSize === 'Letter'
+        ? `size: letter ${metadata.orientation || 'portrait'};`
+        : `size: A4 ${metadata.orientation || 'portrait'};`;
+    win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${name || 'Document'}</title>
+  <style>
+    @page { ${pageRule} margin: 16mm; }
+    body { font-family: ${getFontFamilyCSS(globalFont)}; color: #18181b; line-height: 1.6; margin: 0; padding: 24px; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>${sanitizeHtml(compiledPreviewHTML)}</body>
+</html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
   };
 
-  // Selected block reference for inspector drawer
-  const selectedBlock = useMemo(() => {
-    return blocks.find(b => b.id === selectedBlockId) || null;
-  }, [blocks, selectedBlockId]);
+  const handleCopyHtml = () => {
+    navigator.clipboard
+      ?.writeText(compiledPreviewHTML)
+      .then(() => toast.success('Compiled HTML copied to clipboard'))
+      .catch(() => toast.error('Could not copy HTML'));
+  };
 
-  // SMS character and segment calculation
+  const selectedBlock = useMemo(() => blocks.find((b) => b.id === selectedBlockId) || null, [blocks, selectedBlockId]);
   const compiledContent = useMemo(() => compileBlocksToHTML(blocks, globalFont), [blocks, globalFont]);
-  const smsCharCount = compiledContent.replace(/<[^>]*>?/gm, '').length;
-  const smsSegments = Math.ceil(smsCharCount / 160) || 1;
+  const smsCharCount = compiledContent.replace(/<[^>]*>?/gm, '').trim().length;
+  const smsSegments = Math.ceil(smsCharCount / (metadata.maxChars || 160)) || 1;
 
   const { isVisible, triggerExit, handleExitComplete } = useBuilderExit(() => onCancel?.());
   const requestClose = () => {
@@ -685,23 +870,34 @@ Rule: ${typeInstructions[contentType]}`;
     else triggerExit(() => onCancel?.());
   };
 
+  // Full snapshot including blocks, metadata, description, moduleId, brandKitId
   const contentLifecycle = useStudioLifecycle({
     studioType: 'content',
-    artifactId: template?.id || null,
+    artifactId: sourceTemplate?.id || null,
     artifactName: name || 'Untitled Template',
     isDirty,
     getSnapshot: () => ({
       name,
+      description,
       contentType,
       status,
       globalFont,
+      moduleId: linkedModuleId,
+      brandKitId,
+      metadata,
+      blocks,
     }),
     onApplySnapshot: (snap: any) => {
       if (!snap) return;
-      if (snap.name) setName(snap.name);
+      if (snap.name !== undefined) setName(snap.name);
+      if (snap.description !== undefined) setDescription(snap.description);
       if (snap.contentType) setContentType(snap.contentType);
       if (snap.globalFont) setGlobalFont(snap.globalFont);
       if (snap.status) setStatus(snap.status);
+      if (snap.moduleId !== undefined) setLinkedModuleId(snap.moduleId || '');
+      if (snap.brandKitId !== undefined) setBrandKitId(snap.brandKitId || '');
+      if (snap.metadata && typeof snap.metadata === 'object') setMetadata(snap.metadata);
+      if (Array.isArray(snap.blocks)) setBlocks(snap.blocks);
     },
     onPersistDraft: async () => {
       await handleSave();
@@ -711,1296 +907,1319 @@ Rule: ${typeInstructions[contentType]}`;
     },
   });
 
-  return (
-    <BuilderOverlayShell
-      isOpen={isVisible}
-      onBackdropClick={requestClose}
-      onEscape={showUnsavedConfirm ? undefined : requestClose}
-      onExitComplete={handleExitComplete}
-      loaderLabel="Loading Content Studio..."
-      loaderIcon={Mail}
-    >
-    <div className="flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200 h-full overflow-hidden">
-      {/* 1. Unified Google-Style Header Toolbar (48px) */}
-      <div className="h-12 flex items-center justify-between px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 z-30 gap-2">
+  const filteredRegistryBlocks = useMemo(() => {
+    const q = blockSearchQuery.trim().toLowerCase();
+    if (!q) return CONTENT_BLOCK_REGISTRY;
+    return CONTENT_BLOCK_REGISTRY.filter(
+      (b) => b.label.toLowerCase().includes(q) || b.description.toLowerCase().includes(q)
+    );
+  }, [blockSearchQuery]);
+
+  const editorBody = (
+    <div className="flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 h-full overflow-hidden">
+      {/* 1. Module Studio–Aligned Top Header (h-12 standalone / h-11 draftMode) */}
+      <div
+        className={cn(
+          'flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 z-30 gap-2',
+          draftMode ? 'h-11 px-3' : 'h-12 px-3.5'
+        )}
+      >
+        {/* Left: Icon + Breadcrumb + Editable Title + Dirty + Version */}
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Mail size={14} />
+            <FileText size={14} />
           </div>
-
-          <span className="hidden md:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
-            Content Studio
-          </span>
-          <span className="hidden md:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
-
+          {!draftMode && (
+            <>
+              <span className="hidden xl:inline-flex items-center text-sm font-medium text-zinc-500 dark:text-zinc-400 tracking-tight whitespace-nowrap shrink-0">
+                Content Studio
+              </span>
+              <span className="hidden xl:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
+            </>
+          )}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setDetailsModalMode('edit')}
-              title={
-                description?.trim()
-                  ? `${name || 'Untitled Content'} — ${description.trim()} (Click to edit details)`
-                  : 'Click to edit content name & description'
-              }
-              className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[240px]"
+              title={description?.trim() ? `${name || 'Untitled Template'} — ${description.trim()}` : 'Edit template name & description'}
+              className="group inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/80 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer min-w-0 max-w-[220px]"
             >
               <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-                {name?.trim() || 'Untitled Content'}
+                {name?.trim() || 'Untitled Template'}
               </span>
               <Pencil
                 size={12}
-                className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
+                className="shrink-0 text-zinc-400 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
               />
             </button>
-            {isDirty && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />
-            )}
-            <StudioVersionBadge lifecycle={contentLifecycle} />
-          </div>
-
-          {/* Type Switcher Pills */}
-          <div className="hidden lg:flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg ml-1">
-            {[
-              { id: 'email', label: 'Email', icon: Mail },
-              { id: 'letter', label: 'Letter / Doc', icon: FileText },
-              { id: 'page', label: 'Site Page', icon: Globe },
-              { id: 'message', label: 'SMS / Msg', icon: MessageSquare }
-            ].map(item => {
-              const Icon = item.icon;
-              const isActive = contentType === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => handleTypeChange(item.id as ContentType)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
-                    isActive 
-                      ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold" 
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                  )}
-                >
-                  <Icon size={12} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            {isDirty && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved changes" />}
+            {!draftMode && <StudioVersionBadge lifecycle={contentLifecycle} />}
           </div>
         </div>
 
-        {/* Header Right Actions */}
+        {/* Center: Clean 3-Tab Navigation (Design | Preview | Settings) */}
+        <div className="flex items-center gap-1">
+          {[
+            { id: 'design' as const, label: 'Design', icon: Layers },
+            { id: 'preview' as const, label: 'Preview', icon: Eye },
+            { id: 'settings' as const, label: 'Settings', icon: Settings },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+                  active
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-900 dark:hover:text-zinc-200'
+                )}
+              >
+                <Icon size={13} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right: AI Copilot, Save, Lifecycle, Close */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Global Font Family Selector */}
-          <div className="flex items-center gap-1.5 h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 px-2 rounded-lg shrink-0" title="Document Font Family">
-            <TypeIcon size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <select
-              value={globalFont}
-              onChange={(e) => setGlobalFont(e.target.value)}
-              className="bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 border-none focus:outline-none cursor-pointer pr-1 max-w-[100px] xl:max-w-none"
-            >
-              {FONT_FAMILIES.map(f => (
-                <option key={f.id} value={f.id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Viewport controls for Email & Page */}
-          {(contentType === 'email' || contentType === 'page') && (
-            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80 p-0.5 rounded-lg shrink-0">
-              <button
-                onClick={() => setViewport('desktop')}
-                className={cn(
-                  "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
-                  viewport === 'desktop'
-                    ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
-                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                )}
-                title="Desktop View"
-              >
-                <Monitor size={14} />
-              </button>
-              {contentType === 'page' && (
-                <button
-                  onClick={() => setViewport('tablet')}
-                  className={cn(
-                    "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
-                    viewport === 'tablet'
-                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                  )}
-                  title="Tablet View"
-                >
-                  <Tablet size={14} />
-                </button>
-              )}
-              <button
-                onClick={() => setViewport('mobile')}
-                className={cn(
-                  "p-1.5 rounded-md text-xs transition-colors cursor-pointer",
-                  viewport === 'mobile'
-                    ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
-                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                )}
-                title="Mobile View"
-              >
-                <Smartphone size={14} />
-              </button>
-            </div>
-          )}
-
-          {/* Canvas Preview Theme Toggle */}
-          <button
-            onClick={() => setPreviewMode(prev => prev === 'dark' ? 'light' : 'dark')}
-            className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer shrink-0 bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-            title={`Toggle Canvas Preview Mode (currently ${previewMode})`}
-          >
-            {previewMode === 'dark' ? (
-              <>
-                <Moon size={13} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
-                <span className="hidden xl:inline">Dark Canvas</span>
-              </>
-            ) : (
-              <>
-                <Sun size={13} className="text-amber-500 shrink-0" />
-                <span className="hidden xl:inline">Light Canvas</span>
-              </>
-            )}
-          </button>
-
-          {/* AI Assistant Sidebar Toggle */}
-          <button
-            onClick={() => setShowAiSidebar(prev => !prev)}
-            className={cn(
-              "h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer shrink-0",
-              showAiSidebar
-                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30"
-                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100"
-            )}
-            title="Toggle AI Content Assistant Sidebar"
-          >
-            <Sparkles size={13} className={cn("shrink-0", showAiSidebar ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-500 dark:text-zinc-400")} />
-            <span className="hidden xl:inline">AI Assistant</span>
-          </button>
-
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
-            <button
-              onClick={() => setActiveTab('editor')}
-              className={cn(
-                "px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
-                activeTab === 'editor'
-                  ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs font-semibold"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              )}
-            >
-              Editor
-            </button>
-            <button
-              onClick={() => setActiveTab('preview')}
-              className={cn(
-                "px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer",
-                activeTab === 'preview'
-                  ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs font-semibold"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              )}
-            >
-              Preview
-            </button>
-          </div>
-
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value as 'draft' | 'published')}
-            className="h-8 text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shrink-0"
-          >
-            <option value="draft" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Draft</option>
-            <option value="published" className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">Published</option>
-          </select>
-
-          <BuilderSaveButton
-            onClick={() => handleSave()}
-            hasChanges={isDirty}
-          />
-
-          <StudioLifecycleToolbar lifecycle={contentLifecycle} showStatusPill={false} />
-
           <button
             type="button"
-            onClick={requestClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-            title="Close (Esc)"
+            onClick={() => {
+              setShowAiCopilot((prev) => {
+                const next = !prev;
+                if (next && window.innerWidth < 1680) setShowBlockSettings(false);
+                return next;
+              });
+            }}
+            className={cn(
+              'h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer shrink-0',
+              showAiCopilot
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+            )}
+            title="Toggle Aurora AI Copilot"
           >
-            <X size={16} />
+            <Sparkles size={13} />
+            <span className="hidden sm:inline">AI</span>
           </button>
+
+          <BuilderSaveButton onClick={() => handleSave()} hasChanges={isDirty} isSaving={isSaving} />
+
+          {!draftMode && <StudioLifecycleToolbar lifecycle={contentLifecycle} showStatusPill={false} />}
+
+          {!draftMode && (
+            <button
+              type="button"
+              onClick={requestClose}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+              title="Close (Esc)"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 2. Secondary Context Metadata Bar (Type-Specific) */}
-      <div className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 px-5 py-2 flex items-center justify-between gap-4 text-xs shrink-0">
-        {contentType === 'email' && (
-          <div className="flex items-center gap-4 flex-1">
-            <div className="flex items-center gap-2 flex-1 max-w-xl">
-              <span className="text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider text-[10px]">Subject:</span>
-              <input
-                type="text"
-                value={metadata.subject || ''}
-                onChange={(e) => setMetadata(prev => ({ ...prev, subject: e.target.value }))}
-                placeholder="e.g. Welcome to {{tenant_name}} — Setup Instructions"
-                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider text-[10px]">From:</span>
-              <input
-                type="text"
-                value={metadata.senderName || ''}
-                onChange={(e) => setMetadata(prev => ({ ...prev, senderName: e.target.value }))}
-                placeholder="Sender Display Name"
-                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 w-44"
-              />
-            </div>
-          </div>
-        )}
+      {/* 2. Canvas Sub-Header Toolbar (h-11 matching Module Studio) */}
+      {activeTab !== 'settings' && (
+        <div className="h-11 px-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0 z-20">
+          {/* Left: Panel toggle + Channel switcher + Font */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setLeftSidebarOpen((p) => !p)}
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title={leftSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            >
+              {leftSidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+            </button>
 
-        {contentType === 'letter' && (
-          <div className="flex items-center gap-6 text-xs text-zinc-500 dark:text-zinc-400">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-[10px] uppercase tracking-wider">Format:</span>
-              <select
-                value={metadata.paperSize || 'A4'}
-                onChange={(e) => setMetadata(prev => ({ ...prev, paperSize: e.target.value as any }))}
-                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="A4">A4 (210 × 297 mm)</option>
-                <option value="Letter">US Letter (8.5 × 11 in)</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-[10px] uppercase tracking-wider">Orientation:</span>
-              <select
-                value={metadata.orientation || 'portrait'}
-                onChange={(e) => setMetadata(prev => ({ ...prev, orientation: e.target.value as any }))}
-                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="portrait">Portrait</option>
-                <option value="landscape">Landscape</option>
-              </select>
-            </div>
-          </div>
-        )}
-
-        {contentType === 'page' && (
-          <div className="flex items-center gap-4 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Slug:</span>
-              <div className="flex items-center bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 text-xs focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/20">
-                <span className="text-zinc-400 dark:text-zinc-500">/pages/</span>
-                <input
-                  type="text"
-                  value={metadata.slug || ''}
-                  onChange={(e) => setMetadata(prev => ({ ...prev, slug: e.target.value }))}
-                  placeholder="portal-announcement"
-                  className="bg-transparent border-none text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none p-0 ml-0.5 text-xs w-48"
-                />
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Layout Width:</span>
-              <select
-                value={metadata.containerWidth || 'contained'}
-                onChange={(e) => setMetadata(prev => ({ ...prev, containerWidth: e.target.value as any }))}
-                className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="contained">Contained (1200px)</option>
-                <option value="full">Full Width</option>
-              </select>
-            </div>
-          </div>
-        )}
-
-        {contentType === 'message' && (
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-3">
-              <span className="font-semibold text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Channel:</span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 text-[11px] font-semibold">
-                SMS Transactional Gateway
-              </span>
-            </div>
-            <div className="flex items-center gap-4 font-mono text-xs">
-              <span className={cn(smsCharCount > 160 ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-zinc-500 dark:text-zinc-400")}>
-                Characters: <strong>{smsCharCount}</strong>/160
-              </span>
-              <span className="text-zinc-500 dark:text-zinc-400">
-                Segments: <strong>{smsSegments}</strong>
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. Main Workspace */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Sidebar */}
-        <div className="w-80 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-4 space-y-4 shrink-0">
-          {activeTab === 'editor' ? (
-            <>
-              {/* Sidebar Navigation Tabs */}
-              <div className="grid grid-cols-2 p-1 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/80 dark:border-zinc-800 text-xs">
-                <button
-                  onClick={() => setLeftSidebarTab('blocks')}
-                  className={cn(
-                    "py-1.5 px-2.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
-                    leftSidebarTab === 'blocks'
-                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                  )}
-                >
-                  <Layers size={13} className="text-indigo-600 dark:text-indigo-400" />
-                  <span>Block Library</span>
-                </button>
-                <button
-                  onClick={() => setLeftSidebarTab('schema')}
-                  className={cn(
-                    "py-1.5 px-2.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
-                    leftSidebarTab === 'schema'
-                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                  )}
-                >
-                  <Database size={13} className="text-indigo-600 dark:text-indigo-400" />
-                  <span>Schema & Tags</span>
-                </button>
-              </div>
-
-              {/* TAB 1: MODULAR BLOCK LIBRARY */}
-              {leftSidebarTab === 'blocks' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                      Available Blocks
-                    </span>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">{blocks.length} on canvas</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {blockLibraryItems.map((m) => {
-                      const Icon = m.icon;
-                      return (
-                        <button
-                          key={m.type}
-                          onClick={() => handleInsertBlock(m.type)}
-                          className="flex items-center gap-2.5 p-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-pointer"
-                        >
-                          <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-lg group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/15 group-hover:border-indigo-200 dark:group-hover:border-indigo-500/30 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors shrink-0">
-                            <Icon className="w-3.5 h-3.5" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white truncate">{m.label}</p>
-                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{m.description}</p>
-                          </div>
-                          <Plus size={12} className="text-zinc-400 dark:text-zinc-600 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: SCHEMA EXPLORER & FORMAT PIPES */}
-              {leftSidebarTab === 'schema' && (
-                <div className="space-y-4">
-                  {/* Search Bar */}
-                  <div className="relative">
-                    <Search size={13} className="absolute left-3 top-2.5 text-zinc-400 dark:text-zinc-500" />
-                    <input
-                      type="text"
-                      value={schemaSearchQuery}
-                      onChange={(e) => setSchemaSearchQuery(e.target.value)}
-                      placeholder="Search schema fields..."
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
-                    />
-                    {schemaSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSchemaSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
+            <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
+              {CHANNEL_OPTIONS.map((ch) => {
+                const Icon = ch.icon;
+                const active = contentType === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => requestChannelChange(ch.id)}
+                    className={cn(
+                      'flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap',
+                      active
+                        ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                     )}
-                  </div>
+                  >
+                    <Icon size={12} />
+                    <span className="hidden md:inline">{ch.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                  {/* Format Pipe Modifier Picker */}
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                        <Filter size={11} className="text-indigo-600 dark:text-indigo-400" />
-                        <span>Format Pipe Preset</span>
-                      </span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-mono font-semibold">
-                        {PIPE_PRESETS.find(p => p.id === selectedPipePreset)?.label}
-                      </span>
-                    </div>
+            <div className="hidden sm:flex items-center gap-1.5 h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2 rounded-lg">
+              <TypeIcon size={12} className="text-zinc-400 shrink-0" />
+              <select
+                value={globalFont}
+                onChange={(e) => setGlobalFont(e.target.value)}
+                className="bg-transparent text-xs text-zinc-700 dark:text-zinc-200 border-none focus:outline-none cursor-pointer"
+              >
+                {FONT_FAMILIES.map((f) => (
+                  <option key={f.id} value={f.id} className="bg-white dark:bg-zinc-900">
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Right: Undo/Redo + Viewport + Canvas Theme + Export */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeTab === 'design' && (
+              <div className="flex items-center gap-0.5 border border-zinc-200 dark:border-zinc-800 rounded-lg p-0.5 bg-zinc-50 dark:bg-zinc-950">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={undoStack.length === 0}
+                  className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                  title="Undo (Ctrl+Z)"
+                >
+                  <Undo2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={redoStack.length === 0}
+                  className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                  title="Redo (Ctrl+Y)"
+                >
+                  <Redo2 size={13} />
+                </button>
+              </div>
+            )}
+
+            {(contentType === 'email' || contentType === 'page') && (
+              <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setViewport('desktop')}
+                  className={cn(
+                    'p-1 rounded-md transition-colors cursor-pointer',
+                    viewport === 'desktop'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  )}
+                  title="Desktop view"
+                >
+                  <Monitor size={13} />
+                </button>
+                {contentType === 'page' && (
+                  <button
+                    type="button"
+                    onClick={() => setViewport('tablet')}
+                    className={cn(
+                      'p-1 rounded-md transition-colors cursor-pointer',
+                      viewport === 'tablet'
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    )}
+                    title="Tablet view"
+                  >
+                    <Tablet size={13} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewport('mobile')}
+                  className={cn(
+                    'p-1 rounded-md transition-colors cursor-pointer',
+                    viewport === 'mobile'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  )}
+                  title="Mobile view"
+                >
+                  <Smartphone size={13} />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPreviewMode((p) => (p === 'dark' ? 'light' : 'dark'))}
+              className="h-7 px-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1 text-xs cursor-pointer"
+              title="Toggle canvas background"
+            >
+              {previewMode === 'dark' ? (
+                <Moon size={12} className="text-indigo-400" />
+              ) : (
+                <Sun size={12} className="text-amber-500" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyHtml}
+              className="h-7 px-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1 text-xs cursor-pointer"
+              title="Copy compiled HTML"
+            >
+              <Copy size={12} />
+              <span className="hidden lg:inline">HTML</span>
+            </button>
+
+            {contentType === 'letter' && (
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="h-7 px-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1 text-xs cursor-pointer"
+                title="Print or save as PDF"
+              >
+                <Printer size={12} />
+                <span className="hidden lg:inline">PDF</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Main 3-Pane Workspace */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* SETTINGS TAB */}
+        {activeTab === 'settings' ? (
+          <div className="flex-1 overflow-y-auto p-6 lg:p-10">
+            <div className="max-w-2xl mx-auto space-y-6">
+              {/* Data & Branding */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                    <Database size={15} className="text-indigo-600 dark:text-indigo-400" />
+                    <span>Data & Branding</span>
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Connect this template to an Aurora Module for dynamic merge fields and apply a Brand Kit.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                      Linked Module
+                    </label>
                     <select
-                      value={selectedPipePreset}
-                      onChange={(e) => setSelectedPipePreset(e.target.value)}
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      value={linkedModuleId}
+                      onChange={(e) => setLinkedModuleId(e.target.value)}
+                      className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
-                      {PIPE_PRESETS.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.label} ({p.description})
+                      <option value="">Global (No specific module)</option>
+                      {availableModules.map((m: any) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Schema Tree Groups */}
-                  <div className="space-y-2">
-                    {SCHEMA_CATEGORIES.map(category => {
-                      const Icon = category.icon;
-                      const isExpanded = expandedSchemaGroups[category.id] !== false;
-                      const filteredFields = category.fields.filter(f => 
-                        !schemaSearchQuery || 
-                        f.label.toLowerCase().includes(schemaSearchQuery.toLowerCase()) || 
-                        f.key.toLowerCase().includes(schemaSearchQuery.toLowerCase())
-                      );
-
-                      if (filteredFields.length === 0 && schemaSearchQuery) return null;
-
-                      return (
-                        <div key={category.id} className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-                          {/* Group Header */}
-                          <button
-                            onClick={() => toggleSchemaGroup(category.id)}
-                            className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-900 flex items-center justify-between text-left transition-colors cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Icon size={13} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                              <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{category.title}</span>
-                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">({filteredFields.length})</span>
-                            </div>
-                            <ChevronDown size={13} className={cn("text-zinc-400 dark:text-zinc-500 transition-transform", isExpanded ? "transform rotate-180" : "")} />
-                          </button>
-
-                          {/* Field Nodes */}
-                          {isExpanded && (
-                            <div className="p-1.5 space-y-1">
-                              {filteredFields.map(field => {
-                                const activePipe = PIPE_PRESETS.find(p => p.id === selectedPipePreset);
-                                const tokenPreview = `{{${field.key}${activePipe?.suffix || ''}}}`;
-
-                                return (
-                                  <div
-                                    key={field.key}
-                                    className="p-2 bg-white dark:bg-zinc-900/80 hover:bg-zinc-50 dark:hover:bg-zinc-900 rounded-lg border border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2 group transition-all"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <p className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">{field.label}</p>
-                                      <p className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 truncate">{tokenPreview}</p>
-                                    </div>
-                                    <button
-                                      onClick={() => copyMergeTag(field.key)}
-                                      className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-indigo-600 text-zinc-600 dark:text-zinc-300 hover:text-white transition-colors shrink-0 cursor-pointer"
-                                      title={`Insert ${tokenPreview}`}
-                                    >
-                                      {copiedTag === field.key ? (
-                                        <Check size={12} className="text-emerald-500 dark:text-emerald-400" />
-                                      ) : (
-                                        <Plus size={12} />
-                                      )}
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                  <div>
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                      Brand Kit
+                    </label>
+                    <select
+                      value={brandKitId}
+                      onChange={(e) => setBrandKitId(e.target.value)}
+                      className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    >
+                      <option value="">Workspace Default Brand</option>
+                      {availableBrandKits.map((bk: any) => (
+                        <option key={bk.id} value={bk.id}>
+                          {bk.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
-              )}
-            </>
-          ) : (
-            /* Preview Inspector & Mock Data Controls */
-            <div className="space-y-4">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.2em] flex items-center gap-1.5">
-                    <Sliders size={13} className="text-indigo-600 dark:text-indigo-400" />
-                    <span>Preview Engine</span>
+
+                {activeBrandKit && (
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 text-xs">
+                    <Palette size={14} className="text-indigo-500 shrink-0" />
+                    <span className="text-zinc-600 dark:text-zinc-300">
+                      Active brand: <strong className="text-zinc-900 dark:text-white">{activeBrandKit.name}</strong>
+                    </span>
+                    {activeBrandKit.colors?.primary && (
+                      <span
+                        className="w-4 h-4 rounded-full border border-zinc-300 dark:border-zinc-700 ml-auto"
+                        style={{ backgroundColor: activeBrandKit.colors.primary }}
+                        title={activeBrandKit.colors.primary}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Channel-Specific Settings */}
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                    {CHANNEL_OPTIONS.find((c) => c.id === contentType)?.label} Settings
                   </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Configure delivery metadata and layout options for this template.
+                  </p>
                 </div>
 
-                {/* Highlight Variables Switch */}
-                <button
-                  onClick={() => setHighlightVariables(prev => !prev)}
-                  className={cn(
-                    "w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer mb-2",
-                    highlightVariables
-                      ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40"
-                      : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Tag size={13} className="text-indigo-600 dark:text-indigo-400" />
-                    <span>Highlight Merge Tags</span>
-                  </span>
-                  <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-semibold",
-                    highlightVariables ? "bg-indigo-600 text-white" : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
-                  )}>
-                    {highlightVariables ? "ON" : "OFF"}
-                  </span>
-                </button>
-
-                {/* Conditional Logic Evaluation Switch */}
-                <button
-                  onClick={() => setEvaluateConditionLogic(prev => !prev)}
-                  className={cn(
-                    "w-full py-2 px-3 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer",
-                    evaluateConditionLogic
-                      ? "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40"
-                      : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Zap size={13} className={cn(evaluateConditionLogic ? "text-amber-500 dark:text-amber-400 fill-amber-500 dark:fill-amber-400" : "text-zinc-400 dark:text-zinc-500")} />
-                    <span>Evaluate Condition Rules</span>
-                  </span>
-                  <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-semibold",
-                    evaluateConditionLogic ? "bg-amber-500 text-white dark:text-zinc-950 font-bold" : "bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
-                  )}>
-                    {evaluateConditionLogic ? "ACTIVE" : "OFF"}
-                  </span>
-                </button>
-              </div>
-
-              {/* Sample Test Data Editor */}
-              <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                    <Variable size={12} className="text-indigo-600 dark:text-indigo-400" />
-                    <span>Live Simulation Data</span>
-                  </h4>
-                  <button
-                    onClick={() => setSampleData({
-                      tenant_name: tenant?.name || 'Acme Global Enterprises',
-                      tenant_signer_name: user?.name || 'David Vance',
-                      tenant_signer_title: 'Chief Operating Officer',
-                      recipient_name: 'Sarah Jenkins',
-                      recipient_organization: 'Nexus Technologies Ltd',
-                      recipient_address: '452 Innovation Blvd, Suite 300, San Francisco, CA',
-                      first_name: 'Sarah',
-                      last_name: 'Jenkins',
-                      name: 'Sarah Jenkins',
-                      email: 's.jenkins@nexustech.io',
-                      email_address: 's.jenkins@nexustech.io',
-                      phone_number: '+1 (555) 234-5678',
-                      'contact.first_name': 'Sarah',
-                      'contact.last_name': 'Jenkins',
-                      'contact.email': 's.jenkins@nexustech.io',
-                      'contact.phone': '+1 (555) 234-5678',
-                      'contact.title': 'VP of Infrastructure',
-                      'contact.department': 'Engineering',
-                      'contact.role': 'Executive Decision Maker',
-                      organization: 'Nexus Technologies Ltd',
-                      organization_name: 'Nexus Technologies Ltd',
-                      account_name: 'Nexus Enterprise Pro',
-                      account_id: 'ACC-98214',
-                      'account.name': 'Nexus Technologies Ltd',
-                      'account.id': 'ACC-98214',
-                      'account.tier': 'Enterprise',
-                      'account.status': 'Active',
-                      'account.industry': 'Cloud Software',
-                      'account.annual_revenue': '12500000',
-                      project_title: 'Project Aurora Horizon',
-                      'deal.title': 'Annual Enterprise Cloud Agreement',
-                      'deal.amount': '48500',
-                      'deal.stage': 'Closed Won',
-                      'deal.close_date': '2026-09-30',
-                      'deal.currency': 'USD',
-                      'invoice.number': 'INV-2026-0491',
-                      'invoice.total': '12450',
-                      'invoice.status': 'Paid',
-                      'invoice.due_date': '2026-10-15',
-                      button_url: '#',
-                      portal_link: '#',
-                      action_link: '#',
-                      header_title: 'Quarterly Operations Summary',
-                      header_subtitle: 'Overview of performance and compliance metrics',
-                      status: 'Active',
-                      record_id: 'REC-2026-8492',
-                      'record.id': 'REC-2026-8492',
-                      createdAt: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-                      today_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-                      current_date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-                      today: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-                      'today.year': '2026',
-                      'today.month': 'September',
-                      item_name: 'Enterprise Cloud License',
-                      item_qty: '1',
-                      item_price: '2400',
-                      item_total: '2400',
-                      'items.item_name': 'Enterprise Cloud License',
-                      'items.item_qty': '1',
-                      'items.item_price': '2400',
-                      'items.item_total': '2400',
-                      unsubscribe_url: '#',
-                    })}
-                    className="text-[10px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 flex items-center gap-1 cursor-pointer"
-                    title="Reset simulation values"
-                  >
-                    <RotateCcw size={10} />
-                    <span>Reset</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
-                      Recipient / Customer Name
-                    </label>
-                    <input
-                      type="text"
-                      value={sampleData.recipient_name}
-                      onChange={(e) => setSampleData(prev => ({ 
-                        ...prev, 
-                        recipient_name: e.target.value, 
-                        first_name: e.target.value.split(' ')[0] || e.target.value, 
-                        name: e.target.value,
-                        'contact.first_name': e.target.value.split(' ')[0] || e.target.value
-                      }))}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
-                      Account Tier (for conditional rules)
-                    </label>
-                    <select
-                      value={sampleData['account.tier'] || 'Enterprise'}
-                      onChange={(e) => setSampleData(prev => ({ ...prev, 'account.tier': e.target.value }))}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      <option value="Enterprise">Enterprise</option>
-                      <option value="Growth">Growth</option>
-                      <option value="Starter">Starter</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
-                      Deal Amount ($)
-                    </label>
-                    <input
-                      type="text"
-                      value={sampleData['deal.amount']}
-                      onChange={(e) => setSampleData(prev => ({ ...prev, 'deal.amount': e.target.value }))}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
-                      Company / Organization
-                    </label>
-                    <input
-                      type="text"
-                      value={sampleData.tenant_name}
-                      onChange={(e) => setSampleData(prev => ({ ...prev, tenant_name: e.target.value, organization: e.target.value, 'tenant.name': e.target.value }))}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1">
-                      Record Status
-                    </label>
-                    <select
-                      value={sampleData.status || 'Active'}
-                      onChange={(e) => setSampleData(prev => ({ ...prev, status: e.target.value }))}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      <option value="Active">Active</option>
-                      <option value="Pending">Pending</option>
-                      <option value="Expired">Expired</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Letter Options in Preview */}
-              {contentType === 'letter' && (
-                <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
-                  <h4 className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Document Layout</h4>
-                  <label className="flex items-center justify-between text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                    <span>Show Official Letterhead</span>
-                    <input
-                      type="checkbox"
-                      checked={metadata.showLetterhead !== false}
-                      onChange={(e) => setMetadata(prev => ({ ...prev, showLetterhead: e.target.checked }))}
-                      className="rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {/* Quick Actions */}
-              <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <button
-                  onClick={() => window.print()}
-                  className="w-full py-2 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Printer size={13} />
-                  <span>Print / Export PDF</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('editor')}
-                  className="w-full py-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>Return to Editor</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Canvas & Editor Workspace */}
-        <div className={cn(
-          "flex-1 overflow-y-auto p-8 flex items-start justify-center transition-colors duration-200 [background-size:24px_24px]",
-          previewMode === 'dark'
-            ? "bg-zinc-950 bg-[radial-gradient(#27272a_1px,transparent_1px)]"
-            : "bg-zinc-100/70 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)]"
-        )}>
-          {/* A. EMAIL CANVAS */}
-          {contentType === 'email' && (
-            <StudioDeviceFrame
-              viewport={viewport}
-              mode={activeTab === 'preview' ? 'preview' : 'canvas'}
-              desktopClassName="max-w-2xl"
-              className="space-y-3 py-4"
-            >
-            <div className="w-full flex flex-col items-center">
-              {/* Email Chrome Preview */}
-              <div className={cn(
-                "w-full rounded-t-2xl p-4 text-xs space-y-2 shadow-xl border transition-colors",
-                previewMode === 'dark' 
-                  ? "bg-zinc-900 border-zinc-800 text-zinc-300" 
-                  : "bg-zinc-100 border-zinc-300 text-zinc-700"
-              )}>
-                <div className="flex items-center justify-between border-b pb-2 border-zinc-700/40">
-                  <div className="flex items-center gap-2 flex-1 mr-2">
-                    <span className={cn("font-bold text-[11px] w-14 shrink-0", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-500")}>Subject:</span>
-                    <span className={cn("font-semibold truncate", previewMode === 'dark' ? "text-white" : "text-zinc-900")}>
-                      {activeTab === 'preview'
-                        ? evaluateMergePipes(metadata.subject || '(No Subject Line Set)', sampleData, highlightVariables)
-                        : (metadata.subject || '(No Subject Line Set)')}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-zinc-400 font-mono hidden sm:inline shrink-0">Today, 2:15 PM</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("font-bold text-[11px] w-14", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-500")}>From:</span>
-                    <span className={previewMode === 'dark' ? "text-zinc-300" : "text-zinc-700"}>{metadata.senderName} &lt;{metadata.replyTo}&gt;</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] text-emerald-500">
-                    <ShieldCheck size={12} />
-                    <span className="font-semibold">TLS Verified</span>
-                  </div>
-                </div>
-                {activeTab === 'preview' && (
-                  <div className="flex items-center gap-2">
-                    <span className={cn("font-bold text-[11px] w-14", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-500")}>To:</span>
-                    <span className={previewMode === 'dark' ? "text-zinc-300" : "text-zinc-700"}>
-                      {sampleData.recipient_name} &lt;{sampleData.email}&gt;
-                    </span>
+                {contentType === 'email' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                        Subject Line
+                      </label>
+                      <input
+                        type="text"
+                        value={metadata.subject || ''}
+                        onChange={(e) => setMetadata((prev) => ({ ...prev, subject: e.target.value }))}
+                        placeholder="e.g. Welcome to {{tenant_name}}, {{first_name}}"
+                        className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                        Preheader Text (Inbox preview snippet)
+                      </label>
+                      <input
+                        type="text"
+                        value={metadata.preheader || ''}
+                        onChange={(e) => setMetadata((prev) => ({ ...prev, preheader: e.target.value }))}
+                        placeholder="Short summary shown next to the subject line in email clients"
+                        className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Sender Name
+                        </label>
+                        <input
+                          type="text"
+                          value={metadata.senderName || ''}
+                          onChange={(e) => setMetadata((prev) => ({ ...prev, senderName: e.target.value }))}
+                          placeholder="e.g. Acme Support"
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Reply-To Address
+                        </label>
+                        <input
+                          type="email"
+                          value={metadata.replyTo || ''}
+                          onChange={(e) => setMetadata((prev) => ({ ...prev, replyTo: e.target.value }))}
+                          placeholder="e.g. support@company.com"
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {/* Email Body Card */}
-              <div 
-                style={{ fontFamily: getFontFamilyCSS(globalFont) }}
-                className={cn(
-                  "w-full shadow-2xl rounded-b-2xl min-h-[500px] border border-t-0 p-6 overflow-hidden transition-colors",
-                  previewMode === 'dark'
-                    ? "bg-zinc-950 text-zinc-100 border-zinc-800"
-                    : "bg-white text-zinc-900 border-zinc-300"
+                {contentType === 'letter' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Paper Size
+                        </label>
+                        <select
+                          value={metadata.paperSize || 'A4'}
+                          onChange={(e) => setMetadata((prev) => ({ ...prev, paperSize: e.target.value as any }))}
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <option value="A4">A4 (210 × 297 mm)</option>
+                          <option value="Letter">US Letter (8.5 × 11 in)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Orientation
+                        </label>
+                        <select
+                          value={metadata.orientation || 'portrait'}
+                          onChange={(e) => setMetadata((prev) => ({ ...prev, orientation: e.target.value as any }))}
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <option value="portrait">Portrait</option>
+                          <option value="landscape">Landscape</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                      <span>Include Brand Letterhead Header in Preview</span>
+                      <input
+                        type="checkbox"
+                        checked={metadata.showLetterhead !== false}
+                        onChange={(e) => setMetadata((prev) => ({ ...prev, showLetterhead: e.target.checked }))}
+                        className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      />
+                    </label>
+                  </div>
                 )}
-              >
-                {activeTab === 'editor' ? (
-                  <BlockCanvas
-                    blocks={blocks}
-                    selectedBlockId={selectedBlockId}
-                    contentType={contentType}
-                    isDarkCanvas={previewMode === 'dark'}
-                    globalFont={globalFont}
-                    onSelectBlock={setSelectedBlockId}
-                    onUpdateBlockData={handleUpdateBlockData}
-                    onUpdateBlockStyles={handleUpdateBlockStyles}
-                    onReorderBlocks={handleReorderBlocks}
-                    onInsertBlock={handleInsertBlock}
-                    onDuplicateBlock={handleDuplicateBlock}
-                    onDeleteBlock={handleDeleteBlock}
-                    onOpenSettings={handleOpenSettings}
-                    onInsertTag={handleInsertTag}
-                  />
-                ) : (
-                  <div 
-                    className={cn(
-                      "p-4 prose max-w-none", 
-                      previewMode === 'dark' ? "prose-invert prose-indigo text-zinc-200" : "prose-slate"
-                    )} 
-                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }} 
-                  />
+
+                {contentType === 'page' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Page URL Slug
+                        </label>
+                        <input
+                          type="text"
+                          value={metadata.slug || ''}
+                          onChange={(e) => setMetadata((prev) => ({ ...prev, slug: e.target.value }))}
+                          placeholder="service-announcement"
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                          Content Width
+                        </label>
+                        <select
+                          value={metadata.containerWidth || 'contained'}
+                          onChange={(e) =>
+                            setMetadata((prev) => ({ ...prev, containerWidth: e.target.value as any }))
+                          }
+                          className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <option value="contained">Contained (1200px)</option>
+                          <option value="full">Full Width</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                        Page Title (SEO)
+                      </label>
+                      <input
+                        type="text"
+                        value={metadata.seoTitle || ''}
+                        onChange={(e) => setMetadata((prev) => ({ ...prev, seoTitle: e.target.value }))}
+                        placeholder="Title shown in browser tab"
+                        className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {contentType === 'message' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                        Delivery Channel
+                      </label>
+                      <select
+                        value={metadata.channel || 'sms'}
+                        onChange={(e) => setMetadata((prev) => ({ ...prev, channel: e.target.value as any }))}
+                        className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                      >
+                        <option value="sms">SMS Text Message</option>
+                        <option value="push">Push Notification</option>
+                        <option value="banner">In-App Banner</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                        Character Limit per Segment
+                      </label>
+                      <input
+                        type="number"
+                        min={60}
+                        max={1600}
+                        value={metadata.maxChars || 160}
+                        onChange={(e) =>
+                          setMetadata((prev) => ({ ...prev, maxChars: Number(e.target.value) || 160 }))
+                        }
+                        className="w-full h-9 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
-            </StudioDeviceFrame>
-          )}
+          </div>
+        ) : (
+          <>
+            {/* LEFT SIDEBAR (Collapsible, 300px) */}
+            {leftSidebarOpen && (
+              <aside className="w-[300px] border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-4 space-y-4 shrink-0">
+                {activeTab === 'design' ? (
+                  <>
+                    <div className="grid grid-cols-2 p-0.5 bg-zinc-100 dark:bg-zinc-800/80 rounded-lg border border-zinc-200/70 dark:border-zinc-800 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setLeftSidebarTab('blocks')}
+                        className={cn(
+                          'py-1.5 px-2.5 rounded-md font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer',
+                          leftSidebarTab === 'blocks'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        )}
+                      >
+                        <Layers size={13} className="text-indigo-600 dark:text-indigo-400" />
+                        <span>Blocks</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeftSidebarTab('fields')}
+                        className={cn(
+                          'py-1.5 px-2.5 rounded-md font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer',
+                          leftSidebarTab === 'fields'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        )}
+                      >
+                        <Database size={13} className="text-indigo-600 dark:text-indigo-400" />
+                        <span>Data Fields</span>
+                      </button>
+                    </div>
 
-          {/* B. LETTER / DOCUMENT CANVAS */}
-          {contentType === 'letter' && (
-            <div className="w-full flex justify-center py-4">
-              <div 
-                style={{ fontFamily: getFontFamilyCSS(globalFont) }}
-                className={cn(
-                  "transition-all duration-300 w-full flex flex-col justify-between",
-                  metadata.orientation === 'landscape'
-                    ? "max-w-5xl min-h-[794px]"
-                    : "max-w-[794px] min-h-[1123px]",
-                  previewMode === 'dark'
-                    ? "bg-zinc-900 text-zinc-100 border border-zinc-800 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6)] ring-1 ring-white/5"
-                    : "bg-white text-zinc-900 border border-zinc-300 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.18)] ring-1 ring-black/5",
-                  "rounded-sm px-12 py-10"
-                )}
-              >
-                {activeTab === 'editor' ? (
-                  <div className="flex-1 flex flex-col">
-                    <BlockCanvas
-                      blocks={blocks}
-                      selectedBlockId={selectedBlockId}
-                      contentType={contentType}
-                      isDarkCanvas={previewMode === 'dark'}
-                      globalFont={globalFont}
-                      onSelectBlock={setSelectedBlockId}
-                      onUpdateBlockData={handleUpdateBlockData}
-                      onUpdateBlockStyles={handleUpdateBlockStyles}
-                      onReorderBlocks={handleReorderBlocks}
-                      onInsertBlock={handleInsertBlock}
-                      onDuplicateBlock={handleDuplicateBlock}
-                      onDeleteBlock={handleDeleteBlock}
-                      onOpenSettings={handleOpenSettings}
-                      onInsertTag={handleInsertTag}
-                    />
-                  </div>
-                ) : (
-                  <div className="flex-1 flex flex-col justify-between">
-                    {/* Document Header / Letterhead */}
-                    {metadata.showLetterhead !== false && (
-                      <div className={cn(
-                        "pb-6 mb-8 border-b-2 flex items-start justify-between not-prose",
-                        previewMode === 'dark' ? "border-zinc-800" : "border-indigo-600/30"
-                      )}>
-                        <div className="flex items-center gap-3">
-                          <div 
-                            className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white font-black text-lg shadow-md shadow-indigo-500/30 overflow-hidden"
-                            style={defaultBrandKit?.colors?.primary ? { background: `linear-gradient(135deg, ${defaultBrandKit.colors.primary}, ${defaultBrandKit.colors.secondary || defaultBrandKit.colors.primary})` } : undefined}
-                          >
-                            {defaultBrandKit?.assets?.logoLight ? (
-                              <img src={defaultBrandKit.assets.logoLight} alt="Logo" className="w-full h-full object-contain p-1" />
-                            ) : (
-                              (defaultBrandKit?.name || tenant?.name || 'A').charAt(0)
-                            )}
-                          </div>
-                          <div>
-                            <h2 className={cn("font-bold text-base tracking-tight", previewMode === 'dark' ? "text-white" : "text-zinc-900")}>
-                              {defaultBrandKit?.name || tenant?.name || sampleData.tenant_name}
-                            </h2>
-                            <p className={cn("text-xs", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-500")}>
-                              Official Corporate Document • Confidential
-                            </p>
-                          </div>
+                    {/* BLOCKS PALETTE */}
+                    {leftSidebarTab === 'blocks' && (
+                      <div className="space-y-3">
+                        <div className="relative">
+                          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <input
+                            type="text"
+                            value={blockSearchQuery}
+                            onChange={(e) => setBlockSearchQuery(e.target.value)}
+                            placeholder="Search blocks..."
+                            className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                          />
                         </div>
-                        <div className={cn("text-right text-xs space-y-0.5", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-500")}>
-                          <p><span className="font-semibold">Date:</span> {sampleData.createdAt}</p>
-                          <p><span className="font-semibold">Ref:</span> {sampleData.record_id}</p>
+
+                        <div className="space-y-1.5">
+                          {filteredRegistryBlocks.map((m) => {
+                            const Icon = BLOCK_TYPE_ICONS[m.type] || Layers;
+                            return (
+                              <button
+                                key={m.type}
+                                type="button"
+                                onClick={() => handleInsertBlock(m.type)}
+                                className="w-full flex items-center gap-2.5 p-2 bg-zinc-50/70 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 rounded-xl hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-900 transition-all text-left group cursor-pointer"
+                              >
+                                <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-lg group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/15 text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors shrink-0">
+                                  <Icon className="w-3.5 h-3.5" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                                    {m.label}
+                                  </p>
+                                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                    {m.description}
+                                  </p>
+                                </div>
+                                <Plus
+                                  size={12}
+                                  className="text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0"
+                                />
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
-                    {/* Document Content */}
-                    <div
-                      className={cn(
-                        "prose max-w-none flex-1 leading-relaxed",
-                        previewMode === 'dark' ? "prose-invert prose-indigo text-zinc-200" : "prose-slate text-zinc-800",
-                        "[&_table]:border-collapse [&_table]:border-0 [&_table_td]:border-0 [&_table_th]:border-0 [&_table_td]:p-2"
-                      )}
-                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }}
-                    />
+                    {/* DATA FIELDS EXPLORER */}
+                    {leftSidebarTab === 'fields' && (
+                      <div className="space-y-3">
+                        <div className="relative">
+                          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <input
+                            type="text"
+                            value={fieldSearchQuery}
+                            onChange={(e) => setFieldSearchQuery(e.target.value)}
+                            placeholder="Search fields..."
+                            className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
 
-                    {/* Document Footer */}
-                    <div className={cn(
-                      "mt-16 pt-6 border-t flex items-center justify-between text-[11px] not-prose",
-                      previewMode === 'dark' ? "border-zinc-800 text-zinc-500" : "border-zinc-200 text-zinc-400"
-                    )}>
-                      <span>{tenant?.name || sampleData.tenant_name} • Internal & Confidential</span>
-                      <span>Page 1 of 1 • Aurora Content Services</span>
+                        <div className="p-2.5 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                          <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 flex items-center gap-1">
+                            <Filter size={11} className="text-indigo-600 dark:text-indigo-400" />
+                            <span>Display Format</span>
+                          </span>
+                          <select
+                            value={selectedPipePreset}
+                            onChange={(e) => setSelectedPipePreset(e.target.value)}
+                            className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                          >
+                            {PIPE_PRESETS.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="space-y-2">
+                          {DATA_FIELD_GROUPS.map((group) => {
+                            const Icon = group.icon;
+                            const isExpanded = expandedGroups[group.id] !== false;
+                            const filteredFields = group.fields.filter(
+                              (f) =>
+                                !fieldSearchQuery ||
+                                f.label.toLowerCase().includes(fieldSearchQuery.toLowerCase()) ||
+                                f.key.toLowerCase().includes(fieldSearchQuery.toLowerCase())
+                            );
+                            if (filteredFields.length === 0 && fieldSearchQuery) return null;
+
+                            return (
+                              <div
+                                key={group.id}
+                                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 overflow-hidden"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedGroups((prev) => ({ ...prev, [group.id]: !isExpanded }))
+                                  }
+                                  className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-zinc-100/70 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <Icon size={13} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                                    <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                                      {group.title}
+                                    </span>
+                                  </div>
+                                  <ChevronDown
+                                    size={13}
+                                    className={cn(
+                                      'text-zinc-400 transition-transform shrink-0',
+                                      isExpanded && 'rotate-180'
+                                    )}
+                                  />
+                                </button>
+
+                                {isExpanded && (
+                                  <div className="p-1.5 space-y-1">
+                                    {filteredFields.map((field) => {
+                                      const activePipe = PIPE_PRESETS.find((p) => p.id === selectedPipePreset);
+                                      const tokenPreview = `{{${field.key}${activePipe?.suffix || ''}}}`;
+                                      return (
+                                        <div
+                                          key={field.key}
+                                          className="p-2 bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-2"
+                                        >
+                                          <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                                              {field.label}
+                                            </p>
+                                            <p className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 truncate">
+                                              {tokenPreview}
+                                            </p>
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={() => copyMergeTag(field.key)}
+                                            className="p-1.5 rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-indigo-600 text-zinc-600 dark:text-zinc-300 hover:text-white transition-colors shrink-0 cursor-pointer"
+                                            title={`Insert ${tokenPreview}`}
+                                          >
+                                            {copiedTag === field.key ? (
+                                              <Check size={12} className="text-emerald-500" />
+                                            ) : (
+                                              <Plus size={12} />
+                                            )}
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  /* PREVIEW OPTIONS & LIVE TEST DATA */
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <h3 className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Sliders size={12} className="text-indigo-600 dark:text-indigo-400" />
+                        <span>Preview Options</span>
+                      </h3>
+
+                      <button
+                        type="button"
+                        onClick={() => setHighlightVariables((p) => !p)}
+                        className={cn(
+                          'w-full py-2 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between cursor-pointer',
+                          highlightVariables
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40'
+                            : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Tag size={12} />
+                          <span>Highlight merge fields</span>
+                        </span>
+                        <span className="text-[10px] font-semibold">{highlightVariables ? 'ON' : 'OFF'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEvaluateConditionLogic((p) => !p)}
+                        className={cn(
+                          'w-full py-2 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between cursor-pointer',
+                          evaluateConditionLogic
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40'
+                            : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Zap size={12} />
+                          <span>Apply visibility rules</span>
+                        </span>
+                        <span className="text-[10px] font-semibold">{evaluateConditionLogic ? 'ON' : 'OFF'}</span>
+                      </button>
+                    </div>
+
+                    {/* Live Test Record Picker */}
+                    {contentType === 'email' && !draftMode && (
+                      <div className="space-y-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                        <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                          Send Test Email
+                        </label>
+                        <input
+                          type="email"
+                          value={testEmailTo}
+                          onChange={(e) => setTestEmailTo(e.target.value)}
+                          placeholder="you@company.com"
+                          className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSendTestEmail}
+                          disabled={sendingTestEmail || !sourceTemplate?.id}
+                          className="w-full h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Mail size={12} />
+                          <span>{sendingTestEmail ? 'Sending...' : 'Send Test Email'}</span>
+                        </button>
+                        {!sourceTemplate?.id && (
+                          <p className="text-[11px] text-zinc-400">Save template first to send a test.</p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Live Test Record Picker */}
+                    {linkedModuleId && !draftMode && (
+                      <div className="space-y-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                        <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                          Test with Live Record
+                        </label>
+                        <select
+                          value={selectedTestRecordId}
+                          onChange={(e) => setSelectedTestRecordId(e.target.value)}
+                          disabled={loadingLiveRecords}
+                          className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <option value="">Use sample test data</option>
+                          {liveRecords.map((rec: any) => {
+                            const label =
+                              rec.data?.name || rec.data?.title || rec.data?.email || rec.id;
+                            return (
+                              <option key={rec.id} value={rec.id}>
+                                {String(label).slice(0, 42)}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Sample Test Data */}
+                    <div className="space-y-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+                          <Variable size={12} className="text-indigo-600 dark:text-indigo-400" />
+                          <span>Test Data</span>
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTestRecordId('');
+                            setSampleData(buildDefaultSampleData());
+                          }}
+                          className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw size={10} />
+                          <span>Reset</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                            Recipient Name
+                          </label>
+                          <input
+                            type="text"
+                            value={sampleData.recipient_name || ''}
+                            onChange={(e) =>
+                              setSampleData((prev) => ({
+                                ...prev,
+                                recipient_name: e.target.value,
+                                first_name: e.target.value.split(' ')[0] || e.target.value,
+                                name: e.target.value,
+                              }))
+                            }
+                            className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                            Account Tier
+                          </label>
+                          <select
+                            value={sampleData['account.tier'] || 'Enterprise'}
+                            onChange={(e) =>
+                              setSampleData((prev) => ({ ...prev, 'account.tier': e.target.value }))
+                            }
+                            className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                          >
+                            <option value="Enterprise">Enterprise</option>
+                            <option value="Growth">Growth</option>
+                            <option value="Starter">Starter</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 block mb-1">
+                            Deal Amount ($)
+                          </label>
+                          <input
+                            type="text"
+                            value={sampleData['deal.amount'] || ''}
+                            onChange={(e) =>
+                              setSampleData((prev) => ({ ...prev, 'deal.amount': e.target.value }))
+                            }
+                            className="w-full h-8 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 text-xs text-zinc-900 dark:text-zinc-100 font-mono"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
-              </div>
-            </div>
-          )}
+              </aside>
+            )}
 
-          {/* C. SITE / WEB PAGE CANVAS */}
-          {contentType === 'page' && (
-            <StudioDeviceFrame
-              viewport={viewport}
-              mode={activeTab === 'preview' ? 'preview' : 'canvas'}
-              desktopClassName="max-w-5xl"
-              className="space-y-3 my-4"
-            >
-            <div 
-              style={{ fontFamily: getFontFamilyCSS(globalFont) }}
+            {/* CENTER CANVAS */}
+            <main
               className={cn(
-                "transition-all duration-300 w-full shadow-2xl rounded-2xl overflow-hidden border transition-colors",
-                previewMode === 'dark' ? "bg-zinc-950 border-zinc-800" : "bg-white border-zinc-300"
+                'flex-1 overflow-y-auto p-6 lg:p-8 flex flex-col items-center transition-colors duration-200 [background-size:24px_24px]',
+                previewMode === 'dark'
+                  ? 'bg-zinc-950 bg-[radial-gradient(#27272a_1px,transparent_1px)]'
+                  : 'bg-zinc-100/70 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)]'
               )}
             >
-              {/* Browser bar mockup */}
-              <div className={cn(
-                "px-4 py-2.5 border-b flex items-center gap-2",
-                previewMode === 'dark' ? "bg-zinc-900 border-zinc-800" : "bg-zinc-100 border-zinc-200"
-              )}>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-                </div>
-                <div className={cn(
-                  "px-3 py-1 rounded-md text-[11px] flex-1 ml-2 truncate font-mono border flex items-center gap-2",
-                  previewMode === 'dark' 
-                    ? "bg-zinc-950 text-zinc-400 border-zinc-800" 
-                    : "bg-white text-zinc-600 border-zinc-200 shadow-sm"
-                )}>
-                  <Globe size={11} className="text-indigo-400 shrink-0" />
-                  <span className="truncate">https://portal.aurora.io/pages/{metadata.slug || 'untitled-page'}</span>
-                </div>
-              </div>
+              {/* A. EMAIL CANVAS */}
+              {contentType === 'email' && (
+                <StudioDeviceFrame
+                  viewport={viewport}
+                  mode={activeTab === 'preview' ? 'preview' : 'canvas'}
+                  desktopClassName="max-w-2xl"
+                  className="space-y-3 py-2"
+                >
+                  <div className="w-full flex flex-col">
+                    <div
+                      className={cn(
+                        'w-full rounded-t-2xl p-4 text-xs space-y-2 border transition-colors',
+                        previewMode === 'dark'
+                          ? 'bg-zinc-900 border-zinc-800 text-zinc-300'
+                          : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                      )}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-zinc-500 w-14 shrink-0">Subject:</span>
+                        {activeTab === 'design' ? (
+                          <input
+                            type="text"
+                            value={metadata.subject || ''}
+                            onChange={(e) => setMetadata((prev) => ({ ...prev, subject: e.target.value }))}
+                            placeholder="Enter email subject line..."
+                            className={cn(
+                              'flex-1 bg-transparent border-none focus:outline-none font-semibold text-xs',
+                              previewMode === 'dark' ? 'text-white' : 'text-zinc-900'
+                            )}
+                          />
+                        ) : (
+                          <span
+                            className={cn(
+                              'font-semibold truncate',
+                              previewMode === 'dark' ? 'text-white' : 'text-zinc-900'
+                            )}
+                          >
+                            {evaluateMergePipes(
+                              metadata.subject || '(No subject set)',
+                              effectivePreviewData,
+                              highlightVariables
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+                        <span className="font-medium w-14 shrink-0">From:</span>
+                        <span className="truncate">
+                          {metadata.senderName || tenant?.name || 'Workspace'}
+                          {metadata.replyTo ? ` <${metadata.replyTo}>` : ''}
+                        </span>
+                      </div>
+                    </div>
 
-              <div className={cn(
-                "p-8 min-h-[500px]",
-                previewMode === 'dark' ? "bg-zinc-950 text-white" : "bg-white text-zinc-900"
-              )}>
-                {activeTab === 'editor' ? (
-                  <BlockCanvas
-                    blocks={blocks}
-                    selectedBlockId={selectedBlockId}
-                    contentType={contentType}
-                    isDarkCanvas={previewMode === 'dark'}
-                    globalFont={globalFont}
-                    onSelectBlock={setSelectedBlockId}
-                    onUpdateBlockData={handleUpdateBlockData}
-                    onUpdateBlockStyles={handleUpdateBlockStyles}
-                    onReorderBlocks={handleReorderBlocks}
-                    onInsertBlock={handleInsertBlock}
-                    onDuplicateBlock={handleDuplicateBlock}
-                    onDeleteBlock={handleDeleteBlock}
-                    onOpenSettings={handleOpenSettings}
-                    onInsertTag={handleInsertTag}
-                  />
-                ) : (
-                  <div 
+                    <div
+                      style={{ fontFamily: getFontFamilyCSS(globalFont) }}
+                      className={cn(
+                        'w-full shadow-lg rounded-b-2xl min-h-[500px] border border-t-0 p-6 transition-colors',
+                        previewMode === 'dark'
+                          ? 'bg-zinc-950 text-zinc-100 border-zinc-800'
+                          : 'bg-white text-zinc-900 border-zinc-200'
+                      )}
+                    >
+                      {activeTab === 'design' ? (
+                        <BlockCanvas
+                          blocks={blocks}
+                          selectedBlockId={selectedBlockId}
+                          contentType={contentType}
+                          isDarkCanvas={previewMode === 'dark'}
+                          globalFont={globalFont}
+                          brandLogoUrl={activeBrandKit?.assets?.logoLight}
+                          onSelectBlock={setSelectedBlockId}
+                          onUpdateBlockData={handleUpdateBlockData}
+                          onUpdateBlockStyles={handleUpdateBlockStyles}
+                          onReorderBlocks={setBlocks}
+                          onInsertBlock={handleInsertBlock}
+                          onDuplicateBlock={handleDuplicateBlock}
+                          onDeleteBlock={handleDeleteBlock}
+                          onOpenSettings={handleOpenSettings}
+                          onInsertTag={handleInsertTag}
+                        />
+                      ) : (
+                        <div
+                          className={cn(
+                            'prose max-w-none',
+                            previewMode === 'dark' ? 'prose-invert prose-indigo text-zinc-200' : 'prose-slate'
+                          )}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </StudioDeviceFrame>
+              )}
+
+              {/* B. LETTER / PDF CANVAS */}
+              {contentType === 'letter' && (
+                <div className="w-full flex justify-center py-2">
+                  <div
+                    style={{ fontFamily: getFontFamilyCSS(globalFont) }}
                     className={cn(
-                      "prose max-w-none", 
-                      previewMode === 'dark' ? "prose-invert prose-indigo text-zinc-200" : "prose-slate"
-                    )} 
-                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }} 
-                  />
-                )}
-              </div>
-            </div>
-            </StudioDeviceFrame>
-          )}
+                      'transition-all duration-200 w-full flex flex-col justify-between rounded-md px-12 py-10',
+                      metadata.orientation === 'landscape'
+                        ? 'max-w-5xl min-h-[760px]'
+                        : 'max-w-[794px] min-h-[1060px]',
+                      previewMode === 'dark'
+                        ? 'bg-zinc-900 text-zinc-100 border border-zinc-800 shadow-2xl'
+                        : 'bg-white text-zinc-900 border border-zinc-200 shadow-xl'
+                    )}
+                  >
+                    {activeTab === 'design' ? (
+                      <BlockCanvas
+                        blocks={blocks}
+                        selectedBlockId={selectedBlockId}
+                        contentType={contentType}
+                        isDarkCanvas={previewMode === 'dark'}
+                        globalFont={globalFont}
+                        brandLogoUrl={activeBrandKit?.assets?.logoLight}
+                        onSelectBlock={setSelectedBlockId}
+                        onUpdateBlockData={handleUpdateBlockData}
+                        onUpdateBlockStyles={handleUpdateBlockStyles}
+                        onReorderBlocks={setBlocks}
+                        onInsertBlock={handleInsertBlock}
+                        onDuplicateBlock={handleDuplicateBlock}
+                        onDeleteBlock={handleDeleteBlock}
+                        onOpenSettings={handleOpenSettings}
+                        onInsertTag={handleInsertTag}
+                      />
+                    ) : (
+                      <div className="flex-1 flex flex-col justify-between">
+                        {metadata.showLetterhead !== false && (
+                          <div
+                            className={cn(
+                              'pb-6 mb-8 border-b-2 flex items-start justify-between',
+                              previewMode === 'dark' ? 'border-zinc-800' : 'border-indigo-600/30'
+                            )}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div
+                                className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base overflow-hidden"
+                                style={
+                                  activeBrandKit?.colors?.primary
+                                    ? { backgroundColor: activeBrandKit.colors.primary }
+                                    : undefined
+                                }
+                              >
+                                {activeBrandKit?.assets?.logoLight ? (
+                                  <img
+                                    src={activeBrandKit.assets.logoLight}
+                                    alt="Logo"
+                                    className="w-full h-full object-contain p-1"
+                                  />
+                                ) : (
+                                  (activeBrandKit?.name || tenant?.name || 'A').charAt(0)
+                                )}
+                              </div>
+                              <div>
+                                <h2
+                                  className={cn(
+                                    'font-bold text-base',
+                                    previewMode === 'dark' ? 'text-white' : 'text-zinc-900'
+                                  )}
+                                >
+                                  {activeBrandKit?.name || tenant?.name || effectivePreviewData.tenant_name}
+                                </h2>
+                                <p className="text-xs text-zinc-500">Official Document</p>
+                              </div>
+                            </div>
+                            <div className="text-right text-xs text-zinc-500 space-y-0.5">
+                              <p>Date: {effectivePreviewData.today_date}</p>
+                              <p>Ref: {effectivePreviewData.record_id}</p>
+                            </div>
+                          </div>
+                        )}
 
-          {/* D. MESSAGE / SMS CANVAS */}
-          {contentType === 'message' && (
-            <div className="max-w-sm w-full flex flex-col items-center py-4">
-              <div className={cn(
-                "w-full border-2 rounded-[40px] p-4 shadow-2xl transition-colors relative",
-                previewMode === 'dark' ? "bg-zinc-950 border-zinc-800" : "bg-white border-zinc-300"
-              )}>
-                {/* Phone Speaker & Status Notch */}
-                <div className="flex items-center justify-between px-3 pt-1 pb-4">
-                  <span className={cn("text-[11px] font-bold font-mono", previewMode === 'dark' ? "text-zinc-400" : "text-zinc-600")}>9:41</span>
-                  <div className={cn("w-20 h-4 rounded-full", previewMode === 'dark' ? "bg-zinc-800" : "bg-zinc-200")} />
-                  <div className="flex items-center gap-1 text-zinc-400 text-[10px]">
-                    <span>5G</span>
+                        <div
+                          className={cn(
+                            'prose max-w-none flex-1 leading-relaxed',
+                            previewMode === 'dark'
+                              ? 'prose-invert prose-indigo text-zinc-200'
+                              : 'prose-slate text-zinc-800'
+                          )}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }}
+                        />
+
+                        <div
+                          className={cn(
+                            'mt-14 pt-4 border-t flex items-center justify-between text-[11px]',
+                            previewMode === 'dark'
+                              ? 'border-zinc-800 text-zinc-500'
+                              : 'border-zinc-200 text-zinc-400'
+                          )}
+                        >
+                          <span>
+                            {activeBrandKit?.styling?.documentFooterText ||
+                              `${activeBrandKit?.name || tenant?.name || 'Workspace'} · Confidential`}
+                          </span>
+                          <span>{metadata.paperSize || 'A4'}</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
+              )}
 
-                {/* Contact Header in Preview */}
-                {activeTab === 'preview' && (
-                  <div className={cn("text-center pb-4 mb-3 border-b", previewMode === 'dark' ? "border-zinc-800" : "border-zinc-200")}>
-                    <div className="w-10 h-10 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center mx-auto mb-1 text-xs">
-                      {sampleData.recipient_name.split(' ').map((n: string) => n[0]).join('') || 'SJ'}
+              {/* C. PORTAL PAGE CANVAS */}
+              {contentType === 'page' && (
+                <StudioDeviceFrame
+                  viewport={viewport}
+                  mode={activeTab === 'preview' ? 'preview' : 'canvas'}
+                  desktopClassName="max-w-5xl"
+                  className="space-y-3 py-2"
+                >
+                  <div
+                    style={{ fontFamily: getFontFamilyCSS(globalFont) }}
+                    className={cn(
+                      'w-full shadow-lg rounded-2xl overflow-hidden border',
+                      previewMode === 'dark' ? 'bg-zinc-950 border-zinc-800' : 'bg-white border-zinc-200'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'px-4 py-2 border-b flex items-center gap-2 text-xs',
+                        previewMode === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+                      )}
+                    >
+                      <Globe size={12} className="text-indigo-500 shrink-0" />
+                      <span className="font-mono text-[11px] text-zinc-500 truncate">
+                        /pages/{metadata.slug || 'untitled-page'}
+                      </span>
                     </div>
-                    <p className={cn("text-xs font-bold", previewMode === 'dark' ? "text-zinc-200" : "text-zinc-900")}>
-                      {sampleData.recipient_name}
-                    </p>
-                    <span className="text-[10px] text-zinc-500">iMessage • SMS</span>
+                    <div className="p-8 min-h-[500px]">
+                      {activeTab === 'design' ? (
+                        <BlockCanvas
+                          blocks={blocks}
+                          selectedBlockId={selectedBlockId}
+                          contentType={contentType}
+                          isDarkCanvas={previewMode === 'dark'}
+                          globalFont={globalFont}
+                          brandLogoUrl={activeBrandKit?.assets?.logoLight}
+                          onSelectBlock={setSelectedBlockId}
+                          onUpdateBlockData={handleUpdateBlockData}
+                          onUpdateBlockStyles={handleUpdateBlockStyles}
+                          onReorderBlocks={setBlocks}
+                          onInsertBlock={handleInsertBlock}
+                          onDuplicateBlock={handleDuplicateBlock}
+                          onDeleteBlock={handleDeleteBlock}
+                          onOpenSettings={handleOpenSettings}
+                          onInsertTag={handleInsertTag}
+                        />
+                      ) : (
+                        <div
+                          className={cn(
+                            'prose max-w-none',
+                            previewMode === 'dark' ? 'prose-invert prose-indigo text-zinc-200' : 'prose-slate'
+                          )}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(compiledPreviewHTML) }}
+                        />
+                      )}
+                    </div>
                   </div>
-                )}
+                </StudioDeviceFrame>
+              )}
 
-                {/* Message Bubble Simulator */}
-                <div className={cn(
-                  "p-4 rounded-2xl border mb-4 space-y-2",
-                  previewMode === 'dark' ? "bg-zinc-900 border-zinc-800" : "bg-zinc-50 border-zinc-200"
-                )}>
-                  <div className={cn("flex items-center justify-between text-[10px] font-bold uppercase", previewMode === 'dark' ? "text-zinc-500" : "text-zinc-400")}>
-                    <span>Outgoing SMS</span>
-                    <span>Now</span>
+              {/* D. SMS / MESSAGE CANVAS */}
+              {contentType === 'message' && (
+                <div className="max-w-sm w-full flex flex-col items-center py-4 space-y-3">
+                  <div className="flex items-center justify-between w-full text-xs text-zinc-500 px-1">
+                    <span className="uppercase tracking-wider text-[10px] font-semibold">
+                      {metadata.channel === 'push'
+                        ? 'Push Notification'
+                        : metadata.channel === 'banner'
+                          ? 'In-App Banner'
+                          : 'SMS Message'}
+                    </span>
+                    <span
+                      className={cn(
+                        'font-mono text-[11px]',
+                        smsCharCount > (metadata.maxChars || 160) ? 'text-amber-600 font-semibold' : ''
+                      )}
+                    >
+                      {smsCharCount}/{metadata.maxChars || 160} chars · {smsSegments} seg
+                    </span>
                   </div>
-                  <div className="bg-indigo-600 text-white p-3.5 rounded-2xl rounded-tr-none text-xs font-medium leading-relaxed break-words shadow-md">
-                    {compiledPreviewHTML.replace(/<[^>]*>?/gm, '').trim() || 'Type your message text...'}
-                  </div>
-                  {activeTab === 'preview' && (
-                    <div className="text-right">
-                      <span className="text-[9px] text-zinc-500">Delivered</span>
+
+                  <div
+                    className={cn(
+                      'w-full border rounded-3xl p-5 shadow-lg space-y-4',
+                      previewMode === 'dark' ? 'bg-zinc-900 border-zinc-800' : 'bg-white border-zinc-200'
+                    )}
+                  >
+                    <div className="bg-indigo-600 text-white p-3.5 rounded-2xl rounded-tr-none text-xs leading-relaxed break-words">
+                      {compiledPreviewHTML.replace(/<[^>]*>?/gm, '').trim() || 'Type your message below...'}
                     </div>
-                  )}
+
+                    {activeTab === 'design' && (
+                      <BlockCanvas
+                        blocks={blocks}
+                        selectedBlockId={selectedBlockId}
+                        contentType={contentType}
+                        isDarkCanvas={previewMode === 'dark'}
+                        globalFont={globalFont}
+                        brandLogoUrl={activeBrandKit?.assets?.logoLight}
+                        onSelectBlock={setSelectedBlockId}
+                        onUpdateBlockData={handleUpdateBlockData}
+                        onUpdateBlockStyles={handleUpdateBlockStyles}
+                        onReorderBlocks={setBlocks}
+                        onInsertBlock={handleInsertBlock}
+                        onDuplicateBlock={handleDuplicateBlock}
+                        onDeleteBlock={handleDeleteBlock}
+                        onOpenSettings={handleOpenSettings}
+                        onInsertTag={handleInsertTag}
+                      />
+                    )}
+                  </div>
                 </div>
+              )}
+            </main>
+          </>
+        )}
 
-                {/* Editor Box */}
-                {activeTab === 'editor' ? (
-                  <div className="space-y-3">
-                    <label className={cn("text-xs font-medium block", previewMode ==='dark'?"text-zinc-400":"text-zinc-600")}>
-                      Interactive Message Blocks:
-                    </label>
-                    <BlockCanvas
-                      blocks={blocks}
-                      selectedBlockId={selectedBlockId}
-                      contentType={contentType}
-                      isDarkCanvas={previewMode === 'dark'}
-                      globalFont={globalFont}
-                      onSelectBlock={setSelectedBlockId}
-                      onUpdateBlockData={handleUpdateBlockData}
-                      onUpdateBlockStyles={handleUpdateBlockStyles}
-                      onReorderBlocks={handleReorderBlocks}
-                      onInsertBlock={handleInsertBlock}
-                      onDuplicateBlock={handleDuplicateBlock}
-                      onDeleteBlock={handleDeleteBlock}
-                      onOpenSettings={handleOpenSettings}
-                      onInsertTag={handleInsertTag}
-                    />
-                  </div>
-                ) : (
-                  <div className={cn(
-                    "p-2.5 rounded-full border text-xs text-zinc-500 flex items-center justify-between px-4",
-                    previewMode === 'dark' ? "bg-zinc-900 border-zinc-800" : "bg-zinc-100 border-zinc-200"
-                  )}>
-                    <span className="text-[11px]">iMessage</span>
-                    <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs">
-                      &uarr;
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Sidebar - Block Settings Inspector (when open) OR AI Assistant */}
-        {showBlockSettings && selectedBlock ? (
+        {/* RIGHT INSPECTOR: Block Properties Drawer */}
+        {showBlockSettings && selectedBlock && activeTab === 'design' && (
           <BlockSettingsDrawer
             block={selectedBlock}
             onClose={() => setShowBlockSettings(false)}
             onUpdateStyles={(newStyles) => handleUpdateBlockStyles(selectedBlock.id, newStyles)}
             onUpdateConditions={(newConditions) => handleUpdateBlockConditions(selectedBlock.id, newConditions)}
           />
-        ) : showAiSidebar ? (
-          <div className="w-80 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-5 flex flex-col justify-between shrink-0 transition-all duration-300">
-            <div className="space-y-5">
-              {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25">
-                    <Sparkles size={14} />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-semibold text-zinc-900 dark:text-white tracking-tight">AI Content Assistant</h3>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">Aurora Intelligence</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowAiSidebar(false)}
-                  className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
-                  title="Collapse AI Assistant"
-                >
-                  <PanelRightClose size={14} />
-                </button>
-              </div>
+        )}
 
-              {/* Quick Starters */}
-              <div>
-                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2 flex items-center gap-1">
-                  <Sparkles size={11} className="text-amber-500 dark:text-amber-400" />
-                  <span>Quick Starters</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {aiSuggestions.map((item, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setAiPrompt(item.prompt)}
-                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-white dark:hover:bg-zinc-800 transition-colors text-left cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+        {/* UNIFIED STUDIO AI COPILOT DRAWER (Single AI Engine) */}
+        <StudioAICopilotDrawer
+          isOpen={showAiCopilot}
+          onClose={() => setShowAiCopilot(false)}
+          entityContext={{
+            domain: 'content',
+            id: sourceTemplate?.id || 'new',
+            title: name || 'Untitled Template',
+            status: status === 'published' ? 'Published' : 'Draft',
+            activeTab,
+            keyAttributes: {
+              contentType,
+              moduleId: linkedModuleId || 'global',
+              brandKitId: brandKitId || 'default',
+              blockCount: blocks.length,
+              subject: metadata.subject || undefined,
+            },
+          }}
+        />
+      </div>
 
-              {/* Tone & Style Selector */}
-              <div>
-                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1.5">
-                  Tone & Style
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    { id: 'professional', label: 'Professional' },
-                    { id: 'formal', label: 'Formal Legal' },
-                    { id: 'friendly', label: 'Friendly' },
-                    { id: 'urgent', label: 'Direct / Action' }
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => setAiTone(t.id as any)}
-                      className={cn(
-                        "px-2.5 py-1.5 text-[11px] font-medium rounded-lg border transition-colors text-center cursor-pointer",
-                        aiTone === t.id
-                          ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40 font-semibold"
-                          : "bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                      )}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Prompt Area */}
-              <div>
-                <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block mb-1.5">
-                  Prompt Instructions
-                </label>
-                <textarea
-                  value={aiPrompt}
-                  onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder={`Describe the ${contentType} content, required clauses, or key details for AI to draft...`}
-                  rows={4}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 resize-none font-sans leading-relaxed transition-colors"
-                />
-              </div>
-
-              {/* Draft Generation Button */}
+      {/* Confirm Channel Switch Modal */}
+      {pendingChannelSwitch && (
+        <div className="fixed inset-0 z-[10050] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Switch template channel?</h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              Switching to <strong>{CHANNEL_OPTIONS.find((c) => c.id === pendingChannelSwitch)?.label}</strong>{' '}
+              will replace the current canvas blocks with the starter layout for that channel.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
-                onClick={handleAIGenerate}
-                disabled={isGenerating}
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                type="button"
+                onClick={() => setPendingChannelSwitch(null)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                {isGenerating ? (
-                  <>
-                    <AuroraSpinner className="w-3.5 h-3.5 text-white" />
-                    <span>Drafting with AI...</span>
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="w-3.5 h-3.5" />
-                    <span>Generate Full Draft</span>
-                  </>
-                )}
+                Cancel
               </button>
-
-              {/* Quick Refine Tools (When Blocks Exist) */}
-              {blocks.length > 0 && (
-                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-                  <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
-                    1-Click Refinement
-                  </label>
-                  <div className="grid grid-cols-1 gap-1.5">
-                    <button
-                      onClick={() => handleAIRefine('Improve flow, clarity, and grammatical precision while preserving format')}
-                      disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Sparkles size={12} className="text-indigo-600 dark:text-indigo-400" />
-                        <span>Enhance Writing & Flow</span>
-                      </span>
-                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
-                    </button>
-
-                    <button
-                      onClick={() => handleAIRefine('Elevate the formality, structure, and legal precision of the text')}
-                      disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Scale size={12} className="text-amber-600 dark:text-amber-400" />
-                        <span>Make More Formal / Legal</span>
-                      </span>
-                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
-                    </button>
-
-                    <button
-                      onClick={() => handleAIRefine('Make the content more concise and punchy without losing essential meaning')}
-                      disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Scissors size={12} className="text-rose-600 dark:text-rose-400" />
-                        <span>Shorten & Condense</span>
-                      </span>
-                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
-                    </button>
-
-                    <button
-                      onClick={() => handleAIRefine('Ensure dynamic placeholders like {{first_name}}, {{recipient_name}}, {{tenant_name}}, {{createdAt}} are used appropriately throughout')}
-                      disabled={isGenerating}
-                      className="w-full py-1.5 px-2.5 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-[11px] font-medium rounded-lg transition-colors flex items-center justify-between cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Tag size={12} className="text-emerald-600 dark:text-emerald-400" />
-                        <span>Optimize Merge Variables</span>
-                      </span>
-                      <ChevronRight size={12} className="text-zinc-400 dark:text-zinc-500" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Footer Info */}
-            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 text-[10px] text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
-              <span>AI Assistant active</span>
-              <span className="font-mono">v2.4</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextType = pendingChannelSwitch;
+                  setPendingChannelSwitch(null);
+                  setContentType(nextType);
+                  setBlocks(createDefaultBlocksForType(nextType, activeBrandKit?.name || '{{tenant_name}}'));
+                  setSelectedBlockId(null);
+                  setShowBlockSettings(false);
+                }}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+              >
+                Switch & Reset Blocks
+              </button>
             </div>
           </div>
-        ) : null}
-      </div>
+        </div>
+      )}
 
       {showUnsavedConfirm && (
         <UnsavedChangesModal
           isOpen={showUnsavedConfirm}
-          entityName="content"
-          isSaving={false}
+          entityName="template"
+          isSaving={isSaving}
           onSaveAndExit={async () => {
             await handleSave();
             setIsDirty(false);
@@ -2020,7 +2239,7 @@ Rule: ${typeInstructions[contentType]}`;
         isOpen={detailsModalMode !== null || detailsGuard.isGuardOpen}
         mode={detailsModalMode === 'create' && !detailsGuard.isGuardOpen ? 'create' : 'edit'}
         artifactType="Content"
-        icon={Mail}
+        icon={FileText}
         name={name}
         description={description}
         promptMessage={detailsGuard.isGuardOpen ? detailsGuard.guardPromptMessage : null}
@@ -2030,9 +2249,7 @@ Rule: ${typeInstructions[contentType]}`;
           setName(vals.name);
           setDescription(vals.description);
           setIsDirty(true);
-          if (wasGuard) {
-            detailsGuard.handleGuardConfirm(vals);
-          }
+          if (wasGuard) detailsGuard.handleGuardConfirm(vals);
         }}
         onCancel={() => {
           if (detailsGuard.isGuardOpen) {
@@ -2041,12 +2258,26 @@ Rule: ${typeInstructions[contentType]}`;
           }
           const wasCreate = detailsModalMode === 'create';
           setDetailsModalMode(null);
-          if (wasCreate) {
-            triggerExit(() => onCancel?.());
-          }
+          if (wasCreate && !draftMode) triggerExit(() => onCancel?.());
         }}
       />
     </div>
+  );
+
+  if (draftMode) {
+    return editorBody;
+  }
+
+  return (
+    <BuilderOverlayShell
+      isOpen={isVisible}
+      onBackdropClick={requestClose}
+      onEscape={showUnsavedConfirm ? undefined : requestClose}
+      onExitComplete={handleExitComplete}
+      loaderLabel="Loading Content Studio..."
+      loaderIcon={FileText}
+    >
+      {editorBody}
     </BuilderOverlayShell>
   );
 };

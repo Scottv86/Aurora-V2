@@ -71,10 +71,14 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
     e.preventDefault();
     if (!tenant?.id || !report) return;
 
-    const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+    const token = session?.access_token || (import.meta as any).env.VITE_DEV_TOKEN;
     setIsSubmitting(true);
 
     try {
+      if (String(report.id || '').startsWith('draft_')) {
+        throw new Error('Please save your report before embedding it on a workspace page.');
+      }
+
       // 1. If report is draft, publish it so it renders properly in workspace view
       if (report.status === 'Draft') {
         const pubRes = await fetch(`${API_BASE_URL}/api/reports/${report.id}`, {
@@ -88,10 +92,12 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
             status: 'Published'
           })
         });
-        if (pubRes.ok) {
-          const updated = await pubRes.json();
-          onReportUpdated?.(updated);
+        if (!pubRes.ok) {
+          const errBody = await pubRes.json().catch(() => ({}));
+          throw new Error(errBody.error || 'Could not publish report before embedding.');
         }
+        const updated = await pubRes.json();
+        onReportUpdated?.(updated);
       }
 
       const newWidget = {
@@ -282,7 +288,7 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-xl text-xs font-medium transition-colors cursor-pointer"
                   >
                     <SlidersHorizontal size={14} />
-                    <span>Customize in Studio</span>
+                    <span>Customize in Page Studio</span>
                   </button>
                 </div>
               </div>
@@ -384,7 +390,7 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
                             : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         )}
                       >
-                        Full (12 cols)
+                        Full width
                       </button>
                       <button
                         type="button"
@@ -396,7 +402,7 @@ export const EmbedReportInPageModal: React.FC<EmbedReportInPageModalProps> = ({
                             : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         )}
                       >
-                        Half (6 cols)
+                        Half width
                       </button>
                     </div>
                   </div>

@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { AuthRequest, authenticate } from '../middleware/authMiddleware';
 import { globalPrisma } from '../lib/prisma';
+import { validateAndMergeTenantMenuConfig } from '../services/menuValidationService';
 
 const router = Router();
 
@@ -23,17 +24,41 @@ router.patch('/:id/config', authenticate, async (req: AuthRequest, res: Response
     const membership = await globalPrisma.tenantMember.findUnique({
       where: { userId_tenantId: { userId: uid, tenantId: id } }
     });
-    const canUpdate = membership?.licenceType === 'Developer' || membership?.roleId === 'Admin' || membership?.roleId === 'admin';
+    const roleLower = String(membership?.roleId || '').toLowerCase();
+    const canUpdate =
+      membership?.licenceType === 'Developer' ||
+      ['admin', 'tenant_admin', 'owner', 'superadmin'].includes(roleLower);
     if (!canUpdate) {
       return res.status(403).json({ error: 'An Admin role or Developer license seat is required to update tenant configuration.' });
     }
   }
 
   try {
+    const existingTenant = await globalPrisma.tenant.findUnique({
+      where: { id },
+      select: { menuConfig: true }
+    });
+    let mergedMenu: Record<string, any>;
+    try {
+      mergedMenu = validateAndMergeTenantMenuConfig(navigation_manifest, existingTenant?.menuConfig);
+    } catch (validationErr: any) {
+      return res.status(400).json({ error: validationErr.message || 'Invalid navigation manifest' });
+    }
+
     await globalPrisma.tenant.update({
       where: { id },
-      data: { menuConfig: navigation_manifest }
+      data: { menuConfig: mergedMenu }
     });
+
+    await globalPrisma.auditLog.create({
+      data: {
+        tenantId: id,
+        actorId: uid,
+        action: 'MENU_CONFIG_UPDATED',
+        resourceId: `menu:${id}`,
+        newValue: { source: 'PATCH /api/tenants/:id/config' },
+      },
+    }).catch(() => {});
 
     res.json({ success: true, message: 'Navigation manifest updated' });
   } catch (error) {

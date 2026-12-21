@@ -145,7 +145,7 @@ export const QueryQuickChart: React.FC<QueryQuickChartProps> = ({ rows }) => {
         </div>
       ) : (
         <div className="flex-1 min-h-[140px]">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 100, height: 100 }}>
             {chartType === 'bar' ? (
               <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(161,161,170,0.2)" />

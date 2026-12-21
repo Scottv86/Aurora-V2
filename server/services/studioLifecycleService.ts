@@ -614,7 +614,7 @@ export class StudioLifecycleService {
         severity: 'blocker',
         title: `${testGates.blockingSuites.length} Test Studio deploy gate${testGates.blockingSuites.length === 1 ? '' : 's'} not passing`,
         detail: testGates.blockingSuites
-          .map((s: any) => `${s.suiteName} (${s.latestStatus})`)
+          .map((s: any) => `${s.suiteName || s.name || s.suiteId} (${s.latestStatus})`)
           .join(', '),
         source: 'Test Studio',
       });

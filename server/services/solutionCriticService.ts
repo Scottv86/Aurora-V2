@@ -207,20 +207,40 @@ export function runSolutionCriticAndRepair(
       }
     }
 
-    if (art.type === 'REPORT' && !Array.isArray(c.widgets)) {
-      const modRef = c.sourceModuleId || art.linkedModuleId || 'Record';
-      c.dataSource = c.dataSource || { type: 'local', tables: [modRef] };
-      c.widgets = [
-        {
-          id: `rw_${art.id}`,
-          type: c.chartType || 'bar',
-          title: art.name,
-          w: 6,
-          h: 4,
-          properties: { xAxisKey: c.groupBy || 'status', yAxisKey: 'id', aggregate: 'count', showLegend: true, showTooltip: true },
-        },
-      ];
-      issues.push({ severity: 'repaired', code: 'REPORT_CONTRACT_UPGRADE', message: `Normalized "${art.name}" to canonical ReportConfig widgets format.` });
+    if (art.type === 'REPORT') {
+      const targetCfg = c.config && typeof c.config === 'object' ? c.config : c;
+      if (!Array.isArray(targetCfg.widgets)) {
+        const modRef = c.sourceModuleId || art.linkedModuleId;
+        const primaryTable = modRef ? (String(modRef).startsWith('module:') ? modRef : `module:${modRef}`) : 'records';
+        targetCfg.dataSource = targetCfg.dataSource || { type: 'local', tables: [primaryTable] };
+        targetCfg.widgets = [
+          {
+            id: `rw_${art.id}`,
+            type: c.chartType || 'bar',
+            title: art.name,
+            w: 6,
+            h: 6,
+            properties: {
+              xAxisKey: c.groupBy || 'status',
+              yAxisKey: 'id',
+              aggregate: 'count',
+              numberFormat: 'number',
+              sortOrder: 'value_desc',
+              showGridlines: true,
+              showLegend: true,
+              showTooltip: true,
+            },
+          },
+        ];
+        issues.push({ severity: 'repaired', code: 'REPORT_CONTRACT_UPGRADE', message: `Normalized "${art.name}" to canonical ReportConfig widgets format.` });
+      }
+      if (!targetCfg.dataSource || !targetCfg.dataSource.type) {
+        const modRef = c.sourceModuleId || art.linkedModuleId;
+        targetCfg.dataSource = {
+          type: 'local',
+          tables: [modRef ? `module:${modRef}` : 'records'],
+        };
+      }
     }
 
     if (art.type === 'PAGE' && Array.isArray(c.widgets)) {
@@ -332,6 +352,129 @@ export function auditAndRepairSolutionDraft(artifacts: any[]): SolutionAuditRepo
           ...(c.settings || {}),
           publicAccess: { enabled: true, enableCaptcha: true, rateLimitPerHour: 60 },
         };
+        autoFixCount++;
+      }
+    }
+
+    // 1.55 CONTENT normalization & drift auto-repair (aligns legacy HTML-only or mismatched channel with Content Studio schema)
+    if (art.type === 'CONTENT' && art.content) {
+      const c = art.content;
+      const validChannels = new Set(['email', 'letter', 'page', 'message']);
+      if (!validChannels.has(String(c.type || ''))) {
+        c.type = c.type === 'certificate' ? 'letter' : 'email';
+        autoFixCount++;
+      }
+      if (!c.metadata || typeof c.metadata !== 'object') {
+        c.metadata = {};
+        autoFixCount++;
+      }
+      if (!Array.isArray(c.blocks) || c.blocks.length === 0) {
+        c.blocks = [
+          { id: `blk_${art.id}_1`, type: 'heading', data: { text: art.name || 'Document', level: 'h2' } },
+          { id: `blk_${art.id}_2`, type: 'text', data: { html: typeof c.content === 'string' && c.content.trim() ? c.content : '<p>Hello {{first_name}},</p>' } },
+        ];
+        autoFixCount++;
+        findings.push({
+          severity: 'WARNING',
+          code: 'CONTENT_BLOCKS_REPAIRED',
+          artifactId: art.id,
+          artifactName: art.name,
+          message: `Content template "${art.name}" had no structured blocks array — initialized canonical ContentBlock[] layout.`,
+          autoFixable: true,
+        });
+      }
+    }
+
+    // 1.5 SITE normalization & drift auto-repair (aligns legacy pages/navigation/standalone-form with Sites Studio schema)
+    if (art.type === 'SITE' && art.content) {
+      const s = art.content;
+      // Normalize category from access if missing
+      if (!s.category || !['internal', 'external', 'public'].includes(s.category)) {
+        s.category = s.access === 'Public' ? 'public' : 'external';
+        autoFixCount++;
+      }
+      if (!s.access || !['Public', 'Authenticated', 'Restricted', 'Admin Only'].includes(s.access)) {
+        s.access = s.category === 'public' ? 'Public' : 'Authenticated';
+        autoFixCount++;
+      }
+      // Normalize legacy theme -> branding.themeConfig
+      if (!s.branding || typeof s.branding !== 'object') {
+        s.branding = {
+          accentColor: s.theme?.accentColor || '#4f46e5',
+          headerTitle: art.name || s.name || 'Portal',
+          footerText: `© ${new Date().getFullYear()} ${art.name || 'Aurora'}`,
+          headerLayout: s.theme?.headerLayout || 'top_right',
+          themeConfig: {
+            accentColor: s.theme?.accentColor || '#4f46e5',
+            bgMode: s.theme?.bgMode || 'light_clean',
+            cardStyle: s.theme?.cardStyle || 'bordered',
+            borderRadius: s.theme?.borderRadius || 'xl',
+            fontFamily: s.theme?.fontFamily || 'sans',
+            headerLayout: s.theme?.headerLayout || 'top_right',
+          },
+        };
+        autoFixCount++;
+      }
+      // Normalize legacy pages -> pagesConfig and fix standalone-form -> custom_form + enabled: true
+      const rawPages = Array.isArray(s.pagesConfig) && s.pagesConfig.length > 0
+        ? s.pagesConfig
+        : Array.isArray(s.pages) && s.pages.length > 0
+        ? s.pages
+        : [{
+            id: 'page-home',
+            title: 'Home',
+            slug: '/',
+            isHome: true,
+            visibility: s.access === 'Public' ? 'public' : 'authenticated',
+            widgets: [
+              { id: 'w-hero', type: 'hero', enabled: true, title: art.name || 'Welcome', subtitle: art.description || '' },
+              ...(s.linkedFormId ? [{ id: 'w-form', type: 'custom_form', enabled: true, title: 'Submit a Request', formId: s.linkedFormId }] : []),
+            ],
+          }];
+
+      s.pagesConfig = rawPages.map((p: any, idx: number) => ({
+        ...p,
+        id: p.id || `page-${idx + 1}`,
+        title: p.title || (idx === 0 ? 'Home' : `Page ${idx + 1}`),
+        slug: p.slug || (idx === 0 ? '/' : `/page-${idx + 1}`),
+        isHome: idx === 0 ? true : Boolean(p.isHome),
+        visibility: p.visibility || (s.access === 'Public' ? 'public' : 'authenticated'),
+        widgets: Array.isArray(p.widgets)
+          ? p.widgets.map((w: any, wIdx: number) => {
+              const mappedType = w.type === 'standalone-form' ? 'custom_form' : (w.type || 'hero');
+              const extractedFormId = w.formId || w.properties?.formId || (mappedType === 'custom_form' ? s.linkedFormId : undefined);
+              const extractedModuleId = w.targetModuleId || w.properties?.moduleId || undefined;
+              return {
+                ...w,
+                id: w.id || `w-${idx + 1}-${wIdx + 1}`,
+                type: mappedType,
+                enabled: w.enabled !== false,
+                title: w.title || 'Section',
+                ...(extractedFormId ? { formId: extractedFormId } : {}),
+                ...(extractedModuleId ? { targetModuleId: extractedModuleId } : {}),
+              };
+            })
+          : [],
+      }));
+
+      // Normalize legacy navigation (pageId) -> navConfig (path)
+      if (!Array.isArray(s.navConfig) || s.navConfig.length === 0) {
+        if (Array.isArray(s.navigation) && s.navigation.length > 0) {
+          s.navConfig = s.navigation.map((n: any, nIdx: number) => {
+            const targetPage = s.pagesConfig.find((p: any) => p.id === n.pageId || p.slug === n.path);
+            return {
+              id: n.id || `nav-${nIdx + 1}`,
+              label: n.label || targetPage?.title || 'Home',
+              path: n.path || targetPage?.slug || '/',
+            };
+          });
+        } else {
+          s.navConfig = s.pagesConfig.map((p: any, nIdx: number) => ({
+            id: `nav-${nIdx + 1}`,
+            label: p.title,
+            path: p.slug,
+          }));
+        }
         autoFixCount++;
       }
     }
@@ -475,23 +618,46 @@ export function auditAndRepairSolutionDraft(artifacts: any[]): SolutionAuditRepo
     });
   }
 
-  // 5. Broken NAVIGATION links
+  // 5. Broken NAVIGATION links (validates both structured sections[].items[] and legacy flat items[])
   for (const nav of cloned.filter((a) => a.type === 'NAVIGATION')) {
-    const items = Array.isArray(nav.content?.items) ? nav.content.items : [];
-    const broken = items.filter(
-      (it: any) => it.targetId && it.targetId !== '__home__' && !artifactIdSet.has(it.targetId)
-    );
-    if (broken.length > 0) {
-      nav.content.items = items.filter(
-        (it: any) => !it.targetId || it.targetId === '__home__' || artifactIdSet.has(it.targetId)
-      );
+    let removedCount = 0;
+
+    const filterValidItems = (list: any[]): any[] => {
+      const kept: any[] = [];
+      for (const it of list) {
+        const isBrokenTarget =
+          it?.targetId && it.targetId !== '__home__' && !artifactIdSet.has(it.targetId);
+        if (isBrokenTarget) {
+          removedCount++;
+          continue;
+        }
+        if (Array.isArray(it?.children)) {
+          kept.push({ ...it, children: filterValidItems(it.children) });
+        } else {
+          kept.push(it);
+        }
+      }
+      return kept;
+    };
+
+    if (Array.isArray(nav.content?.items)) {
+      nav.content.items = filterValidItems(nav.content.items);
+    }
+    if (Array.isArray(nav.content?.sections)) {
+      nav.content.sections = nav.content.sections.map((sec: any) => ({
+        ...sec,
+        items: Array.isArray(sec.items) ? filterValidItems(sec.items) : [],
+      }));
+    }
+
+    if (removedCount > 0) {
       autoFixCount++;
       findings.push({
         severity: 'WARNING',
         code: 'BROKEN_MENU_LINKS',
         artifactId: nav.id,
         artifactName: nav.name,
-        message: `Removed ${broken.length} broken navigation item(s) from "${nav.name}".`,
+        message: `Removed ${removedCount} broken navigation item(s) from "${nav.name}".`,
         autoFixable: true,
       });
     }

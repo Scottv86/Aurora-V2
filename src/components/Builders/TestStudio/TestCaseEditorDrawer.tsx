@@ -47,21 +47,62 @@ import type {
 } from '../../../types/testing';
 
 const STEP_ACTIONS: Array<{ value: TestStepAction; label: string; group: string }> = [
-  { value: 'NAVIGATE', label: 'Navigate to URL / Route', group: 'Navigation' },
-  { value: 'CLICK', label: 'Click Element', group: 'Interaction' },
-  { value: 'FILL', label: 'Fill Input / Text', group: 'Interaction' },
-  { value: 'SELECT', label: 'Select Option', group: 'Interaction' },
+  { value: 'NAVIGATE', label: 'Open Page or URL', group: 'Navigation' },
+  { value: 'CLICK', label: 'Click Button or Link', group: 'Interaction' },
+  { value: 'FILL', label: 'Type into Field', group: 'Interaction' },
+  { value: 'SELECT', label: 'Choose Dropdown Option', group: 'Interaction' },
   { value: 'WAIT', label: 'Wait / Pause', group: 'Timing' },
-  { value: 'ASSERT_VISIBLE', label: 'Assert Element Visible', group: 'Assertions' },
-  { value: 'ASSERT_TEXT', label: 'Assert Text Contains', group: 'Assertions' },
-  { value: 'ASSERT_RECORD', label: 'Assert Aurora Record Field', group: 'Assertions' },
-  { value: 'API_REQUEST', label: 'API / Webhook Request', group: 'Backend' },
-  { value: 'MANUAL_CHECK', label: 'Manual UAT Check', group: 'Manual' },
+  { value: 'ASSERT_VISIBLE', label: 'Check Element is Visible', group: 'Checks' },
+  { value: 'ASSERT_TEXT', label: 'Check Page Shows Text', group: 'Checks' },
+  { value: 'ASSERT_RECORD', label: 'Check Aurora Record Field', group: 'Checks' },
+  { value: 'API_REQUEST', label: 'Send API / Webhook Request', group: 'Backend' },
+  { value: 'MANUAL_CHECK', label: 'Manual UAT Sign-Off Check', group: 'Manual' },
 ];
+
+const STEP_TEMPLATES: Array<{ label: string; steps: Omit<TestStep, 'id'>[] }> = [
+  {
+    label: 'Open & Verify Page',
+    steps: [
+      { action: 'NAVIGATE', instruction: 'Open target page', url: '/workspace' },
+      { action: 'ASSERT_VISIBLE', instruction: 'Confirm primary content loads', target: { label: 'Create' } },
+    ],
+  },
+  {
+    label: 'API Health Check',
+    steps: [
+      { action: 'API_REQUEST', instruction: 'Verify API endpoint responds OK', url: 'https://example.com/health', expected: '200' },
+    ],
+  },
+  {
+    label: 'Verify Aurora Record',
+    steps: [
+      { action: 'ASSERT_RECORD', instruction: 'Confirm record status updated', target: { auroraFieldKey: 'status' }, expected: 'Approved' },
+    ],
+  },
+  {
+    label: 'Manual UAT Check',
+    steps: [
+      { action: 'MANUAL_CHECK', instruction: 'Verify business workflow and notifications', expected: 'Stakeholder confirms expected outcome' },
+    ],
+  },
+];
+
+export interface ModuleFieldOption {
+  key: string;
+  label: string;
+}
+
+export interface ConnectorOption {
+  id: string;
+  name: string;
+  provider: string;
+}
 
 interface SortableStepRowProps {
   step: TestStep;
   index: number;
+  moduleFields?: ModuleFieldOption[];
+  connectors?: ConnectorOption[];
   onChange: (updated: TestStep) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -70,6 +111,8 @@ interface SortableStepRowProps {
 const SortableStepRow: React.FC<SortableStepRowProps> = ({
   step,
   index,
+  moduleFields = [],
+  connectors = [],
   onChange,
   onDuplicate,
   onDelete,
@@ -172,7 +215,27 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
 
       {/* Action-specific inputs */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pl-8">
-        {needsUrl && (
+        {step.action === 'API_REQUEST' && connectors.length > 0 && (
+          <div className="md:col-span-2">
+            <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
+              Nexus Connector (optional — reuse vaulted credentials)
+            </label>
+            <select
+              value={step.connectorId || ''}
+              onChange={(e) => onChange({ ...step, connectorId: e.target.value || undefined })}
+              className={cn(CONFIGURE_INPUT, 'py-1.5 text-xs')}
+            >
+              <option value="">Direct HTTP URL (no connector)</option>
+              {connectors.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.provider})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {needsUrl && !(step.action === 'API_REQUEST' && step.connectorId) && (
           <div className="md:col-span-2">
             <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
               Target Route or URL
@@ -228,7 +291,7 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
           >
             {showLocator ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             <Crosshair size={12} />
-            <span>Resilient Target Locator</span>
+            <span>Element Targeting (Advanced)</span>
             {(step.target?.auroraFieldKey || step.target?.dataTestId || step.target?.label) && (
               <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                 configured
@@ -239,19 +302,29 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
           {showLocator && (
             <div className="mt-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block text-[10px] text-zinc-500 mb-0.5">Aurora Field Key</label>
+                <label className="block text-[10px] text-zinc-500 mb-0.5">Aurora Field</label>
                 <input
                   type="text"
+                  list={moduleFields.length > 0 ? `aurora-fields-${step.id}` : undefined}
                   value={step.target?.auroraFieldKey || ''}
                   onChange={(e) =>
                     onChange({ ...step, target: { ...step.target, auroraFieldKey: e.target.value } })
                   }
-                  placeholder="invoice_total"
+                  placeholder={moduleFields.length > 0 ? 'Pick or type a field key...' : 'invoice_total'}
                   className={cn(CONFIGURE_INPUT, 'py-1 text-[11px] font-mono')}
                 />
+                {moduleFields.length > 0 && (
+                  <datalist id={`aurora-fields-${step.id}`}>
+                    {moduleFields.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
               </div>
               <div>
-                <label className="block text-[10px] text-zinc-500 mb-0.5">data-testid</label>
+                <label className="block text-[10px] text-zinc-500 mb-0.5">Test ID</label>
                 <input
                   type="text"
                   value={step.target?.dataTestId || ''}
@@ -263,7 +336,7 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-zinc-500 mb-0.5">Visible Label / ARIA Name</label>
+                <label className="block text-[10px] text-zinc-500 mb-0.5">Button or Field Label</label>
                 <input
                   type="text"
                   value={step.target?.label || ''}
@@ -275,7 +348,7 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-zinc-500 mb-0.5">ARIA Role</label>
+                <label className="block text-[10px] text-zinc-500 mb-0.5">Element Type</label>
                 <input
                   type="text"
                   value={step.target?.ariaRole || ''}
@@ -287,7 +360,7 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[10px] text-zinc-500 mb-0.5">CSS Selector Fallback</label>
+                <label className="block text-[10px] text-zinc-500 mb-0.5">CSS Selector (Fallback)</label>
                 <input
                   type="text"
                   value={step.target?.cssFallback || ''}
@@ -308,12 +381,16 @@ const SortableStepRow: React.FC<SortableStepRowProps> = ({
 
 interface TestCaseEditorDrawerProps {
   testCase: TestCase;
+  moduleFields?: ModuleFieldOption[];
+  connectors?: ConnectorOption[];
   onClose: () => void;
   onSave: (updates: Partial<TestCase>) => Promise<void>;
 }
 
 export const TestCaseEditorDrawer: React.FC<TestCaseEditorDrawerProps> = ({
   testCase,
+  moduleFields = [],
+  connectors = [],
   onClose,
   onSave,
 }) => {
@@ -492,21 +569,25 @@ export const TestCaseEditorDrawer: React.FC<TestCaseEditorDrawerProps> = ({
                 <p className="text-xs text-zinc-500">
                   Drag steps to reorder. Use <code className="font-mono text-indigo-600 dark:text-indigo-400">{'{{dataset.var}}'}</code> for parameterized inputs or <code className="font-mono text-indigo-600 dark:text-indigo-400">{'{{secret.key}}'}</code> for masked credentials.
                 </p>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => addStep('NAVIGATE')}
-                    className={cn(CONFIGURE_SECONDARY_BTN, 'text-[11px] py-1 px-2.5')}
-                  >
-                    + Navigate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addStep('ASSERT_VISIBLE')}
-                    className={cn(CONFIGURE_SECONDARY_BTN, 'text-[11px] py-1 px-2.5')}
-                  >
-                    + Assertion
-                  </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {STEP_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() =>
+                        setSteps((prev) => [
+                          ...prev,
+                          ...tpl.steps.map((s, idx) => ({
+                            ...s,
+                            id: `step_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+                          })),
+                        ])
+                      }
+                      className={cn(CONFIGURE_SECONDARY_BTN, 'text-[11px] py-1 px-2.5')}
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => addStep()}
@@ -523,7 +604,7 @@ export const TestCaseEditorDrawer: React.FC<TestCaseEditorDrawerProps> = ({
                   <Sparkles size={22} className="mx-auto text-indigo-500" />
                   <div className="text-xs font-semibold text-zinc-900 dark:text-white">No steps yet</div>
                   <p className="text-[11px] text-zinc-500">
-                    Add steps manually here, or capture them automatically with the Docked Process Recorder (Phase 3).
+                    Add steps manually using the templates above, or launch the Process Recorder to capture clicks automatically.
                   </p>
                   <button
                     type="button"
@@ -543,6 +624,8 @@ export const TestCaseEditorDrawer: React.FC<TestCaseEditorDrawerProps> = ({
                           key={step.id}
                           step={step}
                           index={index}
+                          moduleFields={moduleFields}
+                          connectors={connectors}
                           onChange={(updated) =>
                             setSteps((prev) => prev.map((s) => (s.id === step.id ? updated : s)))
                           }
