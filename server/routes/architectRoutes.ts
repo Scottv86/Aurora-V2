@@ -60,47 +60,9 @@ Example Output:
 }
 `;
 
-router.post('/command', async (req: any, res) => {
-  try {
-    const tenantId = (req as TenantRequest).tenantId || 'default-tenant';
-    const userId = (req as TenantRequest).user?.uid;
-    const { command, currentLayout } = req.body;
-
-    await checkAIFeatureOrThrow(tenantId, userId, 'ai:form_builder', req.db);
-
-    const prompt = `
-${SYSTEM_PROMPT}
-
-Current Layout: ${JSON.stringify(currentLayout)}
-User Request: ${command}
-
-Generate the updated layout based on the request. Preserve existing fields if they are still relevant, or create a brand new layout if requested.
-Ensure all fields follow the 12-column grid rules and do not overlap.
-`;
-
-    const client = await resolveTenantAIClient(tenantId);
-
-    const result = await executeAICompletion(client, {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }]
-    });
-    
-    const text = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    
-    // Clean JSON from potential markdown wrappers
-    const jsonString = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    
-    try {
-      const parsedData = JSON.parse(jsonString);
-      res.json(parsedData);
-    } catch (parseErr) {
-      console.error("Gemini JSON Parse Error:", text);
-      res.status(500).json({ error: "The Architect returned an invalid response. Please try again." });
-    }
-
-  } catch (error: any) {
-    console.error("Architect Error:", error);
-    res.status(error.status || 500).json({ error: error.message || "Failed to process architect command." });
-  }
+// Legacy /command endpoint retired in favor of unified Antigravity / Solution Studio AI engine.
+router.post('/command', (_req, res) => {
+  res.status(410).json({ error: 'This endpoint has been consolidated into /api/antigravity and Solution Studio.' });
 });
 
 const FORGE_PROMPT = `

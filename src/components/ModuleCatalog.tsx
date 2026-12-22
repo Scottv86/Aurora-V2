@@ -24,6 +24,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MODULES } from '../constants/modules';
 import { BLUEPRINTS } from '../constants/blueprints';
 import { DATA_API_URL } from '../config';
+import { TrashService } from '../services/trashService';
 import { DeleteModuleModal } from './DeleteModuleModal';
 import { ModuleType, Module } from '../types/platform';
 import {
@@ -231,7 +232,17 @@ export const ModuleCatalog = () => {
     setEnabling(mod.id);
     try {
       const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
-      const response = await fetch(`http://localhost:3001/api/data/modules/${mod.id}`, {
+      await TrashService.softDelete({
+        tenantId: tenant.id,
+        token,
+        itemType: 'MODULE',
+        itemId: mod.id,
+        title: mod.name,
+        subtitle: mod.description || `Module: ${mod.name}`,
+        payload: mod
+      });
+
+      const response = await fetch(`${DATA_API_URL}/modules/${encodeURIComponent(mod.id)}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -239,10 +250,13 @@ export const ModuleCatalog = () => {
         }
       });
 
-      if (!response.ok) throw new Error('Failed to delete module');
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to delete module');
+      }
       
       await refreshModules();
-      toast.success(`${mod.name} module deleted.`);
+      toast.success(`${mod.name} moved to Recycling Bin.`);
     } catch (error: any) {
       toast.error(error.message || `Failed to delete ${mod.name}`);
     } finally {
@@ -257,7 +271,7 @@ export const ModuleCatalog = () => {
       ...m,
       isTemplate: true,
       enabled: false, // Templates themselves aren't 'active' instances
-      isGlobal: m.id === 'people_org' // Core modules are global
+      isGlobal: m.id === 'people_org' || m.id === 'people-organisations' // Core modules are global
     }));
 
     // 2. Add all installed instances from the database
@@ -347,36 +361,34 @@ export const ModuleCatalog = () => {
   }), [filteredModules, navigate, handleEnable, enabling]);
 
   return (
-    <div className="flex flex-col w-full px-6 lg:px-12 py-10 space-y-8 relative">
-      <div className="relative z-10 space-y-8 flex flex-col flex-1">
-      <div className="relative z-10 space-y-6 flex flex-col flex-1 pb-10">
+    <div className="flex flex-col w-full px-6 lg:px-10 py-8 space-y-6 relative pb-12">
         <PageHeader 
-          title={activeTab === 'INSTALLED' ? 'Workspace Modules' : 'Solution Library'}
+          title={activeTab === 'INSTALLED' ? 'Modules' : 'Module Templates'}
           description={activeTab === 'INSTALLED' 
             ? `${modules.filter(m => m.enabled).length} ${modules.filter(m => m.enabled).length === 1 ? 'module' : 'modules'} active in your workspace.` 
-            : 'Explore pre-configured templates and industry blueprints to accelerate your workflow.'
+            : 'Choose a ready-to-use module template or blueprint to add to your workspace.'
           }
           actions={
             <button 
               onClick={() => openNewModuleModal()}
-              className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl font-bold text-[11px] uppercase tracking-widest hover:bg-indigo-600 transition-all shadow-lg shadow-black/5"
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium text-xs transition-colors shadow-xs cursor-pointer"
             >
               <Plus size={14} />
-              <span>Create Custom</span>
+              <span>New Module</span>
             </button>
           }
         />
 
-        {/* Dense Navigation & Toolbar */}
-        <div className="flex flex-col xl:flex-row items-center justify-between gap-4 p-2 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 rounded-[20px] shadow-sm sticky top-0 z-50">
-          <div className="flex items-center gap-1 p-1 bg-zinc-100/50 dark:bg-zinc-950/50 rounded-xl">
+        {/* Navigation & Search Toolbar */}
+        <div className="flex flex-col xl:flex-row items-center justify-between gap-3 p-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs sticky top-0 z-40">
+          <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 rounded-lg">
             <button
               onClick={() => setActiveTab('INSTALLED')}
               className={cn(
-                "px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+                "px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer",
                 activeTab === 'INSTALLED' 
-                  ? "bg-white dark:bg-zinc-800 text-indigo-600 shadow-sm" 
-                  : "text-zinc-500 hover:text-zinc-900"
+                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" 
+                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
               )}
             >
               Installed
@@ -384,10 +396,10 @@ export const ModuleCatalog = () => {
             <button
               onClick={() => { setActiveTab('LIBRARY'); setLibraryType('MODULES'); }}
               className={cn(
-                "px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+                "px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer",
                 activeTab === 'LIBRARY' && libraryType === 'MODULES'
-                  ? "bg-white dark:bg-zinc-800 text-amber-600 shadow-sm" 
-                  : "text-zinc-500 hover:text-zinc-900"
+                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" 
+                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
               )}
             >
               Templates
@@ -395,10 +407,10 @@ export const ModuleCatalog = () => {
             <button
               onClick={() => { setActiveTab('LIBRARY'); setLibraryType('BLUEPRINTS'); }}
               className={cn(
-                "px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+                "px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer",
                 activeTab === 'LIBRARY' && libraryType === 'BLUEPRINTS'
-                  ? "bg-white dark:bg-zinc-800 text-indigo-600 shadow-sm" 
-                  : "text-zinc-500 hover:text-zinc-900"
+                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs" 
+                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
               )}
             >
               Blueprints
@@ -656,7 +668,6 @@ export const ModuleCatalog = () => {
             )}
           </AnimatePresence>
         </main>
-      </div>
 
       {moduleToDelete && tenant?.id && createPortal(
         <DeleteModuleModal 
@@ -698,7 +709,6 @@ export const ModuleCatalog = () => {
         />,
         document.body
       )}
-      </div>
     </div>
   );
 };

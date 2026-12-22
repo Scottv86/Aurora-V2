@@ -67,6 +67,7 @@ import { MODULES } from '../../constants/modules';
 import { DATA_API_URL, API_BASE_URL } from '../../config';
 import { FieldInput } from '../../components/FieldInput';
 import { generateAISummary, evaluateCalculations } from '../../services/aiService';
+import { fetchGlobalListRowsByName } from '../../lib/globalListLookup';
 import { cn, isFieldVisible, flattenFields, calculateHeight, getFieldValue, checkCondition, evaluateExpression, evaluateFormula, slugify } from '../../lib/utils';
 import { supabase } from '../../lib/supabase';
 import { validateRecordRules, ValidationError, fetchExternalValidationRulesets, mergeValidationRulesForModule, evaluateVisualCondition, resolveDotPathValue } from '../../lib/validationEngine';
@@ -1799,9 +1800,10 @@ export const RecordDetailView = ({
               const val = (rawVal !== undefined && rawVal !== null && rawVal !== '') ? rawVal : (m.fallbackValue !== undefined && m.fallbackValue !== '' ? m.fallbackValue : undefined);
               if (val !== undefined) {
                 const targetField = currentFlatFields.find(f => f.id === m.targetFieldId);
+                let finalVal: any = val;
                 if (targetField && targetField.type === 'repeatableGroup' && Array.isArray(val)) {
                   const childFields = targetField.fields || [];
-                  const mappedArray = val.map((item: any) => {
+                  finalVal = val.map((item: any) => {
                     const mappedItem: Record<string, any> = {};
                     childFields.forEach((cf: any) => {
                       const sourceVal = item[cf.name] !== undefined ? item[cf.name]
@@ -1813,9 +1815,18 @@ export const RecordDetailView = ({
                     });
                     return mappedItem;
                   });
-                  updatedData[m.targetFieldId] = mappedArray;
-                } else {
-                  updatedData[m.targetFieldId] = val;
+                }
+                updatedData[m.targetFieldId] = finalVal;
+                if (targetField?.name) {
+                  updatedData[targetField.name] = finalVal;
+                }
+                const targetGroupId = fieldToGroupMap[m.targetFieldId];
+                if (targetGroupId) {
+                  updatedData[targetGroupId] = {
+                    ...(updatedData[targetGroupId] || {}),
+                    [m.targetFieldId]: finalVal,
+                    ...(targetField?.name ? { [targetField.name]: finalVal } : {})
+                  };
                 }
                 changed = true;
               }
@@ -2204,37 +2215,12 @@ export const RecordDetailView = ({
 
       for (const name of names) {
         try {
-          const { data: lists } = await supabase
-            .from('global_lists')
-            .select('id, columns')
-            .ilike('name', name);
-          
-          if (lists && lists.length > 0) {
-            const { data: items } = await supabase
-              .from('global_list_items')
-              .select('data')
-              .eq('list_id', lists[0].id)
-              .eq('is_active', true);
-            
-            if (items) {
-              const columns = lists[0].columns || [];
-              const idToName: Record<string, string> = {};
-              columns.forEach((c: any) => { idToName[c.id] = c.name; });
-
-              const transformed = items.map(i => {
-                const row: Record<string, any> = {};
-                const itemData = i.data || {};
-                Object.entries(itemData).forEach(([id, val]) => {
-                  const colName = idToName[id] || id;
-                  row[colName] = val;
-                });
-                return row;
-              });
-
-              newLookupData[name] = transformed;
-              changed = true;
-            }
-          }
+          const transformed = await fetchGlobalListRowsByName(name, {
+            token: session?.access_token,
+            tenantId: tenant?.id,
+          });
+          newLookupData[name] = transformed;
+          changed = true;
         } catch (err) {
           console.error(`Failed to fetch global list ${name}:`, err);
         }
@@ -2243,12 +2229,16 @@ export const RecordDetailView = ({
       if (changed) {
         setLookupData(newLookupData);
         // Re-evaluate calculations with new data
-        setEditData(prev => evaluateCalculations(prev, allFields, newLookupData));
+        setEditData(prev => {
+          const evaluated = evaluateCalculations(prev, allFields, newLookupData);
+          editDataRef.current = evaluated;
+          return evaluated;
+        });
       }
     };
 
     fetchLists();
-  }, [requiredGlobalLists, tenant?.id]);
+  }, [requiredGlobalLists, tenant?.id, session?.access_token]);
   const evaluateDataPopulationRules = async (changedFieldId: string, currentData: any) => {
     const rules = moduleData?.config?.dataPopulationRules || (moduleData as any)?.dataPopulationRules || [];
     
@@ -2321,7 +2311,8 @@ export const RecordDetailView = ({
       });
 
       try {
-        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+        const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token');
+        if (!token || token === 'undefined') continue;
         const res = await fetch(`${API_BASE_URL}/api/nexus-proxy/execute`, {
           method: 'POST',
           headers: {
@@ -2352,9 +2343,10 @@ export const RecordDetailView = ({
               const val = (rawVal !== undefined && rawVal !== null && rawVal !== '') ? rawVal : (m.fallbackValue !== undefined && m.fallbackValue !== '' ? m.fallbackValue : undefined);
               if (val !== undefined) {
                 const targetField = allFields.find(f => f.id === m.targetFieldId);
+                let finalVal: any = val;
                 if (targetField && targetField.type === 'repeatableGroup' && Array.isArray(val)) {
                   const childFields = targetField.fields || [];
-                  const mappedArray = val.map((item: any) => {
+                  finalVal = val.map((item: any) => {
                     const mappedItem: Record<string, any> = {};
                     childFields.forEach((cf: any) => {
                       const sourceVal = item[cf.name] !== undefined ? item[cf.name]
@@ -2366,9 +2358,18 @@ export const RecordDetailView = ({
                     });
                     return mappedItem;
                   });
-                  updatedData[m.targetFieldId] = mappedArray;
-                } else {
-                  updatedData[m.targetFieldId] = val;
+                }
+                updatedData[m.targetFieldId] = finalVal;
+                if (targetField?.name) {
+                  updatedData[targetField.name] = finalVal;
+                }
+                const targetGroupId = fieldToGroupMap[m.targetFieldId];
+                if (targetGroupId) {
+                  updatedData[targetGroupId] = {
+                    ...(updatedData[targetGroupId] || {}),
+                    [m.targetFieldId]: finalVal,
+                    ...(targetField?.name ? { [targetField.name]: finalVal } : {})
+                  };
                 }
                 changed = true;
               }
@@ -2418,33 +2419,33 @@ export const RecordDetailView = ({
       // ONLY clear and populate if the lookup value itself has changed.
       // This prevents wiping mapped fields on simple auto-saves (blur events)
       // while ensuring old values are cleared when a new record is selected.
-      const currentVal = getFieldValue(editData, fieldId, field?.name);
+      const currentVal = getFieldValue(editDataRef.current || editData, fieldId, field?.name);
       if (val !== currentVal) {
         // First, null out all target fields to clear any previously mapped values
-        field.lookupOutputMappings.forEach(mapping => {
+        // Update BOTH root-level keys and nested group keys so getFieldValue (which checks root first) never returns stale values
+        field.lookupOutputMappings.forEach((mapping: any) => {
           if (mapping.targetFieldId) {
             const targetFieldId = mapping.targetFieldId;
             const targetField = allFields.find(f => f.id === targetFieldId);
             const targetGroupId = fieldToGroupMap[targetFieldId];
 
+            updatedData[targetFieldId] = null;
+            if (targetField?.name) {
+              updatedData[targetField.name] = null;
+            }
             if (targetGroupId) {
               updatedData[targetGroupId] = {
                 ...(updatedData[targetGroupId] || {}),
                 [targetFieldId]: null,
                 ...(targetField?.name ? { [targetField.name]: null } : {})
               };
-            } else {
-              updatedData[targetFieldId] = null;
-              if (targetField?.name) {
-                updatedData[targetField.name] = null;
-              }
             }
           }
         });
 
         // Then, map the new values from metadata if available
         if (metadata && typeof metadata === 'object') {
-          field.lookupOutputMappings.forEach(mapping => {
+          field.lookupOutputMappings.forEach((mapping: any) => {
             if (mapping.sourceFieldId && mapping.targetFieldId) {
               const targetFieldId = mapping.targetFieldId;
               const targetField = allFields.find(f => f.id === targetFieldId);
@@ -2458,17 +2459,16 @@ export const RecordDetailView = ({
                   : undefined);
 
               if (sourceValue !== undefined) {
+                updatedData[targetFieldId] = sourceValue;
+                if (targetField?.name) {
+                  updatedData[targetField.name] = sourceValue;
+                }
                 if (targetGroupId) {
                   updatedData[targetGroupId] = {
                     ...(updatedData[targetGroupId] || {}),
                     [targetFieldId]: sourceValue,
                     ...(targetField?.name ? { [targetField.name]: sourceValue } : {})
                   };
-                } else {
-                  updatedData[targetFieldId] = sourceValue;
-                  if (targetField?.name) {
-                    updatedData[targetField.name] = sourceValue;
-                  }
                 }
               }
             }
@@ -4527,37 +4527,50 @@ export const RecordDetailView = ({
   const renderAccordionView = () => {
     const accordionTabs = visibleTabs.filter((t: any) => !visibleTabs.some((sub: any) => sub.parentId === t.id));
     return (
-      <div className="flex-1 min-h-0 w-full h-full overflow-y-auto custom-scrollbar space-y-6 pr-1">
+      <div className="flex-1 min-h-0 w-full h-full overflow-y-auto custom-scrollbar space-y-3 pr-1">
         {accordionTabs.map((tab: any) => {
           const isCollapsed = collapsedGroups[tab.id] ?? false;
           const parentTab = tab.parentId ? visibleTabs.find((t: any) => t.id === tab.parentId) : null;
           const displayLabel = parentTab ? `${parentTab.label} › ${tab.label}` : tab.label;
           return (
-            <div key={tab.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm overflow-hidden transition-all shrink-0">
-              <div 
+            <div
+              key={tab.id}
+              className={cn(
+                "bg-white dark:bg-zinc-900/50 border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl overflow-hidden transition-all shrink-0",
+                isCollapsed ? "shadow-xs" : "shadow-sm"
+              )}
+            >
+              <div
                 onClick={() => setCollapsedGroups(prev => ({ ...prev, [tab.id]: !isCollapsed }))}
-                className="p-5 md:p-6 bg-zinc-50/50 dark:bg-zinc-900/30 border-b border-zinc-100/60 dark:border-zinc-800/60 flex items-center justify-between cursor-pointer select-none"
+                className={cn(
+                  "px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none hover:bg-zinc-100/50 dark:hover:bg-zinc-800/40 transition-colors",
+                  isCollapsed ? "rounded-xl" : "rounded-t-xl"
+                )}
               >
-                <div className="flex items-center gap-3">
-                  {interfaceSettings.detail?.showTabIcons ? (
-                    <DynamicIcon name={tab.iconName || 'Layout'} size={14} className="text-indigo-500 shrink-0" />
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                <div className="flex items-center gap-2 min-w-0">
+                  {interfaceSettings.detail?.showTabIcons && (
+                    <DynamicIcon name={tab.iconName || 'Layout'} size={14} className="text-zinc-400 shrink-0" />
                   )}
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">{displayLabel}</h3>
+                  <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate">{displayLabel}</h3>
                 </div>
-                <LucideIcons.ChevronDown size={16} className={cn("text-zinc-400 transition-transform duration-200", isCollapsed && "rotate-180")} />
+                <div className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors shrink-0">
+                  <LucideIcons.ChevronDown
+                    size={14}
+                    className={cn("transition-transform duration-200 ease-out", isCollapsed ? "-rotate-90" : "rotate-0")}
+                  />
+                </div>
               </div>
               <AnimatePresence initial={false}>
                 {!isCollapsed && (
-                  <motion.div 
+                  <motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
+                    transition={{ duration: 0.25, ease: [0.04, 0.62, 0.23, 0.98] }}
                     className="overflow-hidden"
                   >
-                    <div className="p-4 sm:p-5">
+                    <div className="h-px bg-zinc-200/60 dark:bg-zinc-800/60" />
+                    <div className="p-3.5">
                       {renderFieldsGrid(tab.id)}
                     </div>
                   </motion.div>

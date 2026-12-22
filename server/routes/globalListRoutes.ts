@@ -144,6 +144,66 @@ router.get('/', async (req: TenantRequest, res: Response) => {
   }
 });
 
+// GET /api/global-lists/lookup?name=... — Tenant-scoped lookup by list name for VLOOKUP/formulas
+router.get('/lookup', async (req: TenantRequest, res: Response) => {
+  try {
+    await ensurePhase2ColumnsOnce();
+    const tenantId = req.tenantId;
+    const rawName = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+    if (!tenantId) return res.status(400).json({ error: 'Tenant context is required' });
+    if (!rawName) return res.status(400).json({ error: 'name query parameter is required' });
+
+    const list = await globalPrisma.globalList.findFirst({
+      where: {
+        tenantId,
+        name: { equals: rawName, mode: 'insensitive' },
+      },
+    });
+    if (!list) return res.status(404).json({ error: 'List not found', rows: [] });
+
+    const now = new Date();
+    const items = await globalPrisma.globalListItem.findMany({
+      where: {
+        listId: list.id,
+        tenantId,
+        isActive: true,
+        validFrom: { lte: now },
+        OR: [{ validTo: null }, { validTo: { gt: now } }],
+      },
+      orderBy: [{ sortOrder: 'asc' }, { validFrom: 'asc' }],
+    });
+
+    const columns = Array.isArray(list.columns) ? (list.columns as any[]) : [];
+    const idToName: Record<string, string> = {};
+    columns.forEach((c: any) => {
+      if (c?.id && c?.name) idToName[c.id] = c.name;
+    });
+
+    const normalizedItems = items.map((i) => normalizeItemResponse(i, now));
+    const rows = normalizedItems.map((item) => {
+      const row: Record<string, any> = {};
+      const itemData = item.data || {};
+      Object.entries(itemData).forEach(([id, val]) => {
+        row[id] = val;
+        const colName = idToName[id];
+        if (colName) {
+          row[colName] = val;
+        }
+      });
+      return row;
+    });
+
+    res.json({
+      list: normalizeListResponse(list, normalizedItems.length),
+      items: normalizedItems,
+      rows,
+    });
+  } catch (err: any) {
+    console.error('[GlobalListRoutes] GET /lookup error:', err);
+    res.status(500).json({ error: 'Failed to lookup global list' });
+  }
+});
+
 // GET /api/global-lists/:id — Fetch list details + items (live, scheduled, historical, or point-in-time)
 router.get('/:id', async (req: TenantRequest, res: Response) => {
   try {

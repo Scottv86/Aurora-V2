@@ -1,7 +1,14 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+﻿import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import ReactGridLayout from 'react-grid-layout';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
+import { DependencyDrawer, DependencyItem } from './Builders/Common/DependencyDrawer';
+import { ModuleSchemaGridView } from './Builder/ModuleSchemaGridView';
+import { ModuleConnectedHub } from './Builder/ModuleConnectedHub';
+import { CsvSchemaImporterModal } from './Builder/CsvSchemaImporterModal';
+import { VisualErdCanvas } from './Builder/VisualErdCanvas';
+import { RolesLibraryPage } from '../pages/Settings/RolesLibraryPage';
+import { FileSpreadsheet, Download } from 'lucide-react';
 import {
   StudioArtifactDetailsModal,
   StudioArtifactDetailsValues,
@@ -2201,7 +2208,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   
   const [moduleSettings, setModuleSettings] = useState({
     name: 'New Custom Module',
-    description: 'Created via Drag-and-Drop Builder',
+    description: '',
     category: 'Custom',
     iconName: 'Box',
     type: 'REGISTRY' as ModuleType,
@@ -2229,12 +2236,37 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     schedulingBufferMinutes: 30,
   });
   const [isFieldSelectorOpen, setIsFieldSelectorOpen] = useState(false);
-  const [specialistModal, setSpecialistModal] = useState<'forms' | 'workflow' | 'validations' | 'automation' | null>(null);
+  const [specialistModal, setSpecialistModal] = useState<'forms' | 'workflow' | 'validations' | 'automation' | 'security' | null>(null);
+  const [selectedAutomationId, setSelectedAutomationId] = useState<string | null>(null);
+  const [isCsvImporterOpen, setIsCsvImporterOpen] = useState(false);
+  const [isErdMapOpen, setIsErdMapOpen] = useState(false);
   const [localAutomations, setLocalAutomations] = useState<any[]>([]);
   const [allTenantAutomations, setAllTenantAutomations] = useState<any[]>([]);
   const [deletedAutomationIds, setDeletedAutomationIds] = useState<string[]>([]);
   
   const [layout, setLayout] = useState<Layout>([]);
+
+  const [isDependencyDrawerOpen, setIsDependencyDrawerOpen] = useState(false);
+  const [moduleDependencies, setModuleDependencies] = useState<DependencyItem[]>([]);
+
+  const loadModuleDependencies = useCallback(async () => {
+    if (!tenant?.id || !id || id === 'new') return;
+    try {
+      const token = (import.meta as any).env?.VITE_DEV_TOKEN || session?.access_token;
+      const res = await fetch(`${DATA_API_URL}/modules/${encodeURIComponent(id)}/dependencies`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'x-tenant-id': tenant.id,
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setModuleDependencies(Array.isArray(data.dependencies) ? data.dependencies : []);
+      }
+    } catch (err) {
+      console.warn('[ModuleEditor] Failed to load module dependencies:', err);
+    }
+  }, [tenant?.id, id, session?.access_token]);
 
   // Hydrate draft module when opened in-context from Solution Studio
   useEffect(() => {
@@ -2242,10 +2274,25 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setModuleSettings(prev => ({
       ...prev,
       name: initialDraftModule.name || prev.name,
-      description: initialDraftModule.description || prev.description,
+      description: initialDraftModule.description ?? prev.description,
       category: initialDraftModule.category || prev.category,
       iconName: initialDraftModule.iconName || prev.iconName,
       type: initialDraftModule.type || prev.type,
+      status: initialDraftModule.status || prev.status,
+      titleFieldId: initialDraftModule.titleFieldId ?? prev.titleFieldId,
+      subtitleFieldIds: Array.isArray(initialDraftModule.subtitleFieldIds) ? initialDraftModule.subtitleFieldIds : prev.subtitleFieldIds,
+      recordKeyPrefix: initialDraftModule.recordKeyPrefix ?? prev.recordKeyPrefix,
+      recordKeySuffix: initialDraftModule.recordKeySuffix ?? prev.recordKeySuffix,
+      nextKeyNumber: initialDraftModule.nextKeyNumber ?? prev.nextKeyNumber,
+      schedulingRole: initialDraftModule.schedulingRole ?? prev.schedulingRole,
+      schedulingArchetype: initialDraftModule.schedulingArchetype ?? prev.schedulingArchetype,
+      schedulingResourceType: initialDraftModule.schedulingResourceType ?? prev.schedulingResourceType,
+      schedulingStartDateFieldId: initialDraftModule.schedulingStartDateFieldId ?? prev.schedulingStartDateFieldId,
+      schedulingEndDateFieldId: initialDraftModule.schedulingEndDateFieldId ?? prev.schedulingEndDateFieldId,
+      schedulingResourceRefFieldId: initialDraftModule.schedulingResourceRefFieldId ?? prev.schedulingResourceRefFieldId,
+      schedulingCustomerRefFieldId: initialDraftModule.schedulingCustomerRefFieldId ?? prev.schedulingCustomerRefFieldId,
+      schedulingStatusFieldId: initialDraftModule.schedulingStatusFieldId ?? prev.schedulingStatusFieldId,
+      schedulingPriceFieldId: initialDraftModule.schedulingPriceFieldId ?? prev.schedulingPriceFieldId,
     }));
     const rawLayout = Array.isArray(initialDraftModule.layout)
       ? initialDraftModule.layout
@@ -2263,13 +2310,36 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             ? 'select'
             : 'text',
           required: Boolean(f.required),
-          x: (idx % 2) * 6,
-          y: Math.floor(idx / 2) * 2,
-          w: 6,
-          h: 2,
+          startCol: (idx % 2) * 6 + 1,
+          rowIndex: Math.floor(idx / 2),
+          colSpan: 6,
+          rowSpan: 1,
+          tabId: 'default-tab',
         }))
       : [];
     if (rawLayout.length > 0) setLayout(rawLayout);
+    if (Array.isArray(initialDraftModule.tabs) && initialDraftModule.tabs.length > 0) {
+      setTabs(initialDraftModule.tabs);
+      setCurrentTabId(initialDraftModule.tabs[0].id);
+    }
+    if (Array.isArray(initialDraftModule.forms)) setForms(initialDraftModule.forms);
+    if (Array.isArray(initialDraftModule.workflows) && initialDraftModule.workflows[0]) {
+      setWorkflow(initialDraftModule.workflows[0]);
+    } else if (initialDraftModule.workflow) {
+      setWorkflow(initialDraftModule.workflow);
+    }
+    if (Array.isArray(initialDraftModule.validationRules)) setValidationRules(initialDraftModule.validationRules);
+    if (initialDraftModule.interfaceSettings && typeof initialDraftModule.interfaceSettings === 'object') {
+      setInterfaceSettings(prev => ({ ...prev, ...initialDraftModule.interfaceSettings }));
+    }
+    if (initialDraftModule.connectorMappings && typeof initialDraftModule.connectorMappings === 'object') {
+      setConnectorMappings(initialDraftModule.connectorMappings);
+    }
+    if (Array.isArray(initialDraftModule.dataPopulationRules)) setDataPopulationRules(initialDraftModule.dataPopulationRules);
+    if (initialDraftModule.fieldSecurity && typeof initialDraftModule.fieldSecurity === 'object') {
+      setFieldSecurity(initialDraftModule.fieldSecurity);
+    }
+    if (Array.isArray(initialDraftModule.localAutomations)) setLocalAutomations(initialDraftModule.localAutomations);
     setIsLoading(false);
   }, [draftMode, initialDraftModule?.id]);
   const allFields = React.useMemo(() => flattenFields(layout), [layout]);
@@ -2618,7 +2688,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
   const [architectMessages, setArchitectMessages] = useState<{ role: 'user' | 'assistant', content: string }[]>([
-    { role: 'assistant', content: 'Hello! I am the Shadow Architect. How can I help you optimize your module today?' }
+    { role: 'assistant', content: 'Hello! I am Aurora AI. How can I help you design or refine your module today?' }
   ]);
   const [architectInput, setArchitectInput] = useState('');
   const [isArchitectThinking, setIsArchitectThinking] = useState(false);
@@ -2905,7 +2975,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       }
     } catch (err) {
       console.error("Failed to forge connector:", err);
-      toast.error("Shadow Architect failed to forge connector");
+      toast.error("Could not generate connector configuration");
     }
   };
 
@@ -2927,7 +2997,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
         body: JSON.stringify({ secrets })
       });
       if (res.ok) {
-        toast.success("Configuration vaulted successfully");
+        toast.success("Connector saved successfully");
       }
     } catch (err) {
       console.error("Config save failed:", err);
@@ -3407,7 +3477,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           setForms(normalizedForms);
         }
 
-        // Module payload is hydrated — unblock the studio UI immediately
+        // Module payload is hydrated â€” unblock the studio UI immediately
         setIsLoading(false);
 
         // Load automations in the background so slow/failing automation fetches never block Module Studio
@@ -3694,6 +3764,10 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
         workflows: workflow ? [workflow] : [],
         validationRules,
         interfaceSettings,
+        connectorMappings,
+        dataPopulationRules,
+        fieldSecurity,
+        localAutomations,
       };
       onSaveDraft?.(draftPayload);
       setIsDirty(false);
@@ -3790,7 +3864,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
       const diffs = prevVersion
         ? versionControlService.computeDiff(prevVersion.snapshot.layout || [], currentState.layout || [], {
-            moduleName: moduleSettings.name
+            moduleName: moduleSettings.name,
+            tabs: currentState.tabs
           })
         : [];
       const sectionChanges = prevVersion
@@ -3847,7 +3922,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       setIsDirty(false);
       markSaved();
       const toastId = `save-ver-${newSnapshot.id}`;
-      toast.success(`Saved ${newSnapshot.versionTag} (draft) — writing AI commit...`, { id: toastId });
+      toast.success(`Saved draft ${newSnapshot.versionTag} â€” click Deploy when ready to publish live.`, { id: toastId });
 
       // Automatically write AI commit title & release notes in background
       versionControlService
@@ -3868,7 +3943,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             aiGenerated: aiResult.aiGenerated,
             isGeneratingAI: false
           });
-          toast.success(`Saved ${newSnapshot.versionTag} — "${aiResult.title}"`, { id: toastId });
+          toast.success(`Saved ${newSnapshot.versionTag} â€” "${aiResult.title}"`, { id: toastId });
         })
         .catch(() => {
           versionControlService.updateSnapshot(newSnapshot.id, { isGeneratingAI: false });
@@ -3911,6 +3986,16 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     if (!tenant?.id || !id || id === 'new') return;
     const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
 
+    // Enforce unified Studio Lifecycle deploy gates (including Test Studio gates) before promoting live
+    await studioLifecycleApi.deploy('module', id, {
+      artifactName: moduleSettings.name || targetVersion.moduleName || 'Module',
+      payload: targetVersion.snapshot,
+      versionTag: targetVersion.versionTag,
+      releaseNotes: options.releaseNotes || targetVersion.description || undefined,
+      mode: options.isRollback ? 'ROLLBACK' : 'IMMEDIATE',
+      bypassTestGates: options.isRollback,
+    });
+
     const result = await versionControlService.promoteVersionToBackend({
       moduleId: id,
       snapshot: targetVersion.snapshot,
@@ -3923,32 +4008,24 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       throw new Error(result.error || 'Failed to promote version to production');
     }
 
-    // Record deployment in unified Studio Lifecycle pipeline (non-blocking)
-    studioLifecycleApi
-      .deploy('module', id, {
-        artifactName: moduleSettings.name || targetVersion.moduleName || 'Module',
-        payload: targetVersion.snapshot,
-        versionTag: targetVersion.versionTag,
-        releaseNotes: options.releaseNotes || targetVersion.description || undefined,
-        mode: options.isRollback ? 'ROLLBACK' : 'IMMEDIATE',
-        bypassTestGates: options.isRollback,
-      })
-      .catch(() => {});
-
-    // Sync automations on promotion to production
+    // Sync automations on promotion to production (report any failures clearly)
+    let failedAutomationSyncs = 0;
     for (const delId of deletedAutomationIds) {
       try {
-        await fetch(`${API_BASE_URL}/api/automations/${delId}`, {
+        const res = await fetch(`${API_BASE_URL}/api/automations/${delId}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}`, 'x-tenant-id': tenant.id || '' }
         });
-      } catch (_) {}
+        if (!res.ok) failedAutomationSyncs++;
+      } catch {
+        failedAutomationSyncs++;
+      }
     }
     for (const aut of localAutomations) {
       const isNewAut = String(aut.id).startsWith('temp-');
       const autUrl = isNewAut ? `${API_BASE_URL}/api/automations` : `${API_BASE_URL}/api/automations/${aut.id}`;
       try {
-        await fetch(autUrl, {
+        const res = await fetch(autUrl, {
           method: isNewAut ? 'POST' : 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -3957,7 +4034,13 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           },
           body: JSON.stringify({ ...aut, id: isNewAut ? undefined : aut.id, moduleId: id })
         });
-      } catch (_) {}
+        if (!res.ok) failedAutomationSyncs++;
+      } catch {
+        failedAutomationSyncs++;
+      }
+    }
+    if (failedAutomationSyncs > 0) {
+      toast.warning(`Module published, but ${failedAutomationSyncs} automation update(s) could not be synced.`);
     }
     setDeletedAutomationIds([]);
 
@@ -4062,12 +4145,16 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [handleSave, undo, redo]);
   
-  type StudioTab = 'details' | 'builder' | 'forms' | 'workflow' | 'validations' | 'connectors' | 'automation' | 'preview';
-  const VALID_STUDIO_TABS: StudioTab[] = ['details', 'builder', 'forms', 'workflow', 'validations', 'connectors', 'automation', 'preview'];
+  type StudioTab = 'details' | 'builder' | 'schema' | 'connected' | 'forms' | 'workflow' | 'validations' | 'connectors' | 'automation' | 'preview';
+  const VALID_STUDIO_TABS: StudioTab[] = ['details', 'builder', 'schema', 'connected', 'forms', 'workflow', 'validations', 'connectors', 'automation', 'preview'];
 
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
-    const urlTab = new URLSearchParams(location.search).get('tab');
+    const params = new URLSearchParams(location.search);
+    const urlTab = params.get('tab');
+    const sub = params.get('section');
     if (urlTab === 'security') return 'details';
+    if (sub === 'schema') return 'schema';
+    if (sub === 'dependencies') return 'connected';
     if (urlTab && (VALID_STUDIO_TABS as string[]).includes(urlTab)) {
       return urlTab as StudioTab;
     }
@@ -4972,7 +5059,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     toast.success(`Moved "${targetField.label}" to root canvas`);
   }, [layout, currentTabId, tabs, findNextAvailableSlot]);
 
-  // Cross-container drag-and-drop state & handlers (Root ↔ Group, Group A ↔ Group B, Any → Tab)
+  // Cross-container drag-and-drop state & handlers (Root â†” Group, Group A â†” Group B, Any â†’ Tab)
   const [rglDropTargetId, setRglDropTargetId] = useState<string | null>(null);
   const [rglDropTabId, setRglDropTabId] = useState<string | null>(null);
   const [rglDragCount, setRglDragCount] = useState<number>(1);
@@ -5778,6 +5865,19 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   };
 
   const updateField = (fieldId: string, updates: Partial<Field>) => {
+    if (coreExtensionOnly && lockedFieldIds.includes(fieldId)) {
+      const lockedProps = ['label', 'name', 'type', 'required', 'hidden', 'readOnly', 'options'];
+      if (Object.keys(updates).some((k) => lockedProps.includes(k))) {
+        toast.warning('Core platform baseline fields cannot be altered in Solution Studio. Add a new extension field instead.');
+        return;
+      }
+    }
+    if (updates.type && id && id !== 'new') {
+      const currentField = findFieldRecursive(layout, fieldId);
+      if (currentField && currentField.type !== updates.type) {
+        toast.warning(`Changed "${currentField.label || fieldId}" from ${currentField.type} to ${updates.type}. Verify compatibility with existing records before publishing.`);
+      }
+    }
     setLayout(prev => {
       // 1. Recursive update function
       const findAndUpdate = (fields: Field[]): Field[] => {
@@ -7117,14 +7217,18 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
     return usedIds.size;
   }, [layout, dataPopulationRules, connectorMappings]);
 
-  const allStudioTabs: { id: 'builder' | 'forms' | 'workflow' | 'validations' | 'automation' | 'connectors' | 'details'; label: string; icon: any; count?: number }[] = [
-    { id: 'details', label: 'Setup', icon: Settings2 },
-    { id: 'builder', label: 'Interface', icon: Layout },
-    { id: 'forms', label: 'Forms', icon: FileText, count: forms.length },
-    { id: 'workflow', label: 'Workflow', icon: WorkflowIcon },
-    { id: 'validations', label: 'Rules', icon: ShieldCheck, count: validationRules.length },
-    { id: 'automation', label: 'Automations', icon: Zap, count: localAutomations.length },
-    { id: 'connectors', label: 'Integrations', icon: Plug, count: moduleBoundIntegrationsCount },
+  const totalConnectedAssetsCount =
+    forms.length +
+    (workflow?.nodes?.length ? 1 : 0) +
+    validationRules.length +
+    localAutomations.length +
+    moduleBoundIntegrationsCount;
+
+  const allStudioTabs: { id: 'builder' | 'schema' | 'connected' | 'details'; label: string; icon: any; count?: number }[] = [
+    { id: 'builder', label: 'Design', icon: Layout },
+    { id: 'schema', label: 'Schema', icon: Database, count: displayFields.length },
+    { id: 'connected', label: 'Connected', icon: Layers, count: totalConnectedAssetsCount },
+    { id: 'details', label: 'Settings', icon: Settings2 },
   ];
   const currentStudioTabMeta = allStudioTabs.find((t) => t.id === (activeTab === 'preview' ? previewReturnTab : activeTab)) || allStudioTabs[0];
 
@@ -7251,6 +7355,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 <span className="hidden xl:inline text-zinc-300 dark:text-zinc-700 text-sm shrink-0">/</span>
               </>
             )}
+            {!draftMode && (
             <button
               type="button"
               onClick={() => setModuleDetailsModalMode('edit')}
@@ -7269,7 +7374,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 className="shrink-0 text-zinc-400 dark:text-zinc-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all"
               />
             </button>
-            {effectiveIsDirty && (
+            )}
+            {!draftMode && effectiveIsDirty && (
               <span
                 className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
                 title="Unsaved changes"
@@ -7459,14 +7565,16 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             </button>
           )}
 
-          {/* Primary Save (Saves Draft Version — Does Not Update Live Workspace) */}
-          <BuilderSaveButton
-            onClick={() => handleSave()}
-            hasChanges={effectiveIsDirty}
-            isSaving={isSaving}
-            disabled={isLoading}
-            title={draftMode ? 'Save changes to Solution draft' : (id === 'new' ? 'Create module' : 'Save new draft version (Ctrl+S) — does not update live workspace')}
-          />
+          {/* Primary Save (Hidden in draftMode since InContextBuilderModal provides Save in its top bar) */}
+          {!draftMode && (
+            <BuilderSaveButton
+              onClick={() => handleSave()}
+              hasChanges={effectiveIsDirty}
+              isSaving={isSaving}
+              disabled={isLoading}
+              title={id === 'new' ? 'Create module' : 'Save new draft version (Ctrl+S) â€” does not update live workspace'}
+            />
+          )}
 
           {/* Overflow / More Menu */}
           <div className="relative" ref={headerMoreRef}>
@@ -7494,6 +7602,45 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 >
                   <Globe size={14} className="text-zinc-400" />
                   Public Form & Embed
+                </button>
+
+                {id !== 'new' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMoreOpen(false);
+                      loadModuleDependencies();
+                      setIsDependencyDrawerOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <Layers size={14} className="text-zinc-400" />
+                    Where Used
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHeaderMoreOpen(false);
+                    setIsCsvImporterOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <FileSpreadsheet size={14} className="text-zinc-400" />
+                  Import Fields from CSV
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHeaderMoreOpen(false);
+                    setIsErdMapOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <GitCommit size={14} className="text-zinc-400" />
+                  Relationship Map
                 </button>
 
                 {id !== 'new' && (
@@ -7541,7 +7688,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     <Command size={14} className="text-zinc-400" />
                     Command Palette
                   </span>
-                  <span className="text-[10px] text-zinc-400 font-mono">⌘K</span>
+                  <span className="text-[10px] text-zinc-400 font-mono">âŒ˜K</span>
                 </button>
               </div>
             )}
@@ -7757,7 +7904,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                       setSelectedId(field.id);
                                     }
                                   }}
-                                  title={`${field.label} (system) — ${isLockedKey ? 'Always visible' : isAlreadyActive ? 'Active in view · Click to configure' : 'Click or drag to add'}`}
+                                  title={`${field.label} (system) â€” ${isLockedKey ? 'Always visible' : isAlreadyActive ? 'Active in view Â· Click to configure' : 'Click or drag to add'}`}
                                   className={cn(
                                     "group h-8 px-2 rounded-lg border flex items-center gap-1.5 transition-all select-none",
                                     isLockedKey ? "cursor-default" : "cursor-grab active:cursor-grabbing active:scale-[0.98]",
@@ -7897,7 +8044,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                         setSelectedId(field.id);
                                       }
                                     }}
-                                    title={`${field.label || field.name} (${field.type}) — ${isAlreadyActive ? 'Active in view · Click to configure' : 'Click or drag to add'}`}
+                                    title={`${field.label || field.name} (${field.type}) â€” ${isAlreadyActive ? 'Active in view Â· Click to configure' : 'Click or drag to add'}`}
                                     className={cn(
                                       "group h-8 px-2 rounded-lg border flex items-center gap-1.5 cursor-grab active:cursor-grabbing active:scale-[0.98] transition-all select-none",
                                       isSelected
@@ -9174,7 +9321,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {accordionTabs.map((tab) => {
                             const isCollapsed = collapsedGroups[tab.id] ?? false;
                             const parentTab = tab.parentId ? tabs.find(t => t.id === tab.parentId) : null;
-                            const displayLabel = parentTab ? `${parentTab.label} › ${tab.label}` : tab.label;
+                            const displayLabel = parentTab ? `${parentTab.label} â€º ${tab.label}` : tab.label;
                             const tabFields = displayLayout.filter(f => !f.parentId && (f.tabId === tab.id || (!f.tabId && tab.id === tabs[0]?.id)));
                             return (
                               <div 
@@ -9288,7 +9435,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             return displayTabs.map((tab) => {
                               const tabFields = displayLayout.filter(f => !f.parentId && (f.tabId === tab.id || (!f.tabId && tab.id === tabs[0]?.id)));
                               const parentTab = tab.parentId ? tabs.find(t => t.id === tab.parentId) : null;
-                              const displayLabel = parentTab ? `${parentTab.label} › ${tab.label}` : tab.label;
+                              const displayLabel = parentTab ? `${parentTab.label} â€º ${tab.label}` : tab.label;
 
                               return (
                                 <div 
@@ -9535,835 +9682,106 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 </div>
               </div>
             )
-          ) : activeTab === 'preview' ? (
-            <div className="flex-1 flex flex-col h-full overflow-hidden">
-              {/* Unified Preview Sub-Bar (44px, Google-clean) */}
-              <div className="h-11 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 flex items-center justify-between gap-3 shrink-0 overflow-x-auto no-scrollbar">
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
-                    <button 
-                      type="button"
-                      onClick={() => setPreviewView('table')}
-                      className={cn(
-                        "px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
-                        previewView === 'table' ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                      )}
-                    >
-                      List
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => previewSelectedId && setPreviewView('detail')}
-                      className={cn(
-                        "px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
-                        previewView === 'detail' ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                      )}
-                      disabled={!previewSelectedId}
-                    >
-                      Detail
-                    </button>
-                    {forms.length > 0 && (
-                      <button 
-                        type="button"
-                        onClick={() => {
-                          setPreviewView('form');
-                          if (!previewFormId) setPreviewFormId(selectedFormId || forms[0]?.id || '');
-                        }}
-                        className={cn(
-                          "px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
-                          previewView === 'form' ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                        )}
-                      >
-                        Form
-                      </button>
-                    )}
+          ) : activeTab === 'schema' ? (
+            <div className="h-full overflow-y-auto p-6 lg:p-8 bg-zinc-50 dark:bg-zinc-950 custom-scrollbar">
+              <div className="max-w-6xl mx-auto space-y-5 pb-12">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-zinc-900 dark:text-white tracking-tight">
+                      Field Dictionary &amp; Schema
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Inspect, rename, toggle required fields, copy API IDs, import from CSV, or open the Relationship Map.
+                    </p>
                   </div>
-
-                  {previewView === 'form' && forms.length > 0 && (
-                    <>
-                      <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-                      <select
-                        value={previewFormId || selectedFormId || forms[0]?.id || ''}
-                        onChange={(e) => setPreviewFormId(e.target.value)}
-                        className="px-2 py-1 text-xs font-medium bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-700 dark:text-zinc-200 focus:outline-none cursor-pointer transition-colors"
-                        title="Select form to preview"
-                      >
-                        {forms.map((f: any) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-
-                  {previewView !== 'form' && (
-                    <>
-                      <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                        <select
-                          value={previewRole}
-                          onChange={(e) => {
-                            setPreviewRole(e.target.value);
-                            const label = e.target.options[e.target.selectedIndex].text;
-                            toast.info(`Simulating view as: ${label}`);
-                          }}
-                          className="px-2 py-1 text-xs font-medium bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-700 dark:text-zinc-200 outline-none cursor-pointer"
-                        >
-                          <optgroup label="Standard Roles">
-                            <option value="admin">Administrator</option>
-                            <option value="manager">Department Manager</option>
-                            <option value="staff">Standard Staff</option>
-                            <option value="guest">External Guest</option>
-                          </optgroup>
-                          {permissionGroups && permissionGroups.length > 0 && (
-                            <optgroup label="Security Groups">
-                              {permissionGroups.map((g: any) => (
-                                <option key={g.id} value={g.id}>{g.name}</option>
-                              ))}
-                            </optgroup>
-                          )}
-                        </select>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {previewView !== 'form' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setIsMockDataModalOpen(true)}
-                        className="flex items-center gap-1.5 px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                        title="Configure mock testing dataset"
-                      >
-                        <Sparkles size={13} className="text-indigo-500" />
-                        <span>Sandbox ({previewRecords.length})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const regenerated = generateMockDataset(layout, { count: previewRecords.length || 10, domain: 'general' });
-                          setCustomMockData(regenerated);
-                          setUseRealData(false);
-                          toast.success("Randomized mock records");
-                        }}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                        title="Randomize mock records"
-                      >
-                        <RefreshCw size={13} />
-                      </button>
-
-                      {/* Mock / Live DB Toggle */}
-                      <div className="flex items-center gap-2 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 text-[11px] font-medium select-none">
-                        <span className={!useRealData ? "text-zinc-900 dark:text-white" : "text-zinc-400"}>Mock</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseRealData(prev => !prev);
-                            toast.info(!useRealData ? "Switched to Live Database Mode" : "Switched to Mock Data Mode");
-                          }}
-                          className={cn(
-                            "relative w-7 h-4 rounded-full transition-colors flex items-center p-0.5 cursor-pointer",
-                            useRealData ? "bg-indigo-600" : "bg-zinc-300 dark:bg-zinc-600"
-                          )}
-                        >
-                          <motion.div
-                            className="w-3 h-3 bg-white rounded-full shadow-xs"
-                            layout
-                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                            animate={{ x: useRealData ? 12 : 0 }}
-                          />
-                        </button>
-                        <span className={useRealData ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}>Live</span>
-                      </div>
-
-                      <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
-                    </>
-                  )}
-
-                  {/* Canvas Zoom Control */}
-                <CanvasZoomControl
-                  zoom={canvasZoom}
-                  onChange={setCanvasZoom}
-                  onFit={handleFitCanvasZoom}
-                />
-
-                {/* Device Viewport Toggles */}
-                  <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-0.5 rounded-lg">
-                    {([
-                      { id: 'desktop', icon: Monitor, label: 'Desktop' },
-                      { id: 'tablet', icon: Tablet, label: 'Tablet (768px)' },
-                      { id: 'mobile', icon: Smartphone, label: 'Mobile (390px)' }
-                    ] as const).map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setViewportSize(v.id)}
-                        className={cn(
-                          "p-1.5 rounded-md transition-colors cursor-pointer",
-                          viewportSize === v.id 
-                            ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs" 
-                            : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300"
-                        )}
-                        title={v.label}
-                      >
-                        <v.icon size={14} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Unified Preview Canvas with Tablet & Mobile Bezel */}
-              <div
-                onWheel={handleCanvasWheelZoom}
-                className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-zinc-100/70 dark:bg-zinc-950 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] flex justify-center items-start"
-              >
-                <div
-                  style={canvasZoom !== 1 ? ({ zoom: canvasZoom } as React.CSSProperties) : undefined}
-                  className={cn(
-                    "w-full mx-auto space-y-3 transition-all duration-300",
-                    viewportSize === 'desktop' && (previewView === 'form' ? "max-w-3xl" : "max-w-6xl"),
-                    viewportSize === 'tablet' && "w-[768px] max-w-full p-6 bg-zinc-200/50 dark:bg-zinc-900/60 rounded-[2.5rem] border-2 border-zinc-300/80 dark:border-zinc-700/80 shadow-2xl ring-1 ring-black/5",
-                    viewportSize === 'mobile' && "w-[390px] max-w-full p-4 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
-                  )}
-                >
-                  {viewportSize === 'tablet' && (
-                    <div className="flex items-center justify-between px-3.5 py-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-xl text-[10px] font-mono text-zinc-500 border border-zinc-200 dark:border-zinc-700/80">
-                      <div className="flex items-center gap-1.5">
-                        <Tablet size={12} className="text-indigo-500" />
-                        <span className="font-bold text-zinc-700 dark:text-zinc-300">Tablet Preview (768px)</span>
-                      </div>
-                      <span className="text-[9px] text-zinc-400">Interactive live testing</span>
-                    </div>
-                  )}
-                  {viewportSize === 'mobile' && (
-                    <div className="flex flex-col items-center gap-1 pb-1">
-                      <div className="w-16 h-1 rounded-full bg-zinc-400 dark:bg-zinc-600 mb-0.5" />
-                      <div className="w-full flex items-center justify-between px-3 py-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg text-[10px] font-mono text-zinc-500 border border-zinc-200 dark:border-zinc-700/80">
-                        <div className="flex items-center gap-1.5">
-                          <Smartphone size={11} className="text-indigo-500" />
-                          <span className="font-bold text-zinc-700 dark:text-zinc-300">Mobile Preview (390px)</span>
-                        </div>
-                        <span className="text-[9px] text-zinc-400">Interactive live testing</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {previewView === 'form' ? (
-                    (() => {
-                      const targetForm = forms.find((f: any) => f.id === (previewFormId || selectedFormId)) || forms[0];
-                      if (!targetForm) {
-                        return (
-                          <div className="p-12 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500">
-                            No forms configured for this module yet.
-                          </div>
-                        );
-                      }
-                      return (
-                        <FormRenderer
-                          form={targetForm}
-                          moduleLayout={layout}
-                          workflow={workflow}
-                          isPreviewMode={true}
-                          viewport={viewportSize}
-                          context={{
-                            user: user || {
-                              id: 'usr_preview',
-                              name: 'Preview User',
-                              email: 'user@aurora.io',
-                            },
-                          }}
-                        />
-                      );
-                    })()
-                  ) : (
-                    <div className="rounded-2xl shadow-xs overflow-hidden min-h-[600px] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-6">
-                  {previewView === 'detail' ? (
-                    <div className="space-y-8 max-w-none mx-auto py-12">
-                      <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-6">
-                        <div className="flex items-center gap-4">
-                          <button 
-                            onClick={() => setPreviewView('table')}
-                            className="p-2.5 bg-zinc-100 dark:bg-zinc-900 text-zinc-500 rounded-xl hover:text-indigo-600 transition-all"
-                          >
-                            <ArrowRightLeft size={16} className="rotate-180" />
-                          </button>
-                          <div>
-                            <h3 className="text-xl font-bold text-zinc-900 dark:text-white tracking-tight">Record Details</h3>
-                            <p className="text-xs text-zinc-500">ID: {previewSelectedId}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <button className="px-6 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] font-bold text-zinc-600 uppercase tracking-widest">
-                            Cancel
-                          </button>
-                          <button 
-                            onClick={() => {
-                              const missingFields = layout
-                                .filter(f => (f.tabId === currentTabId || (!f.tabId && currentTabId === tabs[0]?.id)) && f.required)
-                                .filter(f => {
-                                  const val = moduleState[f.id];
-                                  return val === null || val === undefined || (typeof val === 'string' && val.trim() === '');
-                                });
-
-                              if (missingFields.length > 0) {
-                                toast.error(`Please fill in required fields: ${missingFields.map(f => f.label).join(', ')}`);
-                                return;
-                              }
-                              toast.success("Record saved successfully (Preview Mode)");
-                            }}
-                            className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest shadow-lg shadow-indigo-500/20"
-                          >
-                            Save Changes
-                          </button>
-                        </div>
-                      </div>
-
-                      {tabs.length > 0 && (
-                        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-zinc-100 dark:border-zinc-900 pb-4">
-                          {tabs.filter(tab => evaluateVisibilityRule(tab.visibilityRule, moduleState)).map((tab) => (
-                            <button 
-                              key={tab.id}
-                              onClick={() => setCurrentTabId(tab.id)}
-                              className={cn(
-                                "px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2",
-                                currentTabId === tab.id 
-                                  ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400" 
-                                  : "text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
-                              )}
-                            >
-                              {interfaceSettings.detail?.showTabIcons && (
-                                <DynamicIcon name={tab.iconName || 'Layout'} size={12} className="shrink-0" />
-                              )}
-                              {tab.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      <div className={cn(
-                        "grid gap-8 transition-all duration-500",
-                        "grid-cols-1",
-                        viewportSize !== 'mobile' && "md:grid-cols-12"
-                      )}>
-                        {layout
-                          .filter(block => (block.tabId === currentTabId || (!block.tabId && currentTabId === tabs[0]?.id)) && evaluateVisibilityRule(block.visibilityRule, moduleState))
-                          .filter(block => {
-                            const type = block.type?.toLowerCase();
-                            if (!showSystemFields && (type === 'connector' || type === 'automation' || type === 'nexus_connector')) return false;
-                            const sec = fieldSecurity[previewRole]?.[block.id];
-                            if (sec?.hidden || sec?.read === false) return false;
-                            return true;
-                          })
-                          .map((block) => {
-                            const sec = fieldSecurity[previewRole]?.[block.id];
-                            const isMasked = sec?.masked;
-                            const isReadOnly = sec?.write === false;
-
-                            return (
-                              <div 
-                                key={block.id} 
-                                style={{ 
-                                  gridColumn: viewportSize === 'mobile' ? 'span 1' : `${block.startCol || 1} / span ${block.colSpan || 12}`
-                                }}
-                                className="space-y-2.5 relative"
-                              >
-                                <div className="flex items-center justify-between px-1">
-                                  <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5 relative group/label">
-                                    {block.label}
-                                    {block.required && <span className="text-rose-500">*</span>}
-                                    {block.tooltip && (
-                                      <div className="relative cursor-help">
-                                        <HelpCircle size={10} className="text-zinc-400 hover:text-indigo-500 transition-colors" />
-                                        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-3 py-2 bg-zinc-900 text-white text-[10px] rounded-lg opacity-0 group-hover/label:opacity-100 pointer-events-none transition-all duration-200 whitespace-pre-wrap w-48 shadow-xl border border-white/10 z-50">
-                                          {block.tooltip}
-                                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-8 border-transparent border-b-zinc-900" />
-                                        </div>
-                                      </div>
-                                    )}
-                                  </label>
-                                  <div className="flex items-center gap-1.5">
-                                    {isMasked && (
-                                      <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                                        Masked
-                                      </span>
-                                    )}
-                                    {isReadOnly && (
-                                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border border-zinc-200 dark:border-zinc-700">
-                                        <Lock size={8} /> Read Only
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                {isMasked ? (
-                                  <div className="w-full px-4 py-2.5 rounded-xl border border-dashed border-amber-500/30 bg-amber-50/20 dark:bg-amber-950/10 text-xs font-mono tracking-widest text-amber-600 dark:text-amber-400 select-none">
-                                    â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢
-                                  </div>
-                                ) : (
-                                  <div className={cn(isReadOnly && "pointer-events-none opacity-80")}>
-                                    <FieldInput 
-                                      field={block}
-                                      value={moduleState[block.id] ?? block.defaultValue}
-                                      onChange={(val) => {
-                                        if (isReadOnly) return;
-                                        setModuleState(prev => ({ ...prev, [block.id]: val }));
-                                      }}
-                                    />
-                                  </div>
-                                )}
-                                {block.helperText && (
-                                  <p className="text-[10px] text-zinc-500 mt-0.5 font-medium px-1 italic absolute top-full left-0 z-10 pointer-events-none truncate max-w-full">{block.helperText}</p>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-6">
-                      <div className="flex items-center justify-between px-2">
-                        <div className="space-y-1">
-                          <h3 className="text-xl font-bold text-zinc-900 dark:text-white tracking-tight">{moduleSettings.name || 'Module'} Records</h3>
-                          <p className="text-xs text-zinc-500">Previewing with {previewRecords.length} {useRealData ? 'live API database' : 'mock'} records generated from your schema.</p>
-                        </div>
-                        <button 
-                          onClick={() => {
-                            setPreviewView('create');
-                            const initialDefaults = {};
-                            flattenFields(layout).forEach((f: any) => {
-                              if (f.defaultValue !== undefined && f.defaultValue !== '') {
-                                (initialDefaults as any)[f.id] = f.defaultValue;
-                              }
-                            });
-                            setModuleState(initialDefaults);
-                            
-                            const createForm = forms.find(f => f.usage === 'workspace_create');
-                            if (createForm?.isMultistep) {
-                              const visibleSteps = createForm.steps.filter((s: any) => evaluateVisibilityRule(s.visibilityRule, initialDefaults));
-                              if (visibleSteps.length > 0) setPreviewStepId(visibleSteps[0].id);
-                            }
-                          }}
-                          className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/20 hover:bg-indigo-500 transition-all"
-                        >
-                          <Plus size={14} />
-                          {forms.find(f => f.usage === 'workspace_create')?.settings?.workspaceButtonLabel && forms.find(f => f.usage === 'workspace_create')?.settings?.workspaceButtonLabel !== 'New Entry' ? forms.find(f => f.usage === 'workspace_create')?.settings?.workspaceButtonLabel : 'Create'}
-                        </button>
-                      </div>
-
-                      <div 
-                        className="rounded-3xl overflow-hidden shadow-xl shadow-indigo-500/5 relative"
-                      >
-                        {/* Absolute Background Layer */}
-                        <div className="absolute inset-0 bg-white dark:bg-zinc-900 rounded-3xl -z-10 pointer-events-none" />
-                        
-                        {/* Absolute Border Overlay Layer */}
-                        <div className="absolute inset-0 rounded-3xl border border-zinc-200 dark:border-zinc-800 pointer-events-none z-30" />
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-zinc-50/50 dark:bg-zinc-800/30 border-b border-zinc-100 dark:border-zinc-800">
-                                <th className={cn(
-                                  "w-12 text-center text-[10px] font-black text-zinc-400 uppercase tracking-widest",
-                                  interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                  interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                )}>#</th>
-                                {activeColumns.filter(f => {
-                                  const sec = fieldSecurity[previewRole]?.[f.id];
-                                  return !sec?.hidden && sec?.read !== false;
-                                }).slice(0, 5).map(f => (
-                                  <th 
-                                    key={f.id} 
-                                    style={{ minWidth: f.columnWidth || 150 }} 
-                                    className={cn(
-                                      "text-[10px] font-black text-zinc-400 uppercase tracking-widest",
-                                      interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                      interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                    )}
-                                  >
-                                    <div className="flex items-center gap-1.5">
-                                      <span>{f.label}</span>
-                                      {fieldSecurity[previewRole]?.[f.id]?.masked && (
-                                        <span className="px-1 py-0.5 rounded text-[7px] font-black uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                                          Masked
-                                        </span>
-                                      )}
-                                    </div>
-                                  </th>
-                                ))}
-                                <th className={cn(
-                                  "text-[10px] font-black text-zinc-400 uppercase tracking-widest",
-                                  interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                  interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                )}>Created</th>
-                                <th className={cn(
-                                  "w-20",
-                                  interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                  interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                )}></th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
-                              {previewRecords.map((record, idx) => (
-                                <tr 
-                                  key={record.id} 
-                                  onClick={() => {
-                                    setPreviewSelectedId(record.id);
-                                    setPreviewView('detail');
-                                    setModuleState(record);
-                                  }}
-                                  className="group hover:bg-indigo-50/30 dark:hover:bg-indigo-500/5 transition-all cursor-pointer"
-                                >
-                                  <td className={cn(
-                                    "text-center font-mono text-zinc-400",
-                                    interfaceSettings.master.density === 'compact' ? 'px-4 py-2 text-[10px]' : 
-                                    interfaceSettings.master.density === 'spacious' ? 'px-8 py-5 text-xs' : 'px-6 py-4 text-[10px]'
-                                  )}>{idx + 1}</td>
-                                  {activeColumns.filter(f => {
-                                    const sec = fieldSecurity[previewRole]?.[f.id];
-                                    return !sec?.hidden && sec?.read !== false;
-                                  }).slice(0, 5).map(f => {
-                                    const isMasked = fieldSecurity[previewRole]?.[f.id]?.masked;
-                                    return (
-                                      <td 
-                                        key={f.id} 
-                                        className={cn(
-                                          interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                          interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                        )}
-                                      >
-                                        <span className={cn(
-                                          "font-bold text-zinc-700 dark:text-zinc-300",
-                                          interfaceSettings.master.density === 'compact' ? 'text-[11px]' : 
-                                          interfaceSettings.master.density === 'spacious' ? 'text-sm' : 'text-xs',
-                                          isMasked && "font-mono text-amber-600 dark:text-amber-400"
-                                        )}>
-                                          {isMasked ? 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢' : (f.type === 'boolean' ? (record[f.id] ? 'Yes' : 'No') : String(record[f.id] ?? '-'))}
-                                        </span>
-                                      </td>
-                                    );
-                                  })}
-                                  <td className={cn(
-                                    interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                    interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                  )}>
-                                    <span className={cn(
-                                      "font-medium text-zinc-400",
-                                      interfaceSettings.master.density === 'compact' ? 'text-[10px]' : 
-                                      interfaceSettings.master.density === 'spacious' ? 'text-xs' : 'text-[10px]'
-                                    )}>{new Date(record.createdAt).toLocaleDateString()}</span>
-                                  </td>
-                                  <td className={cn(
-                                    "text-right",
-                                    interfaceSettings.master.density === 'compact' ? 'px-4 py-2' : 
-                                    interfaceSettings.master.density === 'spacious' ? 'px-8 py-5' : 'px-6 py-4'
-                                  )}>
-                                    <button className="p-2 text-zinc-300 hover:text-indigo-500 transition-colors opacity-0 group-hover:opacity-100">
-                                      <ArrowRight size={14} />
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        {interfaceSettings.master.pagination?.enabled && (
-                          <div className="px-8 py-4 bg-zinc-50/50 dark:bg-zinc-800/20 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                            <div className="flex items-center gap-6">
-                              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Showing 1 to {Math.min(interfaceSettings.master.pagination?.pageSize || 25, previewRecords.length)} of {previewRecords.length} records</span>
-                              <div className="h-4 w-[1px] bg-zinc-200 dark:bg-zinc-800" />
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Per Page:</span>
-                                <select className="bg-transparent text-[10px] font-black text-zinc-600 dark:text-zinc-400 outline-none cursor-pointer">
-                                  <option>{interfaceSettings.master.pagination?.pageSize || 25}</option>
-                                </select>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button className="px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[9px] font-black text-zinc-400 uppercase tracking-widest opacity-50 cursor-not-allowed">Prev</button>
-                              <div className="flex items-center gap-1">
-                                <button className="w-8 h-8 bg-indigo-600 text-white rounded-lg text-[10px] font-black">1</button>
-                                <button className="w-8 h-8 text-zinc-400 text-[10px] font-black hover:text-zinc-900 dark:hover:text-white transition-colors">2</button>
-                              </div>
-                              <button className="px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[9px] font-black text-zinc-500 uppercase tracking-widest hover:text-indigo-600 transition-all">Next</button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Creation Modal Overlay */}
-                  <AuroraModal
-                    isOpen={previewView === 'create'}
-                    onClose={() => setPreviewView('table')}
-                    className="max-w-2xl max-h-[85vh]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const schemaPayload = {
+                        module: { id, name: moduleSettings.name, category: moduleSettings.category, type: moduleSettings.type, version: schemaVersion },
+                        fields: displayFields.map((f: any) => ({
+                          id: f.id,
+                          label: f.label,
+                          type: f.type,
+                          required: Boolean(f.required),
+                          options: f.options,
+                          targetModuleId: f.targetModuleId || f.linkedModuleId || f.relationModuleId,
+                        })),
+                      };
+                      const blob = new Blob([JSON.stringify(schemaPayload, null, 2)], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${(moduleSettings.name || 'module').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-schema.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.success('Schema exported');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer self-start sm:self-auto"
                   >
-                    <AuroraModalHeader
-                      title={forms.find(f => f.usage === 'workspace_create')?.name || 'New Record'}
-                      subtitle="Workspace Creation Form"
-                      icon={<Plus size={18} />}
-                      tone="indigo"
-                      onClose={() => setPreviewView('table')}
-                    />
-
-                    <div className="flex-1 overflow-y-auto p-6 sm:p-8 custom-scrollbar">
-                            {(() => {
-                              const createForm = forms.find(f => f.usage === 'workspace_create');
-                              if (!createForm) return <p className="text-center text-zinc-500 py-12">No creation form configured.</p>;
-                              
-                              const visibleSteps = createForm.isMultistep 
-                                ? createForm.steps.filter((s: any) => evaluateVisibilityRule(s.visibilityRule, moduleState))
-                                : null;
-                              
-                              const currentStep = createForm.isMultistep 
-                                ? (visibleSteps?.find((s: any) => s.id === previewStepId) || visibleSteps?.[0])
-                                : null;
-
-                              const fields = createForm.isMultistep ? (currentStep?.fields || []) : (createForm.fields || []);
-
-                              return (
-                                <div className="space-y-10">
-                                  {createForm.isMultistep && visibleSteps && (
-                                    <div className="flex items-center justify-between px-2 mb-8">
-                                      <div className="flex items-center gap-4">
-                                        {visibleSteps.map((step: any, idx: number) => {
-                                          const isActive = previewStepId === step.id;
-                                          const isCompleted = visibleSteps.indexOf(visibleSteps.find((s: any) => s.id === previewStepId)) > idx;
-                                          return (
-                                            <div key={step.id} className="flex items-center gap-3">
-                                              <div className={cn(
-                                                "w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black transition-all duration-300",
-                                                isActive ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/30" : 
-                                                isCompleted ? "bg-emerald-500 text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400"
-                                              )}>
-                                                {isCompleted ? <Check size={12} /> : idx + 1}
-                                              </div>
-                                              <span className={cn(
-                                                "text-[9px] font-black uppercase tracking-widest transition-colors",
-                                                isActive ? "text-zinc-900 dark:text-white" : "text-zinc-400"
-                                              )}>{step.title}</span>
-                                              {idx < visibleSteps.length - 1 && (
-                                                <div className="w-8 h-px bg-zinc-200 dark:bg-zinc-800 ml-2" />
-                                              )}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  <div className="grid grid-cols-12 gap-6">
-                                    {fields.length > 0 ? (
-                                      fields.map((fObj: any) => {
-                                        const isVisual = fObj.id.startsWith('visual-');
-                                        const field = isVisual ? null : layout.find(f => f.id === fObj.id);
-                                        if (!isVisual && !field) return null;
-
-                                        // Evaluate Visibility Rules using the shared engine
-                                        const isVisible = evaluateVisibilityRule(fObj.visibilityRule || fObj.visibility, moduleState);
-
-                                        if (!isVisible) return null;
-                                        
-                                        return (
-                                          <div key={fObj.id} className={cn(
-                                            "space-y-2",
-                                            fObj.width === 'half' ? "col-span-6" : "col-span-12"
-                                          )}>
-                                             {isVisual ? (
-                                               <div className="py-4">
-                                                 {fObj.type === 'heading' && (
-                                                   <h3 className="text-xl font-bold text-zinc-900 dark:text-white">{fObj.labelOverride || 'Section Heading'}</h3>
-                                                 )}
-                                                 {fObj.type === 'divider' && (
-                                                   <div className="h-px bg-zinc-200 dark:bg-zinc-800 my-4" />
-                                                 )}
-                                                 {fObj.type === 'spacer' && (
-                                                   <div style={{ height: fObj.height === 'sm' ? 16 : fObj.height === 'lg' ? 64 : fObj.height === 'xl' ? 128 : 32 }} />
-                                                 )}
-                                                 {fObj.type === 'html-text' && (
-                                                   <div className="text-sm text-zinc-500 leading-relaxed prose dark:prose-invert max-w-none">
-                                                     {fObj.labelOverride || 'Text content goes here...'}
-                                                   </div>
-                                                 )}
-                                               </div>
-                                             ) : (
-                                               <>
-                                                 <label className="text-xs font-medium text-zinc-400 px-1 flex items-center gap-1.5 relative group/label">
-                                                   {fObj.labelOverride || field?.label}
-                                                   {field?.tooltip && (
-                                                     <div className="relative cursor-help">
-                                                       <HelpCircle size={10} className="text-zinc-400 hover:text-indigo-500 transition-colors" />
-                                                       <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-3 py-2 bg-zinc-900 text-white text-[10px] rounded-lg opacity-0 group-hover/label:opacity-100 pointer-events-none transition-all duration-200 whitespace-pre-wrap w-48 shadow-xl border border-white/10 z-50">
-                                                         {field.tooltip}
-                                                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-8 border-transparent border-b-zinc-900" />
-                                                       </div>
-                                                     </div>
-                                                   )}
-                                                 </label>
-                                                 <FieldInput 
-                                                   field={field!}
-                                                   value={moduleState[field!.id]}
-                                                   onChange={(val) => {
-                                                     setModuleState(prev => ({ ...prev, [field!.id]: val }));
-                                                     if (formErrors[field!.id]) {
-                                                       setFormErrors(prev => {
-                                                         const next = { ...prev };
-                                                         delete next[field!.id];
-                                                         return next;
-                                                       });
-                                                     }
-                                                   }}
-                                                   error={!!formErrors[field!.id]}
-                                                   readonly={fObj.readOnly}
-                                                 />
-                                                 {formErrors[field!.id] && (
-                                                   <p className="text-[10px] font-bold text-rose-500 mt-1 px-1 animate-in fade-in slide-in-from-top-1 duration-200">
-                                                     {formErrors[field!.id]}
-                                                   </p>
-                                                 )}
-                                                 {field?.helperText && !formErrors[field.id] && (
-                                                   <p className="text-[10px] text-zinc-500 mt-0.5 font-medium px-1 italic absolute top-full left-0 z-10 pointer-events-none truncate max-w-full">{field.helperText}</p>
-                                                 )}
-                                               </>
-                                             )}
-                                          </div>
-                                        );
-                                      })
-                                    ) : (
-                                      <div className="col-span-12 py-12 text-center text-zinc-400 italic text-xs">No fields included in this stage.</div>
-                                    )}
-                                  </div>
-
-                                  {createForm.isMultistep && visibleSteps && (
-                                    <div className="flex items-center justify-between pt-10 border-t border-zinc-100 dark:border-zinc-800">
-                                      <button 
-                                        disabled={previewStepId === visibleSteps[0]?.id}
-                                        onClick={() => {
-                                          const idx = visibleSteps.findIndex((s: any) => s.id === previewStepId);
-                                          if (idx > 0) setPreviewStepId(visibleSteps[idx - 1].id);
-                                        }}
-                                        className="px-6 py-2.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:text-zinc-900 disabled:opacity-50 transition-all"
-                                      >
-                                        Back
-                                      </button>
-                                      
-                                      {previewStepId === visibleSteps[visibleSteps.length - 1]?.id ? (
-                                        <button 
-                                          onClick={() => {
-                                            // Handle final submit logic...
-                                            toast.success("Record created successfully (Preview Mode)");
-                                            setPreviewView('table');
-                                          }}
-                                          className="px-8 py-2.5 bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-emerald-500/20"
-                                        >
-                                          Complete & Create
-                                        </button>
-                                      ) : (
-                                        <button 
-                                          onClick={() => {
-                                            const idx = visibleSteps.findIndex((s: any) => s.id === previewStepId);
-                                            if (idx < visibleSteps.length - 1) setPreviewStepId(visibleSteps[idx + 1].id);
-                                          }}
-                                          className="px-8 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-500/20"
-                                        >
-                                          Continue
-                                        </button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                          </div>
-
-                    <AuroraModalFooter>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewView('table')}
-                        className={AURORA_MODAL_CANCEL_BTN}
-                      >
-                        Discard
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const createForm = forms.find(f => f.usage === 'workspace_create');
-                          if (!createForm) return;
-
-                          // Validation
-                          const errors: Record<string, string> = {};
-                          const allFormFields = createForm.isMultistep 
-                            ? (createForm.steps || []).flatMap((s: any) => s.fields || [])
-                            : (createForm.fields || []);
-
-                          allFormFields.forEach((fObj: any) => {
-                            if (fObj.id.startsWith('visual-')) return;
-                            
-                            // Only validate if field is visible
-                            const isVisible = evaluateVisibilityRule(fObj.visibilityRule || fObj.visibility, moduleState);
-
-                            if (!isVisible) return;
-
-                            const val = moduleState[fObj.id];
-                            const fieldDef = layout.find(f => f.id === fObj.id);
-                            
-                            // Check required (from form field OR layout definition)
-                            const isRequired = fObj.required || fieldDef?.required;
-                            if (isRequired && (!val || (Array.isArray(val) && val.length === 0))) {
-                              errors[fObj.id] = `${fieldDef?.label || fObj.id} is required.`;
-                            }
-                            
-                            // Check regex
-                            if (fObj.validation?.pattern && val) {
-                              try {
-                                const regex = new RegExp(fObj.validation.pattern);
-                                if (!regex.test(String(val))) {
-                                  errors[fObj.id] = fObj.validation.errorMessage || `${fieldDef?.label || fObj.id} is invalid.`;
-                                }
-                              } catch (e) {
-                                console.error('Invalid regex pattern:', fObj.validation.pattern);
-                              }
-                            }
-                          });
-
-                          setFormErrors(errors);
-
-                          if (Object.keys(errors).length > 0) {
-                            toast.error('Please fix the errors before submitting.');
-                            return;
-                          }
-
-                          toast.success(createForm.settings?.successMessage || 'Record simulated creation!');
-                          setPreviewView('table');
-                          setFormErrors({});
-                        }}
-                        className={AURORA_MODAL_PRIMARY_BTN}
-                      >
-                        {forms.find(f => f.usage === 'workspace_create')?.settings?.submitLabel || 'Create Record'}
-                      </button>
-                    </AuroraModalFooter>
-                  </AuroraModal>
-                    </div>
-                  )}
+                    <Download size={13} />
+                    <span>Export Schema</span>
+                  </button>
                 </div>
+                <ModuleSchemaGridView
+                  fields={allFields}
+                  validationRules={validationRules}
+                  forms={forms}
+                  workflow={workflow}
+                  lockedFieldIds={lockedFieldIds}
+                  coreExtensionOnly={coreExtensionOnly}
+                  onUpdateField={(fId, updates) => updateField(fId, updates)}
+                  onDeleteField={(fId) => deleteBlocks([fId])}
+                  onOpenCsvImporter={() => setIsCsvImporterOpen(true)}
+                  onOpenRelationshipMap={() => setIsErdMapOpen(true)}
+                />
               </div>
             </div>
+          ) : activeTab === 'connected' ? (
+            <ModuleConnectedHub
+              moduleName={moduleSettings.name}
+              moduleId={id}
+              forms={forms}
+              workflow={workflow}
+              validationRules={validationRules}
+              automations={localAutomations}
+              boundConnectorsCount={moduleBoundIntegrationsCount}
+              linkedFields={allFields.filter((f: any) =>
+                ['relation', 'lookup', 'rollup', 'linked_records', 'submodule', 'sub_module', 'module_link', 'relationship_m2m'].includes(f.type) ||
+                Boolean(f.targetModuleId || f.linkedModuleId || f.relationModuleId)
+              )}
+              modules={modules}
+              onOpenFormStudio={(formId) => {
+                if (formId) setSelectedFormId(formId);
+                setSpecialistModal('forms');
+              }}
+              onOpenWorkflowStudio={() => setSpecialistModal('workflow')}
+              onOpenRulesStudio={(ruleId) => {
+                if (ruleId) setSelectedValidationRuleId(ruleId);
+                setSpecialistModal('validations');
+              }}
+              onOpenAutomationStudio={(autId) => {
+                setSelectedAutomationId(autId || null);
+                setSpecialistModal('automation');
+              }}
+              onOpenConnectors={() => setActiveTab('connectors')}
+              onOpenWhereUsed={() => {
+                loadModuleDependencies();
+                setIsDependencyDrawerOpen(true);
+              }}
+              onOpenRelationshipMap={() => setIsErdMapOpen(true)}
+            />
           ) : activeTab === 'details' ? (
             <div className="flex h-full w-full overflow-hidden">
               {/* Compact Left Navigation */}
               <aside className="w-56 flex-shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 space-y-1 flex flex-col">
                 <div className="px-2.5 py-2">
-                  <h3 className="text-xs font-semibold text-zinc-400 dark:text-zinc-500">Module setup</h3>
+                  <h3 className="text-xs font-semibold text-zinc-400 dark:text-zinc-500">Module settings</h3>
                 </div>
                 {[
                   { id: 'general', label: 'General', icon: Settings2 },
-                  { id: 'schema', label: 'Schema', icon: Database },
                   { id: 'security', label: 'Security', icon: Lock },
                   { id: 'scheduling', label: 'Scheduling', icon: Calendar },
-                  { id: 'dependencies', label: 'Dependencies', icon: GitCommit },
                   { id: 'versions', label: 'Versions', icon: History }
                 ].map(tab => (
                   <button
@@ -10747,12 +10165,42 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                   return (
                     <div className="flex-1 overflow-y-auto p-6 lg:p-8 custom-scrollbar">
-                      <div className="w-full space-y-5 pb-16">
+                      <div className="w-full space-y-6 pb-16">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Field Dictionary &amp; Schema</h2>
+                            <p className="text-xs text-zinc-500 mt-0.5">
+                              Inspect, edit, and audit all fields, API IDs, and references in a clean spreadsheet view.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleExportSchemaJson}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer self-start sm:self-auto"
+                          >
+                            <Download size={13} />
+                            <span>Export Schema</span>
+                          </button>
+                        </div>
+
+                        <ModuleSchemaGridView
+                          fields={allFields}
+                          validationRules={validationRules}
+                          forms={forms}
+                          workflow={workflow}
+                          lockedFieldIds={lockedFieldIds}
+                          coreExtensionOnly={coreExtensionOnly}
+                          onUpdateField={(fId, updates) => updateField(fId, updates)}
+                          onDeleteField={(fId) => deleteBlocks([fId])}
+                          onOpenCsvImporter={() => setIsCsvImporterOpen(true)}
+                          onOpenRelationshipMap={() => setIsErdMapOpen(true)}
+                        />
+
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                           <div>
                             <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Schema</h2>
                             <p className="text-xs text-zinc-500 mt-0.5">
-                              {displayFields.length} {displayFields.length === 1 ? 'field' : 'fields'} · {relationFields.length} {relationFields.length === 1 ? 'relationship' : 'relationships'}
+                              {displayFields.length} {displayFields.length === 1 ? 'field' : 'fields'} Â· {relationFields.length} {relationFields.length === 1 ? 'relationship' : 'relationships'}
                             </p>
                           </div>
 
@@ -10922,7 +10370,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                           </span>
                                         </td>
                                         <td className="px-4 py-3 text-xs text-zinc-600 dark:text-zinc-300">
-                                          {targetMod?.name || targetId || '—'}
+                                          {targetMod?.name || targetId || 'â€”'}
                                         </td>
                                       </tr>
                                     );
@@ -10957,12 +10405,12 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           <div>
                             <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Security & Permissions</h2>
                             <p className="text-xs text-zinc-500 mt-0.5">
-                              Access, CRUD, row-level scoping, and field-level privacy for this module are governed centrally in the Role Studio.
+                              Module permissions, record visibility, and hidden or masked fields are managed centrally in Role Studio.
                             </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => navigate('/workspace/settings/platform-modules/roles-library')}
+                            onClick={() => setSpecialistModal('security')}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors self-start sm:self-auto cursor-pointer"
                           >
                             <ShieldCheck size={14} />
@@ -10993,11 +10441,11 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           {governingRoles.length === 0 ? (
                             <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 p-6 text-center space-y-2.5">
                               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                                Configure object CRUD, row scope (All / Team / Own), and field masking from the Role Studio.
+                                Configure create/edit/delete permissions, record visibility (All / Team / Own), and field privacy from Role Studio.
                               </p>
                               <button
                                 type="button"
-                                onClick={() => navigate('/workspace/settings/platform-modules/roles-library')}
+                                onClick={() => setSpecialistModal('security')}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors cursor-pointer"
                               >
                                 <span>Configure in Role Studio</span>
@@ -11495,9 +10943,24 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   return (
                     <div className="flex-1 overflow-y-auto p-6 lg:p-8 custom-scrollbar">
                       <div className="w-full space-y-6 pb-16">
-                        <div>
-                          <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Dependencies</h2>
-                          <p className="text-xs text-zinc-500 mt-0.5">Live map of related modules, active connectors, and automations wired to this module.</p>
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Dependencies</h2>
+                            <p className="text-xs text-zinc-500 mt-0.5">Related modules, connectors, and automations connected to this module.</p>
+                          </div>
+                          {id && id !== 'new' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                loadModuleDependencies();
+                                setIsDependencyDrawerOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                            >
+                              <Layers size={13} className="text-indigo-500" />
+                              <span>View Where Used</span>
+                            </button>
+                          )}
                         </div>
 
                         {/* Summary Strip */}
@@ -11507,8 +10970,8 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             <div className="text-xl font-semibold text-zinc-900 dark:text-white mt-1">{linkedModuleIds.length}</div>
                           </div>
                           <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                            <div className="text-xs text-zinc-500">Active connectors</div>
-                            <div className="text-xl font-semibold text-zinc-900 dark:text-white mt-1">{activeConnectors.length}</div>
+                            <div className="text-xs text-zinc-500">Connected integrations</div>
+                            <div className="text-xl font-semibold text-zinc-900 dark:text-white mt-1">{moduleBoundIntegrationsCount}</div>
                           </div>
                           <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
                             <div className="text-xs text-zinc-500">Automations</div>
@@ -11679,7 +11142,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         <div className="min-w-0">
                           <span className="font-medium text-zinc-800 dark:text-zinc-100 block truncate">{r.name || r.message || `Rule ${idx + 1}`}</span>
                           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                            {r.mode === 'decision_table' ? 'Decision Table' : r.mode === 'expression' ? 'Formula' : 'Visual'} · {r.isActive === false ? 'Inactive' : 'Active'}
+                            {r.mode === 'decision_table' ? 'Decision Table' : r.mode === 'expression' ? 'Formula' : 'Visual'} Â· {r.isActive === false ? 'Inactive' : 'Active'}
                           </span>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
@@ -11752,7 +11215,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     {localAutomations.map((a: any, idx: number) => (
                       <div key={a.id || idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
                         <span className="font-medium text-zinc-800 dark:text-zinc-100">{a.name || `Automation ${idx + 1}`}</span>
-                        <button type="button" onClick={() => setSpecialistModal('automation')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Studio</button>
+                        <button type="button" onClick={() => { setSelectedAutomationId(a.id || null); setSpecialistModal('automation'); }} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer">Edit in Studio</button>
                       </div>
                     ))}
                   </div>
@@ -11768,7 +11231,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       {workflow?.name || `${moduleSettings.name} Lifecycle Workflow`}
                     </h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      {(workflow?.nodes || []).length} stages · {(workflow?.edges || []).length} transitions. Edit visually in the Workflow Studio modal.
+                      {(workflow?.nodes || []).length} stages Â· {(workflow?.edges || []).length} transitions. Edit visually in the Workflow Studio modal.
                     </p>
                   </div>
                   <button
@@ -11796,7 +11259,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Forms ({forms.length})</h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Forms open in Aurora’s dedicated Form Studio modal while staying bound to {moduleSettings.name}’s fields.
+                      Forms open in Auroraâ€™s dedicated Form Studio modal while staying bound to {moduleSettings.name}â€™s fields.
                     </p>
                   </div>
                   <button
@@ -11816,7 +11279,15 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       <div key={f.id} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
                         <div>
                           <div className="font-medium text-zinc-800 dark:text-zinc-100">{f.name || f.title || 'Untitled Form'}</div>
-                          <div className="text-[11px] text-zinc-400">{(f.fields || []).length} fields · {f.usage || 'workspace_create'}</div>
+                          <div className="text-[11px] text-zinc-400">
+                            {(f.fields || []).length} fields Â· {
+                              f.usage === 'workspace_create' ? 'New Record Form' :
+                              f.usage === 'workspace_edit' ? 'Edit Record Form' :
+                              f.usage === 'public_portal' ? 'Public Form' :
+                              f.usage === 'intake' ? 'Intake Form' :
+                              f.usage || 'New Record Form'
+                            }
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -11846,7 +11317,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 : specialistModal === 'workflow'
                 ? workflow?.name || `${moduleSettings.name} — Workflow`
                 : specialistModal === 'validations'
-                ? `${moduleSettings.name} — Validation Rules`
+                ? `${moduleSettings.name} — Rules`
+                : specialistModal === 'security'
+                ? `${moduleSettings.name} — Roles & Permissions`
                 : `${moduleSettings.name} — Automations`
             }
             builderName={
@@ -11855,24 +11328,36 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 : specialistModal === 'workflow'
                 ? 'Workflow Studio'
                 : specialistModal === 'validations'
-                ? 'Rule Studio'
+                ? 'Rules Studio'
+                : specialistModal === 'security'
+                ? 'Role Studio'
                 : 'Automation Studio'
             }
             backLabel="Back to Module"
-            builderContext={{ mode: 'in_context', hostType: 'module', hostId: routeId }}
+            builderContext={{ mode: 'in_context', hostType: 'module', hostId: id !== 'new' ? id : initialDraftModule?.id }}
+            onSave={() => handleSave()}
+            isDirty={effectiveIsDirty}
           >
+            {specialistModal === 'security' && (
+              <div className="w-full h-full overflow-y-auto">
+                <RolesLibraryPage />
+              </div>
+            )}
             {specialistModal === 'validations' && (
               <ValidationsTab
                 validationRules={validationRules}
                 setValidationRules={setValidationRules}
                 selectedRuleId={selectedValidationRuleId}
                 fields={flattenFields(layout)}
+                globalListNames={(globalLists || []).map((l: any) => l.name).filter(Boolean)}
+                availableRoles={(permissionGroups || []).map((g: any) => ({ id: g.id, name: g.name }))}
               />
             )}
             {specialistModal === 'automation' && (
               <AutomationBuilder
-                builderContext={{ mode: 'in_context', hostType: 'module', hostId: routeId }}
-                moduleId={routeId}
+                builderContext={{ mode: 'in_context', hostType: 'module', hostId: id !== 'new' ? id : initialDraftModule?.id }}
+                moduleId={id !== 'new' ? id : initialDraftModule?.id}
+                initialSelectedRuleId={selectedAutomationId || undefined}
                 fields={flattenFields(layout)}
                 automations={localAutomations}
                 setAutomations={setLocalAutomations}
@@ -14662,7 +14147,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType && selectedField.defaultType !== 'static' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Â±)</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Ã‚Â±)</label>
                                 <div className="grid grid-cols-2 gap-2">
                                   <input 
                                     type="number"
@@ -14917,7 +14402,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                             {selectedField.defaultType && selectedField.defaultType !== 'static' && (
                               <div className="space-y-2 animate-in slide-in-from-top-2">
-                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Â±)</label>
+                                <label className="text-xs font-medium text-zinc-400 px-1">Offset (Ã‚Â±)</label>
                                 <div className="grid grid-cols-2 gap-2">
                                   <input 
                                     type="number"
@@ -15097,9 +14582,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none"
                           >
                             <option value="$">USD ($)</option>
-                            <option value="Â£">GBP (Â£)</option>
-                            <option value="â‚¬">EUR (â‚¬)</option>
-                            <option value="Â¥">JPY (Â¥)</option>
+                            <option value="Ã‚Â£">GBP (Ã‚Â£)</option>
+                            <option value="Ã¢â€šÂ¬">EUR (Ã¢â€šÂ¬)</option>
+                            <option value="Ã‚Â¥">JPY (Ã‚Â¥)</option>
                           </select>
                         </div>
                       )}
@@ -15461,9 +14946,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none"
                           >
                             <option value="$">USD ($)</option>
-                            <option value="Â£">GBP (Â£)</option>
-                            <option value="â‚¬">EUR (â‚¬)</option>
-                            <option value="Â¥">JPY (Â¥)</option>
+                            <option value="Ã‚Â£">GBP (Ã‚Â£)</option>
+                            <option value="Ã¢â€šÂ¬">EUR (Ã¢â€šÂ¬)</option>
+                            <option value="Ã‚Â¥">JPY (Ã‚Â¥)</option>
                           </select>
                         </div>
                       )}
@@ -15813,9 +15298,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                                   className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-all appearance-none"
                                 >
                                   <option value="$">USD ($)</option>
-                                  <option value="Â£">GBP (Â£)</option>
-                                  <option value="â‚¬">EUR (â‚¬)</option>
-                                  <option value="Â¥">JPY (Â¥)</option>
+                                  <option value="Ã‚Â£">GBP (Ã‚Â£)</option>
+                                  <option value="Ã¢â€šÂ¬">EUR (Ã¢â€šÂ¬)</option>
+                                  <option value="Ã‚Â¥">JPY (Ã‚Â¥)</option>
                                 </select>
                               </div>
                             )}
@@ -17652,6 +17137,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             isDirty={effectiveIsDirty}
             isLiveVersion={!hasUnpublishedVersion && !effectiveIsDirty}
             onOpenVersions={() => setIsVersionsModalOpen(true)}
+            onOpenMockGenerator={() => setIsMockDataModalOpen(true)}
           />
         )}
 
@@ -17692,14 +17178,54 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           onRestoreToDraft={handleRestoreToDraft}
         />
 
+        {/* Where Used / Dependencies Drawer */}
+        <DependencyDrawer
+          isOpen={isDependencyDrawerOpen}
+          onClose={() => setIsDependencyDrawerOpen(false)}
+          entityName={moduleSettings.name || 'Module'}
+          entityType="Module"
+          dependencies={moduleDependencies}
+        />
+
+        {/* CSV Schema Importer Modal (8.7) */}
+        <CsvSchemaImporterModal
+          isOpen={isCsvImporterOpen}
+          onClose={() => setIsCsvImporterOpen(false)}
+          existingFieldIds={allFields.map((f: any) => f.id)}
+          onImportFields={(imported) => {
+            const baseRow = layout.length > 0 ? Math.max(...layout.map((f: any) => f.rowIndex || 0)) + 1 : 0;
+            const newFields = imported.map((col, idx) => ({
+              id: col.id,
+              name: col.id,
+              label: col.label,
+              type: col.type as FieldType,
+              required: false,
+              ...(col.options ? { options: col.options } : {}),
+              startCol: (idx % 2) * 6 + 1,
+              rowIndex: baseRow + Math.floor(idx / 2),
+              colSpan: 6,
+              rowSpan: 1,
+              tabId: currentTabId || 'default-tab',
+            }));
+            setLayout((prev: any[]) => [...prev, ...newFields]);
+          }}
+        />
+
+        {/* Module Relationship Map (ERD) Overlay (8.6) */}
+        {isErdMapOpen && (
+          <VisualErdCanvas onClose={() => setIsErdMapOpen(false)} />
+        )}
+
         {/* Public Form Publish & Embed Studio Modal */}
         <PublicFormPublishModal
           isOpen={isPublicPublishModalOpen}
           onClose={() => setIsPublicPublishModalOpen(false)}
           moduleId={id || 'new'}
           moduleName={moduleSettings.name}
-          formId={selectedFormId || undefined}
-          formName={forms.find(f => f.id === selectedFormId)?.name || 'Standard Intake Form'}
+          formId={selectedFormId || forms[0]?.id || undefined}
+          formName={
+            forms.find(f => f.id === (selectedFormId || forms[0]?.id))?.name || 'Standard Intake Form'
+          }
         />
 
         {/* Command Palette */}
@@ -17717,7 +17243,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
           onAction={(action) => {
             if (action === 'undo') undo();
             if (action === 'redo') redo();
-            if (action === 'preview') setActiveTab(activeTab === 'preview' ? 'builder' : 'preview');
+            if (action === 'preview') setIsPreviewModalOpen(true);
             if (action === 'save') handleSave();
             if (action === 'console') setShowConsole(!showConsole);
             if (action.startsWith('tab:')) {
@@ -18306,7 +17832,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         style={{ paddingLeft: tab.depth === 1 ? '1.5rem' : '0.75rem' }}
                       >
                         <span className="flex items-center gap-1">
-                          {tab.depth === 1 && <span className="opacity-40">↳</span>}
+                          {tab.depth === 1 && <span className="opacity-40">â†³</span>}
                           <span>{tab.label || tab.id}</span>
                         </span>
                         <span className="text-[9px] opacity-60 font-mono">ID: {tab.id}</span>

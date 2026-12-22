@@ -31,10 +31,10 @@ function loadLiveBuilderCapabilities(): Record<string, any> {
 
 export const DEEP_BUILDER_SCHEMA_CONTRACTS: Record<string, any> = {
   MODULE: {
-    description: 'Data module with all 60 Module Builder blocks across 6 categories, tabs, formulas, rollups, repeatable groups, conditional formatting, 11 master views, 5 detail views, and scheduling.',
+    description: 'Data module with all Module Studio blocks across 6 categories, tabs, formulas, rollups, repeatable groups, conditional formatting, relationship configs (LOOKUP/MASTER_DETAIL), 11 master views, 5 detail views, CSV import, JSON Schema export, Studio Lifecycle versioning/deploy gates, and scheduling.',
     blockCategories: {
       inputs: ['text', 'longText', 'textarea', 'number', 'currency', 'email', 'phone', 'address', 'url', 'date', 'time', 'select', 'radio', 'checkboxGroup', 'checkbox', 'boolean', 'toggle', 'slider', 'rating', 'colorpicker', 'tag'],
-      platform: ['party', 'user', 'multi_user', 'team_select', 'position_select', 'global_list', 'lookup', 'sub_module', 'relationship_m2m', 'rollup', 'calculation', 'autonumber', 'ai_summary', 'connector', 'booking', 'booking_slot'],
+      platform: ['party', 'user', 'multi_user', 'team_select', 'position_select', 'global_list', 'lookup', 'sub_module', 'relationship_m2m', 'rollup', 'calculation', 'autonumber', 'ai_summary', 'connector', 'automation', 'global_metric', 'booking', 'booking_slot'],
       actionsAndTools: ['button', 'buttonGroup', 'signature', 'qr_scanner', 'payment', 'file'],
       contentAndDisplay: ['heading', 'richtext', 'html', 'icon', 'divider', 'spacer', 'alert', 'image', 'video', 'audio', 'progress', 'map', 'canvas', 'chat'],
       containersAndLayout: ['card', 'accordion', 'tabs_nested', 'stepper', 'timeline', 'group', 'fieldGroup', 'repeatableGroup'],

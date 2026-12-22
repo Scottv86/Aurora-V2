@@ -139,8 +139,8 @@ const COMMON_FUNCTIONS = [
   { name: 'OR(c1, c2, ...)', template: 'OR(, )', desc: 'True if any condition is true' },
   { name: 'NOT(cond)', template: 'NOT()', desc: 'Negates a condition' },
   { name: 'IS_NULL(val)', template: 'IS_NULL()', desc: 'Checks if value is empty' },
-  { name: 'RULE("slug", arg1, ...)', template: 'RULE("", )', desc: 'Calls another reusable Callable Rule (UDF)' },
-  { name: 'RULE_OUTPUT("slug", "key", ...)', template: 'RULE_OUTPUT("", "", )', desc: 'Reads a named output from a Callable Rule' },
+  { name: 'RULE("rule_id", arg1, ...)', template: 'RULE("", )', desc: 'Calls another Reusable Rule' },
+  { name: 'RULE_OUTPUT("rule_id", "key", ...)', template: 'RULE_OUTPUT("", "", )', desc: 'Reads a named output from a Reusable Rule' },
   // Cross-Record & Global Lists
   { name: 'IN_GLOBAL_LIST(val, "List")', template: 'IN_GLOBAL_LIST(, "")', desc: 'Checks if value exists in a Global List' },
   { name: 'VLOOKUP(val, "List", "col", "ret")', template: 'VLOOKUP(, "", "", "")', desc: 'Looks up a value from a Global List' },

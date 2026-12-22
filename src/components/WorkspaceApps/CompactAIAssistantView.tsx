@@ -658,11 +658,24 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
               })
             );
           }
+        } else if (step.name === 'create_or_update_automation') {
+          window.dispatchEvent(
+            new CustomEvent('aurora:automation-modifying', {
+              detail: { automationId: step.arguments?.id || null, source: 'ai' },
+            })
+          );
         }
       } else if (step.type === 'tool_result') {
         setAgentTrace((prev) =>
           prev.map((t) => (t.name === step.name ? { ...t, result: step.result, status: 'done' } : t))
         );
+        if (step.name === 'create_or_update_automation' && step.result && !step.result.error) {
+          window.dispatchEvent(
+            new CustomEvent('aurora:automation-updated', {
+              detail: { automation: step.result, source: 'ai' },
+            })
+          );
+        }
         if (step.name === 'upsert_record') {
           const rec = step.result?.record || step.result;
           const targetRecId = step.result?.recordId || rec?.id;
@@ -920,6 +933,13 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
               DriveService.syncDriveItem(st.result.driveItem);
             } catch {}
           }
+          if (st?.name === 'create_or_update_automation' && st?.result && !st.result.error) {
+            window.dispatchEvent(
+              new CustomEvent('aurora:automation-updated', {
+                detail: { automation: st.result, source: 'ai' },
+              })
+            );
+          }
           if (st?.name === 'upsert_record' && st?.result) {
             const rec = st.result.record || st.result;
             const targetRecId = st.result.recordId || rec?.id;
@@ -1121,6 +1141,103 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           `Explain what "${activeContext.title}" returns in plain English`,
           'Optimize this SQL query and add a safe LIMIT clause',
           'Add a dynamic :status or date filter parameter to this query',
+        ];
+      case 'workflow_builder':
+        return [
+          `Audit "${activeContext.title}" for dead ends or missing SLA timers`,
+          'Add a human Approval gate with quorum and escalation tiers',
+          'Suggest Rules Studio guards and required fields for key transitions',
+        ];
+      case 'form_builder':
+        return [
+          `Audit "${activeContext.title}" for UX, validation, and PII safety`,
+          'Convert this form into a clean multi-step wizard with conditional skips',
+          'Suggest post-submit automations, confirmation emails, and PDF outputs',
+        ];
+      case 'automation_builder':
+        return [
+          `Review "${activeContext.title}" for retry, backoff, and DLQ resilience`,
+          'Add a Rules Studio precondition guard before running actions',
+          'Explain the trigger payload and available {{ trigger.record.* }} tokens',
+        ];
+      case 'test_studio':
+        return [
+          `Design resilient end-to-end test cases for "${activeContext.title}"`,
+          'Diagnose the latest failed test run and suggest step fixes',
+          'Recommend dataset parameters and Deployment Gate settings',
+        ];
+      case 'menu':
+        return [
+          `Reorganise "${activeContext.title}" into cleaner navigation sections`,
+          'Add icons, badges, and role visibility rules to menu items',
+          'Propose a streamlined App Profile menu for frontline users',
+        ];
+      case 'report_studio':
+        return [
+          `Add KPI summary cards and a breakdown chart to "${activeContext.title}"`,
+          'Add interactive slicers, date ranges, and Top-N sorting',
+          'Write an executive narrative summarizing the key trends in this report',
+        ];
+      case 'agent_studio':
+        return [
+          `Tighten guardrails and approval thresholds for "${activeContext.title}"`,
+          'Refine the system persona and suggest eval test cases',
+          'Recommend tools, knowledge sources, and Queue AutoPilot settings',
+        ];
+      case 'integration':
+        return [
+          `Audit "${activeContext.title}" auth, retry policy, and error handling`,
+          'Design a REST endpoint I/O schema and field mappings',
+          'Help me test this connector and configure an HMAC webhook',
+        ];
+      case 'content':
+        return [
+          `Polish the layout and copy of "${activeContext.title}"`,
+          'Verify all {{ merge tokens }} against the linked module schema',
+          'Add conditional sections and Brand Kit header/footer styling',
+        ];
+      case 'page':
+      case 'builder_page':
+        return [
+          `Suggest KPI, chart, and table widgets for "${activeContext.title}"`,
+          'Organize this page into a clean 12-column executive layout',
+          'Recommend global filter bar bindings and role access controls',
+        ];
+      case 'role_builder':
+        return [
+          `Audit "${activeContext.title}" for least-privilege and PII exposure`,
+          'Configure TEAM or OWNED rowScope and masked sensitive fields',
+          'Recommend approval limits and AI feature policy overrides',
+        ];
+      case 'validation_rule':
+        return [
+          `Dry-run "${activeContext.title}" against live records to check impact`,
+          'Rewrite the error message to be clear and actionable for users',
+          'Suggest edge cases or a scheduled data-quality sweep for this rule',
+        ];
+      case 'site_builder':
+        return [
+          `Audit "${activeContext.title}" for public PII safety and SEO metadata`,
+          'Suggest portal pages, embedded forms, and status-tracker sections',
+          'Align theme tokens, header layout, and AI chat widget copy',
+        ];
+      case 'queue_builder':
+        return [
+          `Audit "${activeContext.title}" routing conditions and SLA thresholds`,
+          'Check live workflow bottlenecks and stalled items in this queue',
+          'Recommend escalation alerts and Agent Queue AutoPilot rules',
+        ];
+      case 'search_studio':
+        return [
+          `Recommend the highest-signal facets and quick filters for "${activeContext.title}"`,
+          'Optimize default sorting and cross-module search bindings',
+          'Suggest saved search views for common operational workflows',
+        ];
+      case 'metric':
+        return [
+          `Review "${activeContext.title}" formula, target polarity, and formatting`,
+          'Recommend monthly budget targets and wallboard thresholds',
+          'Design a KPI_THRESHOLD_BREACH automation alert for this metric',
         ];
       default:
         return [

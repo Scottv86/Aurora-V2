@@ -43,7 +43,7 @@ import { usePlatform } from '../../hooks/usePlatform';
 import { DATA_API_URL } from '../../config';
 import { generateExpression, fixExpression } from '../../services/aiService';
 import { createFormulaContext } from '../../lib/formulaEngine';
-import { supabase } from '../../lib/supabase';
+import { fetchGlobalListRowsByName, fetchGlobalListsDirectory } from '../../lib/globalListLookup';
 import { PageLoader } from '../UI/PageLoader';
 import { AuroraSpinner } from '../UI/Primitives';
 import {
@@ -570,7 +570,7 @@ export const CalculatorModal = ({
   const [expandedFields, setExpandedFields] = useState<Set<string>>(new Set());
 
   // History State
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { tenant, updateTenant } = usePlatform();
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [isFixing, setIsFixing] = useState(false);
@@ -632,10 +632,10 @@ export const CalculatorModal = ({
       const fetchLists = async () => {
         setIsFetchingGlobalLists(true);
         try {
-          const { data } = await supabase
-            .from('global_lists')
-            .select('*')
-            .order('name');
+          const data = await fetchGlobalListsDirectory({
+            token: session?.access_token,
+            tenantId: tenant?.id,
+          });
           if (data) setGlobalLists(data);
         } catch (err) {
           console.error('Failed to fetch global lists:', err);
@@ -645,7 +645,7 @@ export const CalculatorModal = ({
       };
       fetchLists();
     }
-  }, [relSource, globalLists.length]);
+  }, [relSource, globalLists.length, session?.access_token, tenant?.id]);
 
   // Detect VLOOKUP lists in component body
   const listNames = useMemo(() => {
@@ -666,45 +666,19 @@ export const CalculatorModal = ({
       if (missing.length === 0) return;
       try {
         for (const name of missing) {
-          const { data: lists } = await supabase
-            .from('global_lists')
-            .select('id, columns')
-            .ilike('name', name);
-          
-          if (lists && lists.length > 0) {
-            const { data: items } = await supabase
-              .from('global_list_items')
-              .select('data')
-              .eq('list_id', lists[0].id)
-              .eq('is_active', true);
-            
-            if (items) {
-              const columns = lists[0].columns || [];
-              const idToName: Record<string, string> = {};
-              columns.forEach((c: any) => { idToName[c.id] = c.name; });
-
-              const transformedItems = items.map(i => {
-                const row: Record<string, any> = {};
-                const itemData = i.data || {};
-                Object.entries(itemData).forEach(([id, val]) => {
-                  const colName = idToName[id] || id;
-                  row[colName] = val;
-                });
-                return row;
-              });
-
-              setListDataCache(prev => ({ ...prev, [name]: transformedItems }));
-            }
-          }
+          const transformedItems = await fetchGlobalListRowsByName(name, {
+            token: session?.access_token,
+            tenantId: tenant?.id,
+          });
+          setListDataCache(prev => ({ ...prev, [name]: transformedItems }));
         }
       } catch (err) {
         console.error('[VLOOKUP] Fetch Error:', err);
-      } finally {
       }
     };
 
     fetchMissingLists();
-  }, [listNames]); // Only depend on listNames, not the cache itself
+  }, [listNames, session?.access_token, tenant?.id]);
 
   const handleSaveSnippet = () => {
     if (!newSnippetName.trim() || !logic.trim()) return;

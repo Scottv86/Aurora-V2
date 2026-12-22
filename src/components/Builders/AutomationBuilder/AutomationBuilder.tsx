@@ -43,6 +43,8 @@ export const AutomationBuilder: React.FC<AutomationBuilderProps> = ({
   const effectiveModuleId = moduleId || (builderContext.hostType === 'module' ? builderContext.hostId : undefined);
   const activeRule = automations[0];
 
+  const showStandaloneTopBar = builderContext.mode !== 'in_context' && !draftMode;
+
   const studioBody = (
     <div className="flex-1 flex min-h-0 overflow-hidden relative">
       <div className="flex-1 min-w-0 overflow-hidden">
@@ -56,7 +58,7 @@ export const AutomationBuilder: React.FC<AutomationBuilderProps> = ({
           setDeletedAutomationIds={setDeletedAutomationIds}
           draftMode={draftMode}
           onDirtyChange={onDirtyChange}
-          onToggleAICopilot={() => setShowAICopilot((prev) => !prev)}
+          onToggleAICopilot={!showStandaloneTopBar ? () => setShowAICopilot((prev) => !prev) : undefined}
           isAICopilotOpen={showAICopilot}
         />
       </div>
@@ -75,6 +77,8 @@ export const AutomationBuilder: React.FC<AutomationBuilderProps> = ({
             moduleId: effectiveModuleId || null,
             ruleCount: automations.length,
             triggers: activeRule?.triggers || [],
+            conditions: activeRule?.conditions || null,
+            actions: Array.isArray(activeRule?.actions) ? activeRule.actions : [],
             actionCount: Array.isArray(activeRule?.actions) ? activeRule.actions.length : 0,
             draftMode,
           },

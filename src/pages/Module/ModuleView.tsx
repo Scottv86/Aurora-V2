@@ -2174,44 +2174,53 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
       const field = allFields.find(f => f.id === fieldId);
       if ((field?.type === 'lookup' || field?.type === 'party' || field?.lookupSource === 'connector') && field.lookupOutputMappings?.length) {
         // ONLY clear and populate if the lookup value itself has changed.
-        if (val !== prev[fieldId]) {
+        if (val !== getFieldValue(prev, fieldId, field?.name)) {
           // First, null out all target fields to clear any previously mapped values
-          field.lookupOutputMappings.forEach(mapping => {
+          field.lookupOutputMappings.forEach((mapping: any) => {
             if (mapping.targetFieldId) {
               const targetFieldId = mapping.targetFieldId;
+              const targetField = allFields.find(f => f.id === targetFieldId);
               const targetGroupId = fieldToGroupMap[targetFieldId];
-              
+
+              updatedData[targetFieldId] = null;
+              if (targetField?.name) {
+                updatedData[targetField.name] = null;
+              }
               if (targetGroupId) {
                 updatedData[targetGroupId] = { 
                   ...(updatedData[targetGroupId] || {}), 
-                  [targetFieldId]: null 
+                  [targetFieldId]: null,
+                  ...(targetField?.name ? { [targetField.name]: null } : {})
                 };
-              } else {
-                updatedData[targetFieldId] = null;
               }
             }
           });
 
           // Then, map the new values from metadata if available
           if (metadata && typeof metadata === 'object') {
-            field.lookupOutputMappings.forEach(mapping => {
+            field.lookupOutputMappings.forEach((mapping: any) => {
               if (mapping.sourceFieldId && mapping.targetFieldId) {
                 const sourceValue = 
                   metadata[mapping.sourceFieldId] ?? 
+                  getFieldValue(metadata, mapping.sourceFieldId) ??
                   (mapping.sourceFieldId.includes('.') 
                     ? mapping.sourceFieldId.split('.').reduce((obj: any, key: string) => obj?.[key], metadata)
                     : undefined);
                 if (sourceValue !== undefined) {
                   const targetFieldId = mapping.targetFieldId;
+                  const targetField = allFields.find(f => f.id === targetFieldId);
                   const targetGroupId = fieldToGroupMap[targetFieldId];
-                  
+
+                  updatedData[targetFieldId] = sourceValue;
+                  if (targetField?.name) {
+                    updatedData[targetField.name] = sourceValue;
+                  }
                   if (targetGroupId) {
                     updatedData[targetGroupId] = { 
                       ...(updatedData[targetGroupId] || {}), 
-                      [targetFieldId]: sourceValue 
+                      [targetFieldId]: sourceValue,
+                      ...(targetField?.name ? { [targetField.name]: sourceValue } : {})
                     };
-                  } else {
-                    updatedData[targetFieldId] = sourceValue;
                   }
                 }
               }

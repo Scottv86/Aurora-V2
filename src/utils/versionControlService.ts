@@ -8,11 +8,84 @@ import {
 import { API_BASE_URL } from '../config';
 import { supabase } from '../lib/supabase';
 
-const STORAGE_KEY = 'aurora_module_version_snapshots';
-let hasHydratedFromServer = false;
+const STORAGE_KEY_PREFIX = 'aurora_module_version_snapshots';
+const MAX_VERSIONS_PER_MODULE = 25;
+let hydratedTenantId: string | null = null;
+let memoryVersions: ModuleVersionSnapshot[] | null = null;
+
+function getActiveTenantIdSync(): string {
+  if (typeof window === 'undefined') return '';
+  let tenantId = localStorage.getItem('aurora_active_tenant_id') || '';
+  if (!tenantId) {
+    try {
+      const cacheRaw = localStorage.getItem('aurora_platform_cache');
+      if (cacheRaw) tenantId = JSON.parse(cacheRaw)?.tenant?.id || '';
+    } catch {}
+  }
+  return tenantId;
+}
+
+function getStorageKey(): string {
+  const tid = getActiveTenantIdSync();
+  return tid ? `${STORAGE_KEY_PREFIX}:${tid}` : STORAGE_KEY_PREFIX;
+}
 
 type Listener = (versions: ModuleVersionSnapshot[]) => void;
 const listeners = new Set<Listener>();
+
+function pruneVersionsPerModule(
+  list: ModuleVersionSnapshot[],
+  maxPerModule = MAX_VERSIONS_PER_MODULE
+): ModuleVersionSnapshot[] {
+  const byModule = new Map<string, ModuleVersionSnapshot[]>();
+  list.forEach(v => {
+    if (!v || !v.moduleId) return;
+    const arr = byModule.get(v.moduleId) || [];
+    arr.push(v);
+    byModule.set(v.moduleId, arr);
+  });
+
+  const kept: ModuleVersionSnapshot[] = [];
+  byModule.forEach(arr => {
+    const sorted = [...arr].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const top = sorted.slice(0, maxPerModule);
+    const topIds = new Set(top.map(v => v.id));
+    // Always preserve the live deployed version even if older than maxPerModule
+    sorted.forEach(v => {
+      if (v.isDeployed && !topIds.has(v.id)) {
+        top.push(v);
+        topIds.add(v.id);
+      }
+    });
+    kept.push(...top);
+  });
+
+  return kept.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+function writeToLocalStorageSafe(list: ModuleVersionSnapshot[]): void {
+  if (typeof window === 'undefined') return;
+  const key = getStorageKey();
+  let candidate = list;
+  // Progressively trim oldest non-deployed snapshots if localStorage quota is tight
+  for (const limit of [MAX_VERSIONS_PER_MODULE, 12, 6, 3, 1]) {
+    try {
+      localStorage.setItem(key, JSON.stringify(candidate));
+      return;
+    } catch {
+      candidate = pruneVersionsPerModule(candidate, limit);
+    }
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify(candidate));
+  } catch (e) {
+    console.warn('[versionControlService] localStorage quota exceeded; keeping versions in memory & server:', e);
+  }
+}
 
 function notifyListeners(versions: ModuleVersionSnapshot[]) {
   listeners.forEach(fn => {
@@ -48,25 +121,27 @@ async function resolveAuthHeaders(): Promise<Record<string, string>> {
 }
 
 async function hydrateVersionsFromBackend(): Promise<void> {
-  if (typeof window === 'undefined' || hasHydratedFromServer) return;
-  hasHydratedFromServer = true;
+  if (typeof window === 'undefined') return;
+  const currentTenantId = getActiveTenantIdSync();
+  if (hydratedTenantId && hydratedTenantId !== currentTenantId) {
+    memoryVersions = null;
+  }
+  if (hydratedTenantId === currentTenantId && currentTenantId) return;
+  hydratedTenantId = currentTenantId || null;
   try {
     const headers = await resolveAuthHeaders();
     if (!headers['x-tenant-id'] || !headers['Authorization']) return;
+    hydratedTenantId = headers['x-tenant-id'];
     const res = await fetch(`${API_BASE_URL}/api/data/module-versions`, { headers });
     if (res.ok) {
       const serverVersions: ModuleVersionSnapshot[] = await res.json();
-      if (Array.isArray(serverVersions) && serverVersions.length > 0) {
-        const localRaw = localStorage.getItem(STORAGE_KEY);
-        const localVersions: ModuleVersionSnapshot[] = localRaw ? JSON.parse(localRaw) : [];
-        const mergedMap = new Map<string, ModuleVersionSnapshot>();
-        localVersions.forEach(v => mergedMap.set(v.id, v));
-        serverVersions.forEach(v => mergedMap.set(v.id, v));
-        const merged = Array.from(mergedMap.values()).sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      if (Array.isArray(serverVersions)) {
+        const synced = sanitizeStaleGeneratingFlags(
+          pruneVersionsPerModule(serverVersions)
         );
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-        notifyListeners(merged);
+        memoryVersions = synced;
+        writeToLocalStorageSafe(synced);
+        notifyListeners(synced);
       }
     }
   } catch (_) {}
@@ -130,15 +205,47 @@ export const mapFieldTypeToSql = (type?: string): string => {
 };
 
 const CONTAINER_ONLY_TYPES = new Set(['divider', 'spacer', 'heading', 'alert']);
-const GROUP_TYPES = new Set(['fieldGroup', 'collapsible_group', 'repeatableGroup', 'section', 'columns', 'card']);
+const GROUP_TYPES = new Set([
+  'fieldGroup',
+  'group',
+  'collapsible_group',
+  'repeatableGroup',
+  'section',
+  'columns',
+  'card',
+  'accordion',
+  'tabs_nested',
+  'stepper',
+  'timeline'
+]);
 
-const flatten = (fields: Field[]): Array<Field & { _parentGroupLabel?: string }> => {
-  const list: Array<Field & { _parentGroupLabel?: string }> = [];
+const INTERNAL_DIFF_KEYS = new Set([
+  'id',
+  'fields',
+  'children',
+  'subFields',
+  '_parentGroupLabel',
+  '_isContainer',
+  'isCollapsed'
+]);
+
+const flatten = (
+  fields: Field[],
+  includeContainers = false
+): Array<Field & { _parentGroupLabel?: string; _isContainer?: boolean }> => {
+  const list: Array<Field & { _parentGroupLabel?: string; _isContainer?: boolean }> = [];
   const walk = (items: Field[], parentGroupLabel?: string) => {
     (items || []).forEach(f => {
       if (!f) return;
       const isGroup = GROUP_TYPES.has(f.type) || Array.isArray(f.fields) || Array.isArray((f as any).children);
-      if (!CONTAINER_ONLY_TYPES.has(f.type) && !GROUP_TYPES.has(f.type)) {
+      const isLayoutOnly = CONTAINER_ONLY_TYPES.has(f.type);
+      if (includeContainers) {
+        list.push({
+          ...f,
+          ...(parentGroupLabel ? { _parentGroupLabel: parentGroupLabel } : {}),
+          _isContainer: isGroup || isLayoutOnly
+        });
+      } else if (!isLayoutOnly && !GROUP_TYPES.has(f.type)) {
         list.push(parentGroupLabel ? { ...f, _parentGroupLabel: parentGroupLabel } : f);
       }
       const nextGroupLabel = isGroup ? (f.label || f.name || parentGroupLabel) : parentGroupLabel;
@@ -152,7 +259,7 @@ const flatten = (fields: Field[]): Array<Field & { _parentGroupLabel?: string }>
 };
 
 export const countSchemaFields = (fields: Field[] | undefined): number => {
-  return flatten(fields || []).length;
+  return flatten(fields || [], false).length;
 };
 
 const safeStringify = (val: any): string => {
@@ -163,12 +270,104 @@ const safeStringify = (val: any): string => {
   }
 };
 
+const VOLATILE_METADATA_KEYS = new Set([
+  'createdAt',
+  'updatedAt',
+  'created_at',
+  'updated_at',
+  'version',
+  'versions',
+  'usage',
+  'lastRunAt',
+  'runCount',
+  'webhookSecret',
+  'tenantId',
+  'moduleId',
+  'authorId',
+  'updatedBy',
+  'createdBy',
+]);
+
+const canonicalize = (val: any): any => {
+  if (val === null || val === undefined) return null;
+  if (Array.isArray(val)) return val.map(canonicalize);
+  if (typeof val === 'object') {
+    const out: Record<string, any> = {};
+    Object.keys(val)
+      .sort()
+      .forEach(k => {
+        if (VOLATILE_METADATA_KEYS.has(k)) return;
+        const v = val[k];
+        if (v !== undefined) out[k] = canonicalize(v);
+      });
+    return out;
+  }
+  return val;
+};
+
+const canonicalStringify = (val: any): string => safeStringify(canonicalize(val));
+
+const pickFormContent = (f: any) => ({
+  name: f?.name ?? '',
+  title: f?.title ?? '',
+  description: f?.description ?? '',
+  type: f?.type ?? '',
+  status: f?.status ?? '',
+  isMultistep: Boolean(f?.isMultistep),
+  isPublic: Boolean(f?.isPublic),
+  fields: f?.fields ?? [],
+  customFields: f?.customFields ?? [],
+  steps: f?.steps ?? [],
+  settings: f?.settings ?? null,
+});
+
+const pickWorkflowContent = (wf: any) => ({
+  name: wf?.name ?? '',
+  description: wf?.description ?? '',
+  status: wf?.status ?? '',
+  triggerType: wf?.triggerType ?? '',
+  nodes: wf?.nodes ?? [],
+  edges: wf?.edges ?? [],
+});
+
+const STALE_AI_GENERATION_MS = 90_000;
+
+const sanitizeStaleGeneratingFlags = (list: ModuleVersionSnapshot[]): ModuleVersionSnapshot[] => {
+  const now = Date.now();
+  return list.map(v => {
+    if (!v.isGeneratingAI) return v;
+    const age = now - new Date(v.createdAt || 0).getTime();
+    if (isNaN(age) || age > STALE_AI_GENERATION_MS) {
+      return { ...v, isGeneratingAI: false };
+    }
+    return v;
+  });
+};
+
+const shortVal = (val: any): string => {
+  if (val === undefined || val === null || val === '') return 'empty';
+  if (typeof val === 'boolean') return val ? 'true' : 'false';
+  if (typeof val === 'string') return val.length > 40 ? `"${val.slice(0, 37)}..."` : `"${val}"`;
+  if (typeof val === 'number') return String(val);
+  const s = safeStringify(val);
+  return s.length > 45 ? `${s.slice(0, 42)}...` : s;
+};
+
 export const versionControlService = {
   getAllVersions(): ModuleVersionSnapshot[] {
     hydrateVersionsFromBackend();
+    if (memoryVersions !== null) {
+      return sanitizeStaleGeneratingFlags(memoryVersions);
+    }
     try {
-      const data = localStorage.getItem(STORAGE_KEY);
-      return data ? JSON.parse(data) : [];
+      const data = localStorage.getItem(getStorageKey());
+      const parsed: ModuleVersionSnapshot[] = data ? JSON.parse(data) : [];
+      const cleaned = sanitizeStaleGeneratingFlags(pruneVersionsPerModule(parsed));
+      memoryVersions = cleaned;
+      if (cleaned.length !== parsed.length) {
+        writeToLocalStorageSafe(cleaned);
+      }
+      return cleaned;
     } catch {
       return [];
     }
@@ -213,13 +412,11 @@ export const versionControlService = {
   },
 
   saveAll(list: ModuleVersionSnapshot[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-      notifyListeners(list);
-      syncVersionsToBackend(list);
-    } catch (e) {
-      console.error('Failed to save version snapshots', e);
-    }
+    const cleaned = sanitizeStaleGeneratingFlags(pruneVersionsPerModule(list));
+    memoryVersions = cleaned;
+    writeToLocalStorageSafe(cleaned);
+    notifyListeners(cleaned);
+    syncVersionsToBackend(cleaned);
   },
 
   updateSnapshot(versionId: string, patch: Partial<ModuleVersionSnapshot>): ModuleVersionSnapshot | null {
@@ -262,13 +459,16 @@ export const versionControlService = {
   computeDiff(
     baseFields: Field[],
     compareFields: Field[],
-    options?: { moduleName?: string; softDeleteDropped?: boolean }
+    options?: { moduleName?: string; softDeleteDropped?: boolean; tabs?: Array<{ id: string; label?: string; name?: string }> }
   ): VersionFieldDiff[] {
-    const baseList = flatten(baseFields);
-    const compareList = flatten(compareFields);
+    const baseList = flatten(baseFields, true);
+    const compareList = flatten(compareFields, true);
     const softDelete = options?.softDeleteDropped ?? true;
     const safeModuleName = String(options?.moduleName || 'module');
     const tbl = `${safeModuleName.toLowerCase().replace(/\s+/g, '_')}_tbl`;
+    const tabLabelMap = new Map<string, string>(
+      (options?.tabs || []).map(t => [t.id, t.label || t.name || t.id])
+    );
 
     const baseMap = new Map(baseList.map(f => [f.id, f]));
     const compareMap = new Map(compareList.map(f => [f.id, f]));
@@ -279,57 +479,141 @@ export const versionControlService = {
       const prev = baseMap.get(curr.id);
       const currName = String(curr.name || curr.label || curr.id || 'column');
       const col = currName.toLowerCase().replace(/\s+/g, '_');
+      const isContainer = Boolean(curr._isContainer);
+      const entityNoun = isContainer ? (curr.type || 'container') : `${curr.type} field`;
 
       if (!prev) {
         const groupSuffix = curr._parentGroupLabel ? ` in "${curr._parentGroupLabel}"` : '';
+        const tabLabel = (curr as any).tabId ? tabLabelMap.get((curr as any).tabId) : undefined;
+        const tabSuffix = !groupSuffix && tabLabel ? ` on tab "${tabLabel}"` : '';
         diffs.push({
           type: 'added',
           fieldId: curr.id,
           fieldName: currName,
           fieldLabel: curr.label || currName,
           newField: curr,
-          details: `Added ${curr.type} field${groupSuffix}${curr.required ? ' (required)' : ''}`,
+          details: `Added ${entityNoun}${groupSuffix}${tabSuffix}${curr.required ? ' (required)' : ''}`,
           riskLevel: 'safe',
           riskMessage: 'Non-breaking addition.',
-          suggestedSql: `ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS ${col} ${mapFieldTypeToSql(curr.type)};`
+          suggestedSql: isContainer
+            ? `-- Layout container added: ${curr.label || currName}`
+            : `ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS ${col} ${mapFieldTypeToSql(curr.type)};`
         });
       } else {
+        const prevAny = prev as any;
+        const currAny = curr as any;
         const prevName = String(prev.name || prev.label || prev.id || 'column');
         const prevCol = prevName.toLowerCase().replace(/\s+/g, '_');
+
         const typeDiff = prev.type !== curr.type;
         const nameDiff = prevName !== currName;
         const labelDiff = prev.label !== curr.label;
         const requiredDiff = Boolean(prev.required) !== Boolean(curr.required);
+        const readonlyDiff = Boolean(prevAny.readonly ?? prevAny.readOnly) !== Boolean(currAny.readonly ?? currAny.readOnly);
+        const hiddenDiff = Boolean(prev.hidden) !== Boolean(curr.hidden);
         const optionsDiff = safeStringify(prev.options) !== safeStringify(curr.options);
         const defaultDiff = safeStringify(prev.defaultValue) !== safeStringify(curr.defaultValue);
-        const hiddenDiff = Boolean(prev.hidden) !== Boolean(curr.hidden);
+        const placeholderDiff = (prevAny.placeholder || '') !== (currAny.placeholder || '');
+        const helperTextDiff = (prevAny.helperText || '') !== (currAny.helperText || '');
+        const tooltipDiff = (prevAny.tooltip || '') !== (currAny.tooltip || '');
+        const formulaDiff = (prevAny.formula || prevAny.expression || '') !== (currAny.formula || currAny.expression || '');
         const groupDiff = (prev._parentGroupLabel || '') !== (curr._parentGroupLabel || '');
+        const tabDiff = (prevAny.tabId || '') !== (currAny.tabId || '');
+        const widthDiff = (prevAny.colSpan ?? prevAny.width ?? '') !== (currAny.colSpan ?? currAny.width ?? '');
+        const posDiff =
+          (prevAny.rowIndex ?? null) !== (currAny.rowIndex ?? null) ||
+          (prevAny.startCol ?? null) !== (currAny.startCol ?? null);
+        const visibilityDiff =
+          safeStringify(prevAny.visibilityRules ?? prevAny.conditions) !==
+          safeStringify(currAny.visibilityRules ?? currAny.conditions);
+        const lookupDiff =
+          (prevAny.lookupModuleId || prevAny.targetModuleId || '') !==
+            (currAny.lookupModuleId || currAny.targetModuleId || '') ||
+          (prevAny.displayField || '') !== (currAny.displayField || '');
+        const sensitiveDiff = Boolean(prevAny.isSensitive) !== Boolean(currAny.isSensitive);
+        const collapsibleDiff =
+          Boolean(prevAny.collapsible) !== Boolean(currAny.collapsible) ||
+          Boolean(prevAny.defaultCollapsed) !== Boolean(currAny.defaultCollapsed);
+        const validationDiff = safeStringify(prevAny.validation) !== safeStringify(currAny.validation);
+        const formatDiff =
+          safeStringify([prevAny.min, prevAny.max, prevAny.step, prevAny.currency, prevAny.format, prevAny.precision]) !==
+          safeStringify([currAny.min, currAny.max, currAny.step, currAny.currency, currAny.format, currAny.precision]);
+        const styleDiff =
+          (prevAny.iconName || '') !== (currAny.iconName || '') ||
+          (prevAny.variant || '') !== (currAny.variant || '') ||
+          (prevAny.density || '') !== (currAny.density || '');
 
-        if (typeDiff || nameDiff || labelDiff || requiredDiff || optionsDiff || defaultDiff || hiddenDiff || groupDiff) {
-          const changeReasons: string[] = [];
-          if (typeDiff) changeReasons.push(`Type: ${prev.type} → ${curr.type}`);
-          if (nameDiff) changeReasons.push(`Key: ${prevName} → ${currName}`);
-          if (labelDiff) changeReasons.push(`Label: "${prev.label}" → "${curr.label}"`);
-          if (requiredDiff) changeReasons.push(curr.required ? 'Made required' : 'Made optional');
-          if (optionsDiff) changeReasons.push('Dropdown options updated');
-          if (defaultDiff) changeReasons.push('Default value updated');
-          if (hiddenDiff) changeReasons.push(curr.hidden ? 'Hidden by default' : 'Shown by default');
-          if (groupDiff && curr._parentGroupLabel) changeReasons.push(`Moved to "${curr._parentGroupLabel}"`);
+        const changeReasons: string[] = [];
+        if (typeDiff) changeReasons.push(`Type: ${prev.type} → ${curr.type}`);
+        if (nameDiff) changeReasons.push(`Key: ${prevName} → ${currName}`);
+        if (labelDiff) changeReasons.push(`Label: "${prev.label}" → "${curr.label}"`);
+        if (requiredDiff) changeReasons.push(curr.required ? 'Made required' : 'Made optional');
+        if (readonlyDiff) changeReasons.push((currAny.readonly ?? currAny.readOnly) ? 'Made read-only' : 'Made editable');
+        if (hiddenDiff) changeReasons.push(curr.hidden ? 'Hidden by default' : 'Shown by default');
+        if (optionsDiff) {
+          const prevOpts = Array.isArray(prev.options) ? prev.options : [];
+          const currOpts = Array.isArray(curr.options) ? curr.options : [];
+          const prevStrs = new Set(prevOpts.map((o: any) => (typeof o === 'string' ? o : o?.label || o?.value || safeStringify(o))));
+          const currStrs = new Set(currOpts.map((o: any) => (typeof o === 'string' ? o : o?.label || o?.value || safeStringify(o))));
+          const addedOpts = [...currStrs].filter(x => !prevStrs.has(x));
+          const removedOpts = [...prevStrs].filter(x => !currStrs.has(x));
+          const parts: string[] = [];
+          if (addedOpts.length > 0) parts.push(`added ${addedOpts.slice(0, 3).map(o => `"${o}"`).join(', ')}`);
+          if (removedOpts.length > 0) parts.push(`removed ${removedOpts.slice(0, 3).map(o => `"${o}"`).join(', ')}`);
+          changeReasons.push(parts.length > 0 ? `Options updated (${parts.join('; ')})` : 'Options updated');
+        }
+        if (defaultDiff) changeReasons.push(`Default value: ${shortVal(prev.defaultValue)} → ${shortVal(curr.defaultValue)}`);
+        if (placeholderDiff) changeReasons.push(`Placeholder: ${shortVal(currAny.placeholder)}`);
+        if (helperTextDiff) changeReasons.push(`Helper text: ${shortVal(currAny.helperText)}`);
+        if (tooltipDiff) changeReasons.push(`Tooltip updated`);
+        if (formulaDiff) changeReasons.push(`Formula updated`);
+        if (groupDiff) {
+          changeReasons.push(curr._parentGroupLabel ? `Moved into "${curr._parentGroupLabel}"` : `Moved out of "${prev._parentGroupLabel}"`);
+        }
+        if (tabDiff) {
+          const nextTab = tabLabelMap.get(currAny.tabId) || currAny.tabId || 'default';
+          changeReasons.push(`Moved to tab "${nextTab}"`);
+        }
+        if (widthDiff) changeReasons.push(`Width: ${prevAny.colSpan ?? prevAny.width ?? 'auto'} → ${currAny.colSpan ?? currAny.width ?? 'auto'}`);
+        if (posDiff && !groupDiff && !tabDiff) changeReasons.push('Repositioned in layout');
+        if (visibilityDiff) changeReasons.push('Conditional visibility rules updated');
+        if (lookupDiff) changeReasons.push('Lookup / reference configuration updated');
+        if (sensitiveDiff) changeReasons.push(currAny.isSensitive ? 'Marked sensitive' : 'Unmarked sensitive');
+        if (collapsibleDiff) changeReasons.push('Collapsible behavior updated');
+        if (validationDiff) changeReasons.push('Validation constraints updated');
+        if (formatDiff) changeReasons.push('Format / range settings updated');
+        if (styleDiff) changeReasons.push('Appearance / icon settings updated');
 
+        // Catch-all for any other property changed on the field
+        if (changeReasons.length === 0) {
+          const allKeys = new Set([...Object.keys(prevAny), ...Object.keys(currAny)]);
+          const otherChangedKeys: string[] = [];
+          allKeys.forEach(k => {
+            if (INTERNAL_DIFF_KEYS.has(k)) return;
+            if (safeStringify(prevAny[k]) !== safeStringify(currAny[k])) {
+              otherChangedKeys.push(k);
+            }
+          });
+          if (otherChangedKeys.length > 0) {
+            changeReasons.push(`Updated ${otherChangedKeys.slice(0, 4).join(', ')}`);
+          }
+        }
+
+        if (changeReasons.length > 0) {
           let riskLevel: 'safe' | 'warning' | 'critical' = 'safe';
           let riskMessage = 'Safe configuration update.';
           let suggestedSql = `-- Metadata update for ${col}`;
 
-          if (typeDiff) {
+          if (!isContainer && typeDiff) {
             riskLevel = 'critical';
             riskMessage = `Data type changed from ${prev.type} to ${curr.type}. Existing values may need conversion.`;
             const sqlType = mapFieldTypeToSql(curr.type);
             suggestedSql = `ALTER TABLE ${tbl} ALTER COLUMN ${col} TYPE ${sqlType} USING ${col}::${sqlType.split(' ')[0]};`;
-          } else if (nameDiff) {
+          } else if (!isContainer && nameDiff) {
             riskLevel = 'warning';
             riskMessage = `Column key renamed from ${prevName} to ${currName}.`;
             suggestedSql = `ALTER TABLE ${tbl} RENAME COLUMN ${prevCol} TO ${col};`;
-          } else if (requiredDiff && curr.required) {
+          } else if (!isContainer && requiredDiff && curr.required) {
             riskLevel = 'warning';
             riskMessage = 'Field made required. Existing empty records should be reviewed.';
             suggestedSql = `ALTER TABLE ${tbl} ALTER COLUMN ${col} SET NOT NULL;`;
@@ -355,18 +639,23 @@ export const versionControlService = {
       if (!compareMap.has(prev.id)) {
         const prevName = String(prev.name || prev.label || prev.id || 'column');
         const col = prevName.toLowerCase().replace(/\s+/g, '_');
+        const isContainer = Boolean(prev._isContainer);
         diffs.push({
           type: 'removed',
           fieldId: prev.id,
           fieldName: prevName,
           fieldLabel: prev.label || prevName,
           oldField: prev,
-          details: `Removed ${prev.type} field`,
-          riskLevel: softDelete ? 'warning' : 'critical',
-          riskMessage: softDelete
+          details: `Removed ${isContainer ? (prev.type || 'container') : `${prev.type} field`}${prev._parentGroupLabel ? ` from "${prev._parentGroupLabel}"` : ''}`,
+          riskLevel: isContainer ? 'safe' : (softDelete ? 'warning' : 'critical'),
+          riskMessage: isContainer
+            ? 'Layout container removed.'
+            : softDelete
             ? 'Data will be safely archived (_deprecated_*) without permanent loss.'
             : 'Column and its stored data will be permanently dropped.',
-          suggestedSql: softDelete
+          suggestedSql: isContainer
+            ? `-- Layout container removed: ${prev.label || prevName}`
+            : softDelete
             ? `ALTER TABLE ${tbl} RENAME COLUMN ${col} TO _deprecated_${col}_${Date.now().toString(36)};`
             : `ALTER TABLE ${tbl} DROP COLUMN IF EXISTS ${col} CASCADE;`
         });
@@ -382,37 +671,91 @@ export const versionControlService = {
   ): string[] {
     if (!prevState || !nextState) return [];
     const changes: string[] = [];
+    const pushUnique = (msg: string) => {
+      if (msg && !changes.includes(msg)) changes.push(msg);
+    };
 
     // 1. Tabs diff (specific)
     if (Array.isArray(prevState.tabs) && Array.isArray(nextState.tabs)) {
       const prevMap = new Map(prevState.tabs.map((t: any) => [t.id, t]));
       const nextMap = new Map(nextState.tabs.map((t: any) => [t.id, t]));
-      nextState.tabs.forEach((t: any) => {
+      nextState.tabs.forEach((t: any, idx: number) => {
         const p = prevMap.get(t.id);
-        if (!p) changes.push(`Added tab "${t.label || t.name || t.id}"`);
-        else if ((p.label || p.name) !== (t.label || t.name)) {
-          changes.push(`Renamed tab "${p.label || p.name}" to "${t.label || t.name}"`);
+        const label = t.label || t.name || t.id;
+        if (!p) {
+          pushUnique(`Added tab "${label}"`);
+        } else {
+          const prevLabel = p.label || p.name || p.id;
+          if (prevLabel !== label) {
+            pushUnique(`Renamed tab "${prevLabel}" to "${label}"`);
+          }
+          if ((p.iconName || '') !== (t.iconName || '')) {
+            pushUnique(`Changed icon on tab "${label}"`);
+          }
+          if (Boolean(p.hidden) !== Boolean(t.hidden)) {
+            pushUnique(t.hidden ? `Hid tab "${label}"` : `Made tab "${label}" visible`);
+          }
+          if (canonicalStringify(p.visibilityRules ?? null) !== canonicalStringify(t.visibilityRules ?? null)) {
+            pushUnique(`Updated visibility rules on tab "${label}"`);
+          }
+          const prevIdx = prevState.tabs!.findIndex((x: any) => x.id === t.id);
+          if (prevIdx !== -1 && prevIdx !== idx && prevState.tabs!.length === nextState.tabs!.length) {
+            pushUnique(`Reordered tabs (moved "${label}")`);
+          }
         }
       });
       prevState.tabs.forEach((t: any) => {
-        if (!nextMap.has(t.id)) changes.push(`Removed tab "${t.label || t.name || t.id}"`);
+        if (!nextMap.has(t.id)) pushUnique(`Removed tab "${t.label || t.name || t.id}"`);
       });
     }
 
-    // 2. Forms diff (specific)
+    // 2. Forms diff (specific — compare only user-editable form content, ignoring timestamps/versions/key order)
     if (Array.isArray(prevState.forms) && Array.isArray(nextState.forms)) {
       const prevMap = new Map(prevState.forms.map((f: any) => [f.id, f]));
       const nextMap = new Map(nextState.forms.map((f: any) => [f.id, f]));
       nextState.forms.forEach((f: any) => {
         const p = prevMap.get(f.id);
+        const formName = f.name || f.title || 'Untitled Form';
         if (!p) {
-          changes.push(`Added form "${f.name || 'Untitled Form'}"`);
-        } else if (safeStringify(p) !== safeStringify(f)) {
-          changes.push(`Updated form "${f.name || 'Untitled Form'}"`);
+          pushUnique(`Added form "${formName}"`);
+        } else if (canonicalStringify(pickFormContent(p)) !== canonicalStringify(pickFormContent(f))) {
+          const details: string[] = [];
+          if ((p.name || p.title) !== formName) {
+            details.push(`renamed from "${p.name || p.title}"`);
+          }
+          if ((p.description || '') !== (f.description || '')) {
+            details.push('updated description');
+          }
+          if (Boolean(p.isMultistep) !== Boolean(f.isMultistep)) {
+            details.push(f.isMultistep ? 'enabled multistep' : 'disabled multistep');
+          }
+          if (Boolean(p.isPublic) !== Boolean(f.isPublic)) {
+            details.push(f.isPublic ? 'made public' : 'made private');
+          }
+          if (canonicalStringify(p.fields ?? []) !== canonicalStringify(f.fields ?? [])) {
+            const pFields: any[] = Array.isArray(p.fields) ? p.fields : [];
+            const nFields: any[] = Array.isArray(f.fields) ? f.fields : [];
+            const pIds = new Set(pFields.map((x: any) => x?.id || x?.fieldId));
+            const nIds = new Set(nFields.map((x: any) => x?.id || x?.fieldId));
+            const addedF = nFields.filter((x: any) => !pIds.has(x?.id || x?.fieldId)).map((x: any) => x?.label || x?.name).filter(Boolean);
+            const removedF = pFields.filter((x: any) => !nIds.has(x?.id || x?.fieldId)).map((x: any) => x?.label || x?.name).filter(Boolean);
+            if (addedF.length > 0) details.push(`added ${addedF.slice(0, 3).join(', ')}`);
+            if (removedF.length > 0) details.push(`removed ${removedF.slice(0, 3).join(', ')}`);
+            if (addedF.length === 0 && removedF.length === 0) details.push('updated form fields/layout');
+          }
+          if (canonicalStringify(p.steps ?? []) !== canonicalStringify(f.steps ?? [])) {
+            details.push('updated form steps');
+          }
+          if (canonicalStringify(p.settings ?? null) !== canonicalStringify(f.settings ?? null)) {
+            details.push('updated form settings');
+          }
+          if (details.length > 0) {
+            pushUnique(`Updated form "${formName}" (${details.join('; ')})`);
+          }
         }
       });
       prevState.forms.forEach((f: any) => {
-        if (!nextMap.has(f.id)) changes.push(`Removed form "${f.name || f.id}"`);
+        if (!nextMap.has(f.id)) pushUnique(`Removed form "${f.name || f.title || f.id}"`);
       });
     }
 
@@ -422,60 +765,151 @@ export const versionControlService = {
       const nextMap = new Map(nextState.validationRules.map((r: any) => [r.id, r]));
       nextState.validationRules.forEach((r: any) => {
         const p = prevMap.get(r.id);
-        if (!p) changes.push(`Added validation rule "${r.name || r.title || 'Rule'}"`);
-        else if (safeStringify(p) !== safeStringify(r)) {
-          changes.push(`Updated validation rule "${r.name || r.title || 'Rule'}"`);
+        const rName = r.name || r.title || 'Rule';
+        if (!p) {
+          pushUnique(`Added validation rule "${rName}"`);
+        } else if (canonicalStringify(p) !== canonicalStringify(r)) {
+          const details: string[] = [];
+          if (Boolean(p.enabled ?? true) !== Boolean(r.enabled ?? true)) {
+            details.push((r.enabled ?? true) ? 'enabled' : 'disabled');
+          }
+          if ((p.severity || '') !== (r.severity || '')) {
+            details.push(`severity set to ${r.severity}`);
+          }
+          if ((p.message || p.errorMessage || '') !== (r.message || r.errorMessage || '')) {
+            details.push('updated message');
+          }
+          if (canonicalStringify(p.conditions ?? p.expression) !== canonicalStringify(r.conditions ?? r.expression)) {
+            details.push('updated condition');
+          }
+          pushUnique(
+            details.length > 0
+              ? `Updated validation rule "${rName}" (${details.join(', ')})`
+              : `Updated validation rule "${rName}"`
+          );
         }
       });
       prevState.validationRules.forEach((r: any) => {
-        if (!nextMap.has(r.id)) changes.push(`Removed validation rule "${r.name || r.title || r.id}"`);
+        if (!nextMap.has(r.id)) pushUnique(`Removed validation rule "${r.name || r.title || r.id}"`);
       });
     }
 
-    // 4. Workflows diff (only if both snapshots actually tracked workflows)
+    // 4. Workflows diff (compare only user-editable workflow content, ignoring timestamps/versions/key order)
     if (Array.isArray(prevState.workflows) && Array.isArray(nextState.workflows)) {
-      if (safeStringify(prevState.workflows) !== safeStringify(nextState.workflows)) {
-        const prevNodes = prevState.workflows[0]?.nodes || [];
-        const nextNodes = nextState.workflows[0]?.nodes || [];
-        const prevNodeIds = new Set(prevNodes.map((n: any) => n.id));
-        const nextNodeIds = new Set(nextNodes.map((n: any) => n.id));
-        const addedStages = nextNodes.filter((n: any) => !prevNodeIds.has(n.id)).map((n: any) => n.label || n.data?.label).filter(Boolean);
-        const removedStages = prevNodes.filter((n: any) => !nextNodeIds.has(n.id)).map((n: any) => n.label || n.data?.label).filter(Boolean);
-        if (addedStages.length > 0) changes.push(`Added workflow stage${addedStages.length > 1 ? 's' : ''}: ${addedStages.join(', ')}`);
-        if (removedStages.length > 0) changes.push(`Removed workflow stage${removedStages.length > 1 ? 's' : ''}: ${removedStages.join(', ')}`);
-        if (addedStages.length === 0 && removedStages.length === 0) changes.push('Updated workflow transitions or stage settings');
+      const prevWf = prevState.workflows[0];
+      const nextWf = nextState.workflows[0];
+      if (canonicalStringify(pickWorkflowContent(prevWf)) !== canonicalStringify(pickWorkflowContent(nextWf))) {
+        const prevNodes: any[] = prevWf?.nodes || [];
+        const nextNodes: any[] = nextWf?.nodes || [];
+        const prevNodeMap = new Map(prevNodes.map((n: any) => [n.id, n]));
+        const nextNodeMap = new Map(nextNodes.map((n: any) => [n.id, n]));
+        const addedStages = nextNodes.filter((n: any) => !prevNodeMap.has(n.id)).map((n: any) => n.name || n.label || n.data?.label).filter(Boolean);
+        const removedStages = prevNodes.filter((n: any) => !nextNodeMap.has(n.id)).map((n: any) => n.name || n.label || n.data?.label).filter(Boolean);
+        if (addedStages.length > 0) pushUnique(`Added workflow stage${addedStages.length > 1 ? 's' : ''}: ${addedStages.join(', ')}`);
+        if (removedStages.length > 0) pushUnique(`Removed workflow stage${removedStages.length > 1 ? 's' : ''}: ${removedStages.join(', ')}`);
+        let stageConfigChanged = false;
+        nextNodes.forEach((n: any) => {
+          const p = prevNodeMap.get(n.id);
+          if (!p) return;
+          const pLabel = p.name || p.label || p.data?.label || '';
+          const nLabel = n.name || n.label || n.data?.label || '';
+          if (pLabel && nLabel && pLabel !== nLabel) {
+            pushUnique(`Renamed workflow stage "${pLabel}" to "${nLabel}"`);
+          } else if (canonicalStringify(p) !== canonicalStringify(n)) {
+            stageConfigChanged = true;
+          }
+        });
+        const prevEdges: any[] = prevWf?.edges || [];
+        const nextEdges: any[] = nextWf?.edges || [];
+        if (canonicalStringify(prevEdges) !== canonicalStringify(nextEdges)) {
+          const delta = nextEdges.length - prevEdges.length;
+          if (delta > 0) pushUnique(`Added ${delta} workflow transition${delta > 1 ? 's' : ''}`);
+          else if (delta < 0) pushUnique(`Removed ${Math.abs(delta)} workflow transition${Math.abs(delta) > 1 ? 's' : ''}`);
+          else pushUnique('Updated workflow transition rules');
+        } else if (stageConfigChanged && addedStages.length === 0 && removedStages.length === 0) {
+          pushUnique('Updated workflow stage configuration');
+        } else if ((prevWf?.name || '') !== (nextWf?.name || '')) {
+          pushUnique(`Renamed workflow to "${nextWf?.name}"`);
+        }
       }
     }
 
-    // 5. Module settings diff (only meaningful keys)
+    // 5. Module settings diff
     if (prevState.moduleSettings && nextState.moduleSettings) {
-      const p = prevState.moduleSettings;
-      const n = nextState.moduleSettings;
-      if (p.name !== n.name) changes.push(`Renamed module from "${p.name}" to "${n.name}"`);
+      const p: any = prevState.moduleSettings;
+      const n: any = nextState.moduleSettings;
+      if (p.name !== n.name) pushUnique(`Renamed module from "${p.name}" to "${n.name}"`);
+      if ((p.description || '') !== (n.description || '')) pushUnique('Updated module description');
+      if ((p.iconName || '') !== (n.iconName || '')) pushUnique(`Changed module icon to "${n.iconName}"`);
+      if ((p.category || '') !== (n.category || '')) pushUnique(`Changed module category to "${n.category}"`);
       if ((p.recordKeyPrefix || '') !== (n.recordKeyPrefix || '')) {
-        changes.push(`Changed record key prefix to "${n.recordKeyPrefix || 'none'}"`);
+        pushUnique(`Changed record key prefix to "${n.recordKeyPrefix || 'none'}"`);
       }
-      if ((p.type || '') !== (n.type || '')) changes.push(`Changed module classification to ${n.type}`);
-      if ((p.status || '') !== (n.status || '')) changes.push(`Changed module status to ${n.status}`);
+      if ((p.recordKeySuffix || '') !== (n.recordKeySuffix || '')) {
+        pushUnique(`Changed record key suffix to "${n.recordKeySuffix || 'none'}"`);
+      }
+      if ((p.titleFieldId || '') !== (n.titleFieldId || '')) pushUnique('Changed record title field');
+      if (canonicalStringify(p.subtitleFieldIds ?? []) !== canonicalStringify(n.subtitleFieldIds ?? [])) pushUnique('Updated record subtitle fields');
+      if ((p.type || '') !== (n.type || '')) pushUnique(`Changed module classification to ${n.type}`);
+      if ((p.status || '') !== (n.status || '')) pushUnique(`Changed module status to ${n.status}`);
+      if (canonicalStringify(p.headerMetrics ?? []) !== canonicalStringify(n.headerMetrics ?? [])) pushUnique('Updated list header KPI metrics');
+      if (canonicalStringify(p.recordHeaderMetrics ?? []) !== canonicalStringify(n.recordHeaderMetrics ?? [])) pushUnique('Updated record header KPI metrics');
+      if ((p.schedulingRole || '') !== (n.schedulingRole || '')) pushUnique(`Changed scheduling role to ${n.schedulingRole || 'none'}`);
     }
 
-    // 6. Interface settings diff (specific layout changes)
+    // 6. Interface settings diff (master & detail views)
     if (prevState.interfaceSettings && nextState.interfaceSettings) {
-      const pm = prevState.interfaceSettings.master || {};
-      const nm = nextState.interfaceSettings.master || {};
-      const pd = prevState.interfaceSettings.detail || {};
-      const nd = nextState.interfaceSettings.detail || {};
-      if (pm.layoutType !== nm.layoutType) changes.push(`Changed list view layout from ${pm.layoutType} to ${nm.layoutType}`);
-      if (pd.layoutType !== nd.layoutType) changes.push(`Changed detail view layout from ${pd.layoutType} to ${nd.layoutType}`);
-      if (safeStringify(pm.formattingRules) !== safeStringify(nm.formattingRules)) {
-        changes.push('Updated conditional formatting rules');
+      const pm: any = prevState.interfaceSettings.master || {};
+      const nm: any = prevState.interfaceSettings.master || {};
+      const pd: any = prevState.interfaceSettings.detail || {};
+      const nd: any = prevState.interfaceSettings.detail || {};
+      if (pm.layoutType !== nm.layoutType) pushUnique(`Changed list view layout from ${pm.layoutType} to ${nm.layoutType}`);
+      if (pd.layoutType !== nd.layoutType) pushUnique(`Changed detail view layout from ${pd.layoutType} to ${nd.layoutType}`);
+      if (canonicalStringify(pm.columns ?? []) !== canonicalStringify(nm.columns ?? [])) pushUnique('Updated list view columns');
+      if (canonicalStringify(pm.formattingRules ?? []) !== canonicalStringify(nm.formattingRules ?? [])) {
+        pushUnique('Updated conditional formatting rules');
+      }
+      if ((pm.density || '') !== (nm.density || '')) pushUnique(`Changed list density to ${nm.density}`);
+      if ((pd.density || '') !== (nd.density || '')) pushUnique(`Changed detail view density to ${nd.density}`);
+      if (Boolean(pd.showTabIcons) !== Boolean(nd.showTabIcons)) {
+        pushUnique(nd.showTabIcons ? 'Enabled tab icons' : 'Disabled tab icons');
       }
     }
 
     // 7. Field security diff
     if (prevState.fieldSecurity && nextState.fieldSecurity) {
-      if (safeStringify(prevState.fieldSecurity) !== safeStringify(nextState.fieldSecurity)) {
-        changes.push('Updated field-level permissions & masking');
+      if (canonicalStringify(prevState.fieldSecurity) !== canonicalStringify(nextState.fieldSecurity)) {
+        const changedFields = new Set<string>();
+        const allKeys = new Set([...Object.keys(prevState.fieldSecurity), ...Object.keys(nextState.fieldSecurity)]);
+        allKeys.forEach(k => {
+          if (canonicalStringify((prevState.fieldSecurity as any)[k]) !== canonicalStringify((nextState.fieldSecurity as any)[k])) {
+            changedFields.add(k);
+          }
+        });
+        pushUnique(
+          changedFields.size > 0
+            ? `Updated field-level permissions & masking on ${changedFields.size} field${changedFields.size === 1 ? '' : 's'}`
+            : 'Updated field-level permissions & masking'
+        );
+      }
+    }
+
+    // 8. Connector mappings & data population rules
+    if (prevState.connectorMappings || nextState.connectorMappings) {
+      if (canonicalStringify(prevState.connectorMappings || []) !== canonicalStringify(nextState.connectorMappings || [])) {
+        pushUnique('Updated connector mappings');
+      }
+    }
+    if (prevState.dataPopulationRules || nextState.dataPopulationRules) {
+      if (canonicalStringify(prevState.dataPopulationRules || []) !== canonicalStringify(nextState.dataPopulationRules || [])) {
+        pushUnique('Updated data population rules');
+      }
+    }
+
+    // 9. Access control
+    if (prevState.accessControl || nextState.accessControl) {
+      if (canonicalStringify(prevState.accessControl || null) !== canonicalStringify(nextState.accessControl || null)) {
+        pushUnique('Updated module access control permissions');
       }
     }
 

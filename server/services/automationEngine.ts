@@ -409,6 +409,15 @@ export class AutomationEngine {
 
     for (let i = 0; i < steps.length; i++) {
       const action = steps[i];
+      if (action?.disabled) {
+        stepLogs.push({
+          step: i,
+          actionType: action.type,
+          status: 'SKIPPED',
+          output: { skipped: true, reason: 'Step is muted/disabled' },
+        });
+        continue;
+      }
       console.log(`[AutomationEngine] Executing action ${action.type}`);
       let output: any = null;
       const maxRetries = Math.min(5, Math.max(0, Number(action.config?.maxRetries || 0)));
@@ -990,6 +999,16 @@ export class AutomationEngine {
 
     for (let i = 0; i < actions.length; i++) {
       const action = actions[i];
+      if (action?.disabled) {
+        steps.push({
+          stepIndex: i,
+          actionType: action.type,
+          status: 'SKIPPED',
+          durationMs: 0,
+          output: { skipped: true, reason: 'Step is muted/disabled' },
+        });
+        continue;
+      }
       const t0 = Date.now();
       const interpolated = this.interpolateObject(action.config || {}, simContext);
       if (action.type === 'IF_CONDITION') {

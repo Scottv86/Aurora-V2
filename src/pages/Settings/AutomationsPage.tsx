@@ -82,6 +82,29 @@ export const AutomationsPage: React.FC = () => {
     fetchAutomations();
   }, [tenant?.id, session?.access_token]);
 
+  // Keep AutomationsPage selection & cache synced when Aurora AI Copilot updates the active automation
+  useEffect(() => {
+    const onAiUpdated = (e: Event) => {
+      const updated = (e as CustomEvent<{ automation?: any }>).detail?.automation;
+      if (!updated?.id) return;
+      setAutomations((prev) => {
+        const next = prev.some((a) => a.id === updated.id)
+          ? prev.map((a) => (a.id === updated.id ? { ...a, ...updated } : a))
+          : selectedRuleId && String(selectedRuleId).startsWith('temp-')
+          ? prev.map((a) => (a.id === selectedRuleId ? updated : a))
+          : [...prev, updated];
+        builderCache.set('automations_all', next);
+        return next;
+      });
+      if (selectedRuleId && String(selectedRuleId).startsWith('temp-')) {
+        setSelectedRuleId(updated.id);
+      }
+      setIsAutomationDirty(false);
+    };
+    window.addEventListener('aurora:automation-updated', onAiUpdated);
+    return () => window.removeEventListener('aurora:automation-updated', onAiUpdated);
+  }, [selectedRuleId]);
+
   // Sync deletions queued inside AutomationsTab back to the backend (with TrashService soft-delete)
   useEffect(() => {
     if (deletedAutomationIds.length === 0) return;
@@ -473,8 +496,6 @@ export const AutomationsPage: React.FC = () => {
                 deletedAutomationIds={deletedAutomationIds}
                 setDeletedAutomationIds={setDeletedAutomationIds}
                 initialSelectedRuleId={selectedRuleId}
-                onSaveRule={handleSaveRule}
-                isSaving={isSavingRule}
                 onDirtyChange={setIsAutomationDirty}
                 onToggleAICopilot={() => setShowAICopilot((prev) => !prev)}
                 isAICopilotOpen={showAICopilot}
@@ -492,6 +513,8 @@ export const AutomationsPage: React.FC = () => {
                   automationId: selectedRule?.id || null,
                   moduleId: selectedRule?.moduleId || null,
                   triggers: selectedRule?.triggers || [],
+                  conditions: selectedRule?.conditions || null,
+                  actions: Array.isArray(selectedRule?.actions) ? selectedRule.actions : [],
                   actionCount: Array.isArray(selectedRule?.actions) ? selectedRule.actions.length : 0,
                 },
               }}

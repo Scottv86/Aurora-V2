@@ -51,6 +51,8 @@ interface ModulePreviewModalProps {
   isLiveVersion?: boolean;
   /** Optional handler to open the Versions & Releases modal when clicking the version pill */
   onOpenVersions?: () => void;
+  /** Optional handler to open the custom Mock Data Generator modal (8.4) */
+  onOpenMockGenerator?: () => void;
 }
 
 const PUBLIC_FORM_USAGES = new Set(['public_link', 'portal', 'site', 'embed', 'standalone']);
@@ -71,7 +73,8 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
   versionTag,
   isDirty = false,
   isLiveVersion = false,
-  onOpenVersions
+  onOpenVersions,
+  onOpenMockGenerator
 }) => {
   const { tenant, members = [] } = usePlatform();
   const { session } = useAuth();
@@ -602,6 +605,17 @@ export const ModulePreviewModal: React.FC<ModulePreviewModalProps> = ({
                         : 'Reset'}
                     </span>
                   </button>
+                  {onOpenMockGenerator && (
+                    <button
+                      type="button"
+                      onClick={onOpenMockGenerator}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                      title="Generate custom sample records for this module"
+                    >
+                      <Sparkles size={12} />
+                      <span className="hidden lg:inline">Seed Data</span>
+                    </button>
+                  )}
                 </div>
               )}
 

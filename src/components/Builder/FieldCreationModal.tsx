@@ -51,22 +51,15 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
   const [name, setName] = useState(suggestedName);
   const [type, setType] = useState('text');
   const [isSaving, setIsSaving] = useState(false);
-  const [inferenceActive, setInferenceActive] = useState(false);
 
-  // AI Inference Logic
+  // Automatic field type suggestion based on sample value
   useEffect(() => {
     if (isOpen) {
-      setInferenceActive(true);
-      const timer = setTimeout(() => {
-        // Simple inference logic
-        if (typeof sampleValue === 'number') setType('number');
-        else if (typeof sampleValue === 'boolean') setType('checkbox');
-        else if (String(sampleValue).match(/^\d{4}-\d{2}-\d{2}/)) setType('date');
-        else if (String(sampleValue).length > 100) setType('longText');
-        else setType('text');
-        setInferenceActive(false);
-      }, 800);
-      return () => clearTimeout(timer);
+      if (typeof sampleValue === 'number') setType('number');
+      else if (typeof sampleValue === 'boolean') setType('checkbox');
+      else if (String(sampleValue).match(/^\d{4}-\d{2}-\d{2}/)) setType('date');
+      else if (String(sampleValue).length > 100) setType('longText');
+      else setType('text');
     }
   }, [isOpen, sampleValue]);
 
@@ -95,39 +88,33 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
     >
       <AuroraModalHeader
         title="Create New Field"
-        subtitle="Nexus AI Schema Architect"
+        subtitle="Configure field name and data type"
         icon={<Sparkles size={18} />}
         tone="indigo"
         onClose={onClose}
       />
 
             {/* Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Left: Input & Details */}
-                <div className="lg:col-span-7 space-y-10">
+                <div className="lg:col-span-7 space-y-6">
                   {/* Field Name */}
-                  <div className="space-y-3">
-                    <label className="text-xs font-medium text-zinc-500 px-1">Field Label</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Field Label</label>
                     <input 
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="e.g. Street Address"
-                      className="w-full bg-white/50 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-6 py-4 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-zinc-900 dark:text-white"
+                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all text-zinc-900 dark:text-white"
                     />
                   </div>
 
                   {/* Suggested Type */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between px-1">
-                      <label className="text-xs font-medium text-zinc-500">Inferred Schema Type</label>
-                      {inferenceActive && (
-                        <div className="flex items-center gap-2 text-[10px] font-bold text-indigo-500 uppercase tracking-widest animate-pulse">
-                          <Sparkles size={12} className="animate-spin-slow" />
-                          Analyzing Pattern...
-                        </div>
-                      )}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Field Type</label>
                     </div>
                     
                     <div className="grid grid-cols-1 gap-2">
@@ -168,31 +155,31 @@ export const FieldCreationModal: React.FC<FieldCreationModalProps> = ({
 
                 {/* Right: Context & Preview */}
                 <div className="lg:col-span-5 space-y-8">
-                  <div className="p-6 bg-zinc-50/50 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-3xl space-y-4">
+                  <div className="p-5 bg-zinc-50/70 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-4">
                     <div className="flex items-center gap-2">
                       <Info size={14} className="text-indigo-500" />
-                      <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Nexus Context</h3>
+                      <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Connector Source</h3>
                     </div>
                     <div className="space-y-3">
-                      <p className="text-[10px] font-bold text-zinc-500 uppercase">API Source Identity</p>
-                      <div className="flex items-center gap-3 p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-xl">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
-                          <Link size={16} />
+                      <p className="text-xs font-medium text-zinc-500">Source Field</p>
+                      <div className="flex items-center gap-3 p-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl">
+                        <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                          <Link size={15} />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-zinc-900 dark:text-white">{sourceField?.label || sourceField?.name || 'Unknown Output'}</p>
-                          <p className="text-[9px] font-mono text-indigo-500 font-bold uppercase">{sourceField?.name}</p>
+                          <p className="text-xs font-semibold text-zinc-900 dark:text-white">{sourceField?.label || sourceField?.name || 'Source Output'}</p>
+                          <p className="text-[11px] font-mono text-zinc-500">{sourceField?.name}</p>
                         </div>
                       </div>
                       
-                      <p className="text-[10px] font-bold text-zinc-500 uppercase mt-4">Sample Data Preview</p>
-                      <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl">
-                        <code className="text-xs font-mono text-indigo-500 dark:text-indigo-400 break-all">
+                      <p className="text-xs font-medium text-zinc-500 mt-3">Sample Value</p>
+                      <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl">
+                        <code className="text-xs font-mono text-indigo-600 dark:text-indigo-400 break-all">
                           {JSON.stringify(sampleValue)}
                         </code>
                       </div>
-                      <p className="text-[10px] text-zinc-400 leading-relaxed italic">
-                        The Architect has analyzed this value and suggested the most efficient field type for your module.
+                      <p className="text-xs text-zinc-500 leading-relaxed">
+                        Suggested field type is pre-selected based on the sample value format.
                       </p>
                     </div>
                   </div>

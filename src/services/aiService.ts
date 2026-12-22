@@ -385,7 +385,12 @@ export const evaluateCalculations = (
           
           // Use centralized formula engine
           const context = createFormulaContext({
-            getGlobalListItems: (name) => globalListData[name] || []
+            getGlobalListItems: (name) => {
+              if (globalListData[name]) return globalListData[name];
+              const lower = String(name || '').trim().toLowerCase();
+              const match = Object.entries(globalListData).find(([k]) => k.trim().toLowerCase() === lower);
+              return match ? match[1] : [];
+            }
           });
           
           // Evaluate the logic safely using Function
@@ -397,6 +402,24 @@ export const evaluateCalculations = (
           
           if (newData[field.id] !== finalResult) {
             newData[field.id] = finalResult;
+            if (field.name) {
+              newData[field.name] = finalResult;
+            }
+            // Keep any containing group object synced as well
+            for (const key in newData) {
+              if (
+                newData[key] &&
+                typeof newData[key] === 'object' &&
+                !Array.isArray(newData[key]) &&
+                (field.id in newData[key] || (field.name && field.name in newData[key]))
+              ) {
+                newData[key] = {
+                  ...newData[key],
+                  [field.id]: finalResult,
+                  ...(field.name ? { [field.name]: finalResult } : {}),
+                };
+              }
+            }
             hasChanges = true;
           }
         } catch (error) {

@@ -7,6 +7,7 @@ import {
   SearchableAutomationPicker,
   SearchableWorkflowPicker,
   VariablePillBar,
+  VariableTokenInput,
 } from './SharedActionPickers';
 
 export interface SharedActionConfigPanelProps {
@@ -288,38 +289,34 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
           )}
           <div className="space-y-1">
             <label className={LABEL_CLS}>Recipient Email</label>
-            <input
-              type="text"
-              placeholder="e.g. {{email}} or finance@company.com"
+            <VariableTokenInput
+              placeholder="e.g. {{ trigger.record.email }} or finance@company.com"
               value={config.to || ''}
-              onChange={(e) => onChange({ to: e.target.value })}
-              className={INPUT_CLS}
+              onChange={(val) => onChange({ to: val })}
+              fields={flatFields}
             />
           </div>
           <div className="space-y-1">
             <label className={LABEL_CLS}>Subject {config.templateId ? '(Optional Override)' : ''}</label>
-            <input
-              type="text"
-              placeholder={config.templateId ? 'Leave blank to use template subject' : 'e.g. Action Required: {{title}}'}
+            <VariableTokenInput
+              placeholder={config.templateId ? 'Leave blank to use template subject' : 'e.g. Action Required: {{ trigger.record.name }}'}
               value={config.subject || ''}
-              onChange={(e) => onChange({ subject: e.target.value })}
-              className={INPUT_CLS}
+              onChange={(val) => onChange({ subject: val })}
+              fields={flatFields}
             />
           </div>
           {!config.templateId && (
-            <>
-              <div className="space-y-1">
-                <label className={LABEL_CLS}>Email Body</label>
-                <textarea
-                  rows={4}
-                  placeholder="Write your message using {{field}} placeholders..."
-                  value={config.body || ''}
-                  onChange={(e) => onChange({ body: e.target.value })}
-                  className={TEXTAREA_CLS}
-                />
-              </div>
-              <VariablePillBar fields={flatFields} onInsert={(v) => insertVariable('body', v)} />
-            </>
+            <div className="space-y-1">
+              <label className={LABEL_CLS}>Email Body</label>
+              <VariableTokenInput
+                multiline
+                rows={4}
+                placeholder="Write your message and click { } to insert record fields..."
+                value={config.body || ''}
+                onChange={(val) => onChange({ body: val })}
+                fields={flatFields}
+              />
+            </div>
           )}
         </div>
       );
@@ -461,12 +458,11 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
             </div>
             <div className="space-y-1">
               <label className={LABEL_CLS}>Match Value</label>
-              <input
-                type="text"
-                placeholder="e.g. {{email}}"
+              <VariableTokenInput
+                placeholder="e.g. {{ trigger.record.email }}"
                 value={config.queryValue || ''}
-                onChange={(e) => onChange({ queryValue: e.target.value })}
-                className={INPUT_CLS}
+                onChange={(val) => onChange({ queryValue: val })}
+                fields={flatFields}
               />
             </div>
           </div>
@@ -512,12 +508,11 @@ export const SharedActionConfigPanel: React.FC<SharedActionConfigPanelProps> = (
         <div className="space-y-3">
           <div className="space-y-1">
             <label className={LABEL_CLS}>Webhook URL</label>
-            <input
-              type="text"
+            <VariableTokenInput
               placeholder="https://api.example.com/webhook"
               value={config.url || ''}
-              onChange={(e) => onChange({ url: e.target.value })}
-              className={INPUT_CLS}
+              onChange={(val) => onChange({ url: val })}
+              fields={flatFields}
             />
           </div>
           <div className="space-y-1">

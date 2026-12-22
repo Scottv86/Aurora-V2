@@ -572,7 +572,7 @@ export const PublicFormPublishModal: React.FC<PublicFormPublishModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Terminal size={15} className="text-indigo-600 dark:text-indigo-400" />
                     <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-                      React Component SDK
+                      HTML / JavaScript Embed
                     </span>
                   </div>
                   <button

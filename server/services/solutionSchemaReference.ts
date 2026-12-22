@@ -29,9 +29,10 @@ When the user attaches Reference Sources (SOPs, spreadsheets, forms, policies, s
 
 === COMPACT CANONICAL SCHEMAS (ALL 20 BUILDERS) ===
 1. MODULE (type: "MODULE"):
-   Supports ALL 60 Module Builder blocks:
+   Supports ALL 70 Module Studio blocks:
    - Inputs: "text", "longText", "textarea", "number", "currency", "email", "phone", "address", "url", "date", "time", "select", "radio", "checkboxGroup", "checkbox", "toggle", "slider", "rating", "colorpicker", "tag"
-   - Platform: "party", "user", "multi_user", "team_select", "position_select", "global_list", "lookup", "sub_module", "relationship_m2m", "rollup", "calculation", "autonumber", "ai_summary", "connector", "booking", "booking_slot"
+   - Platform: "party", "user", "multi_user", "team_select", "position_select", "global_list", "lookup", "sub_module", "relationship_m2m", "rollup", "calculation", "autonumber", "ai_summary", "connector", "automation", "global_metric", "booking", "booking_slot"
+   - Relationships: "targetModuleId", "relationshipType" ("LOOKUP"|"MASTER_DETAIL"), "isCascadeDelete" (boolean), "relationshipConfig": { "cardinality": "1:N"|"N:N"|"1:1", "cascadeBehavior": "restrict"|"cascade"|"set_null", "displayMode": "table"|"cards", "pageSize": 5|10|25|50, "allowInlineCreate", "allowInlineEdit" }.
    - Actions: "button", "buttonGroup", "signature", "qr_scanner", "payment", "file"
    - Display: "heading", "richtext", "html", "icon", "divider", "spacer", "alert", "image", "video", "audio", "progress", "map", "canvas", "chat"
    - Layout & Data: "card", "accordion", "tabs_nested", "stepper", "timeline", "group", "fieldGroup", "repeatableGroup", "datatable", "duallist", "treeview"

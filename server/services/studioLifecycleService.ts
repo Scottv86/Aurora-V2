@@ -826,6 +826,56 @@ export class StudioLifecycleService {
       },
     });
 
+    // Write back live Module definition when deploying or rolling back a Module Studio version (7.5)
+    if (params.studioType === 'module' && targetVersion.payload && typeof targetVersion.payload === 'object') {
+      try {
+        const existingMod = await (db as any).module.findFirst({
+          where: { id: params.artifactId, tenantId },
+        });
+        if (existingMod) {
+          const snapshot = targetVersion.payload as any;
+          const existingConfig = (existingMod.config && typeof existingMod.config === 'object')
+            ? (existingMod.config as Record<string, any>)
+            : {};
+          const ms = snapshot.moduleSettings || {};
+          const nextConfig: Record<string, any> = {
+            ...existingConfig,
+            ...ms,
+            ...(snapshot.layout !== undefined ? { layout: snapshot.layout } : {}),
+            ...(snapshot.tabs !== undefined ? { tabs: snapshot.tabs } : {}),
+            ...(snapshot.forms !== undefined ? { forms: snapshot.forms } : {}),
+            ...(snapshot.validationRules !== undefined ? { validationRules: snapshot.validationRules } : {}),
+            ...(snapshot.fieldSecurity !== undefined ? { fieldSecurity: snapshot.fieldSecurity } : {}),
+            ...(snapshot.connectorMappings !== undefined ? { connectorMappings: snapshot.connectorMappings } : {}),
+            ...(snapshot.interfaceSettings !== undefined ? { interfaceSettings: snapshot.interfaceSettings } : {}),
+            ...(snapshot.dataPopulationRules !== undefined ? { dataPopulationRules: snapshot.dataPopulationRules } : {}),
+            ...(snapshot.workflows !== undefined ? { workflows: snapshot.workflows } : {}),
+            ...(snapshot.accessControl !== undefined ? { accessControl: snapshot.accessControl } : {}),
+            __liveVersionId: targetVersion.id,
+            __liveVersionTag: targetVersion.versionTag,
+            __lastPromotedAt: now.toISOString(),
+          };
+          const updatedMod = await (db as any).module.update({
+            where: { id: existingMod.id },
+            data: {
+              name: ms.name || existingMod.name,
+              category: ms.category || existingMod.category,
+              icon: ms.iconName || existingMod.icon,
+              type: ms.type || existingMod.type,
+              enabled: ms.status !== undefined ? ms.status === 'ACTIVE' : existingMod.enabled,
+              config: nextConfig,
+            },
+          });
+          const { syncModuleBuilderEntities } = await import('./builderSyncService');
+          await syncModuleBuilderEntities(db as any, tenantId, updatedMod.id, updatedMod.name, nextConfig);
+          const { emitTenantUpdate } = await import('../socket');
+          emitTenantUpdate(tenantId, 'module_updated', { ...nextConfig, id: updatedMod.id, name: updatedMod.name });
+        }
+      } catch (wbErr: any) {
+        console.warn('[StudioLifecycle] Non-blocking module write-back warning:', wbErr?.message || wbErr);
+      }
+    }
+
     // Write back live Form definition when deploying or rolling back a Form Studio version
     if (params.studioType === 'form' && targetVersion.payload && typeof targetVersion.payload === 'object') {
       try {
@@ -874,6 +924,32 @@ export class StudioLifecycleService {
     );
 
     return { deployment, version: refreshedVersion || targetVersion };
+  }
+
+  static async processAllDueScheduledDeployments(db: PrismaClient): Promise<number> {
+    const dueRows = await db.studioDeployment.findMany({
+      where: {
+        status: 'SCHEDULED',
+        scheduledFor: { lte: new Date() },
+      },
+      select: { tenantId: true, studioType: true, artifactId: true },
+      take: 100,
+    }).catch(() => []);
+
+    const seen = new Set<string>();
+    let processed = 0;
+    for (const row of dueRows) {
+      const key = `${row.tenantId}:${row.studioType}:${row.artifactId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try {
+        await this.processDueScheduledDeployments(db, row.tenantId, row.studioType, row.artifactId);
+        processed++;
+      } catch (err: any) {
+        console.warn('[StudioLifecycle] Scheduled deployment tick error:', err?.message || err);
+      }
+    }
+    return processed;
   }
 
   static async listScheduledDeployments(

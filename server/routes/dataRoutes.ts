@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import { Prisma } from '@prisma/client';
 import { emitTenantUpdate } from '../socket';
 import { TenantRequest } from '../middleware/tenantMiddleware';
@@ -191,6 +191,28 @@ function getCentralizedFieldPolicies(user: any, moduleConfig: any, moduleId?: st
   return effectiveModPolicies[targetModId].fields;
 }
 
+function getRestrictedSearchFieldIds(moduleConfig: any, user: any, moduleId?: string): string[] {
+  const restricted = new Set<string>();
+  const centralFields = getCentralizedFieldPolicies(user, moduleConfig, moduleId);
+  if (centralFields) {
+    for (const [fieldId, cfg] of Object.entries<any>(centralFields)) {
+      if (cfg && (cfg.visibility === 'hidden' || cfg.visibility === 'masked')) {
+        restricted.add(fieldId);
+      }
+    }
+  }
+  const fieldSecurity = moduleConfig?.fieldSecurity;
+  const roleKey = resolveSecurityRoleKey(user, fieldSecurity);
+  if (roleKey && fieldSecurity?.[roleKey]) {
+    for (const [fieldId, perm] of Object.entries<any>(fieldSecurity[roleKey])) {
+      if (perm && (perm.hidden === true || perm.read === false || perm.masked === true)) {
+        restricted.add(fieldId);
+      }
+    }
+  }
+  return Array.from(restricted);
+}
+
 function applyFieldSecurityRead(data: Record<string, any>, moduleConfig: any, user: any, moduleId?: string): Record<string, any> {
   if (!data || typeof data !== 'object') return data;
   const result = { ...data };
@@ -204,7 +226,7 @@ function applyFieldSecurityRead(data: Record<string, any>, moduleConfig: any, us
         delete result[fieldId];
       } else if (cfg.visibility === 'masked' && result[fieldId] !== null && result[fieldId] !== '') {
         const strVal = String(result[fieldId]);
-        result[fieldId] = strVal.length > 4 ? `${'•'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : '••••••••';
+        result[fieldId] = strVal.length > 4 ? `${'â€¢'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';
       }
     }
   }
@@ -221,7 +243,7 @@ function applyFieldSecurityRead(data: Record<string, any>, moduleConfig: any, us
       delete result[fieldId];
     } else if (perm.masked === true && result[fieldId] !== null && result[fieldId] !== '') {
       const strVal = String(result[fieldId]);
-      result[fieldId] = strVal.length > 4 ? `${'•'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : '••••••••';
+      result[fieldId] = strVal.length > 4 ? `${'â€¢'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';
     }
   }
   return result;
@@ -243,7 +265,7 @@ function checkFieldSecurityWrite(
       if (!cfg) continue;
       if (cfg.visibility === 'masked' && existingData && existingData[fieldId] !== undefined && incomingData[fieldId] !== undefined) {
         const strVal = String(existingData[fieldId]);
-        const maskedVal = strVal.length > 4 ? `${'•'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : '••••••••';
+        const maskedVal = strVal.length > 4 ? `${'â€¢'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';
         if (incomingData[fieldId] === maskedVal) {
           incomingData[fieldId] = existingData[fieldId];
         }
@@ -273,7 +295,7 @@ function checkFieldSecurityWrite(
     // If a masked field's masked display string is echoed back in a full PUT payload, restore the original DB value
     if (perm.masked === true && existingData && existingData[fieldId] !== undefined && incomingData[fieldId] !== undefined) {
       const strVal = String(existingData[fieldId]);
-      const maskedVal = strVal.length > 4 ? `${'•'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : '••••••••';
+      const maskedVal = strVal.length > 4 ? `${'â€¢'.repeat(Math.min(8, strVal.length - 4))}${strVal.slice(-4)}` : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢';
       if (incomingData[fieldId] === maskedVal) {
         incomingData[fieldId] = existingData[fieldId];
       }
@@ -416,7 +438,7 @@ async function ensureWorkDistributionModule(db: any, tenantId: string) {
 
 
 // GET all modules for this tenant
-router.get('/modules', async (req: TenantRequest, res) => {
+router.get('/modules', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -465,7 +487,8 @@ router.get('/modules', async (req: TenantRequest, res) => {
     const authorizedModules = formatted.filter(m => isUserAuthorizedForModule((req as any).user, m));
     res.json(authorizedModules);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] GET /modules error:', err);
+    res.status(500).json({ error: 'Failed to load modules' });
   }
 });
 
@@ -483,7 +506,7 @@ async function findModuleByIdOrSlug(db: any, tenantId: string, idOrSlug: string)
 }
 
 // GET single module by ID
-router.get('/modules/:id', async (req: TenantRequest, res) => {
+router.get('/modules/:id', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -525,9 +548,440 @@ router.get('/modules/:id', async (req: TenantRequest, res) => {
     };
     res.json(formatted);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] GET /modules/:id error:', err);
+    res.status(500).json({ error: 'Failed to load module' });
   }
 });
+
+// GET module dependencies & impact analysis (API.1)
+router.get('/modules/:id/dependencies', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id } = req.params;
+    const module = await findModuleByIdOrSlug(db, tenantId, id);
+    if (!module) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    if (!isUserAuthorizedForModule((req as any).user, module)) {
+      return res.status(403).json({ error: 'Access denied: You do not have permission to inspect this module' });
+    }
+
+    const resolvedId = module.id;
+    const slugify = (text: string) =>
+      String(text || '').toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
+    const modSlug = slugify(module.name);
+    const matchesTarget = (val: any): boolean => {
+      if (!val) return false;
+      const s = String(val);
+      return s === resolvedId || (modSlug !== '' && s === modSlug);
+    };
+    const jsonContainsTarget = (obj: any): boolean => {
+      if (!obj) return false;
+      try {
+        const serialized = JSON.stringify(obj);
+        return serialized.includes(`"${resolvedId}"`) || (modSlug !== '' && serialized.includes(`"${modSlug}"`));
+      } catch {
+        return false;
+      }
+    };
+
+    const [
+      recordCount,
+      forms,
+      workflows,
+      validationRulesets,
+      automations,
+      allModules,
+      allPages,
+      allSites,
+      allReports,
+      allKpis,
+      allSearches,
+      allQueues,
+      allAgents,
+    ] = await Promise.all([
+      db.record.count({ where: { tenantId, moduleId: resolvedId } }).catch(() => 0),
+      db.form.findMany({ where: { tenantId, moduleId: resolvedId }, select: { id: true, name: true, updatedAt: true } }).catch(() => []),
+      db.workflow.findMany({ where: { tenantId, moduleId: resolvedId }, select: { id: true, name: true, updatedAt: true } }).catch(() => []),
+      db.validationRuleset.findMany({ where: { tenantId, moduleId: resolvedId }, select: { id: true, name: true, updatedAt: true } }).catch(() => []),
+      db.automation.findMany({ where: { tenantId, moduleId: resolvedId }, select: { id: true, name: true, updatedAt: true } }).catch(() => []),
+      db.module.findMany({ where: { tenantId }, select: { id: true, name: true, config: true } }).catch(() => []),
+      (db as any).page ? (db as any).page.findMany({ where: { tenantId }, select: { id: true, name: true, title: true, layout: true, config: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+      db.site.findMany({ where: { tenantId }, select: { id: true, name: true, pagesConfig: true, navConfig: true, updatedAt: true } }).catch(() => []),
+      (db as any).report ? (db as any).report.findMany({ where: { tenantId }, select: { id: true, name: true, moduleId: true, config: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+      (db as any).kpiDefinition ? (db as any).kpiDefinition.findMany({ where: { tenantId }, select: { id: true, name: true, moduleId: true, config: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+      (db as any).savedSearch ? (db as any).savedSearch.findMany({ where: { tenantId }, select: { id: true, name: true, moduleId: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+      (db as any).queue ? (db as any).queue.findMany({ where: { tenantId }, select: { id: true, name: true, moduleId: true, config: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+      (db as any).agent ? (db as any).agent.findMany({ where: { tenantId }, select: { id: true, name: true, config: true, updatedAt: true } }).catch(() => []) : Promise.resolve([]),
+    ]);
+
+    const dependencies: Array<{ id: string; name: string; type: string; category: string; url?: string; lastUpdated?: string }> = [];
+
+    for (const f of forms) {
+      dependencies.push({ id: f.id, name: f.name || 'Untitled Form', type: 'module', category: 'Form', url: `/workspace/settings/form-builder/${f.id}`, lastUpdated: f.updatedAt?.toISOString?.() });
+    }
+    for (const w of workflows) {
+      dependencies.push({ id: w.id, name: w.name || 'Untitled Workflow', type: 'module', category: 'Workflow', url: `/workspace/settings/workflow-builder/${w.id}`, lastUpdated: w.updatedAt?.toISOString?.() });
+    }
+    for (const v of validationRulesets) {
+      dependencies.push({ id: v.id, name: v.name || 'Untitled Ruleset', type: 'module', category: 'Validation Ruleset', url: `/workspace/settings/validation-builder/${v.id}`, lastUpdated: v.updatedAt?.toISOString?.() });
+    }
+    for (const a of automations) {
+      dependencies.push({ id: a.id, name: a.name || 'Untitled Automation', type: 'automation', category: 'Automation', url: `/workspace/settings/automations`, lastUpdated: a.updatedAt?.toISOString?.() });
+    }
+    for (const p of allPages) {
+      if (jsonContainsTarget(p.layout) || jsonContainsTarget(p.config)) {
+        dependencies.push({ id: p.id, name: p.name || p.title || 'Workspace Page', type: 'workspace', category: 'Workspace Page', url: `/workspace/settings/page-builder/${p.id}`, lastUpdated: p.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const s of allSites) {
+      if (jsonContainsTarget(s.pagesConfig) || jsonContainsTarget(s.navConfig)) {
+        dependencies.push({ id: s.id, name: s.name || 'Portal Site', type: 'site', category: 'Site', url: `/workspace/settings/site-builder/${s.id}`, lastUpdated: s.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const r of allReports) {
+      if (matchesTarget(r.moduleId) || jsonContainsTarget(r.config)) {
+        dependencies.push({ id: r.id, name: r.name || 'Report', type: 'report', category: 'Report', url: `/workspace/settings/report-builder/${r.id}`, lastUpdated: r.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const k of allKpis) {
+      if (matchesTarget(k.moduleId) || jsonContainsTarget(k.config)) {
+        dependencies.push({ id: k.id, name: k.name || 'KPI Metric', type: 'kpi', category: 'KPI / Metric', url: `/workspace/settings/kpi-builder/${k.id}`, lastUpdated: k.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const sr of allSearches) {
+      if (matchesTarget(sr.moduleId)) {
+        dependencies.push({ id: sr.id, name: sr.name || 'Saved Search', type: 'search', category: 'Search', url: `/workspace/settings/search-builder`, lastUpdated: sr.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const q of allQueues) {
+      if (matchesTarget(q.moduleId) || jsonContainsTarget(q.config)) {
+        dependencies.push({ id: q.id, name: q.name || 'Queue', type: 'module', category: 'Queue', url: `/workspace/settings/queue-builder/${q.id}`, lastUpdated: q.updatedAt?.toISOString?.() });
+      }
+    }
+    for (const ag of allAgents) {
+      if (jsonContainsTarget(ag.config)) {
+        dependencies.push({ id: ag.id, name: ag.name || 'AI Agent', type: 'agent', category: 'AI Agent', url: `/workspace/settings/agent-builder/${ag.id}`, lastUpdated: ag.updatedAt?.toISOString?.() });
+      }
+    }
+
+    const referencingModules: Array<{ moduleId: string; moduleName: string; fieldLabel: string; fieldId: string }> = [];
+    const scanFieldsForRef = (fields: any[], mod: any) => {
+      if (!Array.isArray(fields)) return;
+      for (const f of fields) {
+        if (!f || typeof f !== 'object') continue;
+        const target = f.targetModuleId || f.lookupConfig?.targetModuleId || f.rollupConfig?.targetModuleId || f.relationshipConfig?.targetModuleId;
+        if (matchesTarget(target)) {
+          referencingModules.push({
+            moduleId: mod.id,
+            moduleName: mod.name,
+            fieldLabel: f.label || f.id,
+            fieldId: f.id,
+          });
+        }
+        if (Array.isArray(f.fields)) {
+          scanFieldsForRef(f.fields, mod);
+        }
+      }
+    };
+    for (const other of allModules) {
+      if (other.id === resolvedId) continue;
+      const cfg = (other.config as any) || {};
+      scanFieldsForRef(cfg.layout || [], other);
+    }
+    for (const ref of referencingModules) {
+      dependencies.push({
+        id: `${ref.moduleId}:${ref.fieldId}`,
+        name: `${ref.moduleName} (${ref.fieldLabel})`,
+        type: 'module',
+        category: 'Referencing Module',
+        url: `/workspace/settings/builder/${ref.moduleId}`,
+      });
+    }
+
+    res.json({
+      moduleId: resolvedId,
+      moduleName: module.name,
+      recordCount,
+      totalDependencies: dependencies.length,
+      canSafeDelete: recordCount === 0 && dependencies.length === 0,
+      dependencies,
+      referencingModules,
+    });
+  } catch (err: any) {
+    console.error('[DataAPI] GET /modules/:id/dependencies error:', err);
+    res.status(500).json({ error: 'Failed to analyze module dependencies' });
+  }
+});
+// Spec-compliant REST Record Alias (API.3): /api/data/modules/:id/records[/:recordId]
+router.use('/modules/:id/records', async (req: TenantRequest, res, next) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const targetModule = await findModuleByIdOrSlug(db, tenantId, req.params.id);
+    if (!targetModule) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    const resolvedId = targetModule.id;
+    req.query.moduleId = resolvedId;
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+      req.body.moduleId = resolvedId;
+    }
+    const suffix = req.url === '/' ? '' : req.url;
+    req.url = `/records${suffix}`;
+    next();
+  } catch (err: any) {
+    console.error('[DataAPI] /modules/:id/records alias error:', err);
+    res.status(500).json({ error: 'Failed to resolve module records route' });
+  }
+});
+
+// GET clean JSON Schema (Draft 2020-12) for a module (API.2)
+router.get('/modules/:id/schema', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const module = await findModuleByIdOrSlug(db, tenantId, req.params.id);
+    if (!module) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    if (!isUserAuthorizedForModule((req as any).user, module)) {
+      return res.status(403).json({ error: 'Access denied: You do not have permission to inspect this module schema' });
+    }
+    const config = (module.config as any) || {};
+    const layout = Array.isArray(config.layout) ? config.layout : [];
+    const properties: Record<string, any> = {};
+    const required: string[] = [];
+    const fields: Array<Record<string, any>> = [];
+
+    const mapFieldToJsonSchema = (f: any): Record<string, any> => {
+      const base: Record<string, any> = { title: f.label || f.id };
+      if (f.description || f.helpText) base.description = f.description || f.helpText;
+      switch (f.type) {
+        case 'number':
+        case 'currency':
+        case 'percentage':
+        case 'rating':
+        case 'slider':
+        case 'formula':
+        case 'rollup':
+          return { ...base, type: 'number' };
+        case 'checkbox':
+        case 'toggle':
+        case 'boolean':
+          return { ...base, type: 'boolean' };
+        case 'date':
+          return { ...base, type: 'string', format: 'date' };
+        case 'datetime':
+          return { ...base, type: 'string', format: 'date-time' };
+        case 'email':
+          return { ...base, type: 'string', format: 'email' };
+        case 'url':
+          return { ...base, type: 'string', format: 'uri' };
+        case 'multi_select':
+        case 'tags':
+        case 'multi_user':
+        case 'relationship_m2m':
+          return { ...base, type: 'array', items: { type: 'string' } };
+        case 'select':
+        case 'radio':
+          return {
+            ...base,
+            type: 'string',
+            ...(Array.isArray(f.options) && f.options.length > 0
+              ? { enum: f.options.map((o: any) => (typeof o === 'string' ? o : o.value || o.label)).filter(Boolean) }
+              : {}),
+          };
+        default:
+          return { ...base, type: 'string' };
+      }
+    };
+
+    const CONTAINER_TYPES = new Set(['fieldGroup', 'group', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline', 'section', 'divider', 'heading', 'spacer']);
+    const walk = (list: any[]) => {
+      for (const f of list) {
+        if (!f || typeof f !== 'object') continue;
+        if (Array.isArray(f.fields) && f.type !== 'repeatableGroup' && f.type !== 'sub_module') {
+          walk(f.fields);
+          continue;
+        }
+        if (CONTAINER_TYPES.has(f.type)) continue;
+        const key = f.id || f.name;
+        if (!key) continue;
+        properties[key] = mapFieldToJsonSchema(f);
+        if (f.required) required.push(key);
+        fields.push({
+          id: key,
+          label: f.label || key,
+          type: f.type,
+          required: Boolean(f.required),
+          unique: Boolean(f.unique),
+          ...(f.description || f.helpText ? { description: f.description || f.helpText } : {}),
+          ...(f.targetModuleId ? { targetModuleId: f.targetModuleId } : {}),
+          ...(Array.isArray(f.options) ? { options: f.options } : {}),
+        });
+      }
+    };
+    walk(layout);
+
+    res.json({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      $id: `aurora://modules/${module.id}/schema`,
+      title: module.name,
+      moduleId: module.id,
+      type: 'object',
+      properties,
+      required,
+      fields,
+    });
+  } catch (err: any) {
+    console.error('[DataAPI] GET /modules/:id/schema error:', err);
+    res.status(500).json({ error: 'Failed to generate module schema' });
+  }
+});
+
+// EXPORT portable module schema bundle (API.5)
+router.get('/modules/:id/export', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const module = await findModuleByIdOrSlug(db, tenantId, req.params.id);
+    if (!module) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    if (!isUserAuthorizedForModule((req as any).user, module)) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    const rawConfig = (module.config && typeof module.config === 'object') ? { ...(module.config as Record<string, any>) } : {};
+    delete rawConfig.__draftConfig;
+    delete rawConfig.__draftUpdatedAt;
+    delete rawConfig.__draftVersionId;
+    delete rawConfig.__draftVersionTag;
+
+    res.json({
+      bundleVersion: '1.0',
+      exportedAt: new Date().toISOString(),
+      module: {
+        name: module.name,
+        category: module.category,
+        iconName: module.icon,
+        type: module.type,
+        enabled: module.enabled,
+        config: rawConfig,
+      },
+    });
+  } catch (err: any) {
+    console.error('[DataAPI] GET /modules/:id/export error:', err);
+    res.status(500).json({ error: 'Failed to export module' });
+  }
+});
+
+// DUPLICATE module into a new draft module (API.5)
+router.post('/modules/:id/duplicate', authorize('manage:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const source = await findModuleByIdOrSlug(db, tenantId, req.params.id);
+    if (!source) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    const requestedName = typeof req.body?.name === 'string' && req.body.name.trim()
+      ? req.body.name.trim()
+      : `${source.name} (Copy)`;
+    const srcConfig = (source.config && typeof source.config === 'object') ? JSON.parse(JSON.stringify(source.config)) : {};
+    delete srcConfig.__draftConfig;
+    delete srcConfig.__liveVersionId;
+    delete srcConfig.__liveVersionTag;
+    delete srcConfig.__lastPromotedAt;
+
+    const created = await db.module.create({
+      data: {
+        tenantId,
+        workspaceId: source.workspaceId,
+        name: requestedName,
+        category: source.category || 'Custom',
+        icon: source.icon || 'Box',
+        type: source.type || 'RECORD',
+        isGlobal: false,
+        templateId: source.id,
+        enabled: true,
+        config: { ...srcConfig, name: requestedName } as any,
+      },
+    });
+    await syncModuleBuilderEntities(db, tenantId, created.id, created.name, created.config as any);
+
+    const formatted = {
+      ...(created.config as any),
+      id: created.id,
+      name: created.name,
+      category: created.category,
+      iconName: created.icon,
+      type: created.type,
+      enabled: created.enabled,
+      status: created.enabled ? 'ACTIVE' : 'INACTIVE',
+      createdAt: created.createdAt,
+    };
+    emitTenantUpdate(tenantId, 'module_added', formatted);
+    res.status(201).json(formatted);
+  } catch (err: any) {
+    console.error('[DataAPI] POST /modules/:id/duplicate error:', err);
+    res.status(500).json({ error: 'Failed to duplicate module' });
+  }
+});
+
+// IMPORT portable module schema bundle (API.5)
+router.post('/modules/import', authorize('manage:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const payload = req.body?.module || req.body;
+    const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
+    if (!name) {
+      return res.status(400).json({ error: 'Module name is required in import bundle' });
+    }
+    let workspace = await db.workspace.findFirst();
+    if (!workspace) {
+      workspace = await db.workspace.create({ data: { name: 'Main Workspace', tenantId } });
+    }
+    const importedConfig = (payload.config && typeof payload.config === 'object')
+      ? payload.config
+      : { layout: Array.isArray(payload.layout) ? payload.layout : [], tabs: Array.isArray(payload.tabs) ? payload.tabs : [] };
+
+    const created = await db.module.create({
+      data: {
+        tenantId,
+        workspaceId: workspace.id,
+        name,
+        category: payload.category || 'Custom',
+        icon: payload.iconName || payload.icon || 'Box',
+        type: payload.type || 'RECORD',
+        isGlobal: false,
+        enabled: payload.enabled !== undefined ? Boolean(payload.enabled) : true,
+        config: { ...importedConfig, name } as any,
+      },
+    });
+    await syncModuleBuilderEntities(db, tenantId, created.id, created.name, created.config as any);
+
+    const formatted = {
+      ...(created.config as any),
+      id: created.id,
+      name: created.name,
+      category: created.category,
+      iconName: created.icon,
+      type: created.type,
+      enabled: created.enabled,
+      status: created.enabled ? 'ACTIVE' : 'INACTIVE',
+      createdAt: created.createdAt,
+    };
+    emitTenantUpdate(tenantId, 'module_added', formatted);
+    res.status(201).json(formatted);
+  } catch (err: any) {
+    console.error('[DataAPI] POST /modules/import error:', err);
+    res.status(500).json({ error: 'Failed to import module' });
+  }
+});
+
 // GET stats for dashboard
 router.get('/stats', async (req: TenantRequest, res) => {
   try {
@@ -556,7 +1010,7 @@ router.get('/stats', async (req: TenantRequest, res) => {
 
 
 // GET /records/suggest-associations - Find matching entities across workforce & platform taxonomy
-router.get('/records/suggest-associations', async (req: TenantRequest, res) => {
+router.get('/records/suggest-associations', requireApiScope('read:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -643,7 +1097,7 @@ router.get('/records/suggest-associations', async (req: TenantRequest, res) => {
 });
 
 // GET all cases/records
-router.get('/records', async (req: TenantRequest, res) => {
+router.get('/records', requireApiScope('read:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const { moduleId, platformModuleId, associationId, page = '1', limit = '100', search } = req.query;
@@ -654,8 +1108,10 @@ router.get('/records', async (req: TenantRequest, res) => {
 
     const whereClause: any = {};
     let resolvedModId: string | null = null;
+    let targetModuleForSearch: any = null;
     if (moduleId) {
       const targetModule = await findModuleByIdOrSlug(db, req.tenantId!, moduleId as string);
+      targetModuleForSearch = targetModule;
       if (targetModule && !isUserAuthorizedForModuleAction((req as any).user, targetModule, 'read')) {
         return res.status(403).json({ error: 'Access denied: You do not have permission to view records in this module' });
       }
@@ -672,6 +1128,12 @@ router.get('/records', async (req: TenantRequest, res) => {
     let matchedSearchIds: string[] | null = null;
     if (searchTerm && platformModuleId !== 'people-organisations') {
       const likePattern = `%${searchTerm}%`;
+      const restrictedFieldIds = targetModuleForSearch
+        ? getRestrictedSearchFieldIds(targetModuleForSearch.config, (req as any).user, targetModuleForSearch.id)
+        : [];
+      const excludeRestrictedSql = restrictedFieldIds.length > 0
+        ? Prisma.sql`AND NOT (kv.key = ANY(${restrictedFieldIds}::text[]))`
+        : Prisma.empty;
 
       // Also resolve tenant members matching the search term so assignee/member ID fields match by name/email
       const matchedMembers = await db.tenantMember.findMany({
@@ -693,7 +1155,7 @@ router.get('/records', async (req: TenantRequest, res) => {
         : Prisma.empty;
 
       const memberMatchSql = memberIdPatterns.length > 0
-        ? Prisma.sql`OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value LIKE ANY(${memberIdPatterns}::text[])))`
+        ? Prisma.sql`OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value LIKE ANY(${memberIdPatterns}::text[]) ${excludeRestrictedSql}))`
         : Prisma.empty;
 
       const rows = await globalPrisma.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -707,7 +1169,7 @@ router.get('/records', async (req: TenantRequest, res) => {
             r.id ILIKE ${likePattern}
             OR r.status ILIKE ${likePattern}
             OR COALESCE(r.workflow_state::text, '') ILIKE ${likePattern}
-            OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value ILIKE ${likePattern}))
+            OR (jsonb_typeof(r.data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(r.data) kv WHERE kv.value ILIKE ${likePattern} ${excludeRestrictedSql}))
             OR m.first_name ILIKE ${likePattern}
             OR m.family_name ILIKE ${likePattern}
             OR CONCAT_WS(' ', m.first_name, m.family_name) ILIKE ${likePattern}
@@ -832,7 +1294,7 @@ router.get('/records', async (req: TenantRequest, res) => {
 });
 
 // GET single record by ID
-router.get('/records/:id', async (req: TenantRequest, res) => {
+router.get('/records/:id', requireApiScope('read:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const { id } = req.params;
@@ -870,7 +1332,7 @@ router.get('/records/:id', async (req: TenantRequest, res) => {
 });
 
 // CREATE record
-router.post('/records', async (req: TenantRequest, res) => {
+router.post('/records', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1129,12 +1591,14 @@ router.post('/records', async (req: TenantRequest, res) => {
 
     res.json(formatted);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] POST /records error:', err);
+    res.status(500).json({ error: 'Failed to create record' });
   }
 });
 
+
 // CREATE BATCH RECORDS (ALL OR NOTHING ATOMIC TRANSACTION)
-router.post('/records/bulk', async (req: TenantRequest, res) => {
+router.post('/records/bulk', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1153,7 +1617,7 @@ router.post('/records/bulk', async (req: TenantRequest, res) => {
     const module = await db.module.findUnique({ where: { id: moduleId } });
     if (!module) return res.status(404).json({ error: 'Module not found' });
 
-    if (!isUserAuthorizedForModule((req as any).user, module)) {
+    if (!isUserAuthorizedForModuleAction((req as any).user, module, 'create')) {
       return res.status(403).json({ error: 'Access denied: You do not have permission to create records in this module' });
     }
 
@@ -1178,6 +1642,14 @@ router.post('/records/bulk', async (req: TenantRequest, res) => {
     // Pre-validate all records before starting the transaction
     for (let i = 0; i < records.length; i++) {
       const row = records[i];
+      const blockedFields = checkFieldSecurityWrite(row, null, config, (req as any).user, module.id);
+      if (blockedFields.length > 0) {
+        return res.status(403).json({
+          error: `Row ${i + 1}: You do not have permission to set restricted fields: ${blockedFields.join(', ')}`,
+          rowIndex: i,
+          blockedFields,
+        });
+      }
       const missingFields = requiredFields.filter((f: any) => {
         let actualVal = row[f.id];
         if (actualVal === undefined || actualVal === null) {
@@ -1315,7 +1787,7 @@ router.post('/records/bulk', async (req: TenantRequest, res) => {
 });
 
 // MOVE / ROUTE BATCH RECORDS ACROSS MODULES
-router.post('/records/move-batch', async (req: TenantRequest, res) => {
+router.post('/records/move-batch', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1509,7 +1981,7 @@ router.post('/records/move-batch', async (req: TenantRequest, res) => {
 });
 
 // TOGGLE / UPDATE STAR FOR RECORD
-router.post('/records/:id/star', async (req: TenantRequest, res) => {
+router.post('/records/:id/star', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1563,7 +2035,7 @@ router.post('/records/:id/star', async (req: TenantRequest, res) => {
 });
 
 // BATCH STAR / UNSTAR RECORDS
-router.post('/records/star-batch', async (req: TenantRequest, res) => {
+router.post('/records/star-batch', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -1624,7 +2096,7 @@ function resolveWorkflowSubstepInfo(workflow: any, substepId: string, fallbackSt
 }
 
 // UPDATE record
-router.put('/records/:id', async (req: TenantRequest, res) => {
+router.put('/records/:id', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -2323,12 +2795,14 @@ router.put('/records/:id', async (req: TenantRequest, res) => {
 
     res.json(formatted);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] PUT /records/:id error:', err);
+    res.status(500).json({ error: 'Failed to update record' });
   }
 });
 
+
 // PARTIAL UPDATE record
-router.patch('/records/:id', async (req: TenantRequest, res) => {
+router.patch('/records/:id', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -2925,13 +3399,15 @@ router.patch('/records/:id', async (req: TenantRequest, res) => {
 
     res.json(formatted);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] PATCH /records/:id error:', err);
+    res.status(500).json({ error: 'Failed to update record' });
   }
 });
 
 
+
 // DELETE
-router.delete('/records/:id', async (req: TenantRequest, res) => {
+router.delete('/records/:id', requireApiScope('write:records'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3110,7 +3586,7 @@ router.post('/modules', authorize('manage:modules'), async (req: TenantRequest, 
     res.json(formatted);
   } catch (err: any) {
     console.error('[DataAPI] Module create error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to create module' });
   }
 });
 
@@ -3158,7 +3634,7 @@ router.put('/modules/:id', authorize('manage:modules'), async (req: TenantReques
     res.json(formatted);
   } catch (err: any) {
     console.error('[DataAPI] Module update error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to update module' });
   }
 });
 
@@ -3195,12 +3671,151 @@ router.delete('/modules/:id', authorize('manage:modules'), async (req: TenantReq
     res.json({ success: true });
   } catch (err: any) {
     console.error('[DataAPI] Module delete error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to delete module' });
   }
 });
 
-// ADD FIELD to module
-router.put('/modules/:id/fields', async (req: TenantRequest, res) => {
+// ADD FIELD to module (POST /modules/:id/fields — API.4)
+router.post('/modules/:id/fields', authorize('manage:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const field = req.body?.field || req.body;
+    if (!field || typeof field !== 'object' || (!field.label && !field.id)) {
+      return res.status(400).json({ error: 'A valid field object with label or id is required' });
+    }
+    const module = await findModuleByIdOrSlug(db, tenantId, req.params.id);
+    if (!module) return res.status(404).json({ error: 'Module not found' });
+
+    const config = (module.config as any) || {};
+    const layout = Array.isArray(config.layout) ? config.layout : [];
+    const fieldId = field.id || `field_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (layout.some((f: any) => f.id === fieldId)) {
+      return res.status(409).json({ error: `Field with id "${fieldId}" already exists` });
+    }
+    const newField = {
+      type: 'text',
+      ...field,
+      id: fieldId,
+      colSpan: field.colSpan || 6,
+      startCol: field.startCol || 1,
+      rowIndex: field.rowIndex ?? (layout.length > 0 ? Math.max(...layout.map((f: any) => f.rowIndex || 0)) + 1 : 0),
+    };
+    const updatedConfig = { ...config, layout: [...layout, newField] };
+    await db.module.update({ where: { id: module.id }, data: { config: updatedConfig } });
+    await syncModuleBuilderEntities(db, tenantId, module.id, module.name, updatedConfig);
+    emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: module.id });
+    res.status(201).json({ success: true, field: newField });
+  } catch (err: any) {
+    console.error('[DataAPI] POST /modules/:id/fields error:', err);
+    res.status(500).json({ error: 'Failed to add field to module' });
+  }
+});
+
+// UPDATE FIELD in module (PATCH /modules/:id/fields/:fieldId — API.4)
+router.patch('/modules/:id/fields/:fieldId', authorize('manage:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id, fieldId } = req.params;
+    const patch = req.body?.field || req.body;
+    if (!patch || typeof patch !== 'object') {
+      return res.status(400).json({ error: 'Field update payload is required' });
+    }
+    const module = await findModuleByIdOrSlug(db, tenantId, id);
+    if (!module) return res.status(404).json({ error: 'Module not found' });
+
+    const config = (module.config as any) || {};
+    const layout = Array.isArray(config.layout) ? config.layout : [];
+    let updatedField: any = null;
+    const patchRecursive = (list: any[]): any[] =>
+      list.map((f: any) => {
+        if (f.id === fieldId) {
+          updatedField = { ...f, ...patch, id: fieldId };
+          return updatedField;
+        }
+        if (Array.isArray(f.fields)) {
+          return { ...f, fields: patchRecursive(f.fields) };
+        }
+        return f;
+      });
+    const nextLayout = patchRecursive(layout);
+    if (!updatedField) {
+      return res.status(404).json({ error: `Field "${fieldId}" not found in module` });
+    }
+    const updatedConfig = { ...config, layout: nextLayout };
+    await db.module.update({ where: { id: module.id }, data: { config: updatedConfig } });
+    await syncModuleBuilderEntities(db, tenantId, module.id, module.name, updatedConfig);
+    emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: module.id });
+    res.json({ success: true, field: updatedField });
+  } catch (err: any) {
+    console.error('[DataAPI] PATCH /modules/:id/fields/:fieldId error:', err);
+    res.status(500).json({ error: 'Failed to update module field' });
+  }
+});
+
+// DELETE FIELD from module with live-data guard (DELETE /modules/:id/fields/:fieldId — API.4)
+router.delete('/modules/:id/fields/:fieldId', authorize('manage:modules'), async (req: TenantRequest, res) => {
+  try {
+    const db = req.db!;
+    const tenantId = req.tenantId!;
+    const { id, fieldId } = req.params;
+    const force = req.query.force === 'true';
+    const module = await findModuleByIdOrSlug(db, tenantId, id);
+    if (!module) return res.status(404).json({ error: 'Module not found' });
+
+    const config = (module.config as any) || {};
+    const layout = Array.isArray(config.layout) ? config.layout : [];
+    let found = false;
+    const removeRecursive = (list: any[]): any[] =>
+      list
+        .filter((f: any) => {
+          if (f.id === fieldId) {
+            found = true;
+            return false;
+          }
+          return true;
+        })
+        .map((f: any) => (Array.isArray(f.fields) ? { ...f, fields: removeRecursive(f.fields) } : f));
+    const nextLayout = removeRecursive(layout);
+    if (!found) {
+      return res.status(404).json({ error: `Field "${fieldId}" not found in module` });
+    }
+
+    if (!force) {
+      const populatedCountRows = await globalPrisma.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+        SELECT COUNT(*)::bigint AS count
+        FROM records
+        WHERE tenant_id = ${tenantId}
+          AND module_id = ${module.id}
+          AND jsonb_typeof(data) = 'object'
+          AND data ? ${fieldId}
+          AND data->>${fieldId} IS NOT NULL
+          AND data->>${fieldId} <> ''
+      `).catch(() => [{ count: BigInt(0) }]);
+      const populatedRecords = Number(populatedCountRows?.[0]?.count || 0);
+      if (populatedRecords > 0) {
+        return res.status(409).json({
+          error: `Field "${fieldId}" contains values in ${populatedRecords} record(s). Pass ?force=true to confirm removal.`,
+          populatedRecords,
+          requiresForce: true,
+        });
+      }
+    }
+
+    const updatedConfig = { ...config, layout: nextLayout };
+    await db.module.update({ where: { id: module.id }, data: { config: updatedConfig } });
+    await syncModuleBuilderEntities(db, tenantId, module.id, module.name, updatedConfig);
+    emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: module.id });
+    res.json({ success: true, deletedFieldId: fieldId });
+  } catch (err: any) {
+    console.error('[DataAPI] DELETE /modules/:id/fields/:fieldId error:', err);
+    res.status(500).json({ error: 'Failed to delete module field' });
+  }
+});
+
+// ADD FIELD to module (Legacy alias)
+router.put('/modules/:id/fields', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -3243,7 +3858,7 @@ router.put('/modules/:id/fields', async (req: TenantRequest, res) => {
     res.json({ success: true, field: newField });
   } catch (err: any) {
     console.error('[DataAPI] Add field error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to add field to module' });
   }
 });
 
@@ -3690,7 +4305,7 @@ router.post('/records/:recordId/share', async (req: TenantRequest, res) => {
 // DATABASE-BACKED MODULE VERSION SNAPSHOTS & SCHEDULED DEPLOYMENTS
 // ============================================================================
 
-router.get('/module-versions', async (req: TenantRequest, res) => {
+router.get('/module-versions', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
     const { moduleId } = req.query;
@@ -3707,11 +4322,12 @@ router.get('/module-versions', async (req: TenantRequest, res) => {
     }
     res.json(versions);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] GET /module-versions error:', err);
+    res.status(500).json({ error: 'Failed to load module versions' });
   }
 });
 
-router.put('/module-versions', async (req: TenantRequest, res) => {
+router.put('/module-versions', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
     const { versions } = req.body;
@@ -3737,7 +4353,8 @@ router.put('/module-versions', async (req: TenantRequest, res) => {
     emitTenantUpdate(tenantId, 'module_versions_updated', { count: versions.length });
     res.json({ success: true, count: versions.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] PUT /module-versions error:', err);
+    res.status(500).json({ error: 'Failed to save module versions' });
   }
 });
 
@@ -3784,7 +4401,7 @@ router.post('/modules/:id/draft', authorize('manage:modules'), async (req: Tenan
     });
   } catch (err: any) {
     console.error('[DataAPI] POST /modules/:id/draft error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to save module draft' });
   }
 });
 
@@ -3878,12 +4495,12 @@ router.post('/modules/:id/promote', authorize('manage:modules'), async (req: Ten
     });
   } catch (err: any) {
     console.error('[DataAPI] POST /modules/:id/promote error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to publish module version' });
   }
 });
 
 // AI-GENERATED VERSION COMMIT & RELEASE NOTES
-router.post('/modules/:id/generate-commit', async (req: TenantRequest, res) => {
+router.post('/modules/:id/generate-commit', authorize('manage:modules'), async (req: TenantRequest, res) => {
   const {
     moduleName = 'Module',
     fromVersion = 'v1.0',
@@ -3959,17 +4576,17 @@ router.post('/modules/:id/generate-commit', async (req: TenantRequest, res) => {
     }
 
     const diffLines = [
-      ...diffs.slice(0, 30).map((d: any) => `- [${String(d.type || 'changed').toUpperCase()}] ${d.fieldLabel || d.fieldName} (${d.fieldName || ''}): ${d.details || ''}`),
-      ...sectionChanges.slice(0, 15).map((s: string) => `- [CONFIG] ${s}`)
+      ...diffs.slice(0, 50).map((d: any) => `- [${String(d.type || 'changed').toUpperCase()}] ${d.fieldLabel || d.fieldName} (${d.fieldName || ''}): ${d.details || ''}`),
+      ...sectionChanges.slice(0, 30).map((s: string) => `- [CONFIG] ${s}`)
     ].join('\n') || '- Minor layout or metadata update';
 
-    const systemInstruction = `You are an enterprise release engineer writing concise, specific, Google-style version commit messages and release notes for a low-code Module Builder.
+    const systemInstruction = `You are an enterprise release engineer writing accurate, detailed, specific release notes for a low-code Module Builder.
 Rules:
-- Name the EXACT fields, groups, forms, validation rules, or workflow stages that were added, modified, renamed, or removed.
-- NEVER write vague filler like "Update internal module identity settings" or "Refine configuration" unless an explicit change was listed in the diff.
+- Account for EVERY concrete change in the "Detected changes" list â€” name the exact fields, groups, accordions, tabs, forms (and their changed fields), validation rules, workflow stages/transitions, and settings that were added, modified, renamed, or removed, along with WHAT changed (e.g. made required, renamed label, updated options, moved tab, updated formula).
+- NEVER write vague filler like "Update internal module identity settings", "Modified configuration", or "Refine layout" when specific details are provided in the diff.
 - Only describe changes that actually appear in the "Detected changes" list. Do not invent or embellish changes.
 - Be clear, direct, and human-readable for business admins (no SQL jargon, no AST jargon, no emojis).
-- Return ONLY valid JSON with keys: "title" (string, max 65 chars, specific imperative tense like "Add Budget field to Request Details and rename Description"), "summary" (array of 1 to 5 concise plain-English bullet strings naming the exact items changed, without leading dashes), and "releaseNotes" (a short 1-2 sentence plain-English summary).`;
+- Return ONLY valid JSON with keys: "title" (string, max 68 chars, specific imperative tense naming the main change(s)), "summary" (array of 1 to 8 concise plain-English bullet strings covering all concrete changes from the diff, without leading dashes), and "releaseNotes" (a concise plain-English summary covering the full change set).`;
 
     const prompt = `Module: ${moduleName}
 Mode: ${mode === 'release' ? 'Production Release Notes' : 'Version Save Commit'}
@@ -3983,7 +4600,7 @@ Respond with JSON only.`;
     const aiResponse = await executeAICompletion(client, {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       systemInstruction,
-      config: { temperature: 0.2, maxOutputTokens: 350 }
+      config: { temperature: 0.2, maxOutputTokens: 650 }
     });
 
     const rawText = aiResponse?.text
@@ -4001,7 +4618,7 @@ Respond with JSON only.`;
       ? parsed.title.trim().slice(0, 72)
       : fallback.title;
     const summary = Array.isArray(parsed.summary) && parsed.summary.length > 0
-      ? parsed.summary.filter((s: any) => typeof s === 'string' && s.trim()).slice(0, 5)
+      ? parsed.summary.filter((s: any) => typeof s === 'string' && s.trim()).slice(0, 8)
       : fallback.summary;
     const releaseNotes = typeof parsed.releaseNotes === 'string' && parsed.releaseNotes.trim()
       ? parsed.releaseNotes.trim()
@@ -4019,7 +4636,7 @@ Respond with JSON only.`;
   }
 });
 
-router.get('/scheduled-deployments', async (req: TenantRequest, res) => {
+router.get('/scheduled-deployments', requireApiScope('read:modules'), async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
     const { moduleId } = req.query;
@@ -4032,25 +4649,88 @@ router.get('/scheduled-deployments', async (req: TenantRequest, res) => {
       : {};
     let deployments: any[] = Array.isArray(ws.scheduledDeployments) ? ws.scheduledDeployments : [];
 
-    // Automatically execute any due SCHEDULED deployments on the server
+    // Automatically execute any due SCHEDULED deployments on the server (promoting real snapshot)
     const now = Date.now();
     let changed = false;
-    deployments = deployments.map(d => {
+    const allSnapshots: any[] = Array.isArray(ws.moduleVersionSnapshots) ? ws.moduleVersionSnapshots : [];
+    const updatedDeployments: any[] = [];
+    for (const d of deployments) {
       if (d.status === 'SCHEDULED' && d.scheduledAt && new Date(d.scheduledAt).getTime() <= now) {
         changed = true;
-        return {
-          ...d,
-          status: 'COMPLETED',
-          executedAt: new Date().toISOString(),
-          durationMs: 420,
-          logs: [
-            ...(Array.isArray(d.logs) ? d.logs : []),
-            `[${new Date().toLocaleTimeString()}] Server scheduler automatically executed due deployment (${d.versionTag}).`
-          ]
-        };
+        const startMs = Date.now();
+        try {
+          const snapshot = d.snapshot || allSnapshots.find((s: any) => s.id === d.versionId && s.moduleId === d.moduleId)?.state;
+          const targetModule = d.moduleId ? await findModuleByIdOrSlug(req.db!, tenantId, d.moduleId) : null;
+          if (!targetModule || !snapshot) {
+            updatedDeployments.push({
+              ...d,
+              status: 'FAILED',
+              executedAt: new Date().toISOString(),
+              logs: [
+                ...(Array.isArray(d.logs) ? d.logs : []),
+                `[${new Date().toISOString()}] Scheduled deployment failed: target module or version snapshot not found.`,
+              ],
+            });
+            continue;
+          }
+          const existingConfig = (targetModule.config && typeof targetModule.config === 'object')
+            ? (targetModule.config as Record<string, any>)
+            : {};
+          const ms = snapshot.moduleSettings || {};
+          const promotedConfig: Record<string, any> = {
+            ...existingConfig,
+            ...ms,
+            layout: snapshot.layout ?? existingConfig.layout ?? [],
+            tabs: snapshot.tabs ?? existingConfig.tabs ?? [],
+            forms: snapshot.forms ?? existingConfig.forms ?? [],
+            validationRules: snapshot.validationRules ?? existingConfig.validationRules ?? [],
+            fieldSecurity: snapshot.fieldSecurity ?? existingConfig.fieldSecurity ?? {},
+            connectorMappings: snapshot.connectorMappings ?? existingConfig.connectorMappings ?? {},
+            interfaceSettings: snapshot.interfaceSettings ?? existingConfig.interfaceSettings ?? {},
+            __liveVersionId: d.versionId || existingConfig.__liveVersionId,
+            __liveVersionTag: d.versionTag || existingConfig.__liveVersionTag,
+            __lastPromotedAt: new Date().toISOString(),
+          };
+          const updatedMod = await req.db!.module.update({
+            where: { id: targetModule.id },
+            data: {
+              name: ms.name || targetModule.name,
+              category: ms.category || targetModule.category,
+              icon: ms.iconName || targetModule.icon,
+              type: ms.type || targetModule.type,
+              enabled: ms.status !== undefined ? ms.status === 'ACTIVE' : targetModule.enabled,
+              config: promotedConfig as any,
+            },
+          });
+          await syncModuleBuilderEntities(req.db!, tenantId, updatedMod.id, updatedMod.name, promotedConfig);
+          emitTenantUpdate(tenantId, 'module_updated', { ...promotedConfig, id: updatedMod.id, name: updatedMod.name });
+          updatedDeployments.push({
+            ...d,
+            status: 'COMPLETED',
+            executedAt: new Date().toISOString(),
+            durationMs: Math.max(1, Date.now() - startMs),
+            logs: [
+              ...(Array.isArray(d.logs) ? d.logs : []),
+              `[${new Date().toISOString()}] Server scheduler promoted ${d.versionTag || 'snapshot'} to live production.`,
+            ],
+          });
+        } catch (promoErr: any) {
+          console.error('[DataAPI] Scheduled module promotion failed:', promoErr);
+          updatedDeployments.push({
+            ...d,
+            status: 'FAILED',
+            executedAt: new Date().toISOString(),
+            logs: [
+              ...(Array.isArray(d.logs) ? d.logs : []),
+              `[${new Date().toISOString()}] Scheduled deployment failed during promotion.`,
+            ],
+          });
+        }
+      } else {
+        updatedDeployments.push(d);
       }
-      return d;
-    });
+    }
+    deployments = updatedDeployments;
 
     if (changed) {
       await globalPrisma.tenant.update({
@@ -4069,11 +4749,12 @@ router.get('/scheduled-deployments', async (req: TenantRequest, res) => {
     }
     res.json(deployments);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] GET /scheduled-deployments error:', err);
+    res.status(500).json({ error: 'Failed to load scheduled deployments' });
   }
 });
 
-router.put('/scheduled-deployments', async (req: TenantRequest, res) => {
+router.put('/scheduled-deployments', authorize('manage:modules'), async (req: TenantRequest, res) => {
   try {
     const tenantId = req.tenantId!;
     const { deployments } = req.body;
@@ -4099,7 +4780,8 @@ router.put('/scheduled-deployments', async (req: TenantRequest, res) => {
     emitTenantUpdate(tenantId, 'scheduled_deployments_updated', { count: deployments.length });
     res.json({ success: true, count: deployments.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error('[DataAPI] PUT /scheduled-deployments error:', err);
+    res.status(500).json({ error: 'Failed to save scheduled deployments' });
   }
 });
 

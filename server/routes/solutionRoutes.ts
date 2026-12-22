@@ -1147,15 +1147,53 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
     } catch (_) {}
 
     // 0. Provision Custom Modules (respecting Extension-Only for Shared Core)
+    // First pass: register all draft->live module IDs so cross-module lookups/sub_modules remap cleanly
     const moduleArtifacts = artifacts.filter((a: any) => a.type === 'MODULE');
+    for (const mArt of moduleArtifacts) {
+      if (mArt.isSharedCore || mArt.origin === 'CORE') {
+        const coreId = mArt.sourceTemplateId || mArt.slug || mArt.id;
+        draftToLiveId.set(mArt.id, coreId);
+      } else {
+        draftToLiveId.set(mArt.id, `mod_${mArt.id}`);
+      }
+    }
+
+    const remapModuleLayoutRefs = (fields: any[]): any[] => {
+      if (!Array.isArray(fields)) return [];
+      const remapId = (val: any) => (typeof val === 'string' && draftToLiveId.has(val) ? draftToLiveId.get(val) : val);
+      return fields.map((f: any) => {
+        if (!f || typeof f !== 'object') return f;
+        const next: any = { ...f };
+        if (next.targetModuleId) next.targetModuleId = remapId(next.targetModuleId);
+        if (next.linkedModuleId) next.linkedModuleId = remapId(next.linkedModuleId);
+        if (next.relationModuleId) next.relationModuleId = remapId(next.relationModuleId);
+        if (next.globalListId) next.globalListId = remapId(next.globalListId);
+        if (next.lookupConfig?.targetModuleId) {
+          next.lookupConfig = { ...next.lookupConfig, targetModuleId: remapId(next.lookupConfig.targetModuleId) };
+        }
+        if (next.rollupConfig?.targetModuleId) {
+          next.rollupConfig = { ...next.rollupConfig, targetModuleId: remapId(next.rollupConfig.targetModuleId) };
+        }
+        if (next.relationshipConfig?.targetModuleId) {
+          next.relationshipConfig = { ...next.relationshipConfig, targetModuleId: remapId(next.relationshipConfig.targetModuleId) };
+        }
+        if (next.metricConfig?.kpiId) {
+          next.metricConfig = { ...next.metricConfig, kpiId: remapId(next.metricConfig.kpiId) };
+        }
+        if (Array.isArray(next.fields)) {
+          next.fields = remapModuleLayoutRefs(next.fields);
+        }
+        return next;
+      });
+    };
+
     for (const mArt of moduleArtifacts) {
       try {
         if (mArt.isSharedCore || mArt.origin === 'CORE') {
           const coreId = mArt.sourceTemplateId || mArt.slug || mArt.id;
-          draftToLiveId.set(mArt.id, coreId);
           // Persist additive extension fields safely without mutating Core baseline
           const extFields = Array.isArray(mArt.content?.layout)
-            ? mArt.content.layout.filter((f: any) => !f.isCoreBaseline)
+            ? remapModuleLayoutRefs(mArt.content.layout.filter((f: any) => !f.isCoreBaseline))
             : [];
           if (extFields.length > 0) {
             try {
@@ -1178,20 +1216,23 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
           continue;
         }
         const liveModId = `mod_${mArt.id}`;
-        draftToLiveId.set(mArt.id, liveModId);
         const mc = mArt.content || {};
+        const remappedLayout = remapModuleLayoutRefs(mc.layout || mc.fields || []);
+        const moduleConfigPayload = {
+          ...(mc || {}),
+          description: mArt.description || mc.description || '',
+          solutionId: id,
+          layout: remappedLayout,
+        };
         if ((db as any).module) {
           await (db as any).module.upsert({
             where: { id: liveModId },
             update: {
               name: mArt.name,
-              description: mArt.description || mc.description || '',
-              config: {
-                ...(mc || {}),
-                solutionId: id,
-                layout: mc.layout || mc.fields || [],
-              },
-              status: 'ACTIVE',
+              category: mc.category || blueprint.name || 'Solution',
+              icon: mc.iconName || mc.icon || 'Layers',
+              type: mc.type || 'REGISTRY',
+              config: moduleConfigPayload,
               enabled: true
             },
             create: {
@@ -1199,17 +1240,11 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               tenantId,
               workspaceId: defaultWorkspaceId,
               name: mArt.name,
-              description: mArt.description || mc.description || '',
               category: mc.category || blueprint.name || 'Solution',
-              iconName: mc.iconName || 'Layers',
+              icon: mc.iconName || mc.icon || 'Layers',
               type: mc.type || 'REGISTRY',
-              status: 'ACTIVE',
               enabled: true,
-              config: {
-                ...(mc || {}),
-                solutionId: id,
-                layout: mc.layout || mc.fields || [],
-              }
+              config: moduleConfigPayload
             }
           });
           provisionedResources.push(`Data Module: ${mArt.name}`);
@@ -1245,6 +1280,9 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               rules: vc.rules || []
             }
           });
+          if (resolvedModId) {
+            await syncStandaloneToModuleConfig(db as any, tenantId, resolvedModId).catch(() => {});
+          }
           provisionedResources.push(`Validation Ruleset: ${vArt.name}`);
         }
       } catch (e) {
@@ -1525,6 +1563,9 @@ router.post('/:id/deploy', async (req: TenantRequest, res) => {
               version: 1
             }
           });
+          if (resolvedModId) {
+            await syncStandaloneToModuleConfig(db as any, tenantId, resolvedModId).catch(() => {});
+          }
           provisionedResources.push(`Process Workflow: ${wArt.name}`);
         }
       } catch (e) {

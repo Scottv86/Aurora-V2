@@ -629,10 +629,14 @@ router.post('/diagnostics/run', authenticate, async (req: AuthRequest, res: Resp
 });
 
 // GET /api/platform/operating-calendars - Fetch Operating Calendars
-router.get('/operating-calendars', async (req: any, res) => {
+router.get('/operating-calendars', async (req: AuthRequest, res: Response) => {
   try {
-    const tenantId = req.headers['x-tenant-id'] as string;
+    const headerTenantId = req.headers['x-tenant-id'] as string | undefined;
+    const tenantId = headerTenantId || req.user?.tenantIds?.[0];
     if (!tenantId) return res.status(400).json({ error: 'Missing x-tenant-id' });
+    if (!req.user?.isSuperAdmin && !req.user?.tenantIds?.includes(tenantId)) {
+      return res.status(403).json({ error: 'Forbidden: tenant access denied' });
+    }
 
     const tenant = await globalPrisma.tenant.findUnique({
       where: { id: tenantId },
@@ -660,10 +664,18 @@ router.get('/operating-calendars', async (req: any, res) => {
 });
 
 // POST /api/platform/operating-calendars - Update Operating Calendars
-router.post('/operating-calendars', async (req: any, res) => {
+router.post('/operating-calendars', async (req: AuthRequest, res: Response) => {
   try {
-    const tenantId = req.headers['x-tenant-id'] as string;
+    const headerTenantId = req.headers['x-tenant-id'] as string | undefined;
+    const tenantId = headerTenantId || req.user?.tenantIds?.[0];
     if (!tenantId) return res.status(400).json({ error: 'Missing x-tenant-id' });
+    if (!req.user?.isSuperAdmin && !req.user?.tenantIds?.includes(tenantId)) {
+      return res.status(403).json({ error: 'Forbidden: tenant access denied' });
+    }
+    const rawRole = String(req.user?.role || '').toLowerCase();
+    if (!req.user?.isSuperAdmin && !rawRole.includes('admin') && !rawRole.includes('owner')) {
+      return res.status(403).json({ error: 'Forbidden: Administrator access required to modify operating calendars' });
+    }
 
     const { calendars } = req.body;
     if (!Array.isArray(calendars)) {

@@ -334,15 +334,14 @@ export function useArtifactDetailsGuard(artifactType: string, currentName: strin
   const ensureNamed = useCallback(
     (
       actionVerb: string,
-      proceed: (override?: StudioArtifactDetailsValues) => void
+      onNamed: (override: StudioArtifactDetailsValues) => void
     ): boolean => {
       if (isPlaceholderArtifactName(currentName, artifactType)) {
         setPromptMessage(`Give this ${artifactType.toLowerCase()} a name before ${actionVerb}.`);
-        pendingActionRef.current = (values) => proceed(values);
+        pendingActionRef.current = (values) => onNamed(values);
         setIsPromptOpen(true);
         return false;
       }
-      proceed();
       return true;
     },
     [artifactType, currentName]

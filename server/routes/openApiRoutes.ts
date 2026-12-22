@@ -36,6 +36,41 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         put: { summary: 'Update Custom Module', tags: ['Core Data & Modules'], responses: okResp },
         delete: { summary: 'Delete Custom Module', tags: ['Core Data & Modules'], responses: okResp },
       },
+      '/api/data/modules/{id}/dependencies': {
+        get: { summary: 'Analyze Module Dependencies & Record Impact', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/data/modules/{id}/schema': {
+        get: { summary: 'Get Module JSON Schema (Draft 2020-12)', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/data/modules/{id}/duplicate': {
+        post: { summary: 'Duplicate Custom Module', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/modules/{id}/export': {
+        get: { summary: 'Export Portable Module Schema Bundle', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/data/modules/import': {
+        post: { summary: 'Import Portable Module Schema Bundle', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/modules/{id}/fields': {
+        post: { summary: 'Add Field to Module Schema', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/data/modules/{id}/fields/{fieldId}': {
+        patch: { summary: 'Update Module Field Definition', tags: ['Core Data & Modules'], responses: okResp },
+        delete: { summary: 'Delete Module Field (with ?force=true guard)', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/studio-lifecycle/module/{id}/preflight': {
+        post: { summary: 'Run Module Preflight Diff & Test Studio Deploy Gates', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/studio-lifecycle/module/{id}/versions': {
+        get: { summary: 'List Module Studio Lifecycle Versions', tags: ['Core Data & Modules'], responses: okResp },
+        post: { summary: 'Create Immutable Module Version Snapshot', tags: ['Core Data & Modules'], responses: createdResp },
+      },
+      '/api/studio-lifecycle/module/{id}/deploy': {
+        post: { summary: 'Deploy or Schedule Module Version', tags: ['Core Data & Modules'], responses: okResp },
+      },
+      '/api/studio-lifecycle/module/{id}/rollback': {
+        post: { summary: 'Roll Back Module to Previous Version', tags: ['Core Data & Modules'], responses: okResp },
+      },
       // Workspace Pages
       '/api/pages': {
         get: { summary: 'List Workspace Pages', tags: ['Workspace Pages'], responses: okResp },
@@ -1102,8 +1137,8 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         required
       };
 
-      // Register Module Endpoints
-      paths[`/api/data/records?moduleId=${slug}`] = {
+      // Register Spec-Compliant OpenAPI 3.1 Module Record Endpoints (API.3)
+      paths[`/api/data/modules/${slug}/records`] = {
         get: {
           summary: `List ${modName} Records`,
           description: `Query and filter records within the "${modName}" custom schema.`,
@@ -1115,12 +1150,17 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
           ],
           responses: {
             '200': {
-              description: 'Array of records',
+              description: 'Paginated records response',
               content: {
                 'application/json': {
                   schema: {
-                    type: 'array',
-                    items: { $ref: `#/components/schemas/${safeSchemaName}` }
+                    type: 'object',
+                    properties: {
+                      records: { type: 'array', items: { $ref: `#/components/schemas/${safeSchemaName}` } },
+                      total: { type: 'integer' },
+                      page: { type: 'integer' },
+                      limit: { type: 'integer' }
+                    }
                   }
                 }
               }
@@ -1135,13 +1175,7 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
             required: true,
             content: {
               'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    moduleId: { type: 'string', default: slug },
-                    data: { $ref: `#/components/schemas/${safeSchemaName}` }
-                  }
-                }
+                schema: { $ref: `#/components/schemas/${safeSchemaName}` }
               }
             }
           },
@@ -1151,7 +1185,7 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         }
       };
 
-      paths[`/api/data/records/{id}?moduleId=${slug}`] = {
+      paths[`/api/data/modules/${slug}/records/{id}`] = {
         get: {
           summary: `Get ${modName} Record by ID`,
           tags: [`Module: ${modName}`],
@@ -1163,6 +1197,12 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
           tags: [`Module: ${modName}`],
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { '200': { description: 'Record Updated' } }
+        },
+        patch: {
+          summary: `Partially Update ${modName} Record`,
+          tags: [`Module: ${modName}`],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Record Patched' } }
         },
         delete: {
           summary: `Delete ${modName} Record`,
@@ -1473,8 +1513,8 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
         { url: 'https://api.aurora.io', description: 'Production Gateway' }
       ],
       security: [
-        { BearerAuth: [] },
-        { TenantHeader: [] }
+        { BearerAuth: [], TenantHeader: [] },
+        { ApiKeyAuth: [], TenantHeader: [] }
       ],
       paths,
       components: {
@@ -1484,6 +1524,11 @@ router.get('/openapi.json', async (req: TenantRequest, res: Response) => {
             type: 'http',
             scheme: 'bearer',
             bearerFormat: 'JWT'
+          },
+          ApiKeyAuth: {
+            type: 'apiKey',
+            in: 'header',
+            name: 'x-api-key'
           },
           TenantHeader: {
             type: 'apiKey',

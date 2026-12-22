@@ -12,10 +12,54 @@ export type EntityDomain =
   | 'financial_invoice'   // Invoice / Bill / Credit Note
   | 'builder_module'      // Studio Module Definition
   | 'module_builder'      // Module Studio Editor
+  | 'workflow_builder'    // Workflow Studio Editor
+  | 'form_builder'        // Form Studio Editor
+  | 'automation_builder'  // Automations Studio Editor
+  | 'test_studio'         // Test Studio & QA Hub
   | 'brand_studio'        // Brand Studio Editor
   | 'list_studio'         // Lists Studio Editor
   | 'query'               // Queries Studio Editor
-  | 'builder_page';       // Workspace Page Definition
+  | 'menu'                // Menu Studio Editor
+  | 'report_studio'       // Report Studio Editor
+  | 'agent_studio'        // Agent Studio Editor
+  | 'integration'         // Integrations / Connector Studio Editor
+  | 'content'             // Content / Composer Template Studio
+  | 'page'                // Workspace Page Builder Studio
+  | 'builder_page'        // Workspace Page Definition (legacy alias)
+  | 'role_builder'        // Role & Security Studio Editor
+  | 'validation_rule'     // Rules & Validation Studio Editor
+  | 'site_builder'        // Site & Portal Builder Studio
+  | 'queue_builder'       // Queue Studio Editor
+  | 'search_studio'       // Search Studio Editor
+  | 'metric';             // KPI & Metric Studio Editor
+
+export const STUDIO_ENTITY_DOMAINS: ReadonlySet<string> = new Set<EntityDomain>([
+  'builder_module',
+  'module_builder',
+  'workflow_builder',
+  'form_builder',
+  'automation_builder',
+  'test_studio',
+  'brand_studio',
+  'list_studio',
+  'query',
+  'menu',
+  'report_studio',
+  'agent_studio',
+  'integration',
+  'content',
+  'page',
+  'builder_page',
+  'role_builder',
+  'validation_rule',
+  'site_builder',
+  'queue_builder',
+  'search_studio',
+  'metric',
+]);
+
+export const isStudioDomain = (domain?: string | null): boolean =>
+  Boolean(domain && STUDIO_ENTITY_DOMAINS.has(domain));
 
 export interface ActiveEntityContext {
   domain: EntityDomain;

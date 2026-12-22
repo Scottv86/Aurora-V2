@@ -8,6 +8,7 @@ import { Trash2,
   Plus,
   Search,
   X,
+  Copy,
 } from 'lucide-react';
 
 import { PageHeader } from '../../../components/UI/PageHeader';
@@ -18,9 +19,11 @@ import { useAuth } from '../../../hooks/useAuth';
 import { toast } from 'sonner';
 import { useNewModuleModal } from '../../../context/NewModuleModalContext';
 import { cn } from '../../../lib/utils';
-import { DeleteConfirmationModal } from '../../../components/Common/DeleteConfirmationModal';
+import { DeleteModuleModal } from '../../../components/DeleteModuleModal';
 import { TrashService } from '../../../services/trashService';
+import { DATA_API_URL } from '../../../config';
 import { EmptyState } from '../../../components/UI/EmptyState';
+import { StudioAccessGuard } from '../../../components/Builders/Common/StudioAccessGuard';
 import { BuilderLibraryGrid, BuilderLibraryCard, BuilderLibraryLoader } from '../../../components/Builders/Common/BuilderLibraryCard';
 
 export const PlatformModulesSettings = () => {
@@ -31,7 +34,36 @@ export const PlatformModulesSettings = () => {
   const { session } = useAuth();
   
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const handleDuplicateModule = async (e: React.MouseEvent, mod: any) => {
+    e.stopPropagation();
+    if (!tenant?.id || mod.isTemplate) return;
+    setDuplicatingId(mod.id);
+    try {
+      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+      const res = await fetch(`${DATA_API_URL}/modules/${encodeURIComponent(mod.id)}/duplicate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'x-tenant-id': tenant.id,
+        },
+        body: JSON.stringify({ name: `${mod.name} (Copy)` }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Could not duplicate module');
+      }
+      await refreshModules();
+      toast.success(`Duplicated "${mod.name}"`);
+    } catch (error: any) {
+      toast.error(error?.message || `Failed to duplicate ${mod.name}`);
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -83,7 +115,7 @@ export const PlatformModulesSettings = () => {
         payload: mod
       });
 
-      const response = await fetch(`http://localhost:3001/api/data/modules/${mod.id}`, {
+      const response = await fetch(`${DATA_API_URL}/modules/${encodeURIComponent(mod.id)}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -92,7 +124,8 @@ export const PlatformModulesSettings = () => {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to delete module');
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to delete module');
       }
 
       await refreshModules();
@@ -111,7 +144,7 @@ export const PlatformModulesSettings = () => {
       isIndex ? "min-h-[calc(100vh-4rem)] bg-zinc-50/50 dark:bg-zinc-950/50" : "h-full flex-1 min-h-0 flex flex-col"
     )}>
       {isIndex ? (
-        <>
+        <StudioAccessGuard studioName="Module Studio" requiredCapability="manage:modules">
           <PageHeader 
             title="Modules"
             description="Build, manage, and extend tenant-specific custom data structures, data models, and schemas."
@@ -211,15 +244,26 @@ export const PlatformModulesSettings = () => {
                       }
                       actions={
                         !mod.isTemplate ? (
-                          <button
-                            type="button"
-                            onClick={(e) => handleDeleteClick(e, mod)}
-                            disabled={deletingId === mod.id}
-                            className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
-                            title="Delete Module"
-                          >
-                            {deletingId === mod.id ? <AuroraSpinner size={13} className="text-rose-500" /> : <Trash2 size={13} />}
-                          </button>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={(e) => handleDuplicateModule(e, mod)}
+                              disabled={duplicatingId === mod.id}
+                              className="p-1 rounded-md text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Duplicate Module"
+                            >
+                              {duplicatingId === mod.id ? <AuroraSpinner size={13} className="text-indigo-500" /> : <Copy size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteClick(e, mod)}
+                              disabled={deletingId === mod.id}
+                              className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete Module"
+                            >
+                              {deletingId === mod.id ? <AuroraSpinner size={13} className="text-rose-500" /> : <Trash2 size={13} />}
+                            </button>
+                          </div>
                         ) : undefined
                       }
                       footerLeft={
@@ -239,16 +283,14 @@ export const PlatformModulesSettings = () => {
             )}
           </div>
 
-          <DeleteConfirmationModal
+          <DeleteModuleModal
             isOpen={Boolean(moduleToDelete)}
             onClose={() => setModuleToDelete(null)}
             onConfirm={confirmDeleteModule}
-            title="Delete Module"
-            description="Are you sure you want to delete this custom module? It will be moved to the Recycling Bin."
-            itemName={moduleToDelete?.name}
-            isDeleting={Boolean(deletingId)}
+            module={moduleToDelete}
+            tenantId={tenant?.id || ''}
           />
-        </>
+        </StudioAccessGuard>
       ) : (
         <div className="flex-1 min-h-0 w-full h-full flex flex-col">
           <Outlet />

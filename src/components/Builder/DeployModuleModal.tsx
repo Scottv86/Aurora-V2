@@ -148,7 +148,10 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
     };
   }, [isOpen, moduleId]);
 
-  // Pick smart default target when modal opens
+  // Pick smart default target when modal opens:
+  // 1. Explicit target (e.g. clicked Promote/Rollback from Version History)
+  // 2. Unsaved draft edits -> Save & Deploy in one step
+  // 3. Newest saved version (list[0]) — NEVER auto-select an older version as a rollback!
   useEffect(() => {
     if (!isOpen) return;
     setShowAdvanced(false);
@@ -164,8 +167,7 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
       return;
     }
     const list = versionControlService.getVersions(moduleId);
-    const latestNonLive = list.find(v => !v.isDeployed);
-    setSelectedOptionId(latestNonLive?.id || list[0]?.id || CURRENT_DRAFT_OPTION);
+    setSelectedOptionId(list[0]?.id || CURRENT_DRAFT_OPTION);
   }, [isOpen, initialTargetVersionId, isDirty, moduleId]);
 
   const liveVersion = useMemo(
@@ -211,7 +213,8 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
     if (!liveState) return [];
     return versionControlService.computeDiff(liveState.layout || [], targetState.layout || [], {
       moduleName,
-      softDeleteDropped
+      softDeleteDropped,
+      tabs: targetState.tabs || liveState.tabs
     });
   }, [liveState, targetState, moduleName, softDeleteDropped]);
 
@@ -246,19 +249,9 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
     );
   }, [liveState, targetState, isRollback, moduleName, moduleId, liveVersion, targetVersionTag, softDeleteDropped]);
 
-  // Automatically generate AI release notes whenever target version changes
+  // Explicitly rewrite AI release notes (and persist back to the saved version snapshot)
   const generateNotes = async () => {
     if (!isOpen) return;
-    // If promoting a single saved version that is directly after live and already has AI notes, show them immediately while optionally refreshing
-    if (selectedVersion && selectedVersion.aiGenerated && selectedVersion.commitSummary?.length && !isRollback) {
-      setAiNotes({
-        title: selectedVersion.name,
-        summary: selectedVersion.commitSummary,
-        releaseNotes: selectedVersion.description || selectedVersion.commitSummary.join(' '),
-        aiGenerated: true
-      });
-    }
-
     setIsGeneratingNotes(true);
     try {
       const result = await versionControlService.generateAICommit({
@@ -273,13 +266,42 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
         rollbackTargetVersion: isRollback ? targetVersionTag : ''
       });
       setAiNotes(result);
+      if (selectedVersion && !isRollback) {
+        versionControlService.updateSnapshot(selectedVersion.id, {
+          name: result.title,
+          description: result.releaseNotes,
+          commitSummary: result.summary,
+          aiGenerated: result.aiGenerated,
+          isGeneratingAI: false
+        });
+      }
     } finally {
       setIsGeneratingNotes(false);
     }
   };
 
+  // Single persistent AI summary: reuse saved version's AI commit summary when present,
+  // wait if it is currently generating, and only call AI once if none exists yet.
   useEffect(() => {
     if (!isOpen || isAlreadyLive) return;
+
+    if (selectedVersion && !isRollback) {
+      if (selectedVersion.isGeneratingAI) {
+        setIsGeneratingNotes(true);
+        return;
+      }
+      if (selectedVersion.aiGenerated && selectedVersion.commitSummary?.length) {
+        setAiNotes({
+          title: selectedVersion.name,
+          summary: selectedVersion.commitSummary,
+          releaseNotes: selectedVersion.description || selectedVersion.commitSummary.join(' '),
+          aiGenerated: true
+        });
+        setIsGeneratingNotes(false);
+        return;
+      }
+    }
+
     let cancelled = false;
     const run = async () => {
       setIsGeneratingNotes(true);
@@ -297,13 +319,30 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
       if (!cancelled) {
         setAiNotes(res);
         setIsGeneratingNotes(false);
+        if (selectedVersion && !isRollback) {
+          versionControlService.updateSnapshot(selectedVersion.id, {
+            name: res.title,
+            description: res.releaseNotes,
+            commitSummary: res.summary,
+            aiGenerated: res.aiGenerated,
+            isGeneratingAI: false
+          });
+        }
       }
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [isOpen, selectedOptionId, isAlreadyLive]);
+  }, [
+    isOpen,
+    selectedOptionId,
+    isAlreadyLive,
+    isRollback,
+    selectedVersion?.id,
+    selectedVersion?.aiGenerated,
+    selectedVersion?.isGeneratingAI
+  ]);
 
   const calculateTargetDate = (): Date => {
     const now = new Date();
@@ -683,14 +722,14 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
 
               {/* 2. AI Release Notes & Diff Summary */}
               {isAlreadyLive ? (
-                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 p-4 flex items-center gap-3">
+                <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 flex items-center gap-3">
                   <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
                   <div>
                     <p className="text-xs font-semibold text-zinc-900 dark:text-white">
-                      {targetVersionTag} is already live in production
+                      You’re up to date — {targetVersionTag} is already live
                     </p>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Select a different saved version above to promote or roll back.
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Make changes in the builder and click Save, or pick an older version above to roll back.
                     </p>
                   </div>
                 </div>
@@ -736,14 +775,10 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                     ) : null}
 
                     {/* Compact Change Counts + Expandable Diff List */}
-                    <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                        {diffs.length === 0 ? (
-                          <span>
-                            {sectionChanges.length > 0
-                              ? `Config changes: ${sectionChanges.join(', ')}`
-                              : 'Configuration & layout update'}
-                          </span>
+                    <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                        {diffs.length === 0 && sectionChanges.length === 0 ? (
+                          <span>No structural differences detected</span>
                         ) : (
                           <>
                             {addedCount > 0 && (
@@ -761,26 +796,35 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                                 -{removedCount} removed
                               </span>
                             )}
+                            {sectionChanges.length > 0 && (
+                              <span className="font-medium text-indigo-600 dark:text-indigo-400">
+                                {sectionChanges.length} config {sectionChanges.length === 1 ? 'change' : 'changes'}
+                              </span>
+                            )}
                           </>
                         )}
                       </div>
 
-                      {diffs.length > 0 && (
+                      {(diffs.length > 0 || sectionChanges.length > 0) && (
                         <button
                           type="button"
                           onClick={() => setShowChangesList(v => !v)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer shrink-0"
                         >
-                          <span>{showChangesList ? 'Hide fields' : `Inspect ${diffs.length} fields`}</span>
+                          <span>
+                            {showChangesList
+                              ? 'Hide details'
+                              : `Inspect ${diffs.length + sectionChanges.length} ${diffs.length + sectionChanges.length === 1 ? 'change' : 'changes'}`}
+                          </span>
                           {showChangesList ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
                       )}
                     </div>
 
-                    {showChangesList && diffs.length > 0 && (
-                      <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-zinc-100 dark:divide-zinc-800 max-h-44 overflow-y-auto">
+                    {showChangesList && (diffs.length > 0 || sectionChanges.length > 0) && (
+                      <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-zinc-100 dark:divide-zinc-800 max-h-52 overflow-y-auto">
                         {diffs.map((d, i) => (
-                          <div key={`${d.fieldId}-${i}`} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div key={`${d.fieldId}-${i}`} className="px-3 py-2 flex items-start justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2 min-w-0">
                               <span
                                 className={cn(
@@ -797,7 +841,15 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                               <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">{d.fieldLabel}</span>
                               <code className="text-[10px] font-mono text-zinc-400 truncate">{d.fieldName}</code>
                             </div>
-                            <span className="text-[11px] text-zinc-400 shrink-0">{d.details}</span>
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 text-right">{d.details}</span>
+                          </div>
+                        ))}
+                        {sectionChanges.map((change, i) => (
+                          <div key={`cfg-${i}`} className="px-3 py-2 flex items-start gap-2 text-xs">
+                            <span className="w-4 h-4 rounded bg-indigo-500/10 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                              <SlidersHorizontal size={9} />
+                            </span>
+                            <span className="text-zinc-700 dark:text-zinc-300 leading-snug">{change}</span>
                           </div>
                         ))}
                       </div>
@@ -1053,7 +1105,7 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                 disabled={isDeploying}
                 className={AURORA_MODAL_CANCEL_BTN}
               >
-                Cancel
+                {isAlreadyLive ? 'Done' : 'Cancel'}
               </button>
 
               {!isAlreadyLive && (
@@ -1069,7 +1121,7 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                   {isDeploying ? (
                     <>
                       <RefreshCw size={13} className="animate-spin" />
-                      <span>Promoting...</span>
+                      <span>Deploying...</span>
                     </>
                   ) : timing === 'schedule' ? (
                     <>
@@ -1081,10 +1133,15 @@ export const DeployModuleModal: React.FC<DeployModuleModalProps> = ({
                       <RotateCcw size={13} />
                       <span>Rollback Live to {targetVersionTag}</span>
                     </>
+                  ) : selectedOptionId === CURRENT_DRAFT_OPTION ? (
+                    <>
+                      <Rocket size={13} />
+                      <span>Save &amp; Deploy {targetVersionTag}</span>
+                    </>
                   ) : (
                     <>
                       <Rocket size={13} />
-                      <span>Promote {targetVersionTag} to Production</span>
+                      <span>Deploy {targetVersionTag} to Live</span>
                     </>
                   )}
                 </button>

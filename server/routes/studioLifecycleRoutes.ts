@@ -1,9 +1,21 @@
 import express from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
-import { authorize } from '../middleware/authorize';
+import { authorize, requireApiScope } from '../middleware/authorize';
 import { StudioLifecycleService } from '../services/studioLifecycleService';
 
 const router = express.Router();
+
+const requireStudioLifecycleRead = (req: TenantRequest, res: express.Response, next: express.NextFunction) => {
+  const studioType = req.params.studioType || (req.query.studioType ? String(req.query.studioType) : '');
+  const scope = studioType === 'module' ? 'read:modules' : 'view:settings';
+  return requireApiScope(scope)(req, res, next);
+};
+
+const requireStudioLifecycleWrite = (req: TenantRequest, res: express.Response, next: express.NextFunction) => {
+  const studioType = req.params.studioType || (req.query.studioType ? String(req.query.studioType) : '');
+  const capability = studioType === 'module' ? 'manage:modules' : 'manage:settings';
+  return authorize(capability)(req, res, next);
+};
 
 function resolveActor(req: TenantRequest) {
   const user: any = (req as any).user || {};
@@ -14,7 +26,7 @@ function resolveActor(req: TenantRequest) {
 }
 
 // List all scheduled deployments across studios (optionally filtered)
-router.get('/deployments/scheduled', async (req: TenantRequest, res) => {
+router.get('/deployments/scheduled', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -49,7 +61,7 @@ router.delete('/deployments/:deploymentId', authorize('manage:settings'), async 
 });
 
 // Solution bundle manifest (pinned artifact versions for a solution)
-router.get('/solutions/:solutionId/manifest', async (req: TenantRequest, res) => {
+router.get('/solutions/:solutionId/manifest', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const db = req.db!;
     const tenantId = req.tenantId!;
@@ -66,7 +78,7 @@ router.get('/solutions/:solutionId/manifest', async (req: TenantRequest, res) =>
 });
 
 // Lifecycle summary for a specific studio artifact
-router.get('/:studioType/:artifactId/summary', async (req: TenantRequest, res) => {
+router.get('/:studioType/:artifactId/summary', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -91,7 +103,7 @@ router.get('/:studioType/:artifactId/summary', async (req: TenantRequest, res) =
 });
 
 // List full versions for an artifact
-router.get('/:studioType/:artifactId/versions', async (req: TenantRequest, res) => {
+router.get('/:studioType/:artifactId/versions', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -111,7 +123,7 @@ router.get('/:studioType/:artifactId/versions', async (req: TenantRequest, res) 
 });
 
 // Get single version (including full payload)
-router.get('/:studioType/:artifactId/versions/:versionId', async (req: TenantRequest, res) => {
+router.get('/:studioType/:artifactId/versions/:versionId', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const version = await req.db!.studioArtifactVersion.findFirst({
       where: {
@@ -132,7 +144,7 @@ router.get('/:studioType/:artifactId/versions/:versionId', async (req: TenantReq
 });
 
 // Create immutable version snapshot
-router.post('/:studioType/:artifactId/versions', authorize('manage:settings'), async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/versions', requireStudioLifecycleWrite, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -160,7 +172,7 @@ router.post('/:studioType/:artifactId/versions', authorize('manage:settings'), a
 });
 
 // Run preflight checks (structural diff + Test Studio deploy gates)
-router.post('/:studioType/:artifactId/preflight', async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/preflight', requireStudioLifecycleRead, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -182,7 +194,7 @@ router.post('/:studioType/:artifactId/preflight', async (req: TenantRequest, res
 });
 
 // Deploy a version (or auto-snapshot + deploy current draft)
-router.post('/:studioType/:artifactId/deploy', authorize('manage:settings'), async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/deploy', requireStudioLifecycleWrite, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {
@@ -216,7 +228,7 @@ router.post('/:studioType/:artifactId/deploy', authorize('manage:settings'), asy
 });
 
 // Rollback to a prior version
-router.post('/:studioType/:artifactId/rollback', authorize('manage:settings'), async (req: TenantRequest, res) => {
+router.post('/:studioType/:artifactId/rollback', requireStudioLifecycleWrite, async (req: TenantRequest, res) => {
   try {
     const { studioType, artifactId } = req.params;
     if (!StudioLifecycleService.isValidStudioType(studioType)) {

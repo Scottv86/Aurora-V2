@@ -2,8 +2,25 @@ import { ScheduledDeployment } from '../types/deployments';
 import { API_BASE_URL } from '../config';
 import { supabase } from '../lib/supabase';
 
-const STORAGE_KEY = 'aurora_scheduled_deployments';
-let hasHydratedDeployments = false;
+const STORAGE_KEY_PREFIX = 'aurora_scheduled_deployments';
+let hydratedDeploymentsTenantId: string | null = null;
+
+function getActiveTenantIdSync(): string {
+  if (typeof window === 'undefined') return '';
+  let tenantId = localStorage.getItem('aurora_active_tenant_id') || '';
+  if (!tenantId) {
+    try {
+      const cacheRaw = localStorage.getItem('aurora_platform_cache');
+      if (cacheRaw) tenantId = JSON.parse(cacheRaw)?.tenant?.id || '';
+    } catch {}
+  }
+  return tenantId;
+}
+
+function getStorageKey(): string {
+  const tid = getActiveTenantIdSync();
+  return tid ? `${STORAGE_KEY_PREFIX}:${tid}` : STORAGE_KEY_PREFIX;
+}
 
 type Listener = (deployments: ScheduledDeployment[]) => void;
 const listeners = new Set<Listener>();
@@ -38,16 +55,20 @@ async function resolveAuthHeaders(): Promise<Record<string, string>> {
 }
 
 async function hydrateDeploymentsFromBackend(): Promise<void> {
-  if (typeof window === 'undefined' || hasHydratedDeployments) return;
-  hasHydratedDeployments = true;
+  if (typeof window === 'undefined') return;
+  const currentTenantId = getActiveTenantIdSync();
+  if (hydratedDeploymentsTenantId === currentTenantId && currentTenantId) return;
+  hydratedDeploymentsTenantId = currentTenantId || null;
   try {
     const headers = await resolveAuthHeaders();
     if (!headers['x-tenant-id'] || !headers['Authorization']) return;
+    hydratedDeploymentsTenantId = headers['x-tenant-id'];
     const res = await fetch(`${API_BASE_URL}/api/data/scheduled-deployments`, { headers });
     if (res.ok) {
       const serverDeployments: ScheduledDeployment[] = await res.json();
-      if (Array.isArray(serverDeployments) && serverDeployments.length > 0) {
-        const localRaw = localStorage.getItem(STORAGE_KEY);
+      if (Array.isArray(serverDeployments)) {
+        const key = getStorageKey();
+        const localRaw = localStorage.getItem(key);
         const localDeployments: ScheduledDeployment[] = localRaw ? JSON.parse(localRaw) : [];
         const mergedMap = new Map<string, ScheduledDeployment>();
         localDeployments.forEach(d => mergedMap.set(d.id, d));
@@ -55,7 +76,7 @@ async function hydrateDeploymentsFromBackend(): Promise<void> {
         const merged = Array.from(mergedMap.values()).sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        localStorage.setItem(key, JSON.stringify(merged));
         notifyListeners(merged);
       }
     }
@@ -81,7 +102,7 @@ export const deploymentQueueService = {
   getDeployments(moduleId?: string): ScheduledDeployment[] {
     hydrateDeploymentsFromBackend();
     try {
-      const data = localStorage.getItem(STORAGE_KEY);
+      const data = localStorage.getItem(getStorageKey());
       if (!data) return [];
       const list: ScheduledDeployment[] = JSON.parse(data);
       if (moduleId) {
@@ -95,7 +116,7 @@ export const deploymentQueueService = {
 
   saveDeployments(list: ScheduledDeployment[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      localStorage.setItem(getStorageKey(), JSON.stringify(list));
       notifyListeners(list);
       syncDeploymentsToBackend(list);
     } catch (e) {
@@ -185,8 +206,29 @@ export const deploymentQueueService = {
       if (onExecuteDb) {
         await onExecuteDb(target.generatedSql);
       } else {
-        // Simulate execution time for UI
-        await new Promise(res => setTimeout(res, 1200));
+        const headers = await resolveAuthHeaders();
+        const snapshot = (target as any).snapshot;
+        if (!headers['x-tenant-id'] || !headers['Authorization']) {
+          throw new Error('Authentication required to promote module deployment.');
+        }
+        if (snapshot && target.moduleId) {
+          const res = await fetch(`${API_BASE_URL}/api/data/modules/${encodeURIComponent(target.moduleId)}/promote`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              snapshot,
+              versionId: target.versionId,
+              versionTag: target.versionTag,
+            }),
+          });
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.error || 'Failed to promote scheduled module deployment.');
+          }
+        } else {
+          // Trigger server-side scheduled deployment execution
+          await fetch(`${API_BASE_URL}/api/data/scheduled-deployments?moduleId=${encodeURIComponent(target.moduleId)}`, { headers });
+        }
       }
 
       const durationMs = Date.now() - startTime;

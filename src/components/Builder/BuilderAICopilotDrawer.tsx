@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Field } from '../../types/versionControl';
 import { StudioAICopilotDrawer } from '../Builders/Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../lib/socketClient';
 
 interface BuilderAICopilotDrawerProps {
   isOpen: boolean;
@@ -16,6 +17,10 @@ interface BuilderAICopilotDrawerProps {
   onStartResize?: (e: React.MouseEvent) => void;
   onApplyChanges?: (newLayout: Field[], description?: string) => void;
   onRefreshModule?: () => void;
+  interfaceSettings?: any;
+  validationRulesCount?: number;
+  workflowsCount?: number;
+  connectorsCount?: number;
 }
 
 const TAB_CONTEXT_LABELS: Record<string, string> = {
@@ -31,7 +36,7 @@ const TAB_CONTEXT_LABELS: Record<string, string> = {
 
 /**
  * Module Studio adapter over the shared StudioAICopilotDrawer so
- * Module Studio, Brand Studio, and all future Studios share one AI sidebar.
+ * Module Studio, Solution Studio, and all other Studios share one unified AI sidebar.
  */
 export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
   isOpen,
@@ -45,8 +50,29 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
   isResizing = false,
   overlayMode = false,
   onStartResize,
+  onRefreshModule,
+  interfaceSettings,
+  validationRulesCount,
+  workflowsCount,
+  connectorsCount,
 }) => {
   const activeContextLabel = TAB_CONTEXT_LABELS[activeTab] || 'Module';
+
+  // Refresh open Module Studio canvas whenever the unified AI engine mutates this module
+  useEffect(() => {
+    if (!isOpen || !moduleId || moduleId === 'new' || !onRefreshModule) return;
+    const sock = getSharedSocket();
+    const handleModuleUpdate = (payload: any) => {
+      const updatedId = typeof payload === 'string' ? payload : payload?.id;
+      if (updatedId && updatedId === moduleId) {
+        onRefreshModule();
+      }
+    };
+    sock.on('module_updated', handleModuleUpdate);
+    return () => {
+      sock.off('module_updated', handleModuleUpdate);
+    };
+  }, [isOpen, moduleId, onRefreshModule]);
 
   const moduleEntityContext = useMemo(
     () => ({
@@ -64,12 +90,16 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
         tabsCount: tabs.length,
         tabs: tabs.map((t) => `${t.label || t.id} (id=${t.id})`).join(', '),
         fields: layout
-          .slice(0, 60)
           .map((f) => `${f.label || f.name} (${f.type}, id=${f.id})`)
           .join('; '),
+        ...(interfaceSettings?.master?.layoutType ? { masterView: interfaceSettings.master.layoutType } : {}),
+        ...(interfaceSettings?.detail?.layoutType ? { detailView: interfaceSettings.detail.layoutType } : {}),
+        ...(typeof validationRulesCount === 'number' ? { validationRulesCount } : {}),
+        ...(typeof workflowsCount === 'number' ? { workflowsCount } : {}),
+        ...(typeof connectorsCount === 'number' ? { connectorsCount } : {}),
       },
     }),
-    [moduleId, moduleName, activeContextLabel, layout, tabs]
+    [moduleId, moduleName, activeContextLabel, layout, tabs, interfaceSettings, validationRulesCount, workflowsCount, connectorsCount]
   );
 
   return (

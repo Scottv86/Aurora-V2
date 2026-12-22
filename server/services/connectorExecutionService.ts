@@ -189,6 +189,24 @@ export function getOfficialConnectorDefaultConfig(connector: { id?: string; name
       retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
     };
   }
+  if (haystack.includes('zipcode') || haystack.includes('zip-code') || haystack.includes('zip code')) {
+    return {
+      url: 'http://api.zippopotam.us/us/{{zipcode}}',
+      method: 'GET',
+      auth: { type: 'none' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
+  if (haystack.includes('open-meteo') || haystack.includes('weather')) {
+    return {
+      url: 'https://api.open-meteo.com/v1/forecast?latitude={{latitude}}&longitude={{longitude}}&current_weather=true',
+      method: 'GET',
+      auth: { type: 'none' },
+      version: '1.0.0',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 500, timeoutMs: 15000 },
+    };
+  }
   if (haystack.includes('webhook')) {
     return {
       url: '{{targetUrl}}',
@@ -481,8 +499,35 @@ export async function executeConnectorRequest(
     throw Object.assign(new Error(msg), { status: 400 });
   }
 
+  const connectorHaystack = `${connector.id || ''} ${connector.name || ''}`.toLowerCase();
+  const isOfficialZipcodeConnector =
+    !connector.isCustom &&
+    (connectorHaystack.includes('zipcode') ||
+      connectorHaystack.includes('zip-code') ||
+      connectorHaystack.includes('zip code'));
+
+  const effectivePayload: Record<string, any> = { ...(payload || {}) };
+  if (isOfficialZipcodeConnector) {
+    const rawZip = effectivePayload.zipcode ?? effectivePayload.zip ?? effectivePayload.query ?? (test ? '90210' : '');
+    const trimmedZip = String(rawZip ?? '').trim();
+    if (!trimmedZip) {
+      return {
+        success: true,
+        connectorId: connector.id,
+        connectorName: connector.name,
+        actionId: selectedAction?.id || actionId,
+        httpStatus: 200,
+        durationMs: Date.now() - startedAt,
+        attempts: 0,
+        timestamp: new Date().toISOString(),
+        data: [],
+      };
+    }
+    effectivePayload.zipcode = encodeURIComponent(trimmedZip);
+  }
+
   const method = (selectedAction?.method || connectorConfig.method || ioSchema.method || 'GET').toUpperCase();
-  let targetUrlStr = replacePlaceholders(rawEndpointUrl, payload, secrets);
+  let targetUrlStr = replacePlaceholders(rawEndpointUrl, effectivePayload, secrets);
 
   // Build headers
   const headers: Record<string, string> = {
@@ -647,6 +692,26 @@ export async function executeConnectorRequest(
       attempts,
       requestPreview: { method, url: safeUrlPreview, headers: safeHeadersPreview },
     });
+  }
+
+  if (
+    isOfficialZipcodeConnector &&
+    rawResultData &&
+    Array.isArray(rawResultData.places) &&
+    rawResultData.places.length > 0
+  ) {
+    const place = rawResultData.places[0];
+    rawResultData = {
+      ...rawResultData,
+      placeName: place['place name'] || '',
+      state: place.state || '',
+      stateAbbreviation: place['state abbreviation'] || '',
+      latitude: place.latitude || '',
+      longitude: place.longitude || '',
+      postCode: rawResultData['post code'] || '',
+      country: rawResultData.country || '',
+      countryAbbreviation: rawResultData['country abbreviation'] || '',
+    };
   }
 
   const baseResult: ExecuteConnectorResult = {

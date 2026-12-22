@@ -1,9 +1,25 @@
 import express from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
+import { authorize } from '../middleware/authorize';
 import { emitTenantUpdate } from '../socket';
 import { globalPrisma } from '../lib/prisma';
+import { syncModuleBuilderEntities } from '../services/builderSyncService';
 
 const router = express.Router();
+
+const SENSITIVE_PAYLOAD_KEYS = ['credentials', 'secrets', 'apiKey', 'api_key', 'token', 'accessToken', 'refreshToken', 'password', 'clientSecret', 'privateKey'];
+
+function sanitizeTrashPayload(payload: any): any {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+  const cleaned: Record<string, any> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (SENSITIVE_PAYLOAD_KEYS.includes(key)) continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
+const ADMIN_TRASH_TYPES = new Set(['MODULE', 'PAGE', 'AUTOMATION', 'CONNECTOR', 'SITE', 'BRAND_KIT', 'GLOBAL_LIST']);
 
 const getTrashModel = (db: any) => {
   return db?.recyclingBinItem || (globalPrisma as any)?.recyclingBinItem || db?._client?.recyclingBinItem;
@@ -47,10 +63,10 @@ router.get('/', async (req: TenantRequest, res) => {
       orderBy: { deletedAt: 'desc' }
     });
 
-    res.json(items);
+    res.json(items.map((item: any) => ({ ...item, payload: sanitizeTrashPayload(item.payload) })));
   } catch (err: any) {
     console.error('[TrashRoutes] GET / Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to fetch recycling bin items' });
+    res.status(500).json({ error: 'Failed to fetch recycling bin items' });
   }
 });
 
@@ -75,7 +91,7 @@ router.post('/', async (req: TenantRequest, res) => {
         itemId: itemId || `item_${Date.now()}`,
         title,
         subtitle: subtitle || null,
-        payload: payload || {},
+        payload: sanitizeTrashPayload(payload || {}),
         deletedBy: deletedBy || (req as any).user?.email || 'User',
         deletedAt: new Date(),
         expiresAt
@@ -86,7 +102,7 @@ router.post('/', async (req: TenantRequest, res) => {
     res.json(item);
   } catch (err: any) {
     console.error('[TrashRoutes] POST / Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to add item to recycling bin' });
+    res.status(500).json({ error: 'Failed to add item to recycling bin' });
   }
 });
 
@@ -104,6 +120,17 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
 
     if (!item) {
       return res.status(404).json({ error: 'Recycling bin item not found' });
+    }
+
+    if (ADMIN_TRASH_TYPES.has(String(item.itemType))) {
+      let authorized = false;
+      await new Promise<void>((resolve) => {
+        authorize('manage:settings')(req, res, () => {
+          authorized = true;
+          resolve();
+        });
+      });
+      if (!authorized) return;
     }
 
     const payload = item.payload || {};
@@ -145,6 +172,7 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
               config: payload.config || {}
             }
           });
+          await syncModuleBuilderEntities(db, tenantId, item.itemId, payload.name || item.title, payload.config || {}).catch(() => {});
         }
         emitTenantUpdate(tenantId, 'module_added', { id: item.itemId, ...payload });
       } else if (item.itemType === 'AUTOMATION') {
@@ -171,9 +199,9 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
               connectorId: payload.connectorId || 'custom_connector',
               displayName: payload.displayName || item.title,
               authType: payload.authType || 'NONE',
-              credentials: payload.credentials || {},
+              credentials: {},
               config: payload.config || {},
-              isActive: payload.isActive ?? true
+              isActive: false
             }
           });
         }
@@ -331,10 +359,11 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
         emitTenantUpdate(tenantId, 'global_list_restored', { id: restoredList.id, name: restoredList.name });
       }
     } catch (restoreErr: any) {
-      console.warn('[TrashRoutes] Direct table restore notice:', restoreErr.message);
+      console.error('[TrashRoutes] Direct table restore failed:', restoreErr);
+      return res.status(500).json({ error: 'Unable to restore this item because its target record could not be recreated. The item remains in the Recycling Bin.' });
     }
 
-    // Remove from recycling bin
+    // Remove from recycling bin only after restore succeeds
     await model.delete({
       where: { id }
     });
@@ -343,12 +372,12 @@ router.post('/:id/restore', async (req: TenantRequest, res) => {
     res.json({ success: true, message: `Restored ${item.title} successfully` });
   } catch (err: any) {
     console.error('[TrashRoutes] POST /:id/restore Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to restore item' });
+    res.status(500).json({ error: 'Failed to restore item' });
   }
 });
 
 // DELETE permanently single item
-router.delete('/:id', async (req: TenantRequest, res) => {
+router.delete('/:id', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const db = req.db || globalPrisma;
     const tenantId = req.tenantId!;
@@ -376,12 +405,12 @@ router.delete('/:id', async (req: TenantRequest, res) => {
     res.json({ success: true, message: 'Item permanently deleted' });
   } catch (err: any) {
     console.error('[TrashRoutes] DELETE /:id Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to permanently delete item' });
+    res.status(500).json({ error: 'Failed to permanently delete item' });
   }
 });
 
 // DELETE empty entire recycling bin
-router.delete('/', async (req: TenantRequest, res) => {
+router.delete('/', authorize('manage:settings'), async (req: TenantRequest, res) => {
   try {
     const db = req.db || globalPrisma;
     const tenantId = req.tenantId!;
@@ -410,7 +439,7 @@ router.delete('/', async (req: TenantRequest, res) => {
     res.json({ success: true, message: 'Recycling bin emptied successfully' });
   } catch (err: any) {
     console.error('[TrashRoutes] DELETE / Error:', err);
-    res.status(500).json({ error: err.message || 'Failed to empty recycling bin' });
+    res.status(500).json({ error: 'Failed to empty recycling bin' });
   }
 });
 

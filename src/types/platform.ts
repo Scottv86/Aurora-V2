@@ -116,10 +116,10 @@ export interface Suite {
 }
 
 export type FieldType = 
-  | 'text' | 'longText' | 'textarea' | 'number' | 'checkbox' | 'boolean' | 'currency' | 'email' | 'phone' | 'address' | 'lookup' | 'party' | 'user' | 'calculation' | 'ai_summary' | 'date' | 'select' | 'file'
+  | 'text' | 'longText' | 'textarea' | 'number' | 'checkbox' | 'boolean' | 'currency' | 'email' | 'phone' | 'address' | 'lookup' | 'party' | 'user' | 'multi_user' | 'team_select' | 'position_select' | 'global_list' | 'calculation' | 'ai_summary' | 'date' | 'select' | 'file'
   | 'radio' | 'checkboxGroup' | 'toggle' | 'slider' | 'time' | 'button' | 'buttonGroup' | 'icon' | 'card' | 'richtext' | 'accordion' | 'datatable' | 'stepper' 
   | 'timeline' | 'duallist' | 'treeview' | 'signature' | 'payment' | 'colorpicker' | 'map' | 'html' | 'qr_scanner' | 'canvas' | 'chat' | 'tabs_nested' 
-  | 'rating' | 'progress' | 'tag' | 'video' | 'audio' | 'heading' | 'divider' | 'spacer' | 'alert' | 'url' | 'fieldGroup' | 'group' | 'repeatableGroup' | 'autonumber' | 'connector' | 'automation' | 'sub_module' | 'rollup' | 'relationship_m2m' | 'booking' | 'booking_slot' | 'placeholder' | 'global_metric';
+  | 'rating' | 'progress' | 'tag' | 'image' | 'video' | 'audio' | 'heading' | 'divider' | 'spacer' | 'alert' | 'url' | 'fieldGroup' | 'group' | 'repeatableGroup' | 'autonumber' | 'connector' | 'automation' | 'sub_module' | 'rollup' | 'relationship_m2m' | 'booking' | 'booking_slot' | 'placeholder' | 'global_metric';
 
 export interface VisibilityRule {
   id: string;

@@ -3,7 +3,7 @@ import {
   Check, Info, AlertTriangle, XCircle, 
   Smile, ArrowRight, Star, Trash2,
   ChevronDown, Search, ArrowRightLeft,
-  CalendarClock
+  CalendarClock, RefreshCw, CornerDownLeft
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, evaluateFormattingRules, getFieldValue } from '../lib/utils';
@@ -29,6 +29,38 @@ import { CreatePartyModal } from './Platform/CreatePartyModal';
 import { Building2, User as UserIcon, Plus } from 'lucide-react';
 import { AuroraSpinner } from './UI/Primitives';
 
+const UNSET_SENTINEL = Symbol('unset');
+
+const highlightLookupMatch = (text: string, query: string, isSelected: boolean) => {
+  const cleanQuery = query.trim();
+  if (!cleanQuery || !text) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = cleanQuery.toLowerCase();
+  const matchIdx = lowerText.indexOf(lowerQuery);
+  if (matchIdx === -1) return text;
+
+  const before = text.slice(0, matchIdx);
+  const match = text.slice(matchIdx, matchIdx + cleanQuery.length);
+  const after = text.slice(matchIdx + cleanQuery.length);
+
+  return (
+    <>
+      {before}
+      <mark
+        className={cn(
+          'rounded px-0.5 bg-transparent',
+          isSelected
+            ? 'text-white font-bold underline decoration-white/60 underline-offset-2'
+            : 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-semibold'
+        )}
+      >
+        {match}
+      </mark>
+      {after}
+    </>
+  );
+};
+
 const SearchableLookup = ({ 
   value, 
   onChange, 
@@ -49,6 +81,9 @@ const SearchableLookup = ({
   const [openUp, setOpenUp] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const optionRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const abortControllerRef = React.useRef<AbortController | null>(null);
+  const requestIdRef = React.useRef(0);
 
   const { tenant } = usePlatform();
   const { session } = useAuth();
@@ -56,30 +91,49 @@ const SearchableLookup = ({
   const activeModuleId = moduleId || id;
 
   const isConnector = (field?.lookupSource || field?.optionsSource) === 'connector';
+  const isManualSearch = isConnector && field?.searchMode === 'manual';
+  const minSearchLength = field?.minSearchLength !== undefined ? Math.max(1, Number(field.minSearchLength)) : 1;
+
   const [connectorResults, setConnectorResults] = React.useState<any[]>([]);
   const [connectorLoading, setConnectorLoading] = React.useState(false);
+  const [connectorError, setConnectorError] = React.useState<string | null>(null);
+  const [isDebouncing, setIsDebouncing] = React.useState(false);
+  const [hasSearched, setHasSearched] = React.useState(false);
   const [lastSearchedQuery, setLastSearchedQuery] = React.useState('');
 
-  // Execute connector lookup search
+  // Execute connector lookup search with request sequencing & abort support
   const executeSearch = React.useCallback(async (query: string) => {
     if (!isConnector || !field.connectorId) return;
 
-    // Check minSearchLength constraint
-    const minLen = field.minSearchLength !== undefined ? field.minSearchLength : 1;
-    if (query.length < minLen) {
+    const trimmed = query.trim();
+    if (trimmed.length < minSearchLength) {
+      abortControllerRef.current?.abort();
       setConnectorResults([]);
+      setConnectorError(null);
+      setConnectorLoading(false);
+      setIsDebouncing(false);
+      setHasSearched(false);
       setLastSearchedQuery(query);
       return;
     }
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++requestIdRef.current;
+
     setConnectorLoading(true);
+    setIsDebouncing(false);
+    setConnectorError(null);
     setLastSearchedQuery(query);
+
     try {
-      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token;
+      const token = (import.meta as any).env.VITE_DEV_TOKEN || session?.access_token || localStorage.getItem('aurora_token');
       const searchParam = field.connectorSearchParam || 'query';
 
       const res = await fetch(`${API_BASE_URL}/api/nexus-proxy/execute`, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
@@ -90,16 +144,21 @@ const SearchableLookup = ({
           moduleId: activeModuleId,
           noReshape: true,
           payload: {
-            [searchParam]: query
+            [searchParam]: trimmed
           }
         })
       });
 
-      if (!res.ok) throw new Error("Connector search failed");
+      if (!res.ok) throw new Error('Connector search failed');
       const json = await res.json();
-      const rawData = json.data || json;
+      if (reqId !== requestIdRef.current) return;
 
-      const arrayData = Array.isArray(rawData) ? rawData : (rawData && typeof rawData === 'object' && Object.keys(rawData).length > 0) ? [rawData] : [];
+      const rawData = json.data || json;
+      const arrayData = Array.isArray(rawData)
+        ? rawData
+        : (rawData && typeof rawData === 'object' && Object.keys(rawData).length > 0)
+          ? [rawData]
+          : [];
 
       let mappedResults = arrayData.map((item: any, idx: number) => {
         const rawItem = typeof item === 'object' ? item : { value: item };
@@ -113,46 +172,73 @@ const SearchableLookup = ({
         };
       });
 
-      // Apply maxResults limit if configured
       if (field.maxResults !== undefined && field.maxResults > 0) {
         mappedResults = mappedResults.slice(0, field.maxResults);
       }
 
       setConnectorResults(mappedResults);
-    } catch (err) {
-      console.error("Connector lookup search error:", err);
+      setHasSearched(true);
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || reqId !== requestIdRef.current) return;
+      console.error('Connector lookup search error:', err);
       setConnectorResults([]);
+      setConnectorError('Unable to load results. Please try again.');
+      setHasSearched(true);
     } finally {
-      setConnectorLoading(false);
+      if (reqId === requestIdRef.current) {
+        setConnectorLoading(false);
+      }
     }
-  }, [isConnector, field?.connectorId, field?.minSearchLength, field?.connectorSearchParam, field?.connectorLabelField, field?.connectorValueField, field?.maxResults, session?.access_token, tenant?.id, activeModuleId]);
+  }, [isConnector, field?.connectorId, minSearchLength, field?.connectorSearchParam, field?.connectorLabelField, field?.connectorValueField, field?.maxResults, session?.access_token, tenant?.id, activeModuleId]);
 
   // Debounced search for automatic connector-backed lookups
   React.useEffect(() => {
-    if (!isConnector || !field.connectorId || !isOpen || field.searchMode === 'manual') return;
+    if (!isConnector || !field.connectorId || !isOpen || isManualSearch) {
+      setIsDebouncing(false);
+      return;
+    }
 
-    // Check minSearchLength constraint before scheduling debounce
-    const minLen = field.minSearchLength !== undefined ? field.minSearchLength : 1;
-    if (search.length < minLen) {
+    if (search.trim().length < minSearchLength) {
+      abortControllerRef.current?.abort();
       setConnectorResults([]);
+      setConnectorError(null);
+      setConnectorLoading(false);
+      setIsDebouncing(false);
+      setHasSearched(false);
       setLastSearchedQuery(search);
       return;
     }
 
+    setIsDebouncing(true);
+    setConnectorError(null);
     const delay = field.debounceDelay !== undefined ? field.debounceDelay : 350;
     const delayDebounceFn = setTimeout(() => {
       executeSearch(search);
     }, delay);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [search, isOpen, isConnector, field?.connectorId, field?.searchMode, field?.minSearchLength, field?.debounceDelay, executeSearch]);
+  }, [search, isOpen, isConnector, isManualSearch, field?.connectorId, minSearchLength, field?.debounceDelay, executeSearch]);
 
-  // Reset lastSearchedQuery when dropdown opens
+  // Reset transient connector state when dropdown opens/closes and abort on unmount
   React.useEffect(() => {
     if (isOpen) {
       setLastSearchedQuery('');
+      setConnectorError(null);
+      setHasSearched(false);
+      setConnectorResults([]);
+    } else {
+      abortControllerRef.current?.abort();
+      setIsDebouncing(false);
+      setConnectorLoading(false);
+      setHasSearched(false);
     }
   }, [isOpen]);
+
+  React.useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   // Only auto-focus if explicitly requested via autoFocus prop
   React.useEffect(() => {
@@ -268,6 +354,33 @@ const SearchableLookup = ({
   // Override results and loading
   const displayResults = isConnector ? connectorResults : filteredResults;
   const displayLoading = isConnector ? connectorLoading : loading;
+  const trimmedSearch = search.trim();
+  const isBelowMinLength = isConnector && trimmedSearch.length < minSearchLength;
+  const isAwaitingManualSearch = isManualSearch && !isBelowMinLength && search !== lastSearchedQuery && !connectorLoading;
+  const isActivelySearching = displayLoading || (isConnector && !isManualSearch && isDebouncing);
+  const shouldShowDropdown =
+    isOpen &&
+    !readonly &&
+    (!isConnector ||
+      displayResults.length > 0 ||
+      Boolean(connectorError) ||
+      (hasSearched && !isActivelySearching && !isBelowMinLength && !isAwaitingManualSearch));
+
+  // Keep active keyboard-selected option visible when scrolling
+  React.useEffect(() => {
+    if (isOpen && optionRefs.current[activeIndex]) {
+      optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex, isOpen]);
+
+  const currentDisplayValue =
+    localName ||
+    selectedItem?.name ||
+    (isDirectoryLookup && typeof value === 'string'
+      ? (selectedItem?.name || '')
+      : typeof value === 'string'
+      ? value
+      : value?.name || value?.label || '');
 
   const handleLocalKeyDown = (e: React.KeyboardEvent) => {
     if (!isOpen) {
@@ -379,6 +492,8 @@ const SearchableLookup = ({
                 </span>
               )}
             </PartyProfileTrigger>
+          ) : isActivelySearching ? (
+            <AuroraSpinner size={14} className="text-indigo-500 pointer-events-none" />
           ) : (
             <Search className="text-zinc-400 group-focus-within:text-indigo-500 transition-colors pointer-events-none" size={14} />
           )}
@@ -386,18 +501,14 @@ const SearchableLookup = ({
         <input 
           ref={inputRef}
           type="text"
-          placeholder={displayLoading && !value ? 'Loading...' : placeholder || (isDirectoryLookup ? 'Search Directory entities...' : `Search ${platformEntity || 'records'}...`)}
-          value={
-            isOpen
-              ? search
-              : localName ||
-                selectedItem?.name ||
-                (isDirectoryLookup && typeof value === 'string'
-                  ? (selectedItem?.name || '')
-                  : typeof value === 'string'
-                  ? value
-                  : value?.name || value?.label || '')
+          placeholder={
+            isOpen && currentDisplayValue
+              ? currentDisplayValue
+              : displayLoading && !value
+                ? 'Loading...'
+                : placeholder || (isDirectoryLookup ? 'Search Directory entities...' : isConnector ? `Search ${field?.label || 'records'}...` : `Search ${platformEntity || 'records'}...`)
           }
+          value={isOpen ? search : currentDisplayValue}
           onChange={(e) => {
             setSearch(e.target.value);
             if (!isOpen && !readonly) setIsOpen(true);
@@ -466,6 +577,8 @@ const SearchableLookup = ({
           )}
           {value && !readonly && (
             <button 
+              type="button"
+              aria-label="Clear selection"
               onClick={(e) => {
                 e.stopPropagation();
                 onChange(null, null);
@@ -480,33 +593,144 @@ const SearchableLookup = ({
               <XCircle size={14} />
             </button>
           )}
-          {displayLoading && <AuroraSpinner className="w-3 h-3 text-indigo-500" />}
-          <ChevronDown className={cn("text-zinc-400 transition-transform", isOpen && "rotate-180")} size={14} />
+          {(!isConnector || shouldShowDropdown) && (
+            <ChevronDown className={cn("text-zinc-400 transition-transform", shouldShowDropdown && "rotate-180")} size={14} />
+          )}
         </div>
       </div>
 
       <AnimatePresence>
-        {isOpen && !readonly && (
+        {shouldShowDropdown && (
           <motion.div 
-            initial={{ opacity: 0, y: openUp ? -10 : 10, scale: 0.95 }}
+            initial={{ opacity: 0, y: openUp ? -8 : 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: openUp ? -10 : 10, scale: 0.95 }}
+            exit={{ opacity: 0, y: openUp ? -8 : 8, scale: 0.98 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
             className={cn(
-              "absolute z-[100] left-0 right-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden max-h-64 flex flex-col",
+              "absolute z-[100] left-0 right-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden max-h-72 flex flex-col",
               openUp ? "bottom-full mb-2" : "top-full mt-2"
             )}
           >
-            <div className="overflow-y-auto p-2 space-y-1 custom-scrollbar">
-              {displayResults.length === 0 ? (
-                <div className="p-4 text-center">
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">
-                    {field.noResultsMessage || 'No results found'}
+            {isActivelySearching && displayResults.length > 0 && (
+              <div className="px-3.5 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-100 dark:border-indigo-900/40 flex items-center gap-2 shrink-0">
+                <AuroraSpinner size={12} className="text-indigo-500" />
+                <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                  Updating results...
+                </span>
+              </div>
+            )}
+
+            <div className={cn(
+              "overflow-y-auto p-1.5 space-y-0.5 custom-scrollbar",
+              isActivelySearching && displayResults.length > 0 && "opacity-60 transition-opacity"
+            )}>
+              {isBelowMinLength ? (
+                <div className="px-4 py-6 flex flex-col items-center justify-center text-center gap-1.5">
+                  <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-400 dark:text-zinc-500 mb-0.5">
+                    <Search size={14} />
+                  </div>
+                  <p className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                    {trimmedSearch.length === 0
+                      ? (minSearchLength > 1
+                          ? `Type at least ${minSearchLength} characters to search`
+                          : 'Start typing to search')
+                      : 'Keep typing to search'}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    {trimmedSearch.length > 0
+                      ? `Enter ${minSearchLength - trimmedSearch.length} more ${minSearchLength - trimmedSearch.length === 1 ? 'character' : 'characters'}`
+                      : isManualSearch
+                        ? 'Press Enter or click Search when ready'
+                        : 'Matching results will appear automatically'}
+                  </p>
+                </div>
+              ) : isAwaitingManualSearch ? (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    executeSearch(search);
+                  }}
+                  className="w-full px-3.5 py-3 rounded-xl hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 transition-colors flex items-center justify-between gap-3 text-left group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <Search size={13} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-800 dark:text-zinc-100 truncate">
+                        Search for <span className="font-semibold text-indigo-600 dark:text-indigo-400">"{trimmedSearch}"</span>
+                      </p>
+                      <p className="text-[11px] text-zinc-400">Click or press Enter to look up</p>
+                    </div>
+                  </div>
+                  <span className="px-2 py-1 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[10px] font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1 shrink-0">
+                    <span>Enter</span>
+                    <CornerDownLeft size={10} />
+                  </span>
+                </button>
+              ) : isActivelySearching && displayResults.length === 0 ? (
+                <div className="p-2 space-y-2">
+                  <div className="px-2 pt-0.5 pb-1 flex items-center gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <AuroraSpinner size={12} className="text-indigo-500" />
+                    <span>{isConnector ? `Searching for "${trimmedSearch}"...` : 'Loading options...'}</span>
+                  </div>
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 flex items-center gap-3 animate-pulse"
+                    >
+                      <div className="h-3 rounded-md bg-zinc-200 dark:bg-zinc-700/70" style={{ width: `${55 + i * 14}%` }} />
+                    </div>
+                  ))}
+                </div>
+              ) : isConnector && connectorError ? (
+                <div className="px-4 py-5 flex flex-col items-center justify-center text-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-rose-500/10 flex items-center justify-center text-rose-500">
+                    <AlertTriangle size={14} />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                      {connectorError}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">
+                      Check your connection or try searching again
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      executeSearch(search);
+                    }}
+                    className="mt-1 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <RefreshCw size={11} />
+                    <span>Retry search</span>
+                  </button>
+                </div>
+              ) : displayResults.length === 0 ? (
+                <div className="px-4 py-6 flex flex-col items-center justify-center text-center gap-1.5">
+                  <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-400 dark:text-zinc-500 mb-0.5">
+                    <Search size={14} />
+                  </div>
+                  <p className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                    {field.noResultsMessage || (trimmedSearch ? `No results for "${trimmedSearch}"` : 'No options available')}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    {trimmedSearch ? 'Try a different search term' : 'There are no items to choose from right now'}
                   </p>
                 </div>
               ) : (
                 displayResults.map((item: any, idx: number) => (
                   <button
                     key={item.id}
+                    ref={(el) => {
+                      optionRefs.current[idx] = el;
+                    }}
+                    type="button"
                     onMouseDown={(e) => {
                       e.preventDefault(); // Prevent input blur before click registers
                     }}
@@ -521,12 +745,12 @@ const SearchableLookup = ({
                     }}
                     onMouseEnter={() => setActiveIndex(idx)}
                     className={cn(
-                      "w-full text-left px-4 py-2.5 rounded-xl text-xs transition-all flex items-center justify-between group",
+                      "w-full text-left px-3.5 py-2.5 rounded-xl text-xs transition-all flex items-center justify-between group",
                       value === item.id
-                        ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/20" 
+                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/20" 
                         : activeIndex === idx
                           ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white"
-                          : "text-zinc-600 dark:text-zinc-300"
+                          : "text-zinc-700 dark:text-zinc-300"
                     )}
                   >
                     <div className="min-w-0 flex items-center gap-2.5 flex-1">
@@ -553,8 +777,10 @@ const SearchableLookup = ({
                         )
                       )}
                       <div className="min-w-0 flex-1">
-                        <span className="truncate block font-semibold">{item.name}</span>
-                        {isDirectoryLookup && (item.jobTitle || item.industry || item.email || item.partyCode) && (
+                        <span className="truncate block font-medium">
+                          {highlightLookupMatch(item.name, trimmedSearch, value === item.id)}
+                        </span>
+                        {isDirectoryLookup && (item.jobTitle || item.industry || item.email || item.partyCode) ? (
                           <span
                             className={cn(
                               'truncate block text-[10px]',
@@ -565,15 +791,33 @@ const SearchableLookup = ({
                               .filter(Boolean)
                               .join(' • ')}
                           </span>
-                        )}
+                        ) : item.subtitle ? (
+                          <span
+                            className={cn(
+                              'truncate block text-[10px]',
+                              value === item.id ? 'text-white/80' : 'text-zinc-400'
+                            )}
+                          >
+                            {item.subtitle}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
-                    {value === item.id && <Check size={14} />}
-                    {(value !== item.id && activeIndex === idx) && <ArrowRight size={12} className="translate-x-0 transition-all text-zinc-400" />}
+                    {value === item.id && <Check size={14} className="shrink-0 ml-2" />}
+                    {(value !== item.id && activeIndex === idx) && <ArrowRight size={12} className="shrink-0 ml-2 text-zinc-400" />}
                   </button>
                 ))
               )}
             </div>
+
+            {displayResults.length > 0 && !isBelowMinLength && !isAwaitingManualSearch && !connectorError && (
+              <div className="px-3.5 py-1.5 border-t border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-950/40 flex items-center justify-between text-[10px] text-zinc-400 shrink-0">
+                <span>
+                  {displayResults.length} {displayResults.length === 1 ? 'result' : 'results'}
+                </span>
+                <span className="hidden sm:inline">↑↓ navigate · ↵ select · esc close</span>
+              </div>
+            )}
 
             {isDirectoryLookup && field?.allowInlineCreate !== false && (
               <div className="p-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60 shrink-0">
@@ -738,8 +982,12 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
   const minConstraint = (type === 'date' || type === 'time') ? resolveConstraint(field, 'min', recordData) : undefined;
   const maxConstraint = (type === 'date' || type === 'time') ? resolveConstraint(field, 'max', recordData) : undefined;
 
+  const shouldUsePlatformLookup = Boolean(
+    !(type === 'lookup' && lookupSource === 'connector') &&
+    (lookupSource || (optionsSource && optionsSource !== 'manual') || type === 'datatable' || type === 'party')
+  );
   const { data: lookupResults, loading: lookupLoading } = usePlatformLookup(
-    (lookupSource || (optionsSource && optionsSource !== 'manual') || type === 'datatable' || type === 'party') ? field : null
+    shouldUsePlatformLookup ? field : null
   );
   const inputRef = React.useRef<any>(null);
 
@@ -771,7 +1019,7 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
   const [localValue, setLocalValue] = React.useState(value);
   const localValueRef = React.useRef(value);
   const [isFocused, setIsFocused] = React.useState(false);
-  const lastSentValueRef = React.useRef<any>(null);
+  const lastSentValueRef = React.useRef<any>(UNSET_SENTINEL);
 
   // Synchronously update localValue during render when value prop changes externally (e.g. switching records)
   const [prevPropValue, setPrevPropValue] = React.useState(value);
@@ -801,22 +1049,22 @@ const FieldInputInner: React.FC<FieldInputProps> = ({
 
     if (!isFocused) {
       // If the incoming value matches what we just sent, we are in sync
-      if (JSON.stringify(value) === JSON.stringify(lastSentValueRef.current)) {
-        lastSentValueRef.current = null;
+      if (lastSentValueRef.current !== UNSET_SENTINEL && JSON.stringify(value) === JSON.stringify(lastSentValueRef.current)) {
+        lastSentValueRef.current = UNSET_SENTINEL;
       }
       
       // If the external value prop was actively changed/reverted by the parent, force sync
       if (valuePropChanged) {
-        lastSentValueRef.current = null;
+        lastSentValueRef.current = UNSET_SENTINEL;
         updateLocalValue(value);
-      } else if (lastSentValueRef.current === null) {
+      } else if (lastSentValueRef.current === UNSET_SENTINEL) {
         updateLocalValue(value);
       }
     }
   }, [value, isFocused]);
 
   const triggerSave = (val: any = localValueRef.current, metadata?: any) => {
-    if (JSON.stringify(val) === JSON.stringify(lastSentValueRef.current)) return;
+    if (lastSentValueRef.current !== UNSET_SENTINEL && JSON.stringify(val) === JSON.stringify(lastSentValueRef.current)) return;
     
     if (JSON.stringify(val) !== JSON.stringify(value)) {
       lastSentValueRef.current = val;
@@ -1754,7 +2002,7 @@ const LookupInput = ({ field, value, recordData, onChange, onBlur, onKeyDown, re
         onChange={onChange}
         results={[]}
         loading={false}
-        placeholder={field.placeholder || `Select ${field.label || 'option'}...`}
+        placeholder={field.placeholder || `Search ${field.label || 'records'}...`}
         inputClasses={inputClasses}
         readonly={readonly}
         platformEntity={platformEntity}

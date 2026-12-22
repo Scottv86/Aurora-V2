@@ -141,7 +141,7 @@ export const VersionsSetupTab: React.FC<VersionsSetupTabProps> = ({
     return versionControlService.computeDiff(
       previousVersion.snapshot.layout || [],
       selectedVersion.snapshot.layout || [],
-      { moduleName }
+      { moduleName, tabs: selectedVersion.snapshot.tabs || previousVersion.snapshot.tabs }
     );
   }, [selectedVersion, previousVersion, moduleName]);
 
@@ -174,7 +174,10 @@ export const VersionsSetupTab: React.FC<VersionsSetupTabProps> = ({
     const idx = versions.findIndex(v => v.id === ver.id);
     const prev = idx >= 0 && idx < versions.length - 1 ? versions[idx + 1] : null;
     const diffs = prev
-      ? versionControlService.computeDiff(prev.snapshot.layout || [], ver.snapshot.layout || [], { moduleName })
+      ? versionControlService.computeDiff(prev.snapshot.layout || [], ver.snapshot.layout || [], {
+          moduleName,
+          tabs: ver.snapshot.tabs || prev.snapshot.tabs
+        })
       : [];
     const sectionChanges = prev
       ? versionControlService.computeSectionChanges(prev.snapshot, ver.snapshot)
@@ -243,14 +246,14 @@ export const VersionsSetupTab: React.FC<VersionsSetupTabProps> = ({
         selectedVersion.versionTag
       );
     }
-    return '-- Initial baseline snapshot (no structural migration DDL)';
+    return '-- Initial baseline snapshot (no changes yet)';
   }, [selectedVersion, previousVersion, moduleName, moduleId]);
 
   const handleCopyTechnical = () => {
     const text = techTab === 'sql' ? technicalSql : JSON.stringify(selectedVersion?.snapshot || {}, null, 2);
     navigator.clipboard.writeText(text);
     setCopiedTech(true);
-    toast.success(techTab === 'sql' ? 'SQL copied to clipboard' : 'Schema JSON copied to clipboard');
+    toast.success(techTab === 'sql' ? 'Change script copied to clipboard' : 'Module definition copied to clipboard');
     setTimeout(() => setCopiedTech(false), 1800);
   };
 
@@ -273,7 +276,7 @@ export const VersionsSetupTab: React.FC<VersionsSetupTabProps> = ({
             <div>
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Versions & Releases</h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Every save creates an immutable draft version with AI-written commit notes. Promote any version to update the live workspace.
+                Every save creates a version snapshot with clear change notes. Publish any version to update the live workspace.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">

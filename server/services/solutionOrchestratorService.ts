@@ -106,7 +106,7 @@ const VALID_FIELD_TYPES = new Set([
   'colorpicker', 'map', 'html', 'qr_scanner', 'canvas', 'chat', 'tabs_nested',
   'accordion', 'datatable', 'stepper', 'timeline', 'duallist', 'treeview',
   'button', 'buttonGroup', 'icon', 'card', 'image', 'video', 'audio', 'heading',
-  'divider', 'spacer', 'alert', 'placeholder',
+  'divider', 'spacer', 'alert', 'placeholder', 'global_metric',
 ]);
 
 function coerceAuroraFieldType(raw?: string): string {

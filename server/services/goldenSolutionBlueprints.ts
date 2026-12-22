@@ -36,14 +36,13 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
             'quote_total (calculation: ROUND({{system_size_kw}} * {{unit_rate}}, 2))',
             'internal_margin_pct (number, PII/financial)',
             'line_items (repeatableGroup: item, qty, unit_price)',
-            'status (select: New, Site Survey, Quoted, Approved, Installed)',
           ],
           formattingRules: ['Row highlight success when quote_total > 25000'],
         },
         {
           id: 'art_mod_surveys',
           name: 'Site Surveys',
-          fields: ['job_ref (lookup -> art_mod_jobs)', 'roof_type (select)', 'roof_pitch_deg (number)', 'switchboard_photo (file)', 'inspector_signoff (signature)', 'status (select: Scheduled, Completed, Issues Flagged)'],
+          fields: ['job_ref (lookup -> art_mod_jobs)', 'roof_type (select)', 'roof_pitch_deg (number)', 'switchboard_photo (file)', 'inspector_signoff (signature)'],
         },
       ],
       roles: [
@@ -82,7 +81,7 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
         {
           id: 'art_mod_registrations',
           name: 'Registrations',
-          fields: ['reference_number (autonumber)', 'applicant_party (party)', 'subject_full_name (text)', 'date_of_birth (date, PII)', 'identity_doc_number (text, PII)', 'supporting_docs (file)', 'completeness_status (select: Pending Check, Complete, Action Required)', 'status (select: Submitted, AI Triage, Officer Review, Approved, Certificate Issued)'],
+          fields: ['reference_number (autonumber)', 'applicant_party (party)', 'subject_full_name (text)', 'date_of_birth (date, PII)', 'identity_doc_number (text, PII)', 'supporting_docs (file)', 'completeness_status (select: Pending Check, Complete, Action Required)'],
         },
       ],
       roles: [
@@ -156,7 +155,7 @@ export const GOLDEN_SOLUTION_BLUEPRINTS: GoldenBlueprintExemplar[] = [
         {
           id: 'art_mod_disputes',
           name: 'Payment Disputes',
-          fields: ['transaction_ref (text)', 'client_party (party)', 'disputed_amount (currency)', 'bank_account (text, PII)', 'reason (select: Duplicate Charge, Unrecognized, Service Issue)', 'status (select: Lodged, Investigating, Supervisor Approval, Resolved, Refunded)'],
+          fields: ['transaction_ref (text)', 'client_party (party)', 'disputed_amount (currency)', 'bank_account (text, PII)', 'reason (select: Duplicate Charge, Unrecognized, Service Issue)'],
         },
       ],
       roles: [

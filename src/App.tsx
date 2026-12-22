@@ -460,8 +460,8 @@ const App = () => {
                 
                 {/* Module Builder */}
                 <Route path="builder" element={<Navigate to="/workspace/settings/platform-modules?newModule=true" replace />} />
-                 <Route path="ai-builder" element={<AIBuilder />} />
-                 <Route path="builder/:id" element={<ModuleEditor />} />
+                 <Route path="ai-builder" element={<Navigate to="/workspace/settings/platform-modules/solutions?mode=studio" replace />} />
+                 <Route path="builder/:id" element={<StudioAccessGuard studioName="Module Studio" requiredCapability="manage:modules"><ModuleEditor /></StudioAccessGuard>} />
                  <Route path="builder/page/:id" element={<PageBuilder />} />
                  <Route path="builder/site/:siteId" element={<SiteBuilderPage />} />
                  <Route path="builder/brand/:brandId" element={<BrandStudioPage />} />

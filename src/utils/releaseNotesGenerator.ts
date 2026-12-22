@@ -1,4 +1,18 @@
-import type { SchemaChange } from '../components/Builder/SchemaDiffModal';
+export interface SchemaChange {
+  id: string;
+  fieldName?: string;
+  fieldLabel?: string;
+  type: 'added' | 'modified' | 'removed' | 'renamed' | string;
+  oldType?: string;
+  newType?: string;
+  oldLabel?: string;
+  details?: string;
+  severity?: 'safe' | 'warning' | 'critical';
+  riskMessage?: string;
+  oldField?: any;
+  newField?: any;
+  sql?: string;
+}
 
 export interface GenerateReleaseNotesOptions {
   moduleName: string;
@@ -182,34 +196,10 @@ export const releaseNotesGenerator = {
     }
 
     // 7. Migration & Safety Details
-    out.push('### 🛡️ Migration Safeguards');
-    out.push('- **Total DDL Statements:** ' + changes.length + ' alterations');
-    out.push('- **Transactional Rollback:** Enabled (automatic rollback on execution error)');
-    out.push('- **Version Checkpoint Snapshot:** Saved for 1-click rollback recovery');
+    out.push('### Release Safeguards');
+    out.push('- **Total Changes:** ' + changes.length + ' updates');
+    out.push('- **Version Checkpoint:** Saved for one-click rollback recovery');
 
     return out.join('\n');
   },
-
-  polishWithExecutiveTone(currentNotes: string, moduleName: string, versionTag: string): string {
-    const noteLines = currentNotes.split('\n');
-    const targetTag = versionTag.startsWith('v') ? versionTag : 'v' + versionTag;
-    const header = [
-      '# 🌟 Release ' + targetTag + ' — ' + moduleName + ' (Executive Summary)',
-      '*Automated AI-Polished Release Brief for Stakeholders & Operations*',
-      '',
-      '### ✨ Highlights & Business Value',
-      'This update enhances the **' + moduleName + '** application with streamlined data intake, improved field governance, and enhanced data integrity.',
-      ''
-    ];
-
-    const userFacingContent = noteLines.filter(l =>
-      !l.startsWith('# Release') &&
-      !l.startsWith('*Upgraded') &&
-      !l.startsWith('### 🛡️ Migration Safeguards') &&
-      !l.startsWith('- **Total DDL Statements:') &&
-      !l.startsWith('- **Transactional Rollback:')
-    );
-
-    return [...header, ...userFacingContent].join('\n');
-  }
 };

@@ -35,8 +35,8 @@ const STANDALONE_TOOLBELT = [
     to: '/workspace/settings/platform-modules/workflows-library',
   },
   {
-    label: 'Roles Builder',
-    description: 'Configure RBAC policies, field masking, and AI guardrails.',
+    label: 'Role Studio',
+    description: 'Configure roles, permissions, field privacy, and AI guardrails.',
     icon: Shield,
     to: '/workspace/settings/platform-modules/roles-library',
   },
@@ -65,7 +65,7 @@ const STANDALONE_TOOLBELT = [
     to: '/workspace/settings/testing',
   },
   {
-    label: 'All 20 Builders',
+    label: 'All Studios',
     description: 'Browse the full Build & Customize toolbelt in Settings.',
     icon: SlidersHorizontal,
     to: '/workspace/settings',
@@ -112,7 +112,7 @@ export const BuilderChoice: React.FC = () => {
 
             <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800">Reuses Platform Core first</span>
-              <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800">All 19 builders in context</span>
+              <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800">All Studios in context</span>
               <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800">Safe draft & rollback</span>
             </div>
           </div>

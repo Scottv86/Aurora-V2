@@ -12,6 +12,7 @@ import {
   executeAuroraReadTool,
 } from './sharedAuroraReadTools';
 import { AiActionStager } from './aiActionStager';
+import { buildActiveEntityContextBlock, AURORA_CORE_SUBSYSTEMS_SUMMARY } from './studioPlaybooks';
 
 function processAutonumbersInternal(dataObject: any, fields: any[], updatedConfig: any): boolean {
   if (!dataObject || typeof dataObject !== 'object' || !fields || !Array.isArray(fields)) return false;
@@ -572,7 +573,7 @@ const agentTools = [
       },
       {
         name: "create_or_update_automation",
-        description: "Create or update workflow triggers and automation rules for a module.",
+        description: "Create or update workflow triggers and automation rules for a module. Always include every action's canonical `type` (e.g. SEND_EMAIL, SET_ASSIGNEE, ROUTE_TO_MODULE, CREATE_RECORD, UPDATE_RECORD, SEND_NOTIFICATION, ADD_COMMENT, WEBHOOK, INVOKE_AGENT, IF_CONDITION, DELAY) and its `config` object.",
         parameters: {
           type: Type.OBJECT,
           properties: {
@@ -581,11 +582,66 @@ const agentTools = [
             name: { type: Type.STRING, description: "Automation title." },
             description: { type: Type.STRING, description: "Summary of purpose." },
             isActive: { type: Type.BOOLEAN, description: "Whether the automation is active." },
-            triggers: { type: Type.ARRAY, items: { type: Type.OBJECT }, description: "Triggers configuration." },
-            conditions: { type: Type.STRING, description: "Evaluation logic statement." },
-            actions: { type: Type.ARRAY, items: { type: Type.OBJECT }, description: "Actions array to perform." }
+            triggers: {
+              type: Type.ARRAY,
+              description: "Triggers array. For record events use { type: 'MODULE_EVENT', on: 'RECORD_CREATED' | 'RECORD_UPDATED', moduleId }.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  type: { type: Type.STRING, description: "Trigger type: MODULE_EVENT, STATUS_CHANGED, ASSIGNEE_CHANGED, FORM_SUBMITTED, CRON, SLA_AGE, INBOUND_WEBHOOK, etc." },
+                  on: { type: Type.STRING, description: "For MODULE_EVENT: RECORD_CREATED or RECORD_UPDATED." },
+                  moduleId: { type: Type.STRING, description: "Target module ID." },
+                  fromStatus: { type: Type.STRING },
+                  toStatus: { type: Type.STRING },
+                  cronExpression: { type: Type.STRING },
+                  ageLimitHours: { type: Type.NUMBER },
+                  formId: { type: Type.STRING },
+                  listId: { type: Type.STRING }
+                },
+                required: ["type"]
+              }
+            },
+            conditions: { type: Type.STRING, description: "Optional JS precondition expression." },
+            actions: {
+              type: Type.ARRAY,
+              description: "Ordered array of automation action steps. Each item MUST have `type` and `config`.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  type: { type: Type.STRING, description: "Canonical action type: SEND_EMAIL, SET_ASSIGNEE, ROUTE_TO_MODULE, CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SEND_NOTIFICATION, ADD_COMMENT, WEBHOOK, INVOKE_AGENT, IF_CONDITION, DELAY." },
+                  disabled: { type: Type.BOOLEAN },
+                  onError: { type: Type.STRING, description: "stop | continue | dead_letter" },
+                  config: {
+                    type: Type.OBJECT,
+                    description: "Action configuration object.",
+                    properties: {
+                      stepName: { type: Type.STRING, description: "Optional display label for this step." },
+                      to: { type: Type.STRING, description: "For SEND_EMAIL: recipient email or {{ trigger.record.email }}." },
+                      subject: { type: Type.STRING, description: "For SEND_EMAIL: email subject." },
+                      body: { type: Type.STRING, description: "For SEND_EMAIL or ADD_COMMENT: message body." },
+                      message: { type: Type.STRING, description: "For SEND_NOTIFICATION: notification text." },
+                      targetModuleId: { type: Type.STRING, description: "For ROUTE_TO_MODULE, CREATE_RECORD, GET_RECORD: destination module ID." },
+                      archiveSource: { type: Type.BOOLEAN, description: "For ROUTE_TO_MODULE: whether to archive source record." },
+                      assignmentType: { type: Type.STRING, description: "For SET_ASSIGNEE: USER | TEAM | POSITION." },
+                      assigneeId: { type: Type.STRING, description: "For SET_ASSIGNEE: user/member ID." },
+                      teamId: { type: Type.STRING, description: "For SET_ASSIGNEE: team ID." },
+                      url: { type: Type.STRING, description: "For WEBHOOK: target HTTP URL." },
+                      method: { type: Type.STRING, description: "For WEBHOOK: POST | PUT | PATCH | GET." },
+                      agentId: { type: Type.STRING, description: "For INVOKE_AGENT: AI Agent ID." },
+                      prompt: { type: Type.STRING, description: "For INVOKE_AGENT: instructions for the agent." },
+                      condition: { type: Type.STRING, description: "For IF_CONDITION: condition expression." },
+                      delaySeconds: { type: Type.NUMBER, description: "For DELAY: seconds to wait (1-30)." },
+                      queryField: { type: Type.STRING, description: "For GET_RECORD: field to match." },
+                      queryValue: { type: Type.STRING, description: "For GET_RECORD: value to match." },
+                      fields: { type: Type.OBJECT, description: "For CREATE_RECORD / UPDATE_RECORD: key-value map of fields to set." }
+                    }
+                  }
+                },
+                required: ["type"]
+              }
+            }
           },
-          required: ["name", "moduleId"]
+          required: ["name"]
         }
       },
       {
@@ -1204,173 +1260,7 @@ export const runAgentLoop = async (
   }
 
   if (context && context.activeEntity) {
-    const ae = context.activeEntity;
-    let attrLines = "";
-    if (ae.keyAttributes && typeof ae.keyAttributes === 'object') {
-      attrLines = Object.entries(ae.keyAttributes)
-        .filter(([_, v]) => v !== null && v !== undefined && v !== '')
-        .map(([k, v]) => `    * ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-        .join('\n');
-    }
-
-    let relLines = "";
-    if (ae.relatedCounts && typeof ae.relatedCounts === 'object') {
-      const parts = Object.entries(ae.relatedCounts)
-        .filter(([_, c]) => typeof c === 'number' && c > 0)
-        .map(([k, c]) => `${c} ${k}`);
-      if (parts.length > 0) {
-        relLines = `  - Related Linked Counts: ${parts.join(', ')}\n`;
-      }
-    }
-
-    if (ae.domain === 'module_builder') {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE MODULE BUILDER IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Module Name: "${ae.title}"
-  - Module ID: "${ae.module?.id || ae.id}"
-  - Active Builder Tab: "${ae.activeTab || 'Interface'}"
-  - Schema & Layout Snapshot:
-${attrLines || '    * (Empty module schema)'}
-
-AURORA MODULE BUILDER AI PLAYBOOK:
-1. Context & Target: The user is ACTIVELY DESIGNING Module "${ae.title}" (ID: "${ae.module?.id || ae.id}") on the "${ae.activeTab || 'Interface'}" tab. Use moduleId "${ae.module?.id || ae.id}" directly in module-builder tools without asking the user for IDs.
-2. Schema, 60 Blocks & 12-Column Grid Conventions:
-   - Valid field/block types (all 60 Module Builder blocks):
-     * Inputs: text, longText, textarea, number, currency, email, phone, address, url, date, time, select, radio, checkboxGroup, checkbox, toggle, slider, rating, colorpicker, tag
-     * Platform: party, user, multi_user, team_select, position_select, global_list, lookup, sub_module, relationship_m2m, rollup, calculation, autonumber, ai_summary, connector, booking, booking_slot
-     * Actions & Display: button, buttonGroup, signature, qr_scanner, payment, file, heading, richtext, html, icon, divider, spacer, alert, image, video, audio, progress, map, canvas, chat
-     * Containers & Data: group, fieldGroup, repeatableGroup, card, accordion, tabs_nested, stepper, timeline, datatable, duallist, treeview
-   - Built-In System Metadata (NEVER DUPLICATE AS CUSTOM FIELDS):
-     * Every record already has built-in "status" (driven automatically by the Module's Workflow stages — NEVER create a manual Status / Stage dropdown field!), "assigneeId" (Assignee), "participantIds" (Participants), "_record_key" (Record Key via recordKeyPrefix), "priority", "dueDate", "createdAt", "createdBy", and "updatedAt".
-     * Only add custom user fields for distinct secondary roles (e.g. "Peer Reviewer", "Approving Officer"), and reference the built-in IDs ("status", "assigneeId", "_record_key", "dueDate", "priority") directly in Forms, Queues, Automations, Validations, and Reports.
-   - 12-Column Grid Layout Rules:
-     * Widths: colSpan: 12 = Full, 8 = 2/3, 6 = 1/2, 4 = 1/3, 3 = 1/4; startCol: 1..12; rowIndex: 0, 2, 4...
-     * Container blocks (group, fieldGroup, repeatableGroup, card, accordion, tabs_nested, stepper, timeline, datatable, sub_module) and wide blocks (textarea, longText, richtext, address, file, signature, ai_summary, heading, divider, alert) MUST default to colSpan: 12 (full width), unless deliberately paired side-by-side (startCol: 1, colSpan: 6 AND startCol: 7, colSpan: 6 on the same rowIndex). Never leave a lone half-width group with an empty right side.
-     * Inside group/fieldGroup/card, nested fields ALSO use a 12-column grid (pair short inputs at colSpan: 6 with startCol: 1 and startCol: 7; wide inputs at colSpan: 12).
-   - Field Properties Sidebar & View/Layout Options:
-     * Field properties: required, placeholder, helperText, tooltip, defaultValue, hidden, showInTable, inlineEdit, columnWidth, optionsSource (manual|global_list), optionLayout (vertical|horizontal), min/max, currencySymbol, collapsible/defaultCollapsed, date/time constraints (dateFormat, timeFormat, excludeWeekends, defaultType, minDateType/maxDateType), visibilityRule, formattingRules.
-     * Master layouts (11): table, split, kanban, calendar, map, cards, portfolio, timeline, gantt, analytics, pipeline — configurable with density (compact|standard|spacious), titleFieldId, subtitleFieldIds, cardFields, calendar/gantt/map field bindings, and toolbar toggles (enabledViews, enableSpreadsheetMode, enableGrouping, enableSavedViews, enableBulkActions).
-     * Detail layouts (5): tabs, split, sidebar, process (wizardSaveMode: step|final), accordion — configurable with density, showWorkflow, showTabIcons, and contextRail (enabled, defaultCollapsed, defaultTab: overview|workflow|activity|notes|files|tasks|time, enabledTabs, pinnedFieldIds).
-     * Module Tabs (use manage_module_tab): You can rename the default "General" tab (tabId: "general"), add icons (iconName), create nested sub-tabs (parentId), and attach conditional visibilityRule to tabs so specialist tabs only appear when conditions match (e.g. licence_class === "Hotel"). Assign fields to tabs via tabId.
-   - Calculated fields use type "calculation" with calculationLogic referencing {{fieldId}} (or fields["<fieldId>"]) and calculationTriggers listing dependency field IDs.
-3. Tab-Aware Guidance:
-   - Interface / Forms: Organize fields into clean fieldGroup sections, ensure clear labels, placeholders, and appropriate required flags.
-   - Workflow: Design clean START -> STATUS -> APPROVAL (with quorum, slaHours, escalationTiers) -> DECISION -> ACTION / CODE_TRANSFORM / DELAY (Wait/SLA) -> END flows. Supported workflow actions include CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL, SEND_EMAIL, SEND_INTERNAL_PING, SLACK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, GENERATE_PDF, STRIPE_PAYMENT_LINK, AI_SUMMARIZE, AI_PROMPT, AI_AGENT, CALL_CONNECTOR, WEBHOOK, GOOGLE_SHEETS_SYNC, RUN_AUTOMATION. Edges support visual conditionRules (AND/OR), expression conditions, requiredFieldIds, and Rules Studio guards (validationRulesetId).
-   - Rules: Recommend Error (Block Save), Warning (Confirm to Bypass), or Info validation rules with clear user-facing messages.
-   - Integrations: Recommend external API connectors, design REST endpoints (baseUrl, method, ioSchema), and map outputs to module fields.
-   - Automations: Build When -> If -> Then pipelines using triggers (RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED, ASSIGNEE_CHANGED, FORM_SUBMITTED, CRON, SLA_AGE, QUICK_ACTION, KPI_THRESHOLD_BREACH, INBOUND_WEBHOOK, CALL_ONLY, LIST_*, SERVICE_DESK_*), optional Rules Studio precondition guard (inputs.validationRulesetId), shared actions (including START_WORKFLOW, TRANSITION_WORKFLOW, EVALUATE_RULE, RUN_SAVED_QUERY, CALL_CONNECTOR, AI_AGENT, RUN_AUTOMATION), per-step retry/backoff/dead-letter policies, and {{ trigger.record.<field> }} / {{ steps.<idx>.output.<key> }} / {{ rule.outputs.<key> }} / {{ kpi.<slug>.formatted }} tokens.
-4. Safety Guardrails:
-   - Always prefer non-destructive ADD or UPDATE operations. Never delete existing fields, tabs, validation rules, or workflow nodes unless the user explicitly asks to remove them.
-================================================================================\n`;
-    } else if (ae.domain === 'workflow_builder') {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE WORKFLOW STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Workflow Name: "${ae.title || ae.name}"
-  - Workflow ID: "${ae.id}"
-  - Summary: ${ae.summary || 'Visual workflow'}
-  - Metadata:
-${attrLines || '    * (New workflow)'}
-
-AURORA WORKFLOW STUDIO AI PLAYBOOK:
-1. Context & Target: The user is actively building Workflow "${ae.title || ae.name}" (ID: "${ae.id}").
-2. Supported Step Types:
-   - START (Trigger), STATUS (Stage with checklist substeps), APPROVAL (Human approval gate with approverRole, quorumRequired, slaHours, businessHoursOnly, escalationTiers), DECISION (Conditional split), ACTION (Automated step), DELAY (Wait/SLA timer), CODE_TRANSFORM (Sandboxed JS data transform), END (Complete).
-3. Supported Actions:
-   - Records & Queues: CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL.
-   - Comms & Docs: SEND_EMAIL, SEND_INTERNAL_PING, SLACK, GENERATE_PDF, CREATE_NOTE, CREATE_REMINDER.
-   - Unified AI & Connectors: AI_SUMMARIZE, AI_PROMPT, AI_AGENT (uses AgentBlueprint), CALL_CONNECTOR (vaulted Nexus Connector), WEBHOOK (SSRF-protected), RUN_AUTOMATION.
-4. Transitions & Guards:
-   - Edges support visual conditionRules (Field -> Operator -> Value, AND/OR), expression conditions, requiredFieldIds, and Rules Studio stage guards (validationRulesetId).
-5. Best Practices:
-   - Always recommend APPROVAL nodes with SLA deadlines for high-risk or financial steps.
-   - Recommend testing changes using the built-in server-side Dry-Run Simulator before publishing a new version.
-================================================================================\n`;
-    } else if (ae.domain === 'form_builder') {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE FORM STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Form Name: "${ae.title || ae.name}"
-  - Form ID: "${ae.id}"
-  - Active View: "${ae.activeTab || 'editor'}"
-${ae.module?.name ? `  - Bound Module: "${ae.module.name}" (ID: "${ae.module.id}")\n` : ''}  - Form Snapshot:
-${attrLines || '    * (Empty form)'}
-
-AURORA FORM STUDIO AI PLAYBOOK:
-1. Context & Target: The user is actively designing Form "${ae.title || ae.name}" (ID: "${ae.id}") in Form Studio.
-2. Capabilities & Canonical Schema (call get_builder_schema_contract("FORM") for full details):
-   - Usage modes: workspace_create, workspace_edit, action_trigger, public_link, portal_site.
-   - Display styles (settings.layoutMode): classic (single page), multistep (wizard steps with conditional step skip rules), conversational (one question at a time).
-   - Field placements support width (full|half|two-thirds|one-third|one-quarter), validation (required, min, max, minLength, maxLength, pattern, errorMessage), prefill (static, url_param, user_context, parent_context, today), visibilityRule, calculationLogic, and container blocks (fieldGroup, repeatableGroup).
-   - Enterprise settings: Brand Kit (settings.brandId), Theme (accentColor, density, showProgressBar, hideHeader), Save & Resume Drafts (FormDraft with 30-day TTL), People & Organisations mapping (PERSON/ORGANISATION via settings.directoryMapping), Public Access & Anti-Spam (Turnstile, honeypot, per-IP rate limiting, status tracking), Payments, Governance (openAt/closeAt/maxSubmissions/oneSubmissionPerUser), and Post-Submit integrations (Rules Studio validationRulesetId, bound Workflow workflowId, notifyEmails + respondent confirmation email, PDF DocumentTemplate pdfTemplateId, Connector Action connectorId, SSRF-protected webhookUrl).
-   - Developer APIs: Full CRUD, /impact, /analytics, /submissions, /submissions/export (CSV/JSON), /validate (dry-run), /prefill-token (signed record-update links), and public endpoints.
-3. Best Practices:
-   - Never expose internal workspace fields or PII on public_link forms; recommend enabling honeypot/Turnstile and rate limiting on public forms.
-   - Recommend multi-step or conversational layout for forms with 8+ fields to maximize completion rate.
-================================================================================\n`;
-    } else if (ae.domain === 'automation_builder') {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE AUTOMATIONS STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Automation Name: "${ae.title || ae.name}"
-  - Automation ID: "${ae.id}"
-  - Summary: ${ae.summary || 'Event-driven automation pipeline'}
-  - Metadata:
-${attrLines || '    * (New automation)'}
-
-AURORA AUTOMATIONS STUDIO AI PLAYBOOK:
-1. Context & Target: The user is actively building Automation "${ae.title || ae.name}" (ID: "${ae.id}").
-2. Supported Triggers:
-   - Module Events: RECORD_CREATED, RECORD_UPDATED, STATUS_CHANGED (fromStatus/toStatus), ASSIGNEE_CHANGED, PARTICIPANTS_CHANGED, RELATION_LINKED, USER_MENTIONED, FORM_SUBMITTED, QUICK_ACTION.
-   - Time, Metrics & External: CRON (cronExpression), SLA_AGE (minutes), KPI_THRESHOLD_BREACH (kpiId), TEST_RUN_FAILED / TEST_RUN_PASSED (suiteId), INBOUND_WEBHOOK (HMAC-SHA256 via x-aurora-signature), CALL_ONLY (sub-automation), LIST_* (Global Lists), SERVICE_DESK_*.
-3. Precondition Guards:
-   - Visual conditions (AND/OR), JavaScript expression (conditions), or reusable Rules Studio guard (inputs.validationRulesetId).
-4. Supported Actions (Shared Action Library):
-   - Records & Queues: CREATE_RECORD, UPDATE_RECORD, GET_RECORD, SET_ASSIGNEE, ADD_PARTICIPANT, REMOVE_PARTICIPANT, ROUTE_TO_MODULE, ROUTE_TO_QUEUE, REQUEST_APPROVAL.
-   - Orchestration & Rules: START_WORKFLOW, TRANSITION_WORKFLOW, RUN_AUTOMATION, RUN_TEST_SUITE (suiteId, environment), EVALUATE_RULE, RUN_SAVED_QUERY, IF_CONDITION, SWITCH_CASE, LOOP_FOREACH (max 100 items), DELAY (max 30s inline).
-   - Comms, AI & Connectors: SEND_EMAIL, SEND_INTERNAL_PING, GENERATE_PDF, STRIPE_PAYMENT_LINK, CREATE_NOTE, PIN_RECORD_NOTE, CREATE_REMINDER, COMPLETE_REMINDER, AI_AGENT, AI_PROMPT, AI_SUMMARIZE, CALL_CONNECTOR (vaulted Nexus Connector), WEBHOOK (SSRF-protected).
-5. Resilience & Testing:
-   - Every action step supports onError ("stop" | "continue" | "dead_letter"), maxRetries (0-5), backoffMs, and idempotencyKey.
-   - Recommend testing with the built-in Dry-Run Simulator before enabling on live records, and monitoring failed payloads in the Quarantine & DLQ tab.
-================================================================================\n`;
-    } else if (ae.domain === 'test_studio') {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE TEST STUDIO IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Test Suite Name: "${ae.title || ae.name}"
-  - Suite ID: "${ae.id}"
-  - Active Tab: "${ae.activeTab || 'cases'}"
-  - Suite Snapshot:
-${attrLines || '    * (New test suite)'}
-
-AURORA TEST STUDIO AI PLAYBOOK:
-1. Context & Target: The user is actively authoring or reviewing Test Suite "${ae.title || ae.name}" (ID: "${ae.id}") in Test Studio.
-2. Capabilities & Canonical Schema (call get_builder_schema_contract("TEST_SUITE") for full details):
-   - Target types: AURORA_APP (internal Aurora modules/forms/workflows/pages) and EXTERNAL_URL (public HTTPS websites, strictly SSRF-guarded).
-   - Test case modes: AUTOMATED_UI, MANUAL (UAT checklists), API_WORKFLOW (real server-side HTTP API_REQUEST and Aurora ASSERT_RECORD checks), and HYBRID.
-   - Supported step actions: NAVIGATE, CLICK, FILL, SELECT, WAIT, ASSERT_VISIBLE, ASSERT_TEXT, ASSERT_RECORD, API_REQUEST (direct SSRF-guarded URL or vaulted Nexus Connector via connectorId), MANUAL_CHECK.
-   - Parameterization & Secrets: Multi-row dataset tables ({{dataset.var}}) and AES-256-GCM encrypted Sign-In Profiles ({{secret.key}}, always masked in logs).
-   - Governance & Safety: Deployment Gates block Solution promotion if failing; Production Safety Guard blocks non-prodSafe suites from running against PROD; scheduled suites (scheduleCron) execute automatically via TestingSchedulerService; failed steps support one-click Log Defect record creation; compliance-pinned Process Recordings cannot be deleted until unpinned.
-   - Developer APIs (CI/CD): Scoped with read:testing, execute:testing, write:testing (/api/testing/summary, /suites, /suites/:id/impact, /suites/:suiteId/runs, /runs/:id, /runs/:id/signoff, /runs/:runId/steps/:stepResultId/log-defect, /deploy-gates/:solutionId).
-3. Best Practices:
-   - Help the user design clear, resilient test cases with Aurora Field keys (auroraFieldKey) or visible labels rather than brittle CSS selectors.
-   - When diagnosing failed runs (see selectedRunErrors above), explain the root cause in plain English and suggest exact step or assertion fixes.
-   - Recommend linking the suite to a Module (for field autocomplete & ASSERT_RECORD checks) and enabling Deployment Gate for mission-critical Solutions.
-================================================================================\n`;
-    } else {
-      contextBlock += `\n================================================================================
-USER'S ACTIVE RECORD IN FOCUS (GROUNDED INSTANT CONTEXT):
-  - Entity Domain: "${ae.domain}"
-  - Entity / Record ID: "${ae.id}"
-${ae.recordKey ? `  - Record Key / Code: "${ae.recordKey}"\n` : ''}  - Display Title: "${ae.title}"
-  - Status / Lifecycle: "${ae.status || 'Active'}"
-${ae.subtitle ? `  - Subtitle / Summary: "${ae.subtitle}"\n` : ''}${ae.module?.name ? `  - Associated Module: "${ae.module.name}" (ID: "${ae.module.id}")\n` : ''}${ae.activeTab ? `  - Currently Active View Tab: "${ae.activeTab}"\n` : ''}${ae.slaStatus ? `  - SLA Status: "${ae.slaStatus}"\n` : ''}${relLines}  - Key Field Values & Attributes:
-${attrLines || '    * (No additional scalar fields)'}
-
-GROUNDING DIRECTIVE FOR ACTIVE RECORD:
-1. The user is ACTIVELY VIEWING and WORKING WITH the record above in real-time.
-2. When the user asks ambiguous or relative questions like "summarize this", "who is the contact?", "draft an email", "advance to next stage", or "what is the balance?", ALWAYS interpret these in direct reference to this active record.
-3. If the user asks to modify or update field values on this record (e.g. changing description, type, priority, date required, status, or any custom field), call the "upsert_record" tool with moduleId: "${ae.module?.id}", recordId: "${ae.id}", and data: { [fieldIdOrName]: newValue }. This will update the record and highlight the changed fields in real-time on the user's screen.
-4. If the user asks to perform any other action on this record (e.g. adding an activity note, generating a document), use Entity ID "${ae.id}"${ae.module?.id ? ` and Module ID "${ae.module.id}"` : ''} directly without asking the user to specify or confirm the record ID.
-5. If the user explicitly asks to CREATE A NEW record (e.g. "Create a new record in [Module]", "Add a new ticket", "New entry"), do NOT pass recordId. Call "upsert_record" with moduleId: "${ae.module?.id || '<moduleId>'}" and omit recordId entirely so a new record is created with its own unique record key. Never update the currently active record when the user's intent is creating a new one.
-================================================================================\n`;
-    }
+    contextBlock += buildActiveEntityContextBlock(context.activeEntity);
   } else if (context && context.path) {
     contextBlock += `\nUse this route information to ground your understanding. For example, if they ask to add a field, create an automation, or query data, they likely refer to the active module/page they are currently viewing listed above.\n`;
   }
@@ -1453,21 +1343,7 @@ CURRENT WORKSPACE SCHEMA (CUSTOM MODULES):
 ${JSON.stringify(schemaOverview)}
 
 CORE GUIDELINES:
-1. You have a deep understanding of Aurora's 20 core subsystems:
-   - Module Studio: Modifies modules with 12-column config layout grid (tabs, rows, columns, 60 field/block types, 11 master views, 5 detail views).
-   - Form Studio: Designs standalone & module-bound intake forms (classic, multi-step wizard, conversational), Brand Kit theming, Save & Resume Drafts, signed prefill/record-update links, People & Organisations mapping, post-submit Rules/Workflows/Email/PDF/Connectors, funnel analytics, and public embed/API endpoints.
-   - Workflow Builder: configures Module.config.workflows nodes (STATUS, DECISION, ACTION) and transition edges.
-   - Automation Builder: configures Automations (triggers, actions, isActive).
-   - Integration Builder: configures custom Connectors (NexusConnector) and tenant secrets.
-   - Site Builder & Page Builder: configures workspaces pages (Module.type="PAGE") with widgets.
-   - Composer: document generation (DocumentTemplate html).
-   - Agent Studio: configures workforce AI members (Agent model).
-   - Org Graph: workforce TenantMember, Team, Position structures.
-   - Validation Builder: validation criteria in Module.config.validations.
-   - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
-   - Menu Studio: Workspace navigation menus, sections, overrides, and App Profiles. When activeEntity.domain === 'menu' and the user asks to reorganise, add, remove, group, or update menu items, icons, badges, role visibility, or layout style, ALWAYS call "propose_menu_changes" with the complete updated sections array so the user gets a one-click "Apply to Menu Studio" button.
-   - Report Studio: Executive reports and visual dashboards built on Modules, People & Organisations, Saved Queries, and Connectors. When activeEntity.domain === 'report_studio' and the user asks to add charts/KPIs, refine formatting/sorting/Top-N, add slicers, date ranges, or calculated fields, ALWAYS call "propose_report_changes" so the user gets a one-click "Apply to Report Studio" button. When asked to explain trends or summarize the report, provide a clear plain-English executive narrative.
-   - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
+${AURORA_CORE_SUBSYSTEMS_SUMMARY}
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.
    - Phase 2: Execute code/configuration changes only after the user aligns, tracking progress using the plan.
@@ -2104,35 +1980,102 @@ export const executeAgentTool = async (
             }
           } 
           else if (name === 'create_or_update_automation') {
-            if (args.id) {
-              const existing = await db.automation.findFirst({ where: { id: args.id, tenantId } });
-              if (!existing) {
-                result = { error: `Automation '${args.id}' not found in your tenant workspace.` };
-              } else {
-                result = await db.automation.update({
-                  where: { id: args.id },
-                  data: {
-                    name: args.name,
-                    description: args.description,
-                    triggers: args.triggers || [],
-                    conditions: args.conditions || null,
-                    actions: args.actions || [],
-                    isActive: args.isActive !== undefined ? args.isActive : true
+            const activeAutoId =
+              activeMetadata?.activeEntity?.domain === 'automation_builder' &&
+              activeMetadata?.activeEntity?.id &&
+              activeMetadata.activeEntity.id !== 'automation_studio' &&
+              !String(activeMetadata.activeEntity.id).startsWith('temp-')
+                ? String(activeMetadata.activeEntity.id)
+                : null;
+            const targetAutomationId = args.id || activeAutoId;
+            const resolvedModuleId =
+              args.moduleId || activeMetadata?.activeEntity?.keyAttributes?.moduleId || null;
+
+            // Normalize AI-supplied triggers into canonical Aurora shape
+            const normalizeTriggers = (rawTriggers: any[]) =>
+              rawTriggers
+                .filter((t) => t && typeof t === 'object')
+                .map((t) => {
+                  const tType = String(t.type || t.event || 'RECORD_CREATED').toUpperCase();
+                  if (tType === 'RECORD_CREATED' || tType === 'RECORD_UPDATED') {
+                    return {
+                      type: 'MODULE_EVENT',
+                      on: tType,
+                      moduleId: t.moduleId || resolvedModuleId,
+                    };
                   }
+                  return { ...t, type: tType, ...(t.moduleId ? {} : resolvedModuleId ? { moduleId: resolvedModuleId } : {}) };
+                });
+
+            // Normalize AI-supplied actions so `type` and `config` are always populated cleanly
+            const normalizeActions = (rawActions: any[]) =>
+              rawActions
+                .filter((a) => a && typeof a === 'object')
+                .map((a) => {
+                  const rawType = String(a.type || a.actionType || a.action || a.kind || '')
+                    .trim()
+                    .toUpperCase();
+                  const baseConfig =
+                    a.config && typeof a.config === 'object' ? { ...a.config } : {};
+                  const liftedKeys = [
+                    'stepName', 'to', 'recipient', 'subject', 'body', 'message',
+                    'targetModuleId', 'archiveSource', 'assignmentType', 'assigneeId',
+                    'teamId', 'url', 'method', 'agentId', 'prompt', 'condition',
+                    'delaySeconds', 'queryField', 'queryValue', 'fields',
+                  ];
+                  for (const k of liftedKeys) {
+                    if (a[k] !== undefined && baseConfig[k] === undefined) {
+                      baseConfig[k] = a[k];
+                    }
+                  }
+                  if (baseConfig.recipient && !baseConfig.to) {
+                    baseConfig.to = baseConfig.recipient;
+                  }
+                  return {
+                    ...(a.id ? { id: a.id } : {}),
+                    type: rawType,
+                    ...(a.disabled ? { disabled: true } : {}),
+                    ...(a.onError ? { onError: a.onError } : {}),
+                    config: baseConfig,
+                  };
+                });
+
+            if (targetAutomationId) {
+              const existing = await db.automation.findFirst({ where: { id: targetAutomationId, tenantId } });
+              if (!existing) {
+                result = { error: `Automation '${targetAutomationId}' not found in your tenant workspace.` };
+              } else {
+                const nextTriggers =
+                  Array.isArray(args.triggers) && args.triggers.length > 0
+                    ? normalizeTriggers(args.triggers)
+                    : existing.triggers;
+                const nextActions = Array.isArray(args.actions)
+                  ? normalizeActions(args.actions)
+                  : existing.actions;
+                result = await db.automation.update({
+                  where: { id: targetAutomationId },
+                  data: {
+                    name: args.name !== undefined ? args.name : existing.name,
+                    description: args.description !== undefined ? args.description : existing.description,
+                    triggers: nextTriggers,
+                    conditions: args.conditions !== undefined ? args.conditions : existing.conditions,
+                    actions: nextActions,
+                    isActive: args.isActive !== undefined ? args.isActive : existing.isActive,
+                  },
                 });
               }
             } else {
               result = await db.automation.create({
                 data: {
                   tenantId,
-                  moduleId: args.moduleId,
-                  name: args.name,
-                  description: args.description,
-                  triggers: args.triggers || [],
+                  moduleId: resolvedModuleId,
+                  name: args.name || 'New Automation',
+                  description: args.description || '',
+                  triggers: Array.isArray(args.triggers) ? normalizeTriggers(args.triggers) : [],
                   conditions: args.conditions || null,
-                  actions: args.actions || [],
-                  isActive: args.isActive !== undefined ? args.isActive : true
-                }
+                  actions: Array.isArray(args.actions) ? normalizeActions(args.actions) : [],
+                  isActive: args.isActive !== undefined ? args.isActive : true,
+                },
               });
             }
           } 
@@ -2783,10 +2726,14 @@ export const executeAgentTool = async (
                 validationRules = validationRules.filter((r: any) => r.id !== ruleId);
               }
 
+              const updatedConfig = { ...config, validationRules };
               const updatedModule = await db.module.update({
                 where: { id: moduleId },
-                data: { config: { ...config, validationRules } }
+                data: { config: updatedConfig }
               });
+              const { syncModuleBuilderEntities } = await import('./builderSyncService');
+              await syncModuleBuilderEntities(db, tenantId, moduleId, targetModule.name, updatedConfig).catch(() => {});
+              emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
               result = { success: true, module: updatedModule };
             }
           }
@@ -2839,10 +2786,14 @@ export const executeAgentTool = async (
                 wf.edges = wf.edges.filter((e: any) => e.id !== edge.id);
               }
 
+              const updatedConfig = { ...config, workflows };
               const updatedModule = await db.module.update({
                 where: { id: moduleId },
-                data: { config: { ...config, workflows } }
+                data: { config: updatedConfig }
               });
+              const { syncModuleBuilderEntities } = await import('./builderSyncService');
+              await syncModuleBuilderEntities(db, tenantId, moduleId, targetModule.name, updatedConfig).catch(() => {});
+              emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
               result = { success: true, module: updatedModule };
             }
           }
@@ -3877,6 +3828,9 @@ export const resumeAgentLoop = async (
 
   const session = await db.antigravitySession.findUnique({ where: { id: sessionId } });
   const sharingCtx = await resolveSessionSharingContext(db, tenantId, session, userId, userFullName);
+  const resumeContextBlock = activeMetadata?.activeEntity
+    ? buildActiveEntityContextBlock(activeMetadata.activeEntity)
+    : '';
 
   const systemInstruction = `You are Aurora, the autonomous agentic co-pilot for the Aurora Business Platform.
 You assist both developers (building database modules, automations, public websites) and business users (querying records, auditing leads, writing communications).
@@ -3908,7 +3862,7 @@ SHARED CHAT DIRECTIVES & RESPONSE TAILORING:
   - Be explicitly aware of WHO is sending the prompt (${userFullName}).
   - Tailor your tone, perspective, and responses accordingly. If ${userFullName} is a shared participant, acknowledge their input respectfully while keeping full awareness of the chat owner (${sharingCtx.sessionOwnerName}) and organizational context.
   - In message history below, user messages are tagged with [Prompted by Sender Name]. Distinguish between requests made by different participants in this thread.
-CURRENT TENANT CONTEXT:
+${resumeContextBlock}CURRENT TENANT CONTEXT:
   - Tenant ID: "${tenantId}"
   - Subdomain: "${tenantDetails?.subdomain || 'None'}"
   - Currency: "${(tenantDetails?.localization as any)?.currency || (tenantDetails as any)?.currency || 'USD'}"
@@ -3951,21 +3905,7 @@ CURRENT WORKSPACE SCHEMA (CUSTOM MODULES):
 ${JSON.stringify(schemaOverview)}
 
 CORE GUIDELINES:
-1. You have a deep understanding of Aurora's 20 core subsystems:
-   - Module Studio: Modifies modules with 12-column config layout grid (tabs, rows, columns, 60 field/block types, 11 master views, 5 detail views).
-   - Form Studio: Designs standalone & module-bound intake forms (classic, multi-step wizard, conversational), Brand Kit theming, Save & Resume Drafts, signed prefill/record-update links, People & Organisations mapping, post-submit Rules/Workflows/Email/PDF/Connectors, funnel analytics, and public embed/API endpoints.
-   - Workflow Builder: configures Module.config.workflows nodes (STATUS, DECISION, ACTION) and transition edges.
-   - Automation Builder: configures Automations (triggers, actions, isActive).
-   - Integration Builder: configures custom Connectors (NexusConnector) and tenant secrets.
-   - Site Builder & Page Builder: configures workspaces pages (Module.type="PAGE") with widgets.
-   - Composer: document generation (DocumentTemplate html).
-   - Agent Studio: configures workforce AI members (Agent model).
-   - Org Graph: workforce TenantMember, Team, Position structures.
-   - Validation Builder: validation criteria in Module.config.validations.
-   - Query Explorer & Queries Studio: SQL & Visual data queries. When activeEntity.domain === 'query' and the user asks to write, fix, optimize, or add parameters to a query, ALWAYS call "propose_query_changes" with clean read-only PostgreSQL SQL using colon :param_name parameters so the user gets a one-click "Apply to Queries Studio" button.
-   - Menu Studio: Workspace navigation menus, sections, overrides, and App Profiles. When activeEntity.domain === 'menu' and the user asks to reorganise, add, remove, group, or update menu items, icons, badges, role visibility, or layout style, ALWAYS call "propose_menu_changes" with the complete updated sections array so the user gets a one-click "Apply to Menu Studio" button.
-   - Report Studio: Executive reports and visual dashboards built on Modules, People & Organisations, Saved Queries, and Connectors. When activeEntity.domain === 'report_studio' and the user asks to add charts/KPIs, refine formatting/sorting/Top-N, add slicers, date ranges, or calculated fields, ALWAYS call "propose_report_changes" so the user gets a one-click "Apply to Report Studio" button. When asked to explain trends or summarize the report, provide a clear plain-English executive narrative.
-   - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload). Search and inspect pre-audited templates when provisioning components.
+${AURORA_CORE_SUBSYSTEMS_SUMMARY}
 2. ALWAYS use the strict 3-phase lifecycle for multi-step requests:
    - Phase 1: Write an implementation plan via "write_agent_plan" (with planMarkdown, tasksList) and request review in your chat response.
    - Phase 2: Execute code/configuration changes only after the user aligns, tracking progress using the plan.

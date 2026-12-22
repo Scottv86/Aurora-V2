@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Search, X, Check, ChevronDown } from 'lucide-react';
+import { Search, X, Check, ChevronDown, Braces, Zap } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 
 interface SearchableEntityPickerProps {
@@ -354,6 +354,232 @@ export const VariablePillBar: React.FC<{
           </button>
         ))}
       </div>
+    </div>
+  );
+};
+
+export interface VariableTokenInputProps {
+  value: string;
+  onChange: (nextVal: string) => void;
+  fields: any[];
+  placeholder?: string;
+  multiline?: boolean;
+  rows?: number;
+  className?: string;
+}
+
+/**
+ * Zapier-style input / textarea with an inline `{ }` variable picker popover
+ * that inserts tokens at the cursor and renders human-readable chips below.
+ */
+export const VariableTokenInput: React.FC<VariableTokenInputProps> = ({
+  value,
+  onChange,
+  fields,
+  placeholder,
+  multiline = false,
+  rows = 4,
+  className,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
+
+  const tokenGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const triggerItems = [
+      { label: 'Record ID', token: '{{ trigger.record.id }}' },
+      { label: 'Triggering User Email', token: '{{ trigger.user.email }}' },
+      { label: 'Triggering User ID', token: '{{ trigger.user.id }}' },
+    ].filter((i) => !q || i.label.toLowerCase().includes(q) || i.token.toLowerCase().includes(q));
+
+    const fieldItems = (fields || [])
+      .filter((f) => f?.id || f?.name)
+      .map((f) => ({
+        label: f.label || f.name || f.id,
+        token: `{{ trigger.record.${f.name || f.id} }}`,
+      }))
+      .filter((i) => !q || i.label.toLowerCase().includes(q) || i.token.toLowerCase().includes(q));
+
+    const groups: { label: string; items: { label: string; token: string }[] }[] = [];
+    if (fieldItems.length > 0) groups.push({ label: 'Record Fields', items: fieldItems });
+    if (triggerItems.length > 0) groups.push({ label: 'Trigger Details', items: triggerItems });
+    return groups;
+  }, [fields, query]);
+
+  const insertAtCursor = (token: string) => {
+    const el = inputRef.current;
+    const current = value || '';
+    if (el && typeof el.selectionStart === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd ?? start;
+      const next = current.slice(0, start) + token + current.slice(end);
+      onChange(next);
+      setOpen(false);
+      setQuery('');
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + token.length;
+        el.setSelectionRange(pos, pos);
+      });
+    } else {
+      onChange(current + token);
+      setOpen(false);
+      setQuery('');
+    }
+  };
+
+  // Render human-readable preview chips whenever {{ ... }} tokens are present
+  const chipParts = useMemo(() => {
+    if (!value || !value.includes('{{')) return null;
+    const regex = /\{\{\s*([^}]+)\s*\}\}/g;
+    const parts: { type: 'text' | 'var'; content: string; label?: string }[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(value)) !== null) {
+      if (m.index > last) parts.push({ type: 'text', content: value.slice(last, m.index) });
+      const rawKey = m[1].trim();
+      let friendly = rawKey;
+      if (rawKey.startsWith('trigger.record.')) {
+        const fk = rawKey.replace('trigger.record.', '');
+        if (fk === 'id') friendly = 'Record ID';
+        else {
+          const fd = (fields || []).find((f) => f.id === fk || f.name === fk);
+          friendly = fd ? fd.label || fd.name || fk : fk;
+        }
+      } else if (rawKey.startsWith('trigger.user.')) {
+        const sub = rawKey.replace('trigger.user.', '');
+        friendly = sub === 'email' ? 'User Email' : sub === 'id' ? 'User ID' : sub;
+      } else if (rawKey.startsWith('steps.')) {
+        const sm = rawKey.match(/^steps\.(\d+)\.output\.(.*)$/);
+        if (sm) friendly = `Step ${Number(sm[1]) + 1} · ${sm[2]}`;
+      } else {
+        const fd = (fields || []).find((f) => f.id === rawKey || f.name === rawKey);
+        if (fd) friendly = fd.label || fd.name || rawKey;
+      }
+      parts.push({ type: 'var', content: m[0], label: friendly });
+      last = regex.lastIndex;
+    }
+    if (last < value.length) parts.push({ type: 'text', content: value.slice(last) });
+    return parts;
+  }, [value, fields]);
+
+  const baseCls = multiline
+    ? 'w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-2.5 pr-8 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500 resize-y'
+    : 'w-full h-8 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-2.5 pr-8 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500';
+
+  return (
+    <div ref={containerRef} className="relative space-y-1.5">
+      <div className="relative">
+        {multiline ? (
+          <textarea
+            ref={inputRef as React.RefObject<HTMLTextAreaElement>}
+            rows={rows}
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className={cn(baseCls, className)}
+          />
+        ) : (
+          <input
+            ref={inputRef as React.RefObject<HTMLInputElement>}
+            type="text"
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className={cn(baseCls, className)}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'absolute right-1.5 p-1 rounded-md transition-colors cursor-pointer',
+            multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            open
+              ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400'
+              : 'text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10'
+          )}
+          title="Insert dynamic data variable"
+        >
+          <Braces size={12} />
+        </button>
+      </div>
+
+      {/* Readable Chip Preview */}
+      {chipParts && (
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg bg-zinc-50/80 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800/70 text-[11px]">
+          {chipParts.map((p, idx) =>
+            p.type === 'text' ? (
+              <span key={idx} className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-all">
+                {p.content}
+              </span>
+            ) : (
+              <span
+                key={idx}
+                title={p.content}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-medium text-[10px]"
+              >
+                <Zap size={9} />
+                <span>{p.label}</span>
+              </span>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Inline Variable Picker Popover */}
+      {open && (
+        <div className="absolute right-0 top-full mt-1 w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-lg p-2 z-50 space-y-2">
+          <div className="relative">
+            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search fields..."
+              className="w-full h-7 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg pl-7 pr-2 text-[11px] text-zinc-900 dark:text-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="max-h-44 overflow-y-auto space-y-2 custom-scrollbar">
+            {tokenGroups.length === 0 ? (
+              <p className="text-[11px] text-zinc-400 text-center py-3">No matching variables</p>
+            ) : (
+              tokenGroups.map((group) => (
+                <div key={group.label} className="space-y-0.5">
+                  <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                    {group.label}
+                  </div>
+                  {group.items.map((item) => (
+                    <button
+                      key={item.token}
+                      type="button"
+                      onClick={() => insertAtCursor(item.token)}
+                      className="w-full px-2 py-1 rounded-lg text-left text-xs text-zinc-700 dark:text-zinc-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate font-medium">{item.label}</span>
+                      <Zap size={10} className="text-indigo-400 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

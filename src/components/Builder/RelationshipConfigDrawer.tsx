@@ -52,7 +52,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
   const [cascadeBehavior, setCascadeBehavior] = useState<RelationshipConfig['cascadeBehavior']>(
     initialConfig?.cascadeBehavior || 'restrict'
   );
-  const [displayMode] = useState<'table' | 'cards'>(
+  const [displayMode, setDisplayMode] = useState<'table' | 'cards'>(
     initialConfig?.displayMode || 'table'
   );
   const [visibleColumns, setVisibleColumns] = useState<string[]>(
@@ -64,13 +64,24 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
   const [allowInlineEdit, setAllowInlineEdit] = useState<boolean>(
     initialConfig?.allowInlineEdit !== false
   );
-  const [pageSize] = useState<number>(
+  const [pageSize, setPageSize] = useState<number>(
     initialConfig?.pageSize || 10
   );
 
-  // Eligible modules to link with
+  // Eligible modules to link with — Preferred Reference Grouping (8.2): Global Registries first
   const eligibleModules = useMemo(() => {
-    return availableModules.filter(m => m.id !== currentModuleId && (m.status === 'ACTIVE' || m.enabled !== false));
+    const filtered = availableModules.filter(m => m.id !== currentModuleId && (m.status === 'ACTIVE' || m.enabled !== false));
+    const isPreferred = (m: any) =>
+      Boolean(m.isGlobal) ||
+      ['people-organisations', 'people_org', 'users', 'teams'].includes(String(m.id || '').toLowerCase()) ||
+      String(m.category || '').toLowerCase().includes('core') ||
+      String(m.category || '').toLowerCase().includes('directory');
+    return [...filtered].sort((a, b) => {
+      const aPref = isPreferred(a) ? 0 : 1;
+      const bPref = isPreferred(b) ? 0 : 1;
+      if (aPref !== bPref) return aPref - bPref;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
   }, [availableModules, currentModuleId]);
 
   const targetModule = useMemo(() => {
@@ -166,11 +177,11 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
                 <Layers size={20} />
               </div>
               <div>
-                <h2 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
                   Configure Relationship
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Connect <strong>{fieldLabel}</strong> to other tenant data models.
+                  Connect <strong>{fieldLabel}</strong> to another module.
                 </p>
               </div>
             </div>
@@ -187,14 +198,14 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
           <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
             {/* Cardinality Selection */}
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-3">
-                1. Relationship Cardinality
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2.5">
+                1. How Records Connect
               </label>
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { id: '1:N', label: 'One-to-Many', desc: 'Parent has multiple child records (e.g. Project -> Tasks)' },
-                  { id: 'N:N', label: 'Many-to-Many', desc: 'Junction link between records (e.g. Products <-> Tags)' },
-                  { id: '1:1', label: 'One-to-One', desc: 'Single exclusive linked record (e.g. User -> Profile)' }
+                  { id: '1:N', label: 'One-to-Many', desc: 'One parent links to multiple child records (e.g. Project → Tasks)' },
+                  { id: 'N:N', label: 'Many-to-Many', desc: 'Records on both sides link freely (e.g. Products ↔ Tags)' },
+                  { id: '1:1', label: 'One-to-One', desc: 'Single exclusive linked record (e.g. Person → Profile)' }
                 ].map((card) => {
                   const isSelected = cardinality === card.id;
                   return (
@@ -299,14 +310,14 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
 
             {/* Cascade & Deletion Policy */}
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-3">
-                4. Foreign Key & Deletion Behavior
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2.5">
+                4. When Parent Record Is Deleted
               </label>
               <div className="grid grid-cols-3 gap-2.5">
                 {[
-                  { id: 'restrict', label: 'Restrict', desc: 'Prevent deleting parent if related records exist' },
-                  { id: 'cascade', label: 'Cascade Delete', desc: 'Automatically delete related records with parent' },
-                  { id: 'set_null', label: 'Set Null', desc: 'Unlink child records, keeping them orphaned' }
+                  { id: 'restrict', label: 'Block Delete', desc: 'Prevent deleting parent if related records exist' },
+                  { id: 'cascade', label: 'Delete Related', desc: 'Automatically remove linked child records too' },
+                  { id: 'set_null', label: 'Keep Related', desc: 'Unlink child records and keep them intact' }
                 ].map((rule) => {
                   const isSelected = cascadeBehavior === rule.id;
                   return (
@@ -348,7 +359,7 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
                   </div>
                 </label>
 
-                <label className="flex items-center gap-3 p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 cursor-pointer">
+                <label className="flex items-center gap-3 p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={allowInlineEdit}
@@ -356,10 +367,44 @@ export const RelationshipConfigDrawer: React.FC<RelationshipConfigDrawerProps> =
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                   />
                   <div>
-                    <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Inline Cell Editing</div>
-                    <div className="text-[9px] text-zinc-400">Allow editing subgrid cells directly</div>
+                    <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Inline Cell Editing</div>
+                    <div className="text-[11px] text-zinc-500">Allow editing table cells directly</div>
                   </div>
                 </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Display Style</label>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/70">
+                    {(['table', 'cards'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setDisplayMode(mode)}
+                        className={cn(
+                          'py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer capitalize',
+                          displayMode === mode
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                        )}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Items per Page</label>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 text-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  >
+                    {[5, 10, 25, 50].map((n) => (
+                      <option key={n} value={n}>{n} records</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           </div>

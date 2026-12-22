@@ -1426,6 +1426,13 @@ export const AntigravityChat = () => {
           }
         }
         // Refresh workspace schema if builder tool is called
+        if (step.name === 'create_or_update_automation' && step.result && !step.result.error) {
+          window.dispatchEvent(
+            new CustomEvent('aurora:automation-updated', {
+              detail: { automation: step.result, source: 'ai' },
+            })
+          );
+        }
         if (step.name.includes('module') || step.name.includes('automation') || step.name.includes('connector')) {
           loadWorkspaceSchema();
         }

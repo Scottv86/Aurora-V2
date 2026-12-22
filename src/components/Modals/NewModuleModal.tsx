@@ -159,7 +159,8 @@ export const NewModuleModal: React.FC = () => {
   };
 
   const handleStartAI = () => {
-    navigate('/workspace/settings/ai-builder');
+    closeNewModuleModal();
+    navigate('/workspace/settings/platform-modules/solutions?mode=studio');
   };
 
   return (
@@ -176,12 +177,12 @@ export const NewModuleModal: React.FC = () => {
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
-              {view === 'templates' ? 'Solution Library' : 'Create New Module'}
+              {view === 'templates' ? 'Module Templates' : 'Create New Module'}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {view === 'templates'
-                ? 'Pick a pre-configured template to deploy into your workspace.'
-                : 'Choose how you want to architect your next data model and workflow.'}
+                ? 'Choose a ready-to-use template to add to your workspace.'
+                : 'Choose how you want to create your new module.'}
             </p>
           </div>
         </div>

@@ -85,6 +85,14 @@ export class AutomationScheduler {
       console.error('[Scheduler] DurableJobQueue processing error:', dqErr);
     }
 
+    // Execute due scheduled Studio deployments (including Module Studio releases)
+    try {
+      const { StudioLifecycleService } = await import('./studioLifecycleService');
+      await StudioLifecycleService.processAllDueScheduledDeployments(globalPrisma as any);
+    } catch (slErr) {
+      console.error('[Scheduler] StudioLifecycle scheduled deployment error:', slErr);
+    }
+
     // Run Agent Studio Queue Auto-Pilot worker for active agents
     try {
       const { runQueueAutoPilotTick } = await import('./agentRunnerService');
