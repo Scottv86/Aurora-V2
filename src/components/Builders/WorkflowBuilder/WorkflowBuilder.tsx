@@ -7,6 +7,7 @@ import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { BuilderOverlayShell } from '../Common/BuilderOverlayShell';
 import { BuilderSaveButton } from '../Common/BuilderSaveButton';
 import { StudioAICopilotDrawer } from '../Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../../lib/socketClient';
 import {
   useArtifactDetailsGuard,
   StudioArtifactDetailsValues,
@@ -105,6 +106,39 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
     },
     [onDirtyChange]
   );
+
+  // Live canvas hydration when Aurora AI updates this workflow after user clicks Proceed
+  React.useEffect(() => {
+    const applyLiveWorkflow = (wf: any, payloadModuleId?: string) => {
+      if (!wf || !Array.isArray(wf.nodes)) return;
+      if (associatedModuleId && payloadModuleId && payloadModuleId !== associatedModuleId) return;
+      setCurrentWorkflow((prev) => ({
+        ...prev,
+        ...wf,
+        nodes: wf.nodes,
+        edges: Array.isArray(wf.edges) ? wf.edges : prev.edges,
+      }));
+      markDirty(false);
+      toast.success('Canvas updated by Aurora AI');
+    };
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName !== 'manage_module_workflow') return;
+      const wf = detail?.result?.workflow || detail?.result?.module?.config?.workflows?.[0];
+      if (wf) applyLiveWorkflow(wf, detail?.result?.module?.id);
+    };
+    const sock = getSharedSocket();
+    const onWorkflowSocket = (payload: any) => {
+      const wf = payload?.workflow || payload?.workflows?.[0];
+      if (wf) applyLiveWorkflow(wf, payload?.moduleId);
+    };
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    sock.on('workflow_updated', onWorkflowSocket);
+    return () => {
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+      sock.off('workflow_updated', onWorkflowSocket);
+    };
+  }, [associatedModuleId, markDirty]);
 
   React.useEffect(() => {
     if (initialWorkflow) {

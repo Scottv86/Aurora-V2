@@ -17,6 +17,7 @@ import {
   StudioArtifactDetailsValues,
 } from '../Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer } from '../Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../../lib/socketClient';
 import { UnsavedChangesModal } from '../../Common/UnsavedChangesModal';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -252,6 +253,39 @@ export const RoleBuilderStudio: React.FC<RoleBuilderStudioProps> = ({
     allowedConnectorIds: initialDraftRole?.workflowPolicies?.allowedConnectorIds || [],
   });
   const [aiPolicies, setAiPolicies] = useState<Record<string, AIPolicyDecision>>(initialDraftRole?.aiPolicies || {});
+
+  // Live canvas hydration when Aurora AI updates this role/policy after user clicks Proceed
+  useEffect(() => {
+    const applyLiveRole = (grp: any) => {
+      if (!grp || typeof grp !== 'object') return;
+      if (id && id !== 'new' && grp.id && grp.id !== id) return;
+      if (grp.name) setName(grp.name);
+      if (grp.description !== undefined) setDescription(grp.description || '');
+      if (grp.status) setStatus(grp.status as RoleStatus);
+      if (Array.isArray(grp.capabilities)) setCapabilities(grp.capabilities);
+      if (grp.modulePolicies && typeof grp.modulePolicies === 'object') setModulePolicies(grp.modulePolicies);
+      if (grp.workflowPolicies && typeof grp.workflowPolicies === 'object') {
+        setWorkflowPolicies((prev) => ({ ...prev, ...grp.workflowPolicies }));
+      }
+      if (grp.aiPolicies && typeof grp.aiPolicies === 'object') setAiPolicies(grp.aiPolicies);
+      toast.success('Canvas updated by Aurora AI');
+    };
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName !== 'manage_security_and_permissions') return;
+      if (detail?.result?.group) applyLiveRole(detail.result.group);
+    };
+    const sock = getSharedSocket();
+    const onRoleSocket = (payload: any) => {
+      if (payload?.group) applyLiveRole(payload.group);
+    };
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    sock.on('role_updated', onRoleSocket);
+    return () => {
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+      sock.off('role_updated', onRoleSocket);
+    };
+  }, [id]);
 
   // Auxiliary data
   const [queues, setQueues] = useState<Array<{ id: string; name: string }>>([]);

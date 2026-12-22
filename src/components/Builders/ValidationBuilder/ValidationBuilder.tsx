@@ -13,6 +13,7 @@ import {
   StudioArtifactDetailsValues,
 } from '../Common/StudioArtifactDetailsModal';
 import { StudioAICopilotDrawer, StudioAIContextPayload } from '../Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../../lib/socketClient';
 import { DependencyDrawer, DependencyItem } from '../Common/DependencyDrawer';
 import {
   AuroraModal,
@@ -142,6 +143,36 @@ export const ValidationBuilder: React.FC<ValidationBuilderProps> = ({
     setIsDirty(dirty);
     onDirtyChange?.(dirty);
   };
+
+  // Live canvas hydration when Aurora AI updates validation rules after user clicks Proceed
+  useEffect(() => {
+    const applyLiveRules = (rulesList: any[], payloadModuleId?: string) => {
+      if (!Array.isArray(rulesList)) return;
+      if (associatedModuleId && payloadModuleId && payloadModuleId !== associatedModuleId) return;
+      setLocalRules(rulesList as ValidationRule[]);
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      toast.success('Canvas updated by Aurora AI');
+    };
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName !== 'manage_module_validation') return;
+      const rulesList = detail?.result?.module?.config?.validationRules;
+      if (Array.isArray(rulesList)) applyLiveRules(rulesList, detail?.result?.module?.id);
+    };
+    const sock = getSharedSocket();
+    const onValidationSocket = (payload: any) => {
+      if (Array.isArray(payload?.validationRules)) {
+        applyLiveRules(payload.validationRules, payload?.moduleId);
+      }
+    };
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    sock.on('validation_updated', onValidationSocket);
+    return () => {
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+      sock.off('validation_updated', onValidationSocket);
+    };
+  }, [associatedModuleId, onDirtyChange]);
 
   useEffect(() => {
     if (initialRuleset) {

@@ -72,6 +72,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../hooks/usePlatform';
 import { useAuth } from '../hooks/useAuth';
+import { useScheduledTasks } from '../hooks/useScheduledTasks';
 import { toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { DeleteConfirmationModal } from './Common/DeleteConfirmationModal';
@@ -888,58 +889,28 @@ export const AntigravityChat = () => {
 
   // Scheduled Tasks & Main View State (User & Tenant Scoped)
   const [activeMainView, setActiveMainView] = useState<'chat' | 'scheduled_tasks'>('chat');
-  const [scheduledTasks, setScheduledTasks] = useState<ScheduledTaskData[]>([]);
-  const [isScheduledTasksLoading, setIsScheduledTasksLoading] = useState(false);
   const [isNewScheduledTaskModalOpen, setIsNewScheduledTaskModalOpen] = useState(false);
   const [editingScheduledTask, setEditingScheduledTask] = useState<ScheduledTaskData | null>(null);
 
-  useEffect(() => {
-    const key = `aurora_scheduled_tasks_${platformUser?.id || authUser?.id || 'guest'}_${tenant?.id || 'global'}`;
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved) {
-        setScheduledTasks(JSON.parse(saved));
-      } else {
-        setScheduledTasks([]);
-      }
-    } catch {
-      setScheduledTasks([]);
-    }
-  }, [platformUser?.id, authUser?.id, tenant?.id]);
-
-  const fetchScheduledTasks = async (silent = false) => {
-    if (!tenant?.id || !authSession?.access_token) return;
-    try {
-      if (!silent && scheduledTasks.length === 0) {
-        setIsScheduledTasksLoading(true);
-      }
-      const token = authSession.access_token;
-      const res = await fetch(`${API_BASE_URL}/scheduled-tasks`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-tenant-id': tenant.id
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setScheduledTasks(data);
-        const key = `aurora_scheduled_tasks_${platformUser?.id || authUser?.id || 'guest'}_${tenant?.id || 'global'}`;
-        localStorage.setItem(key, JSON.stringify(data));
-      }
-    } catch (error) {
-      console.warn('Failed to fetch scheduled tasks from server:', error);
-    } finally {
-      if (!silent) {
-        setIsScheduledTasksLoading(false);
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (tenant?.id && authSession?.access_token) {
-      fetchScheduledTasks(scheduledTasks.length > 0);
-    }
-  }, [activeMainView, tenant?.id, authSession?.access_token]);
+  const {
+    scheduledTasks,
+    isScheduledTasksLoading,
+    fetchScheduledTasks,
+    saveScheduledTask: handleSaveScheduledTask,
+    deleteScheduledTask: handleDeleteScheduledTask,
+    toggleScheduledTaskActive: handleToggleScheduledTaskActive,
+    runScheduledTaskNow: handleRunScheduledTaskNow,
+  } = useScheduledTasks({
+    refreshKey: activeMainView,
+    onRunStarted: async (sessId) => {
+      fetchSessions(true);
+      await loadSession(sessId);
+      setActiveMainView('chat');
+    },
+    onRunSessionUpdated: async (sessId) => {
+      await loadSession(sessId, true);
+    },
+  });
 
   const handleCreateScheduledTaskFromSession = async (targetSession: ChatSession) => {
     setMenuTargetSession(null);
@@ -989,156 +960,6 @@ export const AntigravityChat = () => {
       isActive: true
     });
     setIsNewScheduledTaskModalOpen(true);
-  };
-
-  const handleSaveScheduledTask = async (taskData: ScheduledTaskData) => {
-    try {
-      const token = authSession?.access_token;
-      let updatedTask: ScheduledTaskData;
-
-      if (taskData.id) {
-        const res = await fetch(`${API_BASE_URL}/scheduled-tasks/${taskData.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token || ''}`,
-            'x-tenant-id': tenant?.id || ''
-          },
-          body: JSON.stringify(taskData)
-        });
-        if (res.ok) {
-          updatedTask = await res.json();
-        } else {
-          updatedTask = { ...taskData };
-        }
-        setScheduledTasks(prev => prev.map(t => t.id === taskData.id ? updatedTask : t));
-        toast.success("Scheduled task updated");
-      } else {
-        const res = await fetch(`${API_BASE_URL}/scheduled-tasks`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token || ''}`,
-            'x-tenant-id': tenant?.id || ''
-          },
-          body: JSON.stringify(taskData)
-        });
-        if (res.ok) {
-          updatedTask = await res.json();
-        } else {
-          updatedTask = { ...taskData, id: `task-${Date.now()}` };
-        }
-        setScheduledTasks(prev => [updatedTask, ...prev]);
-        toast.success("Scheduled task created");
-      }
-
-      setTimeout(() => {
-        setScheduledTasks(current => {
-          localStorage.setItem('aurora_scheduled_tasks', JSON.stringify(current));
-          return current;
-        });
-      }, 50);
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || "Failed to save scheduled task");
-    }
-  };
-
-  const handleDeleteScheduledTask = async (taskId: string) => {
-    try {
-      const token = authSession?.access_token;
-      fetch(`${API_BASE_URL}/scheduled-tasks/${taskId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-          'x-tenant-id': tenant?.id || ''
-        }
-      }).catch(() => {});
-
-      setScheduledTasks(prev => {
-        const next = prev.filter(t => t.id !== taskId);
-        localStorage.setItem('aurora_scheduled_tasks', JSON.stringify(next));
-        return next;
-      });
-      toast.success("Scheduled task deleted");
-    } catch (err: any) {
-      console.error(err);
-      toast.error("Failed to delete scheduled task");
-    }
-  };
-
-  const handleToggleScheduledTaskActive = async (taskId: string, isActive: boolean) => {
-    try {
-      setScheduledTasks(prev => {
-        const next = prev.map(t => t.id === taskId ? { ...t, isActive } : t);
-        localStorage.setItem('aurora_scheduled_tasks', JSON.stringify(next));
-        return next;
-      });
-
-      const token = authSession?.access_token;
-      await fetch(`${API_BASE_URL}/scheduled-tasks/${taskId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
-          'x-tenant-id': tenant?.id || ''
-        },
-        body: JSON.stringify({ isActive })
-      });
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleRunScheduledTaskNow = async (taskId: string) => {
-    try {
-      const token = authSession?.access_token;
-      const res = await fetch(`${API_BASE_URL}/scheduled-tasks/${taskId}/run`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-          'x-tenant-id': tenant?.id || ''
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.sessionId) {
-          fetchSessions(true);
-          await loadSession(data.sessionId);
-          setActiveMainView('chat');
-
-          // Poll for completion to update chat as soon as model finishes responding
-          let attempts = 0;
-          const pollInterval = setInterval(async () => {
-            attempts++;
-            try {
-              const refreshed = await fetch(`${API_BASE_URL}/sessions/${data.sessionId}`, {
-                headers: {
-                  'Authorization': `Bearer ${token || ''}`,
-                  'x-tenant-id': tenant?.id || ''
-                }
-              });
-              if (refreshed.ok) {
-                const sessionData = await refreshed.json();
-                const msgs = sessionData.messages || [];
-                const hasModelReply = msgs.some((m: any) => m.role === 'model');
-                if (hasModelReply || attempts >= 20) {
-                  clearInterval(pollInterval);
-                  loadSession(data.sessionId, true);
-                }
-              }
-            } catch {
-              if (attempts >= 20) clearInterval(pollInterval);
-            }
-          }, 1500);
-        }
-      } else {
-        toast.error("Failed to run scheduled task");
-      }
-    } catch (err: any) {
-      console.error(err);
-      toast.error("Failed to run scheduled task");
-    }
   };
 
   // Right Panel State
@@ -1519,19 +1340,6 @@ export const AntigravityChat = () => {
       socket.disconnect();
     };
   }, [tenant?.id, authSession?.access_token]);
-
-  // Auto-poll scheduled tasks whenever any task is running
-  const hasRunningScheduledTask = scheduledTasks.some(t => t.status === 'running');
-  useEffect(() => {
-    if (!hasRunningScheduledTask) return;
-
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      fetchScheduledTasks(true);
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [hasRunningScheduledTask]);
 
   // Load session details when URL sessionId changes
   useEffect(() => {

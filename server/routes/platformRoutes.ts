@@ -6,6 +6,11 @@ import {
   resolveEffectiveMenuForUser,
   validateAndMergeTenantMenuConfig,
 } from '../services/menuValidationService';
+import {
+  buildTenancySystemMap,
+  upsertManualExternalNode,
+  deleteManualExternalNode,
+} from '../services/systemMapService';
 
 const router = Router();
 
@@ -886,6 +891,107 @@ router.get('/settings-overview', async (req: AuthRequest, res: Response) => {
   } catch (err: any) {
     console.error('[PlatformAPI] Settings Overview Error:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Shared guard for System Map endpoints: SuperAdmin or TenantMember with Developer seat.
+ */
+async function resolveSystemMapAccess(req: AuthRequest, res: Response): Promise<string | null> {
+  if (!req.user) {
+    res.status(401).json({ error: 'Unauthenticated' });
+    return null;
+  }
+  const headerTenantId = req.headers['x-tenant-id'] as string | undefined;
+  const tenantId = headerTenantId || req.user.tenantIds?.[0];
+  if (!tenantId) {
+    res.status(400).json({ error: 'Missing tenant context' });
+    return null;
+  }
+  if (!req.user.isSuperAdmin && !req.user.tenantIds?.includes(tenantId)) {
+    res.status(403).json({ error: 'Forbidden: tenant access denied' });
+    return null;
+  }
+  if (!req.user.isSuperAdmin) {
+    const member = await globalPrisma.tenantMember.findFirst({
+      where: { userId: req.user.uid, tenantId },
+      select: { licenceType: true, roleId: true },
+    });
+    if (!member || member.licenceType !== 'Developer') {
+      res.status(403).json({
+        error: 'Forbidden: System Map requires a Developer license seat.',
+        requiredLicense: 'Developer',
+        currentLicense: member?.licenceType || 'None',
+      });
+      return null;
+    }
+  }
+  return tenantId;
+}
+
+/**
+ * GET /api/platform/system-map
+ * Returns the tenancy-wide System Map graph (nodes, edges, zones, and summary)
+ * showing internal Aurora components and external channels/integrations.
+ * Restricted to SuperAdmins and Tenant Members with a Developer seat.
+ */
+router.get('/system-map', async (req: AuthRequest, res: Response) => {
+  try {
+    const tenantId = await resolveSystemMapAccess(req, res);
+    if (!tenantId) return;
+
+    const payload = await buildTenancySystemMap(tenantId);
+    return res.json(payload);
+  } catch (err: any) {
+    console.error('[PlatformAPI] System Map Error:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to build System Map' });
+  }
+});
+
+/**
+ * POST /api/platform/system-map/manual-nodes
+ * Creates or updates a pinned external system node in the Outside Aurora zones.
+ */
+router.post('/system-map/manual-nodes', async (req: AuthRequest, res: Response) => {
+  try {
+    const tenantId = await resolveSystemMapAccess(req, res);
+    if (!tenantId) return;
+
+    const { id, label, subtitle, description, zone, linkedNodeIds, linkLabel } = req.body || {};
+    if (!label || typeof label !== 'string' || !label.trim()) {
+      return res.status(400).json({ error: 'External system name is required' });
+    }
+
+    const saved = await upsertManualExternalNode(tenantId, {
+      id,
+      label,
+      subtitle,
+      description,
+      zone: zone === 'external_in' ? 'external_in' : 'external_out',
+      linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds : [],
+      linkLabel,
+    });
+    return res.json({ node: saved });
+  } catch (err: any) {
+    console.error('[PlatformAPI] Save Manual System Map Node Error:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to save external system node' });
+  }
+});
+
+/**
+ * DELETE /api/platform/system-map/manual-nodes/:nodeId
+ * Removes a pinned external system node from the System Map.
+ */
+router.delete('/system-map/manual-nodes/:nodeId', async (req: AuthRequest, res: Response) => {
+  try {
+    const tenantId = await resolveSystemMapAccess(req, res);
+    if (!tenantId) return;
+
+    await deleteManualExternalNode(tenantId, req.params.nodeId);
+    return res.json({ ok: true });
+  } catch (err: any) {
+    console.error('[PlatformAPI] Delete Manual System Map Node Error:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to remove external system node' });
   }
 });
 

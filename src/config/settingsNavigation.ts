@@ -399,6 +399,15 @@ export const SETTINGS_CATALOG: SettingsCatalogItem[] = [
 
   // Developer
   {
+    id: 'system-map',
+    label: 'System Map',
+    description: 'Visual architecture map of everything inside Aurora, external services, and how they link.',
+    iconName: 'Network',
+    to: '/workspace/settings/system-map',
+    group: 'Developer',
+    tags: ['system map', 'schematic', 'architecture', 'erd', 'relationships', 'diagram', 'ecosystem', 'map'],
+  },
+  {
     id: 'migration',
     label: 'Data Migration',
     description: 'Import and export platform data and schema definitions.',

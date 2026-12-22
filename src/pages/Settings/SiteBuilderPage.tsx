@@ -327,6 +327,80 @@ export const SiteBuilderPage: React.FC<SiteBuilderPageProps> = ({
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [draftMode, isDirty]);
 
+  // AI Sidebar one-click proposal handler
+  useEffect(() => {
+    const onApplySiteProposal = (evt: Event) => {
+      const prop = (evt as CustomEvent).detail;
+      if (!prop || typeof prop !== 'object') return;
+      if (prop.name) setName(String(prop.name));
+      if (prop.description !== undefined) setDescription(String(prop.description));
+      if (prop.headerTitle) setHeaderTitle(String(prop.headerTitle));
+      if (prop.footerText !== undefined) setFooterText(String(prop.footerText));
+      if (prop.accentColor) setAccentColor(String(prop.accentColor));
+      if (['top_right', 'top_center', 'pill_header', 'minimal', 'sidebar_left', 'sidebar_right'].includes(prop.headerLayout)) {
+        setHeaderLayout(prop.headerLayout);
+      }
+      if (prop.themeBgMode) setThemeBgMode(prop.themeBgMode);
+      if (prop.themeCardStyle) setThemeCardStyle(prop.themeCardStyle);
+      if (prop.themeRadius) setThemeRadius(prop.themeRadius);
+      if (prop.metaTitle !== undefined) setMetaTitle(String(prop.metaTitle));
+      if (prop.metaDescription !== undefined) setMetaDescription(String(prop.metaDescription));
+      if (typeof prop.noIndex === 'boolean') setNoIndex(prop.noIndex);
+      if (prop.chatConfig && typeof prop.chatConfig === 'object') {
+        setChatConfig((prev) => ({
+          ...prev,
+          ...(typeof prop.chatConfig.enabled === 'boolean' ? { enabled: prop.chatConfig.enabled } : {}),
+          ...(prop.chatConfig.widgetTitle ? { widgetTitle: String(prop.chatConfig.widgetTitle) } : {}),
+          ...(prop.chatConfig.welcomeMessage ? { welcomeMessage: String(prop.chatConfig.welcomeMessage) } : {}),
+        }));
+      }
+      if (Array.isArray(prop.addPages) && prop.addPages.length > 0) {
+        setPages((prev) => {
+          const existingSlugs = new Set(prev.map((p) => p.slug));
+          const additions: SitePage[] = prop.addPages
+            .filter((p: any) => p?.title && p?.slug && !existingSlugs.has(p.slug))
+            .map((p: any, idx: number) => ({
+              id: `page_ai_${Date.now()}_${idx}`,
+              title: String(p.title),
+              slug: String(p.slug).startsWith('/') ? String(p.slug) : `/${String(p.slug)}`,
+              description: String(p.description || ''),
+              isHome: false,
+              visibility: p.visibility === 'authenticated' ? 'authenticated' : 'public',
+              parentId: null as string | null,
+              widgets: Array.isArray(p.widgets)
+                ? p.widgets.map((w: any, wIdx: number) => ({
+                    id: `w_ai_${Date.now()}_${idx}_${wIdx}`,
+                    type: String(w?.type || 'hero') as any,
+                    enabled: true,
+                    title: String(w?.title || p.title),
+                    subtitle: String(w?.subtitle || ''),
+                  }))
+                : [],
+            }));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
+      if (Array.isArray(prop.addWidgetsToActivePage) && prop.addWidgetsToActivePage.length > 0) {
+        setPages((prev) =>
+          prev.map((p) => {
+            if (p.id !== activePageId) return p;
+            const newWidgets = prop.addWidgetsToActivePage.map((w: any, idx: number) => ({
+              id: `w_ai_${Date.now()}_${idx}`,
+              type: String(w?.type || 'hero') as any,
+              enabled: true,
+              title: String(w?.title || 'Section'),
+              subtitle: String(w?.subtitle || ''),
+            }));
+            return { ...p, widgets: [...(p.widgets || []), ...newWidgets] };
+          })
+        );
+      }
+      toast.success(prop.summary || 'Applied AI proposal to Site Studio');
+    };
+    window.addEventListener('aurora:apply_site_changes', onApplySiteProposal);
+    return () => window.removeEventListener('aurora:apply_site_changes', onApplySiteProposal);
+  }, [activePageId]);
+
   const handleApplyPresetTheme = (preset: PresetTheme) => {
     setAccentColor(preset.accentColor);
     setThemeBgMode(preset.bgMode);

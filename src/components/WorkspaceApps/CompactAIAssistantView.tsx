@@ -15,6 +15,7 @@ import {
   X,
   Copy,
   Check,
+  Clock,
 } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -23,10 +24,13 @@ import { cn, slugify } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useAuth } from '../../hooks/useAuth';
+import { useScheduledTasks } from '../../hooks/useScheduledTasks';
 import { useActiveEntityContext } from '../../context/ActiveEntityContext';
 import { DriveService } from '../../services/driveService';
 import { AgentExecutionTrace } from '../AI/AgentExecutionTrace';
 import { AuroraSpinner } from '../UI/Primitives';
+import { ScheduledTasksView } from '../chat/ScheduledTasksView';
+import { NewScheduledTaskModal, ScheduledTaskData } from '../chat/NewScheduledTaskModal';
 import {
   InlineChartRenderer,
   InlineMapRenderer,
@@ -509,6 +513,10 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AntigravityMessage[]>([]);
   const [showSessions, setShowSessions] = useState(false);
+  const [showScheduledTasks, setShowScheduledTasks] = useState(false);
+  const [isNewScheduledTaskModalOpen, setIsNewScheduledTaskModalOpen] = useState(false);
+  const [editingScheduledTask, setEditingScheduledTask] = useState<ScheduledTaskData | null>(null);
+  const [folderNames, setFolderNames] = useState<string[]>(['aurora']);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [messagesLoading, setMessagesLoading] = useState(false);
 
@@ -608,6 +616,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         });
         setMessages(sanitized);
         setShowSessions(false);
+        setShowScheduledTasks(false);
       } catch (err) {
         console.error('[CompactAIAssistantView] loadSession error:', err);
         toast.error('Could not load AI session');
@@ -621,6 +630,52 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
   useEffect(() => {
     fetchSessions();
   }, [fetchSessions]);
+
+  const {
+    scheduledTasks,
+    isScheduledTasksLoading,
+    hasRunningScheduledTask,
+    fetchScheduledTasks,
+    saveScheduledTask,
+    deleteScheduledTask,
+    toggleScheduledTaskActive,
+    runScheduledTaskNow,
+  } = useScheduledTasks({
+    refreshKey: showScheduledTasks,
+    onRunStarted: async (sessionId) => {
+      fetchSessions();
+      await loadSession(sessionId);
+      setShowScheduledTasks(false);
+    },
+    onRunSessionUpdated: async (sessionId) => {
+      await loadSession(sessionId, true);
+    },
+  });
+
+  const fetchScheduledTasksRef = useRef(fetchScheduledTasks);
+  fetchScheduledTasksRef.current = fetchScheduledTasks;
+
+  useEffect(() => {
+    if (!showScheduledTasks || !tenantId || !token) return;
+    let cancelled = false;
+    fetch(`${ANTIGRAVITY_API}/folders`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-tenant-id': tenantId,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          const names = data.map((f: any) => f.name).filter(Boolean);
+          if (names.length > 0) setFolderNames(names);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showScheduledTasks, tenantId, token]);
 
   // Connect live Antigravity WebSocket for streaming thoughts, tool calls, and chunks
   useEffect(() => {
@@ -665,6 +720,17 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
             })
           );
         }
+        if (
+          step.name?.startsWith('manage_') ||
+          step.name?.startsWith('create_or_update_') ||
+          step.name?.startsWith('propose_')
+        ) {
+          window.dispatchEvent(
+            new CustomEvent('aurora:studio-modifying', {
+              detail: { toolName: step.name, arguments: step.arguments || {}, source: 'ai' },
+            })
+          );
+        }
       } else if (step.type === 'tool_result') {
         setAgentTrace((prev) =>
           prev.map((t) => (t.name === step.name ? { ...t, result: step.result, status: 'done' } : t))
@@ -673,6 +739,17 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           window.dispatchEvent(
             new CustomEvent('aurora:automation-updated', {
               detail: { automation: step.result, source: 'ai' },
+            })
+          );
+        }
+        if (
+          (step.name?.startsWith('manage_') || step.name?.startsWith('create_or_update_')) &&
+          step.result &&
+          !step.result.error
+        ) {
+          window.dispatchEvent(
+            new CustomEvent('aurora:studio-updated', {
+              detail: { toolName: step.name, result: step.result, source: 'ai' },
             })
           );
         }
@@ -720,7 +797,12 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
       }
     });
 
+    socket.on('scheduled_task_triggered', () => {
+      fetchScheduledTasksRef.current(true);
+    });
+
     socket.on('scheduled_task_completed', (data: any) => {
+      fetchScheduledTasksRef.current(true);
       if (data.sessionId && activeSessionRef.current === data.sessionId) {
         setSending(false);
         setStreamingText('');
@@ -822,6 +904,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
     setAgentTrace([]);
     setApprovalRequired(false);
     setShowSessions(false);
+    setShowScheduledTasks(false);
   };
 
   const handleSend = async (e?: React.FormEvent) => {
@@ -1007,12 +1090,38 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         }),
       });
       if (!res.ok) throw new Error('Failed to submit approval');
+      const approvalData = await res.json().catch(() => ({}));
+      const execTools: Array<{ name: string; result: any }> = Array.isArray(approvalData?.executedTools)
+        ? approvalData.executedTools
+        : approvalData?.executedTool
+          ? [approvalData.executedTool]
+          : [];
+      for (const execTool of execTools) {
+        if (execTool?.name && execTool?.result && !execTool.result.error) {
+          if (execTool.name === 'create_or_update_automation') {
+            window.dispatchEvent(
+              new CustomEvent('aurora:automation-updated', {
+                detail: { automation: execTool.result, source: 'ai' },
+              })
+            );
+          }
+          if (execTool.name.startsWith('manage_') || execTool.name.startsWith('create_or_update_')) {
+            window.dispatchEvent(
+              new CustomEvent('aurora:studio-updated', {
+                detail: { toolName: execTool.name, result: execTool.result, source: 'ai' },
+              })
+            );
+          }
+        }
+      }
+      setStreamingText('');
       await loadSession(activeSessionId, true);
       fetchSessions();
     } catch (err: any) {
       toast.error(err?.message || 'Approval failed');
     } finally {
       setSending(false);
+      setStreamingText('');
       setAgentThought(null);
       setAgentTrace([]);
     }
@@ -1254,7 +1363,10 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={() => setShowSessions((v) => !v)}
+            onClick={() => {
+              setShowSessions((v) => !v);
+              setShowScheduledTasks(false);
+            }}
             className={cn(
               'inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
               showSessions
@@ -1264,7 +1376,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
             title="Switch AI conversation"
           >
             <History className="w-3 h-3" />
-            <span className="truncate max-w-[130px]">
+            <span className="truncate max-w-[110px]">
               {activeSessionId
                 ? sessions.find((s) => s.id === activeSessionId)?.title || 'Current Chat'
                 : 'Recent Chats'}
@@ -1278,6 +1390,26 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           >
             <Plus className="w-3 h-3" />
             New
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowScheduledTasks((v) => !v);
+              setShowSessions(false);
+            }}
+            className={cn(
+              'relative inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+              showScheduledTasks
+                ? 'bg-indigo-600 text-white'
+                : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white'
+            )}
+            title="Scheduled Tasks"
+          >
+            <Clock className="w-3 h-3" />
+            <span>Tasks</span>
+            {hasRunningScheduledTask && (
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
+            )}
           </button>
         </div>
 
@@ -1310,8 +1442,31 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
         </div>
       </div>
 
-      {/* Session Picker Drawer OR Active Chat */}
-      {showSessions ? (
+      {/* Scheduled Tasks OR Session Picker Drawer OR Active Chat */}
+      {showScheduledTasks ? (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-zinc-950">
+          <ScheduledTasksView
+            compact
+            tasks={scheduledTasks}
+            isLoading={isScheduledTasksLoading}
+            onOpenNewModal={() => {
+              setEditingScheduledTask(null);
+              setIsNewScheduledTaskModalOpen(true);
+            }}
+            onEditTask={(task) => {
+              setEditingScheduledTask(task);
+              setIsNewScheduledTaskModalOpen(true);
+            }}
+            onDeleteTask={deleteScheduledTask}
+            onToggleTaskActive={toggleScheduledTaskActive}
+            onRunTaskNow={runScheduledTaskNow}
+            onSelectSession={(sessId) => {
+              loadSession(sessId);
+              setShowScheduledTasks(false);
+            }}
+          />
+        </div>
+      ) : showSessions ? (
         <div className="flex-1 overflow-y-auto p-2.5 space-y-1 bg-white dark:bg-zinc-950">
           {sessionsLoading ? (
             <div className="h-32 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
@@ -1432,11 +1587,13 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_list_changes', source: 'ai' } }));
                                 window.dispatchEvent(new CustomEvent('aurora:apply_list_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                             >
-                              Apply to Lists Studio
+                              Proceed
                             </button>
                           </div>
                         );
@@ -1457,11 +1614,13 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_menu_changes', source: 'ai' } }));
                                 window.dispatchEvent(new CustomEvent('aurora:apply_menu_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                             >
-                              Apply to Menu Studio
+                              Proceed
                             </button>
                           </div>
                         );
@@ -1482,11 +1641,13 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_query_changes', source: 'ai' } }));
                                 window.dispatchEvent(new CustomEvent('aurora:apply_query_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                             >
-                              Apply to Queries Studio
+                              Proceed
                             </button>
                           </div>
                         );
@@ -1511,11 +1672,148 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_report_changes', source: 'ai' } }));
                                 window.dispatchEvent(new CustomEvent('aurora:apply_report_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                             >
-                              Apply to Report Studio
+                              Proceed
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const testProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_test_suite_changes' && s?.result?.proposed
+                        );
+                        if (!testProposalStep) return null;
+                        const prop = testProposalStep.result;
+                        const caseCount = Array.isArray(prop.addCases) ? prop.addCases.length : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed test suite update'}
+                              {caseCount > 0 ? ` · ${caseCount} ${caseCount === 1 ? 'case' : 'cases'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_test_suite_changes', source: 'ai' } }));
+                                window.dispatchEvent(new CustomEvent('aurora:apply_test_suite_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Proceed
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const queueProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_queue_changes' && s?.result?.proposed
+                        );
+                        if (!queueProposalStep) return null;
+                        const prop = queueProposalStep.result;
+                        const ruleCount = Array.isArray(prop.rules) ? prop.rules.length : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed queue update'}
+                              {ruleCount > 0 ? ` · ${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_queue_changes', source: 'ai' } }));
+                                window.dispatchEvent(new CustomEvent('aurora:apply_queue_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Proceed
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const searchProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_search_changes' && s?.result?.proposed
+                        );
+                        if (!searchProposalStep) return null;
+                        const prop = searchProposalStep.result;
+                        const filterCount = Array.isArray(prop.exposedControls) ? prop.exposedControls.length : 0;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed search update'}
+                              {filterCount > 0 ? ` · ${filterCount} ${filterCount === 1 ? 'filter' : 'filters'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_search_changes', source: 'ai' } }));
+                                window.dispatchEvent(new CustomEvent('aurora:apply_search_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Proceed
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const kpiProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_kpi_changes' && s?.result?.proposed
+                        );
+                        if (!kpiProposalStep) return null;
+                        const prop = kpiProposalStep.result;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed KPI update'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_kpi_changes', source: 'ai' } }));
+                                window.dispatchEvent(new CustomEvent('aurora:apply_kpi_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Proceed
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      {Array.isArray(m.steps) && (() => {
+                        const siteProposalStep = [...m.steps].reverse().find(
+                          (s: any) => s?.name === 'propose_site_changes' && s?.result?.proposed
+                        );
+                        if (!siteProposalStep) return null;
+                        const prop = siteProposalStep.result;
+                        const itemCount =
+                          (Array.isArray(prop.addPages) ? prop.addPages.length : 0) +
+                          (Array.isArray(prop.addWidgetsToActivePage) ? prop.addWidgetsToActivePage.length : 0);
+                        return (
+                          <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                              {prop.summary || 'Proposed site update'}
+                              {itemCount > 0 ? ` · ${itemCount} ${itemCount === 1 ? 'addition' : 'additions'}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(new CustomEvent('aurora:studio-modifying', { detail: { toolName: 'propose_site_changes', source: 'ai' } }));
+                                window.dispatchEvent(new CustomEvent('aurora:apply_site_changes', { detail: prop }));
+                                setTimeout(() => window.dispatchEvent(new CustomEvent('aurora:ai-modifying-ended')), 350);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Proceed
                             </button>
                           </div>
                         );
@@ -1564,16 +1862,19 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           {approvalRequired && (
             <div className="p-2.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                Action requires your approval
+                <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                Ready to apply changes live on the canvas
               </div>
+              <p className="text-[11px] text-amber-700/90 dark:text-amber-300/80">
+                Review the planned changes above, then click Proceed to watch them apply in real time.
+              </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleApproval('approve')}
-                  className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                  className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer shadow-xs"
                 >
-                  Approve & Execute
+                  Proceed
                 </button>
                 <button
                   type="button"
@@ -1589,7 +1890,7 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
       )}
 
       {/* Active Context Pill & Controls */}
-      {activeContext ? (
+      {!showScheduledTasks && (activeContext ? (
         <div
           className="px-2.5 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 border-t border-indigo-100 dark:border-indigo-900/60 flex items-center justify-between gap-1.5 shrink-0 text-xs"
           title={[
@@ -1661,9 +1962,10 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
             Re-attach {(rawActiveContext.recordKey || rawActiveContext.title).slice(0, 18)}...
           </button>
         </div>
-      ) : null}
+      ) : null)}
 
       {/* Composer (Auto-expanding multi-row textarea matching Solution Builder) */}
+      {!showScheduledTasks && (
       <form onSubmit={handleSend} className="p-2.5 border-t border-zinc-200 dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-950">
         <div className="flex items-end gap-1.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all">
           <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0 mb-1.5" />
@@ -1705,6 +2007,18 @@ export const CompactAIAssistantView: React.FC<CompactAIAssistantViewProps> = ({
           )}
         </div>
       </form>
+      )}
+
+      <NewScheduledTaskModal
+        isOpen={isNewScheduledTaskModalOpen}
+        onClose={() => {
+          setIsNewScheduledTaskModalOpen(false);
+          setEditingScheduledTask(null);
+        }}
+        onSave={saveScheduledTask}
+        initialTask={editingScheduledTask}
+        projects={folderNames}
+      />
     </div>
   );
 };

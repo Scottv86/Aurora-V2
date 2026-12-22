@@ -707,6 +707,57 @@ export const TestStudio: React.FC<TestStudioProps> = ({
     }
   };
 
+  // AI Sidebar one-click proposal handler
+  useEffect(() => {
+    const onApplyTestProposal = async (evt: Event) => {
+      const prop = (evt as CustomEvent).detail;
+      if (!prop || typeof prop !== 'object') return;
+      if (prop.name) setName(String(prop.name));
+      if (prop.description !== undefined) setDescription(String(prop.description));
+      if (prop.category) setCategory(String(prop.category));
+      if (prop.targetType === 'AURORA_APP' || prop.targetType === 'EXTERNAL_URL') setTargetType(prop.targetType);
+      if (prop.baseUrl !== undefined) setBaseUrl(String(prop.baseUrl));
+      if (prop.scheduleCron !== undefined) {
+        const cron = String(prop.scheduleCron);
+        setScheduleCron(cron);
+        const matched = SCHEDULE_PRESETS.find((p) => p.cron === cron);
+        setSchedulePreset(matched ? matched.id : cron ? 'custom' : 'manual');
+      }
+      if (typeof prop.isDeployGate === 'boolean') setIsDeployGate(prop.isDeployGate);
+      if (typeof prop.prodSafe === 'boolean') setProdSafe(prop.prodSafe);
+
+      if (Array.isArray(prop.addCases) && prop.addCases.length > 0) {
+        if (!suiteId) {
+          toast.info('Suite metadata updated. Save the suite first, then click Apply again to add the proposed test cases.');
+          return;
+        }
+        try {
+          let added = 0;
+          for (const tc of prop.addCases) {
+            if (!tc?.title) continue;
+            await testingApi.createCase(token, tenantId, suiteId, {
+              title: String(tc.title),
+              mode: (['AUTOMATED_UI', 'MANUAL', 'API_WORKFLOW', 'HYBRID'].includes(tc.mode) ? tc.mode : 'AUTOMATED_UI') as TestCaseMode,
+              priority: (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(tc.priority) ? tc.priority : 'MEDIUM') as TestPriority,
+              steps: Array.isArray(tc.steps) ? tc.steps : [],
+            });
+            added++;
+          }
+          await loadSuiteData(suiteId);
+          setActiveTab('cases');
+          toast.success(`Applied AI proposal${added > 0 ? ` (${added} test ${added === 1 ? 'case' : 'cases'} added)` : ''}`);
+          return;
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to add proposed test cases');
+          return;
+        }
+      }
+      toast.success(prop.summary || 'Applied AI proposal to Test Studio');
+    };
+    window.addEventListener('aurora:apply_test_suite_changes', onApplyTestProposal);
+    return () => window.removeEventListener('aurora:apply_test_suite_changes', onApplyTestProposal);
+  }, [suiteId, token, tenantId, loadSuiteData]);
+
   // Unified AI Context for StudioAICopilotDrawer
   const aiEntityContext = useMemo(
     () => ({

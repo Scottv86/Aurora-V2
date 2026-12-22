@@ -3490,8 +3490,12 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
         {/* Left Sidebar: Record Navigator */}
         <div
           className={cn(
-            "h-full flex flex-col shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-[width] duration-200 ease-out relative z-20",
-            isSidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-80 lg:w-96"
+            "h-full flex flex-col shrink-0 bg-white dark:bg-zinc-900 transition-[width] duration-200 ease-out relative z-20",
+            previewConfig?.designMode
+              ? "w-full border-r-0"
+              : isSidebarCollapsed
+                ? "w-0 overflow-hidden border-r-0"
+                : "w-80 lg:w-96 border-r border-zinc-200 dark:border-zinc-800"
           )}
         >
           {/* Unified Rail Header - Exactly h-[54px] to align 1:1 with RecordHeaderSurface on the right */}
@@ -3840,7 +3844,8 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
           </div>
         </div>
 
-        {/* Right Main Panel: Inline Record Detail */}
+        {/* Right Main Panel: Inline Record Detail (hidden in Module Studio List design mode) */}
+        {!previewConfig?.designMode && (
         <div className="flex-1 h-full min-w-0 flex flex-col relative overflow-hidden bg-zinc-50 dark:bg-[#101010]">
           {/* Floating Expand Sidebar Button when collapsed */}
           {isSidebarCollapsed && (
@@ -3909,6 +3914,7 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
             </div>
           )}
         </div>
+        )}
       </div>
     );
   };

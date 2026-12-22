@@ -133,6 +133,7 @@ const NavigationManagementPage = lazy(() => import('./pages/Settings/NavigationM
 const SettingsOverview = lazy(() => import('./pages/Settings/SettingsOverview').then(m => ({ default: m.SettingsOverview })));
 const ConnectorsPage = lazy(() => import('./pages/Settings/ConnectorsPage').then(m => ({ default: m.ConnectorsPage })));
 const MigrationPage = lazy(() => import('./pages/Settings/MigrationPage').then(m => ({ default: m.MigrationPage })));
+const SystemMapPage = lazy(() => import('./pages/Settings/SystemMapPage').then(m => ({ default: m.SystemMapPage })));
 const AutomationsPage = lazy(() => import('./pages/Settings/AutomationsPage').then(m => ({ default: m.AutomationsPage })));
 const IntakeSettingsPage = lazy(() => import('./pages/Settings/IntakeSettingsPage').then(m => ({ default: m.IntakeSettingsPage })));
 const TriageInboxPage = lazy(() => import('./pages/Triage/TriageInboxPage').then(m => ({ default: m.TriageInboxPage })));
@@ -560,6 +561,7 @@ const App = () => {
                  <Route path="scheduling" element={<NavigateWithSearch to="/workspace/settings/platform-modules/scheduling" replace />} />
                  <Route path="bookings" element={<NavigateWithSearch to="/workspace/settings/platform-modules/scheduling" replace />} />
                  <Route path="migration" element={<MigrationPage />} />
+                 <Route path="system-map" element={<SystemMapPage />} />
                  <Route path="integrations" element={<Navigate to="/workspace/settings/platform-modules/integration-management" replace />} />
                  <Route path="integrations/:id" element={<NavigateWithParams to="/workspace/settings/platform-modules/integration-management/:id" replace />} />
                  {/* Legacy redirects */}

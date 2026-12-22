@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CompactAIAssistantView } from '../../WorkspaceApps/CompactAIAssistantView';
 import { useRegisterActiveEntity } from '../../../context/ActiveEntityContext';
@@ -47,6 +47,22 @@ export const StudioAICopilotDrawer: React.FC<StudioAICopilotDrawerProps> = ({
 }) => {
   const [internalWidth, setInternalWidth] = useState(defaultWidth);
   const [internalIsResizing, setInternalIsResizing] = useState(false);
+  const [isAiModifyingCanvas, setIsAiModifyingCanvas] = useState(false);
+
+  useEffect(() => {
+    const onModifying = () => setIsAiModifyingCanvas(true);
+    const onEnded = () => setIsAiModifyingCanvas(false);
+    window.addEventListener('aurora:studio-modifying', onModifying);
+    window.addEventListener('aurora:automation-modifying', onModifying);
+    window.addEventListener('aurora:ai-modifying-ended', onEnded);
+    window.addEventListener('aurora:studio-updated', onEnded);
+    return () => {
+      window.removeEventListener('aurora:studio-modifying', onModifying);
+      window.removeEventListener('aurora:automation-modifying', onModifying);
+      window.removeEventListener('aurora:ai-modifying-ended', onEnded);
+      window.removeEventListener('aurora:studio-updated', onEnded);
+    };
+  }, []);
 
   const effectiveWidth = controlledWidth ?? internalWidth;
   const effectiveIsResizing = controlledIsResizing ?? internalIsResizing;
@@ -104,6 +120,12 @@ export const StudioAICopilotDrawer: React.FC<StudioAICopilotDrawerProps> = ({
             className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-indigo-500/40 active:bg-indigo-500/60 transition-colors z-30"
             title="Drag to resize AI Assistant"
           />
+          {isAiModifyingCanvas && (
+            <div className="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 border-b border-indigo-200 dark:border-indigo-800/70 flex items-center gap-2 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 shrink-0">
+              <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
+              <span>Aurora AI is updating the canvas live...</span>
+            </div>
+          )}
           <CompactAIAssistantView compactLevel="side" onClose={onClose} />
         </motion.aside>
       )}

@@ -6,6 +6,7 @@ import { ConnectorModal } from '../../Builder/ConnectorModal';
 import { BuilderTopBar } from '../Common/BuilderTopBar';
 import { useStudioLifecycle } from '../../../hooks/useStudioLifecycle';
 import { StudioAICopilotDrawer } from '../Common/StudioAICopilotDrawer';
+import { getSharedSocket } from '../../../lib/socketClient';
 import { API_BASE_URL } from '../../../config';
 import { usePlatform } from '../../../hooks/usePlatform';
 import { useAuth } from '../../../hooks/useAuth';
@@ -81,6 +82,25 @@ export const ConnectorBuilder: React.FC<ConnectorBuilderProps> = ({
     if ((!externalActive || externalActive.length === 0) && tenant?.id) {
       fetchConnectors();
     }
+  }, [tenant?.id]);
+
+  // Live canvas hydration when Aurora AI creates/updates a connector after user clicks Proceed
+  useEffect(() => {
+    const refreshLive = () => {
+      void fetchConnectors();
+      toast.success('Integrations updated by Aurora AI');
+    };
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName === 'create_or_update_connector') refreshLive();
+    };
+    const sock = getSharedSocket();
+    sock.on('connector_updated', refreshLive);
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    return () => {
+      sock.off('connector_updated', refreshLive);
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+    };
   }, [tenant?.id]);
 
   const handleForgeConnector = async (prompt: string) => {

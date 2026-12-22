@@ -23,6 +23,7 @@ import {
   Building2,
   Globe2,
   ShieldCheck,
+  Network,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { API_BASE_URL } from '../../config';
@@ -436,6 +437,14 @@ export const SettingsOverview = () => {
             >
               <UserPlus size={13} />
               Invite Member
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/workspace/settings/system-map')}
+              className={CONFIGURE_SECONDARY_BTN}
+            >
+              <Network size={13} />
+              System Map
             </button>
             <button
               type="button"

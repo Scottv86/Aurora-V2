@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { FormSubmissionsAnalyticsView } from './FormSubmissionsAnalyticsView';
 import { FormAppearanceAndIntegrationsSection } from './FormAppearanceAndIntegrationsSection';
 import { FormBuilderAICopilotDrawer } from './FormBuilderAICopilotDrawer';
+import { getSharedSocket } from '../../../lib/socketClient';
 import {
   AuroraModal,
   AuroraModalHeader,
@@ -738,6 +739,52 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({
     setIsDirty(false);
     onDirtyChange?.(false);
   }, [initialForm?.id, isModuleEmbedded, propModuleId, builderContext.parentModuleId]);
+
+  // Live canvas hydration when Aurora AI updates this form after user clicks Proceed
+  useEffect(() => {
+    const activeId = activeForm?.id;
+    const applyLiveForm = (rawForm: any) => {
+      if (!rawForm || typeof rawForm !== 'object') return;
+      if (activeId && rawForm.id && rawForm.id !== activeId) return;
+      const schema = rawForm.schema && typeof rawForm.schema === 'object' ? rawForm.schema : rawForm;
+      const norm = normalizeFormSchema(
+        {
+          ...rawForm,
+          ...schema,
+          id: rawForm.id || activeId,
+          name: rawForm.name || schema.name || activeForm.name,
+          description: rawForm.description ?? schema.description ?? activeForm.description,
+          moduleId: rawForm.moduleId ?? propModuleId ?? builderContext.parentModuleId,
+        },
+        propModuleId || builderContext.parentModuleId
+      );
+      setInternalForm(norm);
+      if (norm.steps?.[0]?.id) {
+        setCurrentStepId((prevStepId) =>
+          norm.steps.some((s) => s.id === prevStepId) ? prevStepId : norm.steps[0].id
+        );
+      }
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      toast.success('Canvas updated by Aurora AI');
+    };
+
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName !== 'manage_form') return;
+      if (detail?.result?.form) applyLiveForm(detail.result.form);
+    };
+    const sock = getSharedSocket();
+    const onFormSocket = (payload: any) => {
+      if (payload?.form) applyLiveForm(payload.form);
+    };
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    sock.on('form_updated', onFormSocket);
+    return () => {
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+      sock.off('form_updated', onFormSocket);
+    };
+  }, [activeForm?.id, propModuleId, builderContext.parentModuleId, onDirtyChange]);
 
   // Unified updater for the active form
   const updateActiveForm = (

@@ -542,6 +542,7 @@ export const PlatformShell = ({ children, fullBleed }: { children: ReactNode, fu
       label: 'Developer',
       icon: LucideIcons.Code2,
       children: [
+        { label: 'System Map', icon: LucideIcons.Network, to: '/workspace/settings/system-map' },
         { label: 'Migration', icon: ArrowRightLeft, to: '/workspace/settings/migration' },
         { label: 'API', icon: LucideIcons.Key, to: '/workspace/settings/platform-modules/api-management' },
       ]

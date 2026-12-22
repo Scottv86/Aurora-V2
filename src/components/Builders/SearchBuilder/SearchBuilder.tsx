@@ -1028,6 +1028,45 @@ export const SearchBuilder: React.FC<SearchBuilderProps> = ({
     }
   };
 
+  // AI Sidebar one-click proposal handler
+  useEffect(() => {
+    const onApplySearchProposal = (evt: Event) => {
+      const prop = (evt as CustomEvent).detail;
+      if (!prop || typeof prop !== 'object') return;
+      if (prop.name) setName(String(prop.name));
+      if (prop.description !== undefined) setDescription(String(prop.description));
+      if (prop.category) setCategory(String(prop.category));
+      if (prop.entityTarget === 'records' || prop.entityTarget === 'files') setEntityTarget(prop.entityTarget);
+      if (Array.isArray(prop.exposedControls) && prop.exposedControls.length > 0) {
+        setExposedControls(
+          prop.exposedControls.map((c: any, idx: number) => ({
+            id: String(c?.id || c?.fieldKey || `ctrl_ai_${Date.now()}_${idx}`),
+            parameterName: String(c?.parameterName || c?.fieldKey || `param_${idx}`),
+            fieldKey: String(c?.fieldKey || c?.parameterName || 'status'),
+            label: String(c?.label || c?.fieldKey || 'Filter'),
+            controlType: (c?.controlType || 'text') as any,
+            ...(typeof c?.isMultiSelect === 'boolean' ? { isMultiSelect: c.isMultiSelect } : {}),
+            ...(c?.defaultValue !== undefined ? { defaultValue: c.defaultValue } : {}),
+          }))
+        );
+      }
+      if (Array.isArray(prop.columnsConfig) && prop.columnsConfig.length > 0) {
+        setColumnsConfig(
+          prop.columnsConfig.map((col: any) => ({
+            name: String(col?.name || 'title'),
+            label: String(col?.label || col?.name || 'Column'),
+            type: (col?.type || 'text') as any,
+            visible: col?.visible !== false,
+            isCustom: !AVAILABLE_SYSTEM_COLUMNS.some((sc) => sc.name === col?.name),
+          }))
+        );
+      }
+      toast.success(prop.summary || 'Applied AI proposal to Search Studio');
+    };
+    window.addEventListener('aurora:apply_search_changes', onApplySearchProposal);
+    return () => window.removeEventListener('aurora:apply_search_changes', onApplySearchProposal);
+  }, []);
+
   // Unified AI Copilot Context
   const aiEntityContext = useMemo<StudioAIContextPayload>(
     () => ({

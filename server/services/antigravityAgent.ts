@@ -12,7 +12,12 @@ import {
   executeAuroraReadTool,
 } from './sharedAuroraReadTools';
 import { AiActionStager } from './aiActionStager';
-import { buildActiveEntityContextBlock, AURORA_CORE_SUBSYSTEMS_SUMMARY } from './studioPlaybooks';
+import {
+  buildActiveEntityContextBlock,
+  AURORA_CORE_SUBSYSTEMS_SUMMARY,
+  requiresUserProceedApproval,
+  formatBatchApprovalRundown,
+} from './studioPlaybooks';
 
 function processAutonumbersInternal(dataObject: any, fields: any[], updatedConfig: any): boolean {
   if (!dataObject || typeof dataObject !== 'object' || !fields || !Array.isArray(fields)) return false;
@@ -455,6 +460,243 @@ const agentTools = [
         }
       },
       {
+        name: "propose_test_suite_changes",
+        description: "When the user is in Test Studio (activeEntity.domain === 'test_studio') and asks to add test cases, refine steps/assertions, set scheduleCron, toggle Deployment Gate or prodSafe, or update suite metadata, call this tool to stage a structured proposal with a one-click Apply button directly in Test Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Brief 1-sentence summary of the proposed test suite changes." },
+            name: { type: Type.STRING, description: "Optional updated suite name." },
+            description: { type: Type.STRING, description: "Optional updated suite description." },
+            category: { type: Type.STRING, description: "Optional category (e.g. Functional, Smoke, Regression, Security)." },
+            targetType: { type: Type.STRING, description: "Optional targetType: AURORA_APP or EXTERNAL_URL." },
+            baseUrl: { type: Type.STRING, description: "Optional base URL for EXTERNAL_URL suites." },
+            scheduleCron: { type: Type.STRING, description: "Optional cron schedule (e.g. '0 2 * * *')." },
+            isDeployGate: { type: Type.BOOLEAN, description: "Optional Deployment Gate flag." },
+            prodSafe: { type: Type.BOOLEAN, description: "Optional Production Safety Guard flag." },
+            addCases: {
+              type: Type.ARRAY,
+              description: "Optional new test cases to add to the active suite.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  mode: { type: Type.STRING, description: "AUTOMATED_UI | MANUAL | API_WORKFLOW | HYBRID" },
+                  priority: { type: Type.STRING, description: "CRITICAL | HIGH | MEDIUM | LOW" },
+                  steps: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        action: { type: Type.STRING, description: "NAVIGATE | CLICK | FILL | SELECT | WAIT | ASSERT_VISIBLE | ASSERT_TEXT | ASSERT_RECORD | API_REQUEST | MANUAL_CHECK" },
+                        label: { type: Type.STRING },
+                        target: { type: Type.STRING },
+                        value: { type: Type.STRING },
+                        expected: { type: Type.STRING },
+                        auroraFieldKey: { type: Type.STRING },
+                      },
+                      required: ["action"],
+                    },
+                  },
+                },
+                required: ["title", "steps"],
+              },
+            },
+          },
+          required: ["summary"],
+        },
+      },
+      {
+        name: "propose_queue_changes",
+        description: "When the user is in Queue Studio (activeEntity.domain === 'queue_builder') and asks to update routing conditions, SLA minutes/warning threshold, default sorting, routing strategy, list layout, density, or columns, call this tool to stage a structured proposal with a one-click Apply button directly in Queue Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Brief 1-sentence summary of the proposed queue updates." },
+            name: { type: Type.STRING },
+            description: { type: Type.STRING },
+            logicalOperator: { type: Type.STRING, description: "AND or OR" },
+            rules: {
+              type: Type.ARRAY,
+              description: "Routing condition rules ({ field, operator, value }).",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  field: { type: Type.STRING },
+                  operator: { type: Type.STRING },
+                  value: { type: Type.STRING },
+                },
+                required: ["field", "operator"],
+              },
+            },
+            slaMinutes: { type: Type.NUMBER },
+            slaWarningPercent: { type: Type.NUMBER },
+            defaultSortKey: { type: Type.STRING },
+            defaultSortDir: { type: Type.STRING, description: "asc or desc" },
+            routingStrategy: { type: Type.STRING },
+            listLayout: { type: Type.STRING, description: "table | split | kanban | cards" },
+            tableDensity: { type: Type.STRING, description: "compact | standard | spacious" },
+            selectedColumns: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ["summary"],
+        },
+      },
+      {
+        name: "propose_search_changes",
+        description: "When the user is in Search Studio (activeEntity.domain === 'search_studio') and asks to add/edit faceted filters (exposedControls), update result columns (columnsConfig), or refine search metadata, call this tool to stage a structured proposal with a one-click Apply button directly in Search Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Brief 1-sentence summary of the proposed search updates." },
+            name: { type: Type.STRING },
+            description: { type: Type.STRING },
+            category: { type: Type.STRING },
+            entityTarget: { type: Type.STRING, description: "records or files" },
+            exposedControls: {
+              type: Type.ARRAY,
+              description: "Faceted filter controls to configure on the search canvas.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  parameterName: { type: Type.STRING },
+                  fieldKey: { type: Type.STRING },
+                  label: { type: Type.STRING },
+                  controlType: { type: Type.STRING, description: "text | select | status | user | date_preset | date_range | number | boolean" },
+                  isMultiSelect: { type: Type.BOOLEAN },
+                  defaultValue: { type: Type.STRING },
+                },
+                required: ["fieldKey", "label", "controlType"],
+              },
+            },
+            columnsConfig: {
+              type: Type.ARRAY,
+              description: "Result table columns ({ name, label, type, visible }).",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  label: { type: Type.STRING },
+                  type: { type: Type.STRING },
+                  visible: { type: Type.BOOLEAN },
+                },
+                required: ["name", "label"],
+              },
+            },
+          },
+          required: ["summary"],
+        },
+      },
+      {
+        name: "propose_kpi_changes",
+        description: "When the user is in KPI & Metric Studio (activeEntity.domain === 'metric') and asks to update the KPI formula/aggregation, time horizon, filters, formatting, targets/monthly budgets, trend direction, or thresholds, call this tool to stage a structured proposal with a one-click Apply button directly in KPI Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Brief 1-sentence summary of the proposed KPI changes." },
+            name: { type: Type.STRING },
+            slug: { type: Type.STRING },
+            description: { type: Type.STRING },
+            category: { type: Type.STRING },
+            sourceType: { type: Type.STRING, description: "module_record | saved_query | formula | connector" },
+            aggregateType: { type: Type.STRING, description: "count | sum | avg | min | max" },
+            aggregateField: { type: Type.STRING },
+            timeHorizon: { type: Type.STRING },
+            filterLogic: { type: Type.STRING, description: "AND or OR" },
+            filters: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  field: { type: Type.STRING },
+                  operator: { type: Type.STRING },
+                  value: { type: Type.STRING },
+                },
+                required: ["field", "operator"],
+              },
+            },
+            formulaExpression: { type: Type.STRING },
+            format: { type: Type.STRING, description: "number | currency | percentage | duration" },
+            currencyCode: { type: Type.STRING },
+            targetMode: { type: Type.STRING, description: "static | dynamic_kpi | monthly_budget" },
+            targetValue: { type: Type.NUMBER },
+            monthlyTargets: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+            trendDirection: { type: Type.STRING, description: "higher_is_better | lower_is_better | neutral" },
+          },
+          required: ["summary"],
+        },
+      },
+      {
+        name: "propose_site_changes",
+        description: "When the user is in Site Builder Studio (activeEntity.domain === 'site_builder') and asks to add portal pages or widgets, update theme/branding/header layout, set SEO metadata, or configure the embedded AI chat widget, call this tool to stage a structured proposal with a one-click Apply button directly in Site Studio.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING, description: "Brief 1-sentence summary of the proposed site changes." },
+            name: { type: Type.STRING },
+            description: { type: Type.STRING },
+            headerTitle: { type: Type.STRING },
+            footerText: { type: Type.STRING },
+            accentColor: { type: Type.STRING },
+            headerLayout: { type: Type.STRING, description: "top_right | top_center | pill_header | minimal | sidebar_left | sidebar_right" },
+            themeBgMode: { type: Type.STRING, description: "light_clean | dark_obsidian | emerald_eco" },
+            themeCardStyle: { type: Type.STRING, description: "bordered | solid | glass" },
+            themeRadius: { type: Type.STRING, description: "none | md | xl | 2xl | full" },
+            metaTitle: { type: Type.STRING },
+            metaDescription: { type: Type.STRING },
+            noIndex: { type: Type.BOOLEAN },
+            chatConfig: {
+              type: Type.OBJECT,
+              properties: {
+                enabled: { type: Type.BOOLEAN },
+                widgetTitle: { type: Type.STRING },
+                welcomeMessage: { type: Type.STRING },
+              },
+            },
+            addPages: {
+              type: Type.ARRAY,
+              description: "New portal pages to append to the site.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  slug: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  visibility: { type: Type.STRING, description: "public | authenticated" },
+                  widgets: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        type: { type: Type.STRING },
+                        title: { type: Type.STRING },
+                        subtitle: { type: Type.STRING },
+                      },
+                      required: ["type"],
+                    },
+                  },
+                },
+                required: ["title", "slug"],
+              },
+            },
+            addWidgetsToActivePage: {
+              type: Type.ARRAY,
+              description: "Widgets to append to the currently active page.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  type: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  subtitle: { type: Type.STRING },
+                },
+                required: ["type"],
+              },
+            },
+          },
+          required: ["summary"],
+        },
+      },
+      {
         name: "propose_list_changes",
         description: "When the user is in Lists Studio and asks to add columns, generate rows, or update rows in the open list, call this tool to stage a structured proposal with a one-click Apply button directly in Lists Studio.",
         parameters: {
@@ -707,16 +949,17 @@ const agentTools = [
       },
       {
         name: "manage_module_field",
-        description: "Add, modify, or remove an individual field configuration inside a module's layout.",
+        description: "Add, modify, or remove an individual field or container (e.g. fieldGroup, card, accordion, repeatableGroup) inside a module's layout. Supports nesting child fields inside a container via parentFieldId or fieldConfig.fields.",
         parameters: {
           type: Type.OBJECT,
           properties: {
             moduleId: { type: Type.STRING, description: "The ID of the target module." },
             action: { type: Type.STRING, description: "Action to perform: ADD, UPDATE, or REMOVE." },
             fieldId: { type: Type.STRING, description: "The ID of the field (required for UPDATE/REMOVE, optional for ADD)." },
+            parentFieldId: { type: Type.STRING, description: "Optional ID or label of a parent container (fieldGroup, group, card, accordion, repeatableGroup) to add/update/remove this field inside." },
             fieldConfig: {
               type: Type.OBJECT,
-              description: "Configuration properties of the field to add or update (name, label, type, required, tabId, colSpan, etc.)."
+              description: "Configuration properties of the field (name, label, type, required, tabId, colSpan, startCol, rowIndex, fields[] for containers, etc.)."
             }
           },
           required: ["moduleId", "action"]
@@ -1475,73 +1718,98 @@ ${AURORA_CORE_SUBSYSTEMS_SUMMARY}
       const calls = candidate.content.parts.filter(p => p.functionCall);
       const functionResponses: any[] = [];
 
-      for (const call of calls) {
-        const { name, args } = call.functionCall!;
-        console.log(`[AgentLoop] Model called function: ${name} with args`, args);
+      const mutatingCalls = calls.filter((c) => {
+        const fc = c.functionCall!;
+        return requiresUserProceedApproval(fc.name, fc.args);
+      });
 
-        const MUTATING_TOOLS = [
-          'manage_module_field',
-          'manage_module_tab',
-          'manage_module_interface',
-          'manage_module_validation',
-          'manage_module_workflow',
-          'manage_form',
-          'manage_page_widget',
-          'manage_document_template',
-          'manage_org_graph',
-          'manage_agent_profile',
-          'manage_scheduled_job',
-          'manage_webhook_subscription',
-          'manage_security_and_permissions',
-          'bulk_data_etl',
-          'diagnose_and_heal_system'
+      if (mutatingCalls.length > 0) {
+        // Execute any read-only calls in the same turn first so their responses are preserved
+        const preExecutedResponses: any[] = [];
+        for (const call of calls) {
+          const { name, args } = call.functionCall!;
+          if (requiresUserProceedApproval(name, args)) continue;
+          emitStep(socketId, { type: 'tool_call', name, arguments: args });
+          const readRes = await executeAgentTool(db, tenantId, name, args, sessionId, activeMetadata);
+          emitStep(socketId, { type: 'tool_result', name, result: readRes });
+          steps.push({ name, arguments: args, result: readRes });
+          preExecutedResponses.push({ name, response: { output: readRes } });
+        }
+
+        const pendingTools = mutatingCalls.map((c) => ({
+          name: c.functionCall!.name,
+          args: c.functionCall!.args,
+        }));
+        console.log(
+          `[AgentLoop] Batching ${pendingTools.length} mutating tool call(s) into ONE Proceed approval:`,
+          pendingTools.map((t) => t.name)
+        );
+        const modelPreamble = candidate.content.parts
+          .filter((p: any) => p.text)
+          .map((p: any) => p.text)
+          .join('\n')
+          .trim();
+        const rundownContent = formatBatchApprovalRundown(pendingTools, modelPreamble);
+
+        const pendingSteps = [
+          ...steps,
+          ...pendingTools.map((t) => ({ name: t.name, arguments: t.args, status: 'pending_approval' })),
         ];
 
-        if (MUTATING_TOOLS.includes(name)) {
-          console.log(`[AgentLoop] Mutating tool call detected: ${name}. Requesting user approval...`);
-          
-          activeMetadata.pausedSessionState = {
-            contents,
-            steps: [...steps, { name, arguments: args, status: 'pending_approval' }],
-            pendingTool: { name, args }
-          };
-          await db.antigravitySession.update({
-            where: { id: sessionId },
-            data: { metadata: activeMetadata }
-          });
+        activeMetadata.pausedSessionState = {
+          contents,
+          assistantContent: candidate.content,
+          preExecutedResponses,
+          steps: pendingSteps,
+          pendingTools,
+          pendingTool: pendingTools[0],
+        };
+        await db.antigravitySession.update({
+          where: { id: sessionId },
+          data: { metadata: activeMetadata }
+        });
 
-          const fileNamesList = (attachments || []).map(a => `[Attached File: ${a.name} (${a.type})]`).join('\n');
-          const savedUserMessage = fileNamesList ? `${userMessage}\n\n${fileNamesList}` : userMessage;
+        const fileNamesList = (attachments || []).map(a => `[Attached File: ${a.name} (${a.type})]`).join('\n');
+        const savedUserMessage = fileNamesList ? `${userMessage}\n\n${fileNamesList}` : userMessage;
 
-          if (loopCount === 1) {
-            await db.antigravityMessage.create({
-              data: {
-                sessionId,
-                role: 'user',
-                content: savedUserMessage,
-                steps: [{ senderId: userId, senderName: userFullName, senderRole: role, senderTitle: positionTitle }] as any
-              }
-            });
-          }
-
-          const pendingSteps = [...steps, { name, arguments: args, status: 'pending_approval' }];
+        if (loopCount === 1) {
           await db.antigravityMessage.create({
             data: {
               sessionId,
-              role: 'model',
-              content: `I need your approval to execute the action: **${name}**.\n\nArguments:\n\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\``,
-              steps: pendingSteps as any
+              role: 'user',
+              content: savedUserMessage,
+              steps: [{ senderId: userId, senderName: userFullName, senderRole: role, senderTitle: positionTitle }] as any
             }
           });
-
-          emitStep(socketId, { type: 'approval_required', name, arguments: args });
-
-          return { 
-            text: `Approval required for action: ${name}`, 
-            steps: pendingSteps, 
-            paused: true 
-          };
         }
+
+        await db.antigravityMessage.create({
+          data: {
+            sessionId,
+            role: 'model',
+            content: rundownContent,
+            steps: pendingSteps as any
+          }
+        });
+
+        emitStep(socketId, {
+          type: 'approval_required',
+          name: pendingTools[0].name,
+          arguments: pendingTools[0].args,
+          pendingTools,
+          rundown: rundownContent,
+        });
+
+        return {
+          text: rundownContent,
+          steps: pendingSteps,
+          paused: true
+        };
+      }
+
+      for (const call of calls) {
+        const { name, args } = call.functionCall!;
+        console.log(`[AgentLoop] Model called function: ${name} with args`, args);
 
         emitStep(socketId, { type: 'tool_call', name, arguments: args });
         let result = await executeAgentTool(db, tenantId, name, args, sessionId, activeMetadata);
@@ -1761,6 +2029,95 @@ export const executeAgentTool = async (
               calculatedFields: Array.isArray(args?.calculatedFields) ? args.calculatedFields : undefined,
             };
           }
+          else if (name === 'propose_test_suite_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed test suite updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              category: args?.category ? String(args.category) : undefined,
+              targetType: args?.targetType === 'EXTERNAL_URL' || args?.targetType === 'AURORA_APP' ? args.targetType : undefined,
+              baseUrl: args?.baseUrl !== undefined ? String(args.baseUrl) : undefined,
+              scheduleCron: args?.scheduleCron !== undefined ? String(args.scheduleCron) : undefined,
+              isDeployGate: typeof args?.isDeployGate === 'boolean' ? args.isDeployGate : undefined,
+              prodSafe: typeof args?.prodSafe === 'boolean' ? args.prodSafe : undefined,
+              addCases: Array.isArray(args?.addCases) ? args.addCases : undefined,
+            };
+          }
+          else if (name === 'propose_queue_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed queue updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              logicalOperator: args?.logicalOperator === 'OR' || args?.logicalOperator === 'AND' ? args.logicalOperator : undefined,
+              rules: Array.isArray(args?.rules) ? args.rules : undefined,
+              slaMinutes: typeof args?.slaMinutes === 'number' ? args.slaMinutes : undefined,
+              slaWarningPercent: typeof args?.slaWarningPercent === 'number' ? args.slaWarningPercent : undefined,
+              defaultSortKey: args?.defaultSortKey ? String(args.defaultSortKey) : undefined,
+              defaultSortDir: args?.defaultSortDir === 'asc' || args?.defaultSortDir === 'desc' ? args.defaultSortDir : undefined,
+              routingStrategy: args?.routingStrategy ? String(args.routingStrategy) : undefined,
+              listLayout: ['table', 'split', 'kanban', 'cards'].includes(args?.listLayout) ? args.listLayout : undefined,
+              tableDensity: ['compact', 'standard', 'spacious'].includes(args?.tableDensity) ? args.tableDensity : undefined,
+              selectedColumns: Array.isArray(args?.selectedColumns) ? args.selectedColumns.map(String) : undefined,
+            };
+          }
+          else if (name === 'propose_search_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed search updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              category: args?.category ? String(args.category) : undefined,
+              entityTarget: args?.entityTarget === 'files' || args?.entityTarget === 'records' ? args.entityTarget : undefined,
+              exposedControls: Array.isArray(args?.exposedControls) ? args.exposedControls : undefined,
+              columnsConfig: Array.isArray(args?.columnsConfig) ? args.columnsConfig : undefined,
+            };
+          }
+          else if (name === 'propose_kpi_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed KPI updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              slug: args?.slug ? String(args.slug) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              category: args?.category ? String(args.category) : undefined,
+              sourceType: args?.sourceType ? String(args.sourceType) : undefined,
+              aggregateType: args?.aggregateType ? String(args.aggregateType) : undefined,
+              aggregateField: args?.aggregateField !== undefined ? String(args.aggregateField) : undefined,
+              timeHorizon: args?.timeHorizon ? String(args.timeHorizon) : undefined,
+              filterLogic: args?.filterLogic === 'OR' || args?.filterLogic === 'AND' ? args.filterLogic : undefined,
+              filters: Array.isArray(args?.filters) ? args.filters : undefined,
+              formulaExpression: args?.formulaExpression !== undefined ? String(args.formulaExpression) : undefined,
+              format: args?.format ? String(args.format) : undefined,
+              currencyCode: args?.currencyCode ? String(args.currencyCode) : undefined,
+              targetMode: ['static', 'dynamic_kpi', 'monthly_budget'].includes(args?.targetMode) ? args.targetMode : undefined,
+              targetValue: typeof args?.targetValue === 'number' ? args.targetValue : undefined,
+              monthlyTargets: Array.isArray(args?.monthlyTargets) ? args.monthlyTargets.map(Number) : undefined,
+              trendDirection: args?.trendDirection ? String(args.trendDirection) : undefined,
+            };
+          }
+          else if (name === 'propose_site_changes') {
+            result = {
+              proposed: true,
+              summary: String(args?.summary || 'Proposed site updates ready to apply'),
+              name: args?.name ? String(args.name) : undefined,
+              description: args?.description ? String(args.description) : undefined,
+              headerTitle: args?.headerTitle ? String(args.headerTitle) : undefined,
+              footerText: args?.footerText ? String(args.footerText) : undefined,
+              accentColor: args?.accentColor ? String(args.accentColor) : undefined,
+              headerLayout: args?.headerLayout ? String(args.headerLayout) : undefined,
+              themeBgMode: args?.themeBgMode ? String(args.themeBgMode) : undefined,
+              themeCardStyle: args?.themeCardStyle ? String(args.themeCardStyle) : undefined,
+              themeRadius: args?.themeRadius ? String(args.themeRadius) : undefined,
+              metaTitle: args?.metaTitle !== undefined ? String(args.metaTitle) : undefined,
+              metaDescription: args?.metaDescription !== undefined ? String(args.metaDescription) : undefined,
+              noIndex: typeof args?.noIndex === 'boolean' ? args.noIndex : undefined,
+              chatConfig: args?.chatConfig && typeof args.chatConfig === 'object' ? args.chatConfig : undefined,
+              addPages: Array.isArray(args?.addPages) ? args.addPages : undefined,
+              addWidgetsToActivePage: Array.isArray(args?.addWidgetsToActivePage) ? args.addWidgetsToActivePage : undefined,
+            };
+          }
           else if (name === 'get_workspace_schema') {
             const mods = await db.module.findMany({ where: { tenantId } });
             const autos = await db.automation.findMany({ where: { tenantId } });
@@ -1964,6 +2321,7 @@ export const executeAgentTool = async (
                     config: args.config || {}
                   }
                 });
+                emitTenantUpdate(tenantId, 'module_updated', { ...((result as any).config || {}), id: (result as any).id, name: (result as any).name });
               }
             } else {
               result = await db.module.create({
@@ -1977,6 +2335,7 @@ export const executeAgentTool = async (
                   config: args.config || {}
                 }
               });
+              emitTenantUpdate(tenantId, 'module_updated', { ...((result as any).config || {}), id: (result as any).id, name: (result as any).name });
             }
           } 
           else if (name === 'create_or_update_automation') {
@@ -2100,6 +2459,7 @@ export const executeAgentTool = async (
                 displayName: args.name
               }
             });
+            emitTenantUpdate(tenantId, 'connector_updated', { id: conn.id, connector: conn, activation: tenantConn });
             result = { connector: conn, activation: tenantConn };
           } 
           else if (name === 'upsert_record') {
@@ -2481,6 +2841,7 @@ export const executeAgentTool = async (
           } 
           else if (name === 'manage_module_field') {
             const { moduleId, action, fieldId, fieldConfig } = args;
+            const parentRef = args.parentFieldId || fieldConfig?.parentFieldId || fieldConfig?.groupId || fieldConfig?.parentId || null;
             const targetModule = await db.module.findFirst({
               where: { id: moduleId, tenantId }
             });
@@ -2488,26 +2849,244 @@ export const executeAgentTool = async (
               result = { error: `Module '${moduleId}' not found.` };
             } else {
               const config = (targetModule.config as any) || {};
-              let layout = Array.isArray(config.layout) ? config.layout : [];
+              let layout: any[] = Array.isArray(config.layout) ? [...config.layout] : [];
+              const CONTAINER_TYPES = new Set(['group', 'fieldGroup', 'repeatableGroup', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline']);
+
+              const normalizeChildFields = (children: any[], fallbackTabId: string): any[] => {
+                if (!Array.isArray(children)) return [];
+                let curRow = 0;
+                let curCol = 1;
+                return children.map((ch: any, idx: number) => {
+                  const cid = ch?.id || `field-${Date.now()}-${idx}`;
+                  const span = typeof ch?.colSpan === 'number' ? ch.colSpan : 6;
+                  let startCol = typeof ch?.startCol === 'number' ? ch.startCol : curCol;
+                  let rowIndex = typeof ch?.rowIndex === 'number' ? ch.rowIndex : curRow;
+                  if (typeof ch?.startCol !== 'number' || typeof ch?.rowIndex !== 'number') {
+                    if (curCol + span - 1 > 12) {
+                      curRow += 2;
+                      curCol = 1;
+                    }
+                    startCol = curCol;
+                    rowIndex = curRow;
+                    curCol += span;
+                    if (curCol > 12) {
+                      curRow += 2;
+                      curCol = 1;
+                    }
+                  }
+                  return {
+                    id: cid,
+                    name: ch?.name || cid,
+                    label: ch?.label || 'New Field',
+                    type: ch?.type || 'text',
+                    tabId: ch?.tabId || fallbackTabId,
+                    colSpan: span,
+                    startCol,
+                    rowIndex,
+                    ...ch,
+                  };
+                });
+              };
 
               if (action === 'ADD') {
-                const newField = {
-                  id: fieldId || `field-${Date.now()}`,
-                  ...fieldConfig
-                };
-                layout.push(newField);
+                const toSlug = (val: any) =>
+                  String(val || '')
+                    .trim()
+                    .toLowerCase()
+                    .replace(/^(tab|field|group|section|container)[_-]/, '')
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '');
+
+                const moduleTabs: any[] = Array.isArray(config.tabs) ? config.tabs : [];
+                let resolvedParentRef = parentRef ? String(parentRef) : null;
+                let rawTabRef = fieldConfig?.tabId;
+
+                // If the AI accidentally passed a tab ID/slug as parentFieldId (e.g. "tab_escalation"), treat it as tabId
+                if (resolvedParentRef && !rawTabRef) {
+                  const pNorm = resolvedParentRef.trim().toLowerCase();
+                  const pSlug = toSlug(resolvedParentRef);
+                  const tabFromParent = moduleTabs.find(
+                    (t: any) =>
+                      String(t.id || '').toLowerCase() === pNorm ||
+                      String(t.label || '').trim().toLowerCase() === pNorm ||
+                      (pSlug && toSlug(t.label) === pSlug)
+                  );
+                  if (tabFromParent) {
+                    rawTabRef = tabFromParent.id;
+                    resolvedParentRef = null;
+                  }
+                }
+
+                let targetTabId = moduleTabs[0]?.id || 'general';
+                if (rawTabRef) {
+                  const refNorm = String(rawTabRef).trim().toLowerCase();
+                  const refSlug = toSlug(rawTabRef);
+                  const matchedTab = moduleTabs.find(
+                    (t: any) =>
+                      String(t.id || '').toLowerCase() === refNorm ||
+                      String(t.label || '').trim().toLowerCase() === refNorm ||
+                      (refSlug && toSlug(t.label) === refSlug)
+                  );
+                  targetTabId = matchedTab ? matchedTab.id : String(rawTabRef);
+                }
+                const generatedId = fieldId || fieldConfig?.id || `field-${Date.now()}`;
+                const cleanFieldConfig = { ...(fieldConfig || {}), tabId: targetTabId };
+                delete cleanFieldConfig.parentFieldId;
+                delete cleanFieldConfig.groupId;
+                delete cleanFieldConfig.parentId;
+                const isContainer = CONTAINER_TYPES.has(String(cleanFieldConfig.type || ''));
+
+                if (resolvedParentRef) {
+                  const parentNorm = resolvedParentRef.trim().toLowerCase();
+                  const parentSlug = toSlug(resolvedParentRef);
+                  const parentIdx = layout.findIndex(
+                    (f: any) =>
+                      f &&
+                      (String(f.id || '').toLowerCase() === parentNorm ||
+                        String(f.name || '').toLowerCase() === parentNorm ||
+                        String(f.label || '').trim().toLowerCase() === parentNorm ||
+                        (parentSlug &&
+                          CONTAINER_TYPES.has(String(f.type || '')) &&
+                          (toSlug(f.label) === parentSlug || toSlug(f.name) === parentSlug || toSlug(f.id) === parentSlug)))
+                  );
+                  if (parentIdx >= 0) {
+                    const parent = { ...layout[parentIdx] };
+                    const existingChildren: any[] = Array.isArray(parent.fields) ? [...parent.fields] : [];
+                    const childLabelNorm = String(cleanFieldConfig.label || cleanFieldConfig.name || '').trim().toLowerCase();
+                    const dupChildIdx = existingChildren.findIndex(
+                      (c: any) =>
+                        c.id === generatedId ||
+                        (childLabelNorm && String(c.label || c.name || '').trim().toLowerCase() === childLabelNorm)
+                    );
+                    if (dupChildIdx >= 0) {
+                      existingChildren[dupChildIdx] = { ...existingChildren[dupChildIdx], ...cleanFieldConfig, tabId: parent.tabId || targetTabId };
+                    } else {
+                      const maxChildRow = existingChildren.reduce(
+                        (m: number, c: any) => (typeof c.rowIndex === 'number' && c.rowIndex > m ? c.rowIndex : m),
+                        -2
+                      );
+                      const lastRowItems = existingChildren.filter((c: any) => c.rowIndex === maxChildRow);
+                      const span = typeof cleanFieldConfig.colSpan === 'number' ? cleanFieldConfig.colSpan : 6;
+                      let startCol = typeof cleanFieldConfig.startCol === 'number' ? cleanFieldConfig.startCol : 1;
+                      let rowIndex = typeof cleanFieldConfig.rowIndex === 'number' ? cleanFieldConfig.rowIndex : maxChildRow + 2;
+                      if (
+                        typeof cleanFieldConfig.startCol !== 'number' &&
+                        typeof cleanFieldConfig.rowIndex !== 'number' &&
+                        maxChildRow >= 0 &&
+                        lastRowItems.length === 1 &&
+                        (lastRowItems[0].colSpan || 6) + span <= 12
+                      ) {
+                        rowIndex = maxChildRow;
+                        startCol = (lastRowItems[0].startCol || 1) + (lastRowItems[0].colSpan || 6);
+                      }
+                      existingChildren.push({
+                        id: generatedId,
+                        name: cleanFieldConfig.name || generatedId,
+                        label: cleanFieldConfig.label || 'New Field',
+                        type: cleanFieldConfig.type || 'text',
+                        colSpan: span,
+                        startCol,
+                        rowIndex,
+                        ...cleanFieldConfig,
+                        tabId: parent.tabId || targetTabId,
+                      });
+                    }
+                    parent.fields = existingChildren;
+                    layout[parentIdx] = parent;
+                  } else {
+                    // Fallback: parent not found, add to top-level layout (deduped)
+                    const tabFields = layout.filter((f: any) => !f.tabId || f.tabId === targetTabId);
+                    const maxRowIndex = tabFields.reduce(
+                      (max: number, f: any) => (typeof f.rowIndex === 'number' && f.rowIndex > max ? f.rowIndex : max),
+                      -2
+                    );
+                    layout.push({
+                      id: generatedId,
+                      name: cleanFieldConfig.name || generatedId,
+                      label: cleanFieldConfig.label || 'New Field',
+                      type: cleanFieldConfig.type || 'text',
+                      tabId: targetTabId,
+                      colSpan: typeof cleanFieldConfig.colSpan === 'number' ? cleanFieldConfig.colSpan : (isContainer ? 12 : 6),
+                      startCol: typeof cleanFieldConfig.startCol === 'number' ? cleanFieldConfig.startCol : 1,
+                      rowIndex: typeof cleanFieldConfig.rowIndex === 'number' ? cleanFieldConfig.rowIndex : maxRowIndex + 2,
+                      ...cleanFieldConfig,
+                      ...(isContainer && !Array.isArray(cleanFieldConfig.fields) ? { fields: [] } : {}),
+                    });
+                  }
+                } else {
+                  const fieldLabelNorm = String(cleanFieldConfig.label || cleanFieldConfig.name || '').trim().toLowerCase();
+                  const existingIdx = layout.findIndex(
+                    (f: any) =>
+                      f.id === generatedId ||
+                      (fieldLabelNorm &&
+                        (!f.tabId || f.tabId === targetTabId) &&
+                        String(f.label || f.name || '').trim().toLowerCase() === fieldLabelNorm)
+                  );
+                  const normalizedNested = Array.isArray(cleanFieldConfig.fields)
+                    ? normalizeChildFields(cleanFieldConfig.fields, targetTabId)
+                    : undefined;
+
+                  if (existingIdx >= 0) {
+                    layout[existingIdx] = {
+                      ...layout[existingIdx],
+                      ...cleanFieldConfig,
+                      ...(normalizedNested ? { fields: normalizedNested } : {}),
+                    };
+                  } else {
+                    const tabFields = layout.filter((f: any) => !f.tabId || f.tabId === targetTabId);
+                    const maxRowIndex = tabFields.reduce(
+                      (max: number, f: any) => (typeof f.rowIndex === 'number' && f.rowIndex > max ? f.rowIndex : max),
+                      -2
+                    );
+                    const newField = {
+                      id: generatedId,
+                      name: cleanFieldConfig.name || generatedId,
+                      label: cleanFieldConfig.label || 'New Field',
+                      type: cleanFieldConfig.type || 'text',
+                      tabId: targetTabId,
+                      colSpan: typeof cleanFieldConfig.colSpan === 'number' ? cleanFieldConfig.colSpan : (isContainer ? 12 : 6),
+                      startCol: typeof cleanFieldConfig.startCol === 'number' ? cleanFieldConfig.startCol : 1,
+                      rowIndex: typeof cleanFieldConfig.rowIndex === 'number' ? cleanFieldConfig.rowIndex : maxRowIndex + 2,
+                      ...cleanFieldConfig,
+                      ...(normalizedNested ? { fields: normalizedNested } : isContainer ? { fields: [] } : {}),
+                    };
+                    layout.push(newField);
+                  }
+                }
               } else if (action === 'UPDATE') {
-                layout = layout.map((f: any) => 
-                  (f.id === fieldId || f.name === fieldId) ? { ...f, ...fieldConfig } : f
-                );
+                layout = layout.map((f: any) => {
+                  if (f.id === fieldId || f.name === fieldId) {
+                    const normalizedNested = Array.isArray(fieldConfig?.fields)
+                      ? normalizeChildFields(fieldConfig.fields, f.tabId || 'general')
+                      : undefined;
+                    return { ...f, ...fieldConfig, ...(normalizedNested ? { fields: normalizedNested } : {}) };
+                  }
+                  if (Array.isArray(f.fields)) {
+                    return {
+                      ...f,
+                      fields: f.fields.map((c: any) =>
+                        (c.id === fieldId || c.name === fieldId) ? { ...c, ...fieldConfig } : c
+                      ),
+                    };
+                  }
+                  return f;
+                });
               } else if (action === 'REMOVE') {
-                layout = layout.filter((f: any) => f.id !== fieldId && f.name !== fieldId);
+                layout = layout
+                  .filter((f: any) => f.id !== fieldId && f.name !== fieldId)
+                  .map((f: any) =>
+                    Array.isArray(f.fields)
+                      ? { ...f, fields: f.fields.filter((c: any) => c.id !== fieldId && c.name !== fieldId) }
+                      : f
+                  );
               }
 
+              const updatedConfig = { ...config, layout };
               const updatedModule = await db.module.update({
                 where: { id: moduleId },
-                data: { config: { ...config, layout } }
+                data: { config: updatedConfig }
               });
+              emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
               result = { success: true, module: updatedModule };
             }
           }
@@ -2538,7 +3117,8 @@ export const executeAgentTool = async (
                 const { syncStandaloneToModuleConfig } = await import('./builderSyncService');
                 await syncStandaloneToModuleConfig(db, tenantId, resolvedModuleId).catch(() => {});
               }
-              result = { success: true, formId: created.id, name: created.name, message: `Created form "${created.name}".` };
+              emitTenantUpdate(tenantId, 'form_updated', { id: created.id, form: created, action: 'CREATE' });
+              result = { success: true, formId: created.id, form: created, name: created.name, message: `Created form "${created.name}".` };
             } else {
               const targetForm = await db.form.findFirst({ where: { id: String(formId || ''), tenantId } });
               if (!targetForm) {
@@ -2613,7 +3193,8 @@ export const executeAgentTool = async (
                   const { syncStandaloneToModuleConfig } = await import('./builderSyncService');
                   await syncStandaloneToModuleConfig(db, tenantId, updated.moduleId).catch(() => {});
                 }
-                result = { success: true, formId: updated.id, version: updated.version, message: `Updated form "${updated.name}" (${action}).` };
+                emitTenantUpdate(tenantId, 'form_updated', { id: updated.id, form: updated, action });
+                result = { success: true, formId: updated.id, form: updated, version: updated.version, message: `Updated form "${updated.name}" (${action}).` };
               }
             }
           }
@@ -2632,11 +3213,21 @@ export const executeAgentTool = async (
               const targetId = tabId || `tab_${Date.now()}`;
 
               if (action === 'ADD') {
-                tabs.push({
-                  id: targetId,
-                  label: tabConfig?.label || 'New Tab',
-                  ...(tabConfig || {}),
-                });
+                const labelNorm = String(tabConfig?.label || '').trim().toLowerCase();
+                const existingIdx = tabs.findIndex(
+                  (t: any) =>
+                    t.id === targetId ||
+                    (labelNorm && String(t.label || '').trim().toLowerCase() === labelNorm)
+                );
+                if (existingIdx >= 0) {
+                  tabs[existingIdx] = { ...tabs[existingIdx], ...(tabConfig || {}) };
+                } else {
+                  tabs.push({
+                    id: targetId,
+                    label: tabConfig?.label || 'New Tab',
+                    ...(tabConfig || {}),
+                  });
+                }
               } else if (action === 'UPDATE' || action === 'RENAME') {
                 const exists = tabs.some((t: any) => t.id === targetId || String(t.label || '').toLowerCase() === String(targetId).toLowerCase());
                 if (exists) {
@@ -2652,10 +3243,12 @@ export const executeAgentTool = async (
                 tabs = tabs.filter((t: any) => t.id !== targetId);
               }
 
+              const updatedConfig = { ...config, tabs };
               const updatedModule = await db.module.update({
                 where: { id: moduleId },
-                data: { config: { ...config, tabs } }
+                data: { config: updatedConfig }
               });
+              emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
               result = { success: true, tabs, module: updatedModule };
             }
           }
@@ -2694,10 +3287,12 @@ export const executeAgentTool = async (
                 ...(nextDetail ? { detail: nextDetail } : {}),
               };
 
+              const updatedConfig = { ...config, interfaceSettings: nextInterfaceSettings };
               const updatedModule = await db.module.update({
                 where: { id: moduleId },
-                data: { config: { ...config, interfaceSettings: nextInterfaceSettings } }
+                data: { config: updatedConfig }
               });
+              emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
               result = { success: true, interfaceSettings: nextInterfaceSettings, module: updatedModule };
             }
           }
@@ -2734,6 +3329,7 @@ export const executeAgentTool = async (
               const { syncModuleBuilderEntities } = await import('./builderSyncService');
               await syncModuleBuilderEntities(db, tenantId, moduleId, targetModule.name, updatedConfig).catch(() => {});
               emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
+              emitTenantUpdate(tenantId, 'validation_updated', { moduleId, validationRules, action, ruleId });
               result = { success: true, module: updatedModule };
             }
           }
@@ -2794,7 +3390,8 @@ export const executeAgentTool = async (
               const { syncModuleBuilderEntities } = await import('./builderSyncService');
               await syncModuleBuilderEntities(db, tenantId, moduleId, targetModule.name, updatedConfig).catch(() => {});
               emitTenantUpdate(tenantId, 'module_updated', { ...updatedConfig, id: moduleId, name: targetModule.name });
-              result = { success: true, module: updatedModule };
+              emitTenantUpdate(tenantId, 'workflow_updated', { moduleId, workflows, workflow: wf, action });
+              result = { success: true, module: updatedModule, workflow: wf };
             }
           }
           else if (name === 'manage_page_widget') {
@@ -3321,6 +3918,7 @@ export const executeAgentTool = async (
                   config: config || {}
                 }
               });
+              emitTenantUpdate(tenantId, 'agent_updated', { id: (result as any).id, agent: result, action: 'CREATE' });
             } else if (action === 'UPDATE') {
               if (!agentId) {
                 result = { error: "agentId is required for UPDATE action." };
@@ -3333,6 +3931,7 @@ export const executeAgentTool = async (
                     config
                   }
                 });
+                emitTenantUpdate(tenantId, 'agent_updated', { id: (result as any).id, agent: result, action: 'UPDATE' });
               }
             } else if (action === 'DELETE') {
               if (!agentId) {
@@ -3341,6 +3940,7 @@ export const executeAgentTool = async (
                 await db.agent.delete({
                   where: { id: agentId, tenantId }
                 });
+                emitTenantUpdate(tenantId, 'agent_updated', { id: agentId, action: 'DELETE' });
                 result = { success: true, message: `Agent profile '${agentId}' deleted.` };
               }
             } else if (action === 'GET') {
@@ -3621,6 +4221,7 @@ export const executeAgentTool = async (
                   aiPolicies: aiPolicies && typeof aiPolicies === 'object' ? aiPolicies : {},
                 }
               });
+              emitTenantUpdate(tenantId, 'role_updated', { id: group.id, group, action: 'CREATE_GROUP' });
               result = { success: true, group };
             } else if (action === 'UPDATE_GROUP') {
               if (!groupId) {
@@ -3644,6 +4245,7 @@ export const executeAgentTool = async (
                       ...(aiPolicies && typeof aiPolicies === 'object' ? { aiPolicies } : {}),
                     },
                   });
+                  emitTenantUpdate(tenantId, 'role_updated', { id: updated.id, group: updated, action: 'UPDATE_GROUP' });
                   result = { success: true, group: updated };
                 }
               }
@@ -3979,49 +4581,11 @@ ${AURORA_CORE_SUBSYSTEMS_SUMMARY}
       const calls = candidate.content.parts.filter(p => p.functionCall);
       const functionResponses: any[] = [];
 
+      // User has already clicked "Proceed" for this prompt: execute all remaining tool calls
+      // for this prompt without pausing again, then return one single consolidated summary.
       for (const call of calls) {
         const { name, args } = call.functionCall!;
         console.log(`[AgentLoop:Resume] Model called function: ${name} with args`, args);
-
-        const MUTATING_TOOLS = [
-          'manage_module_field',
-          'manage_module_tab',
-          'manage_module_interface',
-          'manage_module_validation',
-          'manage_module_workflow',
-          'manage_form',
-          'manage_page_widget',
-          'manage_document_template',
-          'manage_org_graph',
-          'manage_agent_profile',
-          'manage_scheduled_job',
-          'manage_webhook_subscription'
-        ];
-
-        if (MUTATING_TOOLS.includes(name)) {
-          metadata.pausedSessionState = {
-            contents,
-            steps: [...steps, { name, arguments: args, status: 'pending_approval' }],
-            pendingTool: { name, args }
-          };
-          await db.antigravitySession.update({
-            where: { id: sessionId },
-            data: { metadata }
-          });
-
-          const pendingSteps = [...steps, { name, arguments: args, status: 'pending_approval' }];
-          await db.antigravityMessage.create({
-            data: {
-              sessionId,
-              role: 'model',
-              content: `I need your approval to execute the action: **${name}**.\n\nArguments:\n\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\``,
-              steps: pendingSteps as any
-            }
-          });
-
-          emitStep(socketId, { type: 'approval_required', name, arguments: args });
-          return { text: `Approval required for action: ${name}`, steps: pendingSteps, paused: true };
-        }
 
         emitStep(socketId, { type: 'tool_call', name, arguments: args });
         let result = await executeAgentTool(db, tenantId, name, args, sessionId, metadata);

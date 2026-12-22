@@ -16,6 +16,12 @@ interface BuilderAICopilotDrawerProps {
   overlayMode?: boolean;
   onStartResize?: (e: React.MouseEvent) => void;
   onApplyChanges?: (newLayout: Field[], description?: string) => void;
+  onApplyModuleSync?: (config: {
+    layout?: Field[];
+    tabs?: any[];
+    validationRules?: any[];
+    interfaceSettings?: any;
+  }) => void;
   onRefreshModule?: () => void;
   interfaceSettings?: any;
   validationRulesCount?: number;
@@ -50,6 +56,8 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
   isResizing = false,
   overlayMode = false,
   onStartResize,
+  onApplyChanges,
+  onApplyModuleSync,
   onRefreshModule,
   interfaceSettings,
   validationRulesCount,
@@ -60,19 +68,52 @@ export const BuilderAICopilotDrawer: React.FC<BuilderAICopilotDrawerProps> = ({
 
   // Refresh open Module Studio canvas whenever the unified AI engine mutates this module
   useEffect(() => {
-    if (!isOpen || !moduleId || moduleId === 'new' || !onRefreshModule) return;
+    if (!isOpen || !moduleId || moduleId === 'new') return;
+
+    const applyIncomingConfig = (cfg: any) => {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (onApplyModuleSync) {
+        onApplyModuleSync({
+          layout: Array.isArray(cfg.layout) ? cfg.layout : undefined,
+          tabs: Array.isArray(cfg.tabs) ? cfg.tabs : undefined,
+          validationRules: Array.isArray(cfg.validationRules) ? cfg.validationRules : undefined,
+          interfaceSettings: cfg.interfaceSettings && typeof cfg.interfaceSettings === 'object' ? cfg.interfaceSettings : undefined,
+        });
+      } else if (Array.isArray(cfg.layout) && onApplyChanges) {
+        onApplyChanges(cfg.layout, 'Canvas updated by Aurora AI');
+      }
+      onRefreshModule?.();
+    };
+
     const sock = getSharedSocket();
     const handleModuleUpdate = (payload: any) => {
       const updatedId = typeof payload === 'string' ? payload : payload?.id;
       if (updatedId && updatedId === moduleId) {
-        onRefreshModule();
+        applyIncomingConfig(payload?.config || payload);
       }
     };
+    const handleStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      const toolName = detail?.toolName || '';
+      if (
+        !toolName.startsWith('manage_module_') &&
+        toolName !== 'create_or_update_module'
+      ) {
+        return;
+      }
+      const mod = detail?.result?.module || detail?.result;
+      if (mod?.id && mod.id !== moduleId) return;
+      const cfg = mod?.config || detail?.result;
+      applyIncomingConfig(cfg);
+    };
+
     sock.on('module_updated', handleModuleUpdate);
+    window.addEventListener('aurora:studio-updated', handleStudioUpdated);
     return () => {
       sock.off('module_updated', handleModuleUpdate);
+      window.removeEventListener('aurora:studio-updated', handleStudioUpdated);
     };
-  }, [isOpen, moduleId, onRefreshModule]);
+  }, [isOpen, moduleId, onApplyModuleSync, onApplyChanges, onRefreshModule]);
 
   const moduleEntityContext = useMemo(
     () => ({

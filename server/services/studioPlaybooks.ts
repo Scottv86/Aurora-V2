@@ -88,6 +88,7 @@ AURORA MODULE BUILDER AI PLAYBOOK:
      * Widths: colSpan: 12 = Full, 8 = 2/3, 6 = 1/2, 4 = 1/3, 3 = 1/4; startCol: 1..12; rowIndex: 0, 2, 4...
      * Container blocks (group, fieldGroup, repeatableGroup, card, accordion, tabs_nested, stepper, timeline, datatable, sub_module) and wide blocks (textarea, longText, richtext, address, file, signature, ai_summary, heading, divider, alert) MUST default to colSpan: 12 (full width), unless deliberately paired side-by-side (startCol: 1, colSpan: 6 AND startCol: 7, colSpan: 6 on the same rowIndex). Never leave a lone half-width group with an empty right side.
      * Inside group/fieldGroup/card, nested fields ALSO use a 12-column grid (pair short inputs at colSpan: 6 with startCol: 1 and startCol: 7; wide inputs at colSpan: 12).
+     * IMPORTANT — Adding Fields Inside a Group: To place fields inside a fieldGroup / group / card / accordion / repeatableGroup, ALWAYS either include them directly inside fieldConfig.fields[] when calling manage_module_field(ADD) for the container, OR pass parentFieldId (the container's id or label) on each child manage_module_field(ADD) call. Never add them as loose top-level fields when the user asked for them inside a group.
    - Field Properties Sidebar & View/Layout Options:
      * Field properties: required, placeholder, helperText, tooltip, defaultValue, hidden, showInTable, inlineEdit, columnWidth, optionsSource (manual|global_list), optionLayout (vertical|horizontal), min/max, currencySymbol, collapsible/defaultCollapsed, date/time constraints (dateFormat, timeFormat, excludeWeekends, defaultType, minDateType/maxDateType), visibilityRule, formattingRules.
      * Master layouts (11): table, split, kanban, calendar, map, cards, portfolio, timeline, gantt, analytics, pipeline — configurable with density (compact|standard|spacious), titleFieldId, subtitleFieldIds, cardFields, calendar/gantt/map field bindings, and toolbar toggles (enabledViews, enableSpreadsheetMode, enableGrouping, enableSavedViews, enableBulkActions).
@@ -186,7 +187,8 @@ ${attrLines || '    * (New test suite)'}
 
 AURORA TEST STUDIO AI PLAYBOOK:
 1. Context & Target: The user is actively authoring or reviewing Test Suite "${title}" (ID: "${ae.id}") in Test Studio.
-2. Capabilities & Canonical Schema (call get_builder_schema_contract("TEST_SUITE") for full details):
+2. One-Click Apply Tool: Whenever the user asks to add test cases, refine steps/assertions, set a cron schedule, toggle Deployment Gate or prodSafe, or update suite metadata, ALWAYS call "propose_test_suite_changes" so the user gets a one-click "Apply to Test Studio" button.
+3. Capabilities & Canonical Schema (call get_builder_schema_contract("TEST_SUITE") for full details):
    - Target types: AURORA_APP (internal Aurora modules/forms/workflows/pages) and EXTERNAL_URL (public HTTPS websites, strictly SSRF-guarded).
    - Test case modes: AUTOMATED_UI, MANUAL (UAT checklists), API_WORKFLOW (real server-side HTTP API_REQUEST and Aurora ASSERT_RECORD checks), and HYBRID.
    - Supported step actions: NAVIGATE, CLICK, FILL, SELECT, WAIT, ASSERT_VISIBLE, ASSERT_TEXT, ASSERT_RECORD, API_REQUEST (direct SSRF-guarded URL or vaulted Nexus Connector via connectorId), MANUAL_CHECK.
@@ -409,7 +411,8 @@ ${attrLines || '    * (New site)'}
 
 AURORA SITE BUILDER AI PLAYBOOK:
 1. Context & Target: The user is designing Portal / Public Site "${title}" (ID: "${ae.id}") in Site Builder.
-2. Capabilities (call get_builder_schema_contract("SITE") for full schema):
+2. One-Click Apply Tool: Whenever the user asks to add portal pages or widgets, update theme/branding/header layout, set SEO metadata, or configure the AI chat widget, ALWAYS call "propose_site_changes" so the user gets a one-click "Apply to Site Studio" button.
+3. Capabilities (call get_builder_schema_contract("SITE") for full schema):
    - External customer portals & public sites with multi-page navigation, embedded Form Studio forms, record status trackers, knowledge bases, Brand Kit & themeConfig (accentColor, bgMode, cardStyle, borderRadius, fontFamily, headerLayout), SEO metadata (metaTitle, metaDescription, noIndex), custom domains, and embedded AI chatConfig widget.
 3. Best Practices:
    - Never expose internal-only modules or PII on public pages; recommend Brand Kit alignment, SEO metadata on every public page, and clear call-to-action sections.
@@ -427,7 +430,8 @@ ${attrLines || '    * (New queue)'}
 
 AURORA QUEUE STUDIO AI PLAYBOOK:
 1. Context & Target: The user is configuring Operational Queue "${title}" (ID: "${ae.id}") in Queue Studio. You can also call "detect_workflow_bottlenecks" to inspect live queue health and SLA breaches.
-2. Capabilities (call get_builder_schema_contract("QUEUE") for full schema):
+2. One-Click Apply Tool: Whenever the user asks to update routing rules, SLA minutes/warning threshold, default sorting, layout, density, or columns, ALWAYS call "propose_queue_changes" so the user gets a one-click "Apply to Queue Studio" button.
+3. Capabilities (call get_builder_schema_contract("QUEUE") for full schema):
    - Routing conditions (AND/OR rules matching module fields, priority, status, or territory), defaultSort, listSettings, SLA targets & escalation alerts, team/round-robin/skills assignment, and Agent Studio Queue AutoPilot integration.
 3. Best Practices:
    - Recommend explicit SLA thresholds, clear fallback routing so items never stall unassigned, and pairing high-volume queues with an SLA_AGE automation or Agent AutoPilot.
@@ -444,7 +448,8 @@ ${attrLines || '    * (New search configuration)'}
 
 AURORA SEARCH STUDIO AI PLAYBOOK:
 1. Context & Target: The user is designing Visual Search & Filter Experience "${title}" (ID: "${ae.id}") in Search Studio.
-2. Capabilities (call get_builder_schema_contract("SEARCH") for full schema):
+2. One-Click Apply Tool: Whenever the user asks to add/edit faceted filters (exposedControls), update result columns (columnsConfig), or refine search metadata, ALWAYS call "propose_search_changes" so the user gets a one-click "Apply to Search Studio" button.
+3. Capabilities (call get_builder_schema_contract("SEARCH") for full schema):
    - Visual Search Builder canvas, cross-module & directory bindings, faceted filters, quick-filter chips, full-text & field-level matching, defaultSort, and saved search views.
 3. Best Practices:
    - Prioritize the 3–5 highest-signal facets (status, assignee, date range, category), include a sensible defaultSort (e.g. updatedAt desc), and avoid indexing noisy long-text fields as exact-match facets.
@@ -462,7 +467,8 @@ ${attrLines || '    * (New KPI metric)'}
 
 AURORA KPI & METRIC STUDIO AI PLAYBOOK:
 1. Context & Target: The user is defining KPI / Scorecard Metric "${title}" (ID: "${ae.id}") in KPI Studio.
-2. Capabilities (call get_builder_schema_contract("KPI") for full schema):
+2. One-Click Apply Tool: Whenever the user asks to update the KPI aggregation/formula, filters, time horizon, formatting, target/monthly budgets, or trend direction, ALWAYS call "propose_kpi_changes" so the user gets a one-click "Apply to KPI Studio" button.
+3. Capabilities (call get_builder_schema_contract("KPI") for full schema):
    - sourceConfig (module aggregation, Saved Query, formula/composite KPI, or connector metric), formatOptions (currency, percent, compact, decimals, trend polarity), targetConfig (static target, dynamic_kpi, or monthly_budget targets), Wallboard & Scorecard display with RLS hardening, and KPI_THRESHOLD_BREACH automation triggers (referenced via {{ kpi.<slug>.formatted }}).
 3. Best Practices:
    - Ensure the metric slug is stable and descriptive, set explicit green/amber/red threshold direction (higher-is-better vs. lower-is-better), and recommend wiring critical operational KPIs to a KPI_THRESHOLD_BREACH automation.
@@ -507,6 +513,194 @@ GROUNDING DIRECTIVE FOR ACTIVE RECORD:
 }
 
 /**
+ * Tools that mutate studio definitions or workspace state and therefore
+ * ALWAYS pause for explicit user confirmation ("Proceed") with a human-readable rundown.
+ */
+export const MUTATING_APPROVAL_TOOLS: ReadonlySet<string> = new Set([
+  'create_or_update_module',
+  'create_or_update_automation',
+  'create_or_update_connector',
+  'create_or_update_brand',
+  'manage_module_field',
+  'manage_module_tab',
+  'manage_module_interface',
+  'manage_module_validation',
+  'manage_module_workflow',
+  'manage_form',
+  'manage_page_widget',
+  'manage_document_template',
+  'manage_org_graph',
+  'manage_agent_profile',
+  'manage_scheduled_job',
+  'manage_webhook_subscription',
+  'manage_security_and_permissions',
+  'bulk_data_etl',
+  'diagnose_and_heal_system',
+]);
+
+/**
+ * Returns true if a tool invocation mutates state and requires the user to click "Proceed".
+ * Read-only sub-actions (e.g. GET / LIST_GROUPS / SIMULATE_GROUP) are exempted.
+ */
+export function requiresUserProceedApproval(toolName: string, args: any): boolean {
+  if (!MUTATING_APPROVAL_TOOLS.has(toolName)) return false;
+  const action = String(args?.action || '').toUpperCase();
+  if (toolName === 'manage_agent_profile' && action === 'GET') return false;
+  if (toolName === 'manage_security_and_permissions' && (action === 'LIST_GROUPS' || action === 'SIMULATE_GROUP')) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Formats a concise, plain-English rundown of what the AI plans to change
+ * so the user can review it and click "Proceed" before anything executes.
+ */
+export function formatApprovalRundownLines(toolName: string, args: any): string[] {
+  const a = args && typeof args === 'object' ? args : {};
+  const lines: string[] = [];
+
+  switch (toolName) {
+    case 'manage_module_field': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      const label = a.fieldConfig?.label || a.fieldConfig?.name || a.fieldId || 'field';
+      const type = a.fieldConfig?.type ? ` (${a.fieldConfig.type})` : '';
+      const parentRef = a.parentFieldId || a.fieldConfig?.parentFieldId || a.fieldConfig?.groupId;
+      const where = parentRef
+        ? ` inside group **${parentRef}**`
+        : a.fieldConfig?.tabId
+          ? ` on tab \`${a.fieldConfig.tabId}\``
+          : '';
+      const span = a.fieldConfig?.colSpan ? `, width ${a.fieldConfig.colSpan}/12` : '';
+      lines.push(`- **Module Studio:** ${act === 'ADD' ? 'Add' : act === 'REMOVE' ? 'Remove' : 'Update'} field **${label}**${type}${where}${span}`);
+      if (Array.isArray(a.fieldConfig?.fields) && a.fieldConfig.fields.length > 0) {
+        const childLabels = a.fieldConfig.fields.map((c: any) => c?.label || c?.name || 'field').join(', ');
+        lines.push(`  - Nested fields (${a.fieldConfig.fields.length}): ${childLabels}`);
+      }
+      if (a.fieldConfig?.required) lines.push(`  - Mark field as **required**`);
+      break;
+    }
+    case 'manage_module_tab': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      const label = a.tabConfig?.label || a.tabId || 'tab';
+      lines.push(`- **Module Studio:** ${act === 'ADD' ? 'Add' : act === 'REMOVE' ? 'Remove' : 'Update'} tab **${label}**`);
+      break;
+    }
+    case 'manage_module_interface': {
+      const parts: string[] = [];
+      if (a.master) parts.push(`master view (${a.master.layoutType || 'settings'})`);
+      if (a.detail) parts.push(`detail view (${a.detail.layoutType || 'settings'})`);
+      lines.push(`- **Module Studio:** Update interface layout: ${parts.join(' and ') || 'view settings'}`);
+      break;
+    }
+    case 'manage_module_validation': {
+      const act = String(a.action || 'ADD').toUpperCase();
+      const ruleName = a.ruleConfig?.name || a.ruleId || 'validation rule';
+      const sev = a.ruleConfig?.severity ? ` (${a.ruleConfig.severity})` : '';
+      lines.push(`- **Rules Studio:** ${act === 'ADD' ? 'Add' : act === 'REMOVE' ? 'Remove' : 'Update'} validation rule **${ruleName}**${sev}`);
+      if (a.ruleConfig?.message) lines.push(`  - Message: "${a.ruleConfig.message}"`);
+      break;
+    }
+    case 'manage_module_workflow': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      if (a.node) {
+        lines.push(`- **Workflow Studio:** ${act.replace('_', ' ').toLowerCase()} **${a.node.label || a.node.name || a.node.id || 'step'}** (${a.node.type || 'STEP'})`);
+      } else if (a.edge) {
+        lines.push(`- **Workflow Studio:** ${act.replace('_', ' ').toLowerCase()} from \`${a.edge.source}\` → \`${a.edge.target}\``);
+      } else {
+        lines.push(`- **Workflow Studio:** Apply workflow update (${act})`);
+      }
+      break;
+    }
+    case 'manage_form': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      if (act === 'CREATE') {
+        lines.push(`- **Form Studio:** Create new form **${a.name || 'Untitled Form'}**`);
+      } else if (act === 'ADD_FIELD' || act === 'UPDATE_FIELD' || act === 'REMOVE_FIELD') {
+        const label = a.fieldConfig?.label || a.fieldConfig?.id || 'field';
+        lines.push(`- **Form Studio:** ${act.replace('_', ' ').toLowerCase()} **${label}**${a.fieldConfig?.type ? ` (${a.fieldConfig.type})` : ''}`);
+      } else if (act === 'ADD_STEP' || act === 'REMOVE_STEP') {
+        lines.push(`- **Form Studio:** ${act.replace('_', ' ').toLowerCase()} **${a.stepConfig?.title || a.stepConfig?.id || 'step'}**`);
+      } else {
+        lines.push(`- **Form Studio:** Update form settings${a.name ? ` on **${a.name}**` : ''}`);
+      }
+      break;
+    }
+    case 'create_or_update_automation': {
+      const trigger = a.triggerType ? ` triggered on **${a.triggerType}**` : '';
+      const actCount = Array.isArray(a.actions) ? a.actions.length : 0;
+      lines.push(`- **Automations Studio:** ${a.id ? 'Update' : 'Create'} automation **${a.name || 'Automation'}**${trigger}`);
+      if (actCount > 0) lines.push(`  - Configure **${actCount}** action ${actCount === 1 ? 'step' : 'steps'}`);
+      break;
+    }
+    case 'create_or_update_module': {
+      lines.push(`- **Module Studio:** ${a.id ? 'Update' : 'Create'} module **${a.name || 'Custom Module'}**`);
+      break;
+    }
+    case 'create_or_update_brand': {
+      lines.push(`- **Brand Studio:** ${a.id ? 'Update' : 'Create'} Brand Kit **${a.name || 'Brand Kit'}**`);
+      break;
+    }
+    case 'create_or_update_connector': {
+      lines.push(`- **Integrations Studio:** Create custom connector **${a.name || 'Connector'}** (${a.category || 'API Integration'})`);
+      break;
+    }
+    case 'manage_page_widget': {
+      const act = String(a.action || 'ADD').toUpperCase();
+      const title = a.widgetConfig?.title || a.widgetConfig?.type || a.widgetId || 'widget';
+      lines.push(`- **Page Builder:** ${act === 'ADD' ? 'Add' : act === 'REMOVE' ? 'Remove' : 'Update'} widget **${title}**`);
+      break;
+    }
+    case 'manage_document_template': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      lines.push(`- **Content Studio:** ${act.toLowerCase()} template **${a.name || a.templateId || 'Document Template'}**`);
+      break;
+    }
+    case 'manage_agent_profile': {
+      const act = String(a.action || 'UPDATE').toUpperCase();
+      lines.push(`- **Agent Studio:** ${act.toLowerCase()} AI agent **${a.name || a.agentId || 'Agent'}**${a.modelType ? ` (${a.modelType})` : ''}`);
+      break;
+    }
+    case 'manage_security_and_permissions': {
+      const act = String(a.action || 'UPDATE_GROUP').toUpperCase();
+      lines.push(`- **Role & Security Studio:** ${act.replace(/_/g, ' ').toLowerCase()}${a.groupName ? ` **${a.groupName}**` : ''}`);
+      break;
+    }
+    default: {
+      const pretty = toolName.replace(/_/g, ' ');
+      lines.push(`- Execute **${pretty}**${a.name ? ` on **${a.name}**` : ''}`);
+      break;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Formats a concise, plain-English rundown for a single mutating tool call.
+ */
+export function formatApprovalRundown(toolName: string, args: any, modelPreamble?: string): string {
+  return formatBatchApprovalRundown([{ name: toolName, args }], modelPreamble);
+}
+
+/**
+ * Formats a single combined plain-English rundown for one or more mutating tool calls
+ * so one user prompt always requires at most ONE "Proceed" approval.
+ */
+export function formatBatchApprovalRundown(
+  pendingTools: Array<{ name: string; args: any }>,
+  modelPreamble?: string
+): string {
+  const lines = pendingTools.flatMap((t) => formatApprovalRundownLines(t.name, t.args));
+  const cleanPreamble = modelPreamble && modelPreamble.trim() ? modelPreamble.trim() : '';
+
+  if (cleanPreamble) {
+    return `${cleanPreamble}\n\n**Queued studio actions:**\n${lines.join('\n')}\n\nClick **Proceed** below to apply these changes live on the canvas.`;
+  }
+
+  return `**Here's what I plan to do:**\n${lines.join('\n')}\n\nClick **Proceed** below to apply these changes live on the canvas.`;
+}
+
+/**
  * Shared 20-subsystem summary used in both runAgentLoop and resumeAgentLoop.
  */
 export const AURORA_CORE_SUBSYSTEMS_SUMMARY = `1. You have a deep understanding of Aurora's 20 core subsystems:
@@ -529,4 +723,8 @@ export const AURORA_CORE_SUBSYSTEMS_SUMMARY = `1. You have a deep understanding 
    - Menu Studio: Workspace navigation menus, sections, role visibility, and App Profiles ("propose_menu_changes" for 1-click Apply).
    - Report Studio: Executive reports and visual dashboards ("propose_report_changes" for 1-click Apply; executive narratives on request).
    - Brand Studio: Brand Kits, light/dark tokens, typography scale, WCAG contrast, and Brand Lock (inline \`\`\`brand JSON card for 1-click Apply).
-   - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload).`;
+   - Template Catalog: Universal template registry across all builders (template_catalogs table: builder_type, industry, category, payload).
+   - STUDIO APPROVAL & REAL-TIME CANVAS PROTOCOL (MANDATORY):
+     1. Whenever the user asks you to add, edit, or remove anything in any Aurora Studio, ALWAYS include a concise, plain-English **rundown of EVERY change you plan to make** (all fields, tabs, rules, widgets, steps, or settings) in your text response BEFORE/ALONGSIDE your tool calls.
+     2. Emit ALL mutating tool calls for the user's request together in the SAME turn (batch/parallel tool calls) rather than one at a time, so the system can present the complete rundown and ask for ONE "Proceed" approval.
+     3. Never claim changes are already applied before the user clicks "Proceed". Once the user clicks "Proceed", all changes execute and appear live on the studio canvas in real time.`;

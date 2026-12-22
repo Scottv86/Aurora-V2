@@ -611,6 +611,45 @@ export const KpiBuilder: React.FC<KpiBuilderProps> = ({
     else triggerExit(onClose);
   };
 
+  // AI Sidebar one-click proposal handler
+  useEffect(() => {
+    const onApplyKpiProposal = (evt: Event) => {
+      const prop = (evt as CustomEvent).detail;
+      if (!prop || typeof prop !== 'object') return;
+      if (prop.name) setName(String(prop.name));
+      if (prop.slug) setSlug(String(prop.slug));
+      if (prop.description !== undefined) setDescription(String(prop.description));
+      if (prop.category) setCategory(String(prop.category));
+      if (prop.sourceType) setSourceType(prop.sourceType as KpiDefinition['sourceType']);
+      if (prop.aggregateType) setAggregateType(prop.aggregateType);
+      if (prop.aggregateField !== undefined) setAggregateField(String(prop.aggregateField));
+      if (prop.timeHorizon) setTimeHorizon(prop.timeHorizon as KpiDefinition['timeHorizon']);
+      if (prop.filterLogic === 'AND' || prop.filterLogic === 'OR') setFilterLogic(prop.filterLogic);
+      if (Array.isArray(prop.filters)) {
+        setFilters(
+          prop.filters.map((f: any, idx: number) => ({
+            id: f?.id || `flt_ai_${Date.now()}_${idx}`,
+            field: String(f?.field || 'status'),
+            operator: (f?.operator || 'equals') as any,
+            value: f?.value ?? '',
+          }))
+        );
+      }
+      if (prop.formulaExpression !== undefined) setFormulaExpression(String(prop.formulaExpression));
+      if (prop.format) setFormat(prop.format as KpiDefinition['format']);
+      if (prop.currencyCode) setCurrencyCode(String(prop.currencyCode));
+      if (['static', 'dynamic_kpi', 'monthly_budget'].includes(prop.targetMode)) setTargetMode(prop.targetMode);
+      if (typeof prop.targetValue === 'number') setTargetValue(prop.targetValue);
+      if (Array.isArray(prop.monthlyTargets) && prop.monthlyTargets.length === 12) {
+        setMonthlyTargets(prop.monthlyTargets.map(Number));
+      }
+      if (prop.trendDirection) setTrendDirection(prop.trendDirection as KpiDefinition['trendDirection']);
+      toast.success(prop.summary || 'Applied AI proposal to KPI Studio');
+    };
+    window.addEventListener('aurora:apply_kpi_changes', onApplyKpiProposal);
+    return () => window.removeEventListener('aurora:apply_kpi_changes', onApplyKpiProposal);
+  }, []);
+
   const HeaderIconComp = (LucideIcons as any)[iconName] || Target;
 
   const aiEntityContext: StudioAIContextPayload = useMemo(() => ({

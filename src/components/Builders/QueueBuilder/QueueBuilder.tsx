@@ -344,6 +344,38 @@ export const QueueBuilder: React.FC<QueueBuilderProps> = ({
   const lastQueueIdRef = React.useRef<string | undefined>(initialQueue?.id);
   const [isDirty, setIsDirty] = useState(false);
 
+  // AI Sidebar one-click proposal handler
+  useEffect(() => {
+    const onApplyQueueProposal = (evt: Event) => {
+      const prop = (evt as CustomEvent).detail;
+      if (!prop || typeof prop !== 'object') return;
+      if (prop.name) setName(String(prop.name));
+      if (prop.description !== undefined) setDescription(String(prop.description));
+      if (prop.logicalOperator === 'AND' || prop.logicalOperator === 'OR') setLogicalOperator(prop.logicalOperator);
+      if (Array.isArray(prop.rules)) {
+        setRules(
+          prop.rules.map((r: any, idx: number) => ({
+            id: r?.id || `rule_ai_${Date.now()}_${idx}`,
+            field: String(r?.field || 'status'),
+            operator: String(r?.operator || 'equals'),
+            value: r?.value ?? '',
+          }))
+        );
+      }
+      if (typeof prop.slaMinutes === 'number' && prop.slaMinutes > 0) setSlaMinutes(prop.slaMinutes);
+      if (typeof prop.slaWarningPercent === 'number' && prop.slaWarningPercent > 0) setSlaWarningPercent(prop.slaWarningPercent);
+      if (prop.defaultSortKey) setDefaultSortKey(String(prop.defaultSortKey));
+      if (prop.defaultSortDir === 'asc' || prop.defaultSortDir === 'desc') setDefaultSortDir(prop.defaultSortDir);
+      if (prop.routingStrategy) setRoutingStrategy(prop.routingStrategy as QueueRoutingStrategy);
+      if (['table', 'split', 'kanban', 'cards'].includes(prop.listLayout)) setListLayout(prop.listLayout);
+      if (['compact', 'standard', 'spacious'].includes(prop.tableDensity)) setTableDensity(prop.tableDensity);
+      if (Array.isArray(prop.selectedColumns) && prop.selectedColumns.length > 0) setSelectedColumns(prop.selectedColumns.map(String));
+      toast.success(prop.summary || 'Applied AI proposal to Queue Studio');
+    };
+    window.addEventListener('aurora:apply_queue_changes', onApplyQueueProposal);
+    return () => window.removeEventListener('aurora:apply_queue_changes', onApplyQueueProposal);
+  }, []);
+
   useEffect(() => {
     if (
       baselineQueueSnapshotRef.current === null ||

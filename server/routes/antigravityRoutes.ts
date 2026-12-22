@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { TenantRequest } from '../middleware/tenantMiddleware';
 import { globalPrisma } from '../lib/prisma';
 import { runAgentLoop, executeAgentTool, resumeAgentLoop } from '../services/antigravityAgent';
+import { io } from '../socket';
 import { resolveTenantAIClient, executeAICompletion } from '../services/aiProviderService';
 import { checkAIFeatureOrThrow } from '../lib/aiPermissions';
 import { AutomationScheduler } from '../services/scheduler';
@@ -565,25 +566,54 @@ router.post('/sessions/:id/approve', async (req: TenantRequest, res) => {
       return res.json({ success: true, text });
     }
 
-    // Process approved tool execution
-    const { contents, steps, pendingTool } = pausedState;
-    const { name, args } = pendingTool;
+    // Process ALL approved tool executions in the batch (one prompt = one Proceed approval)
+    const { contents, steps, pendingTool, pendingTools, assistantContent, preExecutedResponses } = pausedState;
+    const toolsToRun: Array<{ name: string; args: any }> =
+      Array.isArray(pendingTools) && pendingTools.length > 0
+        ? pendingTools
+        : pendingTool
+          ? [pendingTool]
+          : [];
 
-    console.log(`[Approval] User approved execution of: ${name} with args`, args);
+    console.log(
+      `[Approval] User approved execution of ${toolsToRun.length} tool(s):`,
+      toolsToRun.map((t) => t.name)
+    );
 
-    let result: any = null;
-    try {
-      result = await executeAgentTool(db, tenantId, name, args, id, metadata);
-    } catch (toolErr: any) {
-      result = { error: toolErr.message || "Failed to execute approved action" };
+    const executedTools: Array<{ name: string; args: any; result: any }> = [];
+    const functionResponses: Array<{ name: string; response: { output: any } }> = Array.isArray(preExecutedResponses)
+      ? [...preExecutedResponses]
+      : [];
+
+    for (const tool of toolsToRun) {
+      const { name, args } = tool;
+      if (socketId && io) {
+        io.to(socketId).emit('antigravity_step', { type: 'tool_call', name, arguments: args });
+      }
+
+      let result: any = null;
+      try {
+        result = await executeAgentTool(db, tenantId, name, args, id, metadata);
+      } catch (toolErr: any) {
+        result = { error: toolErr.message || "Failed to execute approved action" };
+      }
+
+      if (socketId && io) {
+        io.to(socketId).emit('antigravity_step', { type: 'tool_result', name, result });
+      }
+
+      executedTools.push({ name, args, result });
+      functionResponses.push({
+        response: { output: result },
+        name,
+      });
     }
 
-    // Append response to history
-    const functionResponses = [{
-      response: { output: result },
-      name
-    }];
+    // Append model functionCall turn (if captured) + all functionResponses to history
     const nextContents = [...contents];
+    if (assistantContent) {
+      nextContents.push(assistantContent);
+    }
     nextContents.push({
       role: 'user',
       parts: functionResponses.map(r => ({
@@ -591,16 +621,21 @@ router.post('/sessions/:id/approve', async (req: TenantRequest, res) => {
       }))
     });
 
-    // Update message steps
+    // Update pending_approval steps on the approval message
     const lastMsg = await db.antigravityMessage.findFirst({
       where: { sessionId: id, role: 'model' },
       orderBy: { createdAt: 'desc' }
     });
     if (lastMsg) {
       const msgSteps = Array.isArray(lastMsg.steps) ? lastMsg.steps : [];
-      const updatedSteps = msgSteps.map((s: any) => 
-        s.name === name ? { ...s, status: 'done', result } : s
-      );
+      let execIdx = 0;
+      const updatedSteps = msgSteps.map((s: any) => {
+        if (s?.status === 'pending_approval' && execIdx < executedTools.length) {
+          const match = executedTools[execIdx++];
+          return { ...s, status: 'done', result: match.result };
+        }
+        return s;
+      });
       await db.antigravityMessage.update({
         where: { id: lastMsg.id },
         data: { steps: updatedSteps as any }
@@ -614,10 +649,21 @@ router.post('/sessions/:id/approve', async (req: TenantRequest, res) => {
       data: { metadata }
     });
 
-    // Resume agent loop
-    const resumeResult = await resumeAgentLoop(tenantId, userId, id, nextContents, steps, socketId, model, metadata);
+    const completedSteps = (Array.isArray(steps) ? steps : []).map((s: any) => {
+      const found = executedTools.find((et) => et.name === s.name && s.status === 'pending_approval');
+      return found ? { ...s, status: 'done', result: found.result } : s;
+    });
 
-    res.json({ success: true, ...resumeResult });
+    // Resume agent loop (approved for the rest of this prompt — will not pause again)
+    const resumeResult = await resumeAgentLoop(tenantId, userId, id, nextContents, completedSteps, socketId, model, metadata);
+
+    const lastExecuted = executedTools[executedTools.length - 1] || null;
+    res.json({
+      success: true,
+      executedTool: lastExecuted ? { name: lastExecuted.name, result: lastExecuted.result } : null,
+      executedTools: executedTools.map((et) => ({ name: et.name, result: et.result })),
+      ...resumeResult,
+    });
   } catch (err: any) {
     console.error('[AntigravityRoutes] Action Approval Error:', err);
     res.status(500).json({ error: err.message || 'Failed to process approval action', provider: err.provider, model: err.model });

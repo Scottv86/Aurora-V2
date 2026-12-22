@@ -11,6 +11,7 @@ import {
   GitBranch,
 } from 'lucide-react';
 import { AgentBlueprint } from '../../../types/agent';
+import { getSharedSocket } from '../../../lib/socketClient';
 import {
   normalizeAgentBlueprint,
   sanitizeBlueprintForExport,
@@ -105,6 +106,34 @@ export const AgentBuilderStudio: React.FC<AgentBuilderStudioProps> = ({
       active = false;
     };
   }, [tenant?.id, token]);
+
+  // Live canvas hydration when Aurora AI updates this agent blueprint after user clicks Proceed
+  useEffect(() => {
+    const applyLiveAgent = (rawAgent: any) => {
+      if (!rawAgent || typeof rawAgent !== 'object') return;
+      if (blueprint.id && rawAgent.id && rawAgent.id !== blueprint.id) return;
+      const normalized = normalizeAgentBlueprint(rawAgent);
+      setBlueprint(normalized);
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      toast.success('Canvas updated by Aurora AI');
+    };
+    const onStudioUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.toolName !== 'manage_agent_profile') return;
+      if (detail?.result?.id) applyLiveAgent(detail.result);
+    };
+    const sock = getSharedSocket();
+    const onAgentSocket = (payload: any) => {
+      if (payload?.agent) applyLiveAgent(payload.agent);
+    };
+    window.addEventListener('aurora:studio-updated', onStudioUpdated);
+    sock.on('agent_updated', onAgentSocket);
+    return () => {
+      window.removeEventListener('aurora:studio-updated', onStudioUpdated);
+      sock.off('agent_updated', onAgentSocket);
+    };
+  }, [blueprint.id, onDirtyChange]);
 
   const handleUpdateBlueprint = useCallback(
     (delta: Partial<AgentBlueprint>) => {
