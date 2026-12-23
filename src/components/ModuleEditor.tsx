@@ -5,6 +5,17 @@ import { BuilderSaveButton } from './Builders/Common/BuilderSaveButton';
 import { DependencyDrawer, DependencyItem } from './Builders/Common/DependencyDrawer';
 import { ModuleSchemaGridView } from './Builder/ModuleSchemaGridView';
 import { ModuleConnectedHub } from './Builder/ModuleConnectedHub';
+import { ViewLayoutPicker } from './Builder/ViewLayoutPicker';
+import {
+  normalizeContextRailConfig,
+  ADDABLE_SIDERAIL_CARD_TYPES,
+  DEFAULT_OVERVIEW_CARDS,
+  ContextRailConfig,
+  SiderailCardConfig,
+  SiderailCardType,
+  SiderailTabConfig,
+} from '../types/siderail';
+import { SiderailInspector, SiderailSelection } from './Builder/SiderailInspector';
 import { CsvSchemaImporterModal } from './Builder/CsvSchemaImporterModal';
 import { VisualErdCanvas } from './Builder/VisualErdCanvas';
 import { RolesLibraryPage } from '../pages/Settings/RolesLibraryPage';
@@ -258,6 +269,15 @@ import { KpiBuilder } from './Builders/KpiBuilder/KpiBuilder';
 import { GlobalMetricEmbed } from './UI/GlobalMetricEmbed';
 import { GlobalMetricConfigPanel, GlobalMetricMultiPicker } from './UI/GlobalMetricConfigPanel';
 import { GlobalMetricEmbedConfig, KpiDefinition } from '../types/kpi';
+import {
+  CalendarClock, ShoppingBag, Bot, Scale, FolderOpen, Mail,
+  Receipt, Boxes, Timer, GitBranch, BookOpen, StickyNote, Network,
+} from 'lucide-react';
+import {
+  PlatformBlockRenderer,
+  PlatformBlockConfigPanel,
+  isWave1PlatformBlock,
+} from './PlatformBlocks';
 import { ConditionalFormattingModal } from './Builder/ConditionalFormattingModal';
 import { ConditionalFormattingRule } from '../types/platform';
 import { PRESET_FORMATTING_MAP } from '../lib/utils';
@@ -514,6 +534,10 @@ const SectionRglContainer: React.FC<SectionRglContainerProps> = ({
       'textarea', 'longText', 'richtext', 'html', 'address', 'datatable',
       'sub_module', 'relationship_m2m', 'divider', 'heading', 'alert',
       'ai_summary', 'map', 'canvas', 'chat', 'signature', 'timeline', 'stepper',
+      'booking_slot', 'booking', 'automation', 'document_template', 'catalog_items',
+      'ai_agent', 'rule_evaluator', 'approval_panel', 'saved_query', 'drive_folder', 'inbox_thread',
+      'invoice_ledger', 'transactions_ledger', 'inventory_stock', 'time_tracker', 'workflow_stage',
+      'sla_timer', 'report_widget', 'knowledge_base', 'notes_reminders', 'relationship_graph',
     ]);
     return activeFields.map(f => {
       const defaultSpan = (isContainerField(f.type) || WIDE_DEFAULT_TYPES.has(f.type)) ? 12 : 6;
@@ -1190,6 +1214,28 @@ export interface Field {
   connectorId?: string;
   // Global Metric embed settings
   metricConfig?: GlobalMetricEmbedConfig;
+  // Wave 1 Platform Block settings
+  bookingConfig?: Record<string, any>;
+  automationConfig?: Record<string, any>;
+  documentTemplateConfig?: Record<string, any>;
+  catalogConfig?: Record<string, any>;
+  aiAgentConfig?: Record<string, any>;
+  ruleEvaluatorConfig?: Record<string, any>;
+  approvalPanelConfig?: Record<string, any>;
+  savedQueryConfig?: Record<string, any>;
+  driveFolderConfig?: Record<string, any>;
+  inboxThreadConfig?: Record<string, any>;
+  // Wave 2 Platform Block settings
+  invoiceLedgerConfig?: Record<string, any>;
+  transactionsLedgerConfig?: Record<string, any>;
+  inventoryStockConfig?: Record<string, any>;
+  timeTrackerConfig?: Record<string, any>;
+  workflowStageConfig?: Record<string, any>;
+  slaTimerConfig?: Record<string, any>;
+  reportWidgetConfig?: Record<string, any>;
+  knowledgeBaseConfig?: Record<string, any>;
+  notesRemindersConfig?: Record<string, any>;
+  relationshipGraphConfig?: Record<string, any>;
   // View settings
   showInTable?: boolean;
   inlineEdit?: boolean;
@@ -1298,6 +1344,26 @@ export const FIELD_CATEGORIES = [
       { id: 'calculation', label: 'Calculation', icon: Calculator, defaultSpan: 6 },
       { id: 'autonumber', label: 'Auto-Number', icon: Hash, defaultSpan: 6 },
       { id: 'ai_summary', label: 'AI Summary', icon: BrainCircuit, defaultSpan: 12 },
+      { id: 'ai_agent', label: 'AI Agent Runner', icon: Bot, defaultSpan: 12 },
+      { id: 'rule_evaluator', label: 'Rules & Scoring', icon: Scale, defaultSpan: 12 },
+      { id: 'automation', label: 'Automation Action', icon: Zap, defaultSpan: 12 },
+      { id: 'approval_panel', label: 'Approvals Panel', icon: ShieldCheck, defaultSpan: 12 },
+      { id: 'booking_slot', label: 'Booking / Slot', icon: CalendarClock, defaultSpan: 12 },
+      { id: 'catalog_items', label: 'Catalog / Line Items', icon: ShoppingBag, defaultSpan: 12 },
+      { id: 'document_template', label: 'Document Generator', icon: FileText, defaultSpan: 12 },
+      { id: 'drive_folder', label: 'Drive Folder', icon: FolderOpen, defaultSpan: 12 },
+      { id: 'inbox_thread', label: 'Email / Inbox Thread', icon: Mail, defaultSpan: 12 },
+      { id: 'saved_query', label: 'Saved Query Table', icon: Database, defaultSpan: 12 },
+      { id: 'invoice_ledger', label: 'Invoices & Billing', icon: Receipt, defaultSpan: 12 },
+      { id: 'transactions_ledger', label: 'Transactions & Refunds', icon: ArrowRightLeft, defaultSpan: 12 },
+      { id: 'inventory_stock', label: 'Inventory Stock', icon: Boxes, defaultSpan: 12 },
+      { id: 'time_tracker', label: 'Time & Billing', icon: Timer, defaultSpan: 12 },
+      { id: 'workflow_stage', label: 'Workflow Stage', icon: GitBranch, defaultSpan: 12 },
+      { id: 'sla_timer', label: 'SLA Countdown', icon: Clock, defaultSpan: 6 },
+      { id: 'report_widget', label: 'Report / Chart', icon: BarChart3, defaultSpan: 12 },
+      { id: 'knowledge_base', label: 'Knowledge Base', icon: BookOpen, defaultSpan: 12 },
+      { id: 'notes_reminders', label: 'Notes & Reminders', icon: StickyNote, defaultSpan: 12 },
+      { id: 'relationship_graph', label: 'Relationship Graph', icon: Network, defaultSpan: 12 },
       { id: 'connector', label: 'API Connector', icon: Plug, defaultSpan: 12 },
       { id: 'global_metric', label: 'Global Metric', icon: Target, defaultSpan: 4 },
     ]
@@ -1692,8 +1758,69 @@ const BlockThumbnail = ({ type }: { type: string }) => {
           </div>
         </div>
       ) : type === 'automation' ? (
-        <div className="h-full flex items-center justify-center">
-          <Sparkles size={16} className="text-indigo-400 animate-pulse" />
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <Zap size={14} className="text-indigo-500" />
+          <div className="h-2 w-10 bg-indigo-500/20 rounded-full" />
+        </div>
+      ) : type === 'booking_slot' || type === 'booking' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <CalendarClock size={14} className="text-indigo-500" />
+          <div className="grid grid-cols-2 gap-0.5">
+            <div className="w-3 h-2 rounded-sm bg-indigo-500/30" />
+            <div className="w-3 h-2 rounded-sm bg-zinc-200 dark:bg-zinc-700" />
+          </div>
+        </div>
+      ) : type === 'document_template' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <FileText size={14} className="text-indigo-500" />
+          <div className="space-y-1">
+            <div className="h-1 w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full" />
+            <div className="h-1 w-6 bg-indigo-500/30 rounded-full" />
+          </div>
+        </div>
+      ) : type === 'catalog_items' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <ShoppingBag size={14} className="text-indigo-500" />
+          <div className="space-y-1">
+            <div className="h-1 w-9 bg-zinc-300 dark:bg-zinc-700 rounded-full" />
+            <div className="h-1 w-7 bg-emerald-500/40 rounded-full" />
+          </div>
+        </div>
+      ) : type === 'ai_agent' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <Bot size={15} className="text-indigo-500" />
+          <Sparkles size={11} className="text-violet-400" />
+        </div>
+      ) : type === 'rule_evaluator' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <Scale size={14} className="text-indigo-500" />
+          <div className="h-2.5 w-6 rounded-full bg-emerald-500/30" />
+        </div>
+      ) : type === 'approval_panel' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <ShieldCheck size={14} className="text-emerald-500" />
+          <div className="h-2 w-8 rounded-full bg-indigo-500/20" />
+        </div>
+      ) : type === 'saved_query' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <Database size={14} className="text-indigo-500" />
+          <div className="space-y-1">
+            <div className="h-1 w-9 bg-zinc-300 dark:bg-zinc-700 rounded-full" />
+            <div className="h-1 w-9 bg-zinc-200 dark:bg-zinc-800 rounded-full" />
+          </div>
+        </div>
+      ) : type === 'drive_folder' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <FolderOpen size={14} className="text-amber-500" />
+          <div className="h-2 w-8 rounded bg-amber-500/20" />
+        </div>
+      ) : type === 'inbox_thread' ? (
+        <div className="h-full flex items-center justify-center gap-1.5">
+          <Mail size={14} className="text-sky-500" />
+          <div className="space-y-1">
+            <div className="h-1 w-8 bg-sky-500/30 rounded-full" />
+            <div className="h-1 w-6 bg-zinc-300 dark:bg-zinc-700 rounded-full" />
+          </div>
         </div>
       ) : type === 'connector' ? (
         <div className="h-full flex items-center justify-center">
@@ -2699,6 +2826,174 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [fieldInspectorTab, setFieldInspectorTab] = useState<'layout' | 'logic'>('layout');
   const [canvasRailCollapsed, setCanvasRailCollapsed] = useState<boolean>(false);
   const [canvasRailTab, setCanvasRailTab] = useState<string>('overview');
+  const [siderailSelection, setSiderailSelection] = useState<SiderailSelection>({ kind: 'root' });
+  const [draggedSidebarTabIdx, setDraggedSidebarTabIdx] = useState<number | null>(null);
+  const [editingSidebarTabId, setEditingSidebarTabId] = useState<string | null>(null);
+  const [editingSidebarTabLabel, setEditingSidebarTabLabel] = useState<string>('');
+
+  const normalizedContextRail = useMemo(
+    () => normalizeContextRailConfig(interfaceSettings.detail?.contextRail),
+    [interfaceSettings.detail?.contextRail]
+  );
+
+  const updateContextRail = useCallback((updater: (prev: ContextRailConfig) => ContextRailConfig) => {
+    setInterfaceSettings((prev) => {
+      const normalized = normalizeContextRailConfig(prev.detail?.contextRail);
+      const next = updater(normalized);
+      const syncedEnabledTabs = (next.tabs || []).filter((t) => t.enabled || t.id === 'overview').map((t) => t.id);
+      return {
+        ...prev,
+        detail: {
+          ...prev.detail,
+          contextRail: {
+            ...next,
+            enabledTabs: syncedEnabledTabs,
+          } as any,
+        },
+      };
+    });
+  }, []);
+
+  const handleAddCustomSiderailTab = useCallback(() => {
+    const newTabId = `custom_tab_${Date.now().toString(36)}`;
+    const existingCustomCount = (normalizedContextRail.tabs || []).filter((t) => t.isCustom).length;
+    const newTab: SiderailTabConfig = {
+      id: newTabId,
+      label: `Custom Tab ${existingCustomCount + 1}`,
+      iconName: 'Layers',
+      enabled: true,
+      isCustom: true,
+      cards: [],
+    };
+    updateContextRail((prev) => ({
+      ...prev,
+      tabs: [...(prev.tabs || []), newTab],
+    }));
+    setCanvasRailTab(newTabId);
+    setCanvasRailCollapsed(false);
+    setSelectedId('__context_rail_settings');
+    setSiderailSelection({ kind: 'tab', tabId: newTabId });
+    setEditingSidebarTabId(newTabId);
+    setEditingSidebarTabLabel(newTab.label);
+  }, [normalizedContextRail.tabs, updateContextRail]);
+
+  const handleRenameSiderailTab = useCallback((tabId: string, nextLabel: string) => {
+    const trimmed = nextLabel.trim();
+    if (!trimmed) return;
+    updateContextRail((prev) => ({
+      ...prev,
+      tabs: (prev.tabs || []).map((t) =>
+        t.id === tabId ? { ...t, label: trimmed } : t
+      ),
+    }));
+  }, [updateContextRail]);
+
+  const handleAddSiderailCard = useCallback((cardType: SiderailCardType, targetTabId?: string) => {
+    const tabId = targetTabId || canvasRailTab || 'overview';
+    const meta = ADDABLE_SIDERAIL_CARD_TYPES.find((c) => c.type === cardType);
+    const newCard: SiderailCardConfig = {
+      id: `card_${cardType}_${Date.now().toString(36)}`,
+      type: cardType,
+      label: meta?.label || 'Custom Card',
+      visible: true,
+      collapsible: false,
+      defaultCollapsed: false,
+      fieldIds: [],
+      customActions: cardType === 'quick_actions' ? [] : undefined,
+    };
+
+    const targetTab = (normalizedContextRail.tabs || []).find((t) => t.id === tabId);
+    const destinationTabId = targetTab?.isCustom ? tabId : 'overview';
+
+    updateContextRail((prev) => {
+      if (destinationTabId === 'overview') {
+        return {
+          ...prev,
+          overviewCards: [...(prev.overviewCards || []), newCard],
+        };
+      }
+      return {
+        ...prev,
+        tabs: (prev.tabs || []).map((t) =>
+          t.id === destinationTabId ? { ...t, cards: [...(t.cards || []), newCard] } : t
+        ),
+      };
+    });
+    setCanvasRailTab(destinationTabId);
+    setCanvasRailCollapsed(false);
+    setSelectedId('__context_rail_settings');
+    setSiderailSelection({ kind: 'card', tabId: destinationTabId, cardId: newCard.id });
+  }, [canvasRailTab, normalizedContextRail.tabs, updateContextRail]);
+
+  const handleReorderSiderailCards = useCallback((tabId: string, fromIdx: number, toIdx: number) => {
+    updateContextRail((prev) => {
+      const reorder = (list: SiderailCardConfig[]) => {
+        const next = [...list];
+        const [moved] = next.splice(fromIdx, 1);
+        if (moved) next.splice(toIdx, 0, moved);
+        return next;
+      };
+      if (tabId === 'overview') {
+        return { ...prev, overviewCards: reorder(prev.overviewCards || []) };
+      }
+      return {
+        ...prev,
+        tabs: (prev.tabs || []).map((t) =>
+          t.id === tabId ? { ...t, cards: reorder(t.cards || []) } : t
+        ),
+      };
+    });
+  }, [updateContextRail]);
+
+  const handleRenameSiderailCard = useCallback((tabId: string, cardId: string, nextLabel: string) => {
+    updateContextRail((prev) => {
+      const rename = (list: SiderailCardConfig[]) =>
+        list.map((c) => (c.id === cardId ? { ...c, label: nextLabel } : c));
+      if (tabId === 'overview') {
+        return { ...prev, overviewCards: rename(prev.overviewCards || []) };
+      }
+      return {
+        ...prev,
+        tabs: (prev.tabs || []).map((t) =>
+          t.id === tabId ? { ...t, cards: rename(t.cards || []) } : t
+        ),
+      };
+    });
+  }, [updateContextRail]);
+
+  const handleRemoveSiderailCard = useCallback((tabId: string, cardId: string) => {
+    updateContextRail((prev) => {
+      const updateList = (list: SiderailCardConfig[]) =>
+        list
+          .map((c) => {
+            if (c.id !== cardId) return c;
+            if (DEFAULT_OVERVIEW_CARDS.some((dc) => dc.id === c.id)) return { ...c, visible: false };
+            return null;
+          })
+          .filter(Boolean) as SiderailCardConfig[];
+      if (tabId === 'overview') {
+        return { ...prev, overviewCards: updateList(prev.overviewCards || []) };
+      }
+      return {
+        ...prev,
+        tabs: (prev.tabs || []).map((t) =>
+          t.id === tabId ? { ...t, cards: updateList(t.cards || []) } : t
+        ),
+      };
+    });
+    setSiderailSelection((prev) =>
+      prev.kind === 'card' && prev.cardId === cardId ? { kind: 'root' } : prev
+    );
+  }, [updateContextRail]);
+
+  const handleReorderSiderailTabs = useCallback((fromIdx: number, toIdx: number) => {
+    updateContextRail((prev) => {
+      const next = [...(prev.tabs || [])];
+      const [moved] = next.splice(fromIdx, 1);
+      if (moved) next.splice(toIdx, 0, moved);
+      return { ...prev, tabs: next };
+    });
+  }, [updateContextRail]);
   const [subfieldModalTarget, setSubfieldModalTarget] = useState<{ containerId: string; containerLabel: string } | null>(null);
   const [previewLayout, setPreviewLayout] = useState<Field[] | null>(null);
   const [hoveredMapping, setHoveredMapping] = useState<{ connectorId: string, sourceOutput: string, targetFieldId: string } | null>(null);
@@ -4462,6 +4757,26 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
       multi_user: 'Users',
       ai_summary: 'AI Summary',
       connector: 'API Connector',
+      booking_slot: 'Booking / Slot',
+      automation: 'Automation Action',
+      document_template: 'Document Generator',
+      catalog_items: 'Catalog / Line Items',
+      ai_agent: 'AI Agent Runner',
+      rule_evaluator: 'Rules & Scoring',
+      approval_panel: 'Approvals Panel',
+      saved_query: 'Saved Query Table',
+      drive_folder: 'Drive Folder',
+      inbox_thread: 'Email / Inbox Thread',
+      invoice_ledger: 'Invoices & Billing',
+      transactions_ledger: 'Transactions & Refunds',
+      inventory_stock: 'Inventory Stock',
+      time_tracker: 'Time & Billing',
+      workflow_stage: 'Workflow Stage',
+      sla_timer: 'SLA Countdown',
+      report_widget: 'Report / Chart',
+      knowledge_base: 'Knowledge Base',
+      notes_reminders: 'Notes & Reminders',
+      relationship_graph: 'Relationship Graph',
     };
     const label =
       presetLabelMap[rawType] ||
@@ -4523,7 +4838,14 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             optionsSource: 'global_list' as const,
           }
         : {}),
-      colSpan: ['ai_summary', 'connector', 'sub_module', 'relationship_m2m'].includes(resolvedType) ? 12 : 6,
+      colSpan: [
+        'ai_summary', 'connector', 'sub_module', 'relationship_m2m',
+        'booking_slot', 'booking', 'automation', 'document_template',
+        'catalog_items', 'ai_agent', 'rule_evaluator', 'approval_panel',
+        'saved_query', 'drive_folder', 'inbox_thread',
+        'invoice_ledger', 'transactions_ledger', 'inventory_stock', 'time_tracker',
+        'workflow_stage', 'report_widget', 'knowledge_base', 'notes_reminders', 'relationship_graph',
+      ].includes(resolvedType) ? 12 : 6,
       startCol: 1,
       rowIndex: layout.length,
       tabId: currentTabId,
@@ -7121,6 +7443,13 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     editMode={true}
                   />
                 </div>
+              ) : isWave1PlatformBlock(block.type) ? (
+                <div className="pointer-events-none">
+                  <PlatformBlockRenderer
+                    field={block as any}
+                    editMode={true}
+                  />
+                </div>
               ) : block.type === 'connector' ? (
                 <div className="p-3.5 bg-indigo-500/5 border border-indigo-500/20 rounded-xl flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -7763,113 +8092,235 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4 custom-scrollbar">
               {activeViewMode === 'siderail' ? (
                 (() => {
-                  const railCfg = interfaceSettings.detail?.contextRail || {
-                    enabled: true,
-                    defaultCollapsed: false,
-                    defaultTab: 'overview',
-                    enabledTabs: ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'],
-                    pinnedFieldIds: [],
-                  };
-                  const enabledTabs: string[] = Array.isArray(railCfg.enabledTabs)
-                    ? railCfg.enabledTabs
-                    : ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'];
-                  const pinnedIds: string[] = Array.isArray(railCfg.pinnedFieldIds) ? railCfg.pinnedFieldIds : [];
-                  const siderailTabs = [
-                    { id: 'overview', label: 'Overview', icon: Info, locked: true },
-                    { id: 'workflow', label: 'Workflow', icon: GitCommit },
-                    { id: 'activity', label: 'Activity', icon: Activity },
-                    { id: 'notes', label: 'Notes', icon: FileText },
-                    { id: 'files', label: 'Files', icon: Folder },
-                    { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-                    { id: 'time', label: 'Time', icon: Clock },
-                  ];
+                  const pinnedIds: string[] = Array.isArray(normalizedContextRail.pinnedFieldIds)
+                    ? normalizedContextRail.pinnedFieldIds
+                    : [];
+                  const railTabsList = normalizedContextRail.tabs || [];
+                  const activeTabObj = railTabsList.find((t) => t.id === canvasRailTab);
+                  const cardTargetLabel = activeTabObj?.isCustom ? activeTabObj.label : 'Overview';
+                  const hiddenBuiltInCards = (normalizedContextRail.overviewCards || []).filter(
+                    (c) => DEFAULT_OVERVIEW_CARDS.some((dc) => dc.id === c.id) && !c.visible
+                  );
                   const filteredFields = displayFields.filter((f: any) =>
                     (f.label || f.name || '').toLowerCase().includes(sidebarSearch.toLowerCase())
                   );
 
                   const toggleRailTab = (tabId: string) => {
                     if (tabId === 'overview') return;
-                    setInterfaceSettings(prev => {
-                      const prevTabs = prev.detail?.contextRail?.enabledTabs || ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'];
-                      const nextTabs = prevTabs.includes(tabId)
-                        ? prevTabs.filter((t: string) => t !== tabId)
-                        : [...prevTabs, tabId];
-                      return {
-                        ...prev,
-                        detail: {
-                          ...prev.detail,
-                          contextRail: { ...(prev.detail?.contextRail || {}), enabledTabs: nextTabs },
-                        },
-                      };
-                    });
+                    updateContextRail((prev) => ({
+                      ...prev,
+                      tabs: (prev.tabs || []).map((t) =>
+                        t.id === tabId ? { ...t, enabled: !t.enabled } : t
+                      ),
+                    }));
                   };
 
                   const togglePinnedField = (fieldId: string) => {
-                    setInterfaceSettings(prev => {
-                      const prevPinned = prev.detail?.contextRail?.pinnedFieldIds || [];
+                    updateContextRail((prev) => {
+                      const prevPinned = prev.pinnedFieldIds || [];
                       const nextPinned = prevPinned.includes(fieldId)
-                        ? prevPinned.filter((fid: string) => fid !== fieldId)
+                        ? prevPinned.filter((fid) => fid !== fieldId)
                         : [...prevPinned, fieldId];
-                      return {
-                        ...prev,
-                        detail: {
-                          ...prev.detail,
-                          contextRail: { ...(prev.detail?.contextRail || {}), pinnedFieldIds: nextPinned },
-                        },
-                      };
+                      return { ...prev, pinnedFieldIds: nextPinned };
                     });
                   };
 
                   return (
                     <div className="space-y-5">
+                      {/* 1. Siderail Tabs (Draggable + Custom Tabs) */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between px-1">
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                             Siderail Tabs
                           </span>
-                          <span className="text-[10px] text-zinc-400">{enabledTabs.length}</span>
+                          <button
+                            type="button"
+                            onClick={handleAddCustomSiderailTab}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                            title="Add custom siderail tab"
+                          >
+                            <Plus size={11} />
+                            <span>Add Tab</span>
+                          </button>
                         </div>
                         <div className="space-y-1">
-                          {siderailTabs.map((t) => {
-                            const isEnabled = t.locked || enabledTabs.includes(t.id);
+                          {railTabsList.map((t, idx) => {
+                            const IconComp = (LucideIcons as Record<string, any>)[t.iconName || 'Layers'] || Layers;
+                            const isLocked = t.id === 'overview';
+                            const isEnabled = isLocked || t.enabled;
                             const isActivePreview = canvasRailTab === t.id;
+                            const isSelectedTab =
+                              siderailSelection.kind === 'tab' && siderailSelection.tabId === t.id;
                             return (
                               <div
                                 key={t.id}
-                                onClick={() => {
-                                  if (isEnabled) {
-                                    setCanvasRailTab(t.id as ContextRailTab);
-                                    if (canvasRailCollapsed) setCanvasRailCollapsed(false);
+                                draggable
+                                onDragStart={(e) => {
+                                  setDraggedSidebarTabIdx(idx);
+                                  e.dataTransfer.setData('text/sidebar-rail-tab', String(idx));
+                                  e.dataTransfer.effectAllowed = 'move';
+                                }}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  const raw = e.dataTransfer.getData('text/sidebar-rail-tab');
+                                  const fromIdx = raw !== '' ? Number(raw) : draggedSidebarTabIdx;
+                                  setDraggedSidebarTabIdx(null);
+                                  if (fromIdx !== null && !Number.isNaN(fromIdx) && fromIdx !== idx) {
+                                    handleReorderSiderailTabs(fromIdx, idx);
                                   }
                                 }}
+                                onClick={() => {
+                                  if (isEnabled) {
+                                    setCanvasRailTab(t.id);
+                                    if (canvasRailCollapsed) setCanvasRailCollapsed(false);
+                                  }
+                                  setSelectedId('__context_rail_settings');
+                                  setSiderailSelection({ kind: 'tab', tabId: t.id });
+                                }}
                                 className={cn(
-                                  'flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs transition-colors cursor-pointer',
-                                  isActivePreview && isEnabled
+                                  'flex items-center justify-between px-2 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer group',
+                                  (isActivePreview && isEnabled) || isSelectedTab
                                     ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
                                     : 'bg-white dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
                                 )}
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <t.icon size={13} className={isActivePreview && isEnabled ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400'} />
-                                  <span className="font-medium truncate">{t.label}</span>
+                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                  <GripVertical size={11} className="text-zinc-300 group-hover:text-zinc-500 shrink-0 cursor-grab" />
+                                  <IconComp size={13} className={isActivePreview && isEnabled ? 'text-indigo-600 dark:text-indigo-400 shrink-0' : 'text-zinc-400 shrink-0'} />
+                                  {editingSidebarTabId === t.id ? (
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={editingSidebarTabLabel}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={(e) => setEditingSidebarTabLabel(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          handleRenameSiderailTab(t.id, editingSidebarTabLabel);
+                                          setEditingSidebarTabId(null);
+                                        } else if (e.key === 'Escape') {
+                                          setEditingSidebarTabId(null);
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        handleRenameSiderailTab(t.id, editingSidebarTabLabel);
+                                        setEditingSidebarTabId(null);
+                                      }}
+                                      className="flex-1 min-w-0 px-1.5 py-0.5 text-xs font-medium bg-white dark:bg-zinc-950 border border-indigo-400 rounded text-zinc-900 dark:text-white focus:outline-none"
+                                    />
+                                  ) : (
+                                    <>
+                                      <span
+                                        onDoubleClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditingSidebarTabId(t.id);
+                                          setEditingSidebarTabLabel(t.label);
+                                        }}
+                                        className="font-medium truncate"
+                                        title="Double-click to rename tab"
+                                      >
+                                        {t.label}
+                                      </span>
+                                      {t.isCustom && (
+                                        <span className="text-[9px] px-1 py-0.2 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                                          Custom
+                                        </span>
+                                      )}
+                                    </>
+                                  )}
                                 </div>
-                                {t.locked ? (
-                                  <span className="text-[10px] text-zinc-400">Always</span>
-                                ) : (
-                                  <input
-                                    type="checkbox"
-                                    checked={isEnabled}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={() => toggleRailTab(t.id)}
-                                    className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer"
-                                  />
-                                )}
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {editingSidebarTabId !== t.id && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingSidebarTabId(t.id);
+                                        setEditingSidebarTabLabel(t.label);
+                                      }}
+                                      className="p-0.5 rounded text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all cursor-pointer"
+                                      title="Rename tab"
+                                    >
+                                      <Edit2 size={11} />
+                                    </button>
+                                  )}
+                                  {isLocked ? (
+                                    <span className="text-[10px] text-zinc-400 shrink-0">Always</span>
+                                  ) : (
+                                    <input
+                                      type="checkbox"
+                                      checked={isEnabled}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={() => toggleRailTab(t.id)}
+                                      className="w-3.5 h-3.5 rounded text-indigo-600 cursor-pointer shrink-0"
+                                    />
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
                         </div>
                       </div>
 
+                      {/* 2. Add Siderail Cards */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                            Add Card to {cardTargetLabel}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {ADDABLE_SIDERAIL_CARD_TYPES.map((ct) => (
+                            <button
+                              key={ct.type}
+                              type="button"
+                              onClick={() => handleAddSiderailCard(ct.type)}
+                              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-zinc-200/70 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/5 text-left transition-colors cursor-pointer group"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 truncate">
+                                  {ct.label}
+                                </div>
+                                <div className="text-[10px] text-zinc-400 truncate">{ct.description}</div>
+                              </div>
+                              <Plus size={13} className="text-zinc-400 group-hover:text-indigo-600 shrink-0" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 2.5 Restore Hidden Built-in Cards */}
+                      {hiddenBuiltInCards.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1 block">
+                            Hidden Overview Cards
+                          </span>
+                          <div className="space-y-1">
+                            {hiddenBuiltInCards.map((hc) => (
+                              <button
+                                key={hc.id}
+                                type="button"
+                                onClick={() => {
+                                  updateContextRail((prev) => ({
+                                    ...prev,
+                                    overviewCards: (prev.overviewCards || []).map((c) =>
+                                      c.id === hc.id ? { ...c, visible: true } : c
+                                    ),
+                                  }));
+                                  setCanvasRailTab('overview');
+                                }}
+                                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 hover:text-indigo-600 hover:border-indigo-400 transition-colors cursor-pointer"
+                              >
+                                <span className="truncate">{hc.label}</span>
+                                <span className="text-[10px] font-medium text-indigo-600 dark:text-indigo-400">Restore</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. Pinned Overview Fields */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between px-1">
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -8392,17 +8843,17 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
 
                 {activeViewMode !== 'siderail' && <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />}
 
-                {/* Layout Selector + Compact Gear Settings (Hidden in Siderail mode) */}
+                {/* Visual Layout Picker + Compact Gear Settings (Hidden in Siderail mode) */}
                 {activeViewMode !== 'siderail' && (
                 <div className="flex items-center gap-1">
-                  <select
+                  <ViewLayoutPicker
+                    mode={activeViewMode === 'master' ? 'master' : 'detail'}
                     value={
                       activeViewMode === 'master'
                         ? interfaceSettings.master.layoutType || 'table'
                         : interfaceSettings.detail.layoutType || 'tabs'
                     }
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onChange={(val) => {
                       setInterfaceSettings(prev => {
                         if (activeViewMode === 'master') {
                           return {
@@ -8416,35 +8867,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                           };
                         }
                       });
-                      toast.success(`Layout preset set to ${val.toUpperCase()}`);
+                      toast.success(`Layout set to ${val.charAt(0).toUpperCase() + val.slice(1)}`);
                     }}
-                    className="bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg px-2 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors focus:outline-none cursor-pointer"
-                    title="Select view layout"
-                  >
-                    {activeViewMode === 'master' ? (
-                      <>
-                        <option value="table">Table View</option>
-                        <option value="split">Split View</option>
-                        <option value="kanban">Kanban Board</option>
-                        <option value="calendar">Calendar View</option>
-                        <option value="map">Map View</option>
-                        <option value="cards">Cards Grid</option>
-                        <option value="portfolio">Portfolio Grid</option>
-                        <option value="timeline">Timeline View</option>
-                        <option value="gantt">Gantt Chart</option>
-                        <option value="analytics">Analytics View</option>
-                        <option value="pipeline">Sales Pipeline</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="tabs">Tabbed Layout</option>
-                        <option value="split">Split View</option>
-                        <option value="sidebar">Single Page</option>
-                        <option value="process">Process Wizard</option>
-                        <option value="accordion">Accordion Stack</option>
-                      </>
-                    )}
-                  </select>
+                  />
 
                   <button
                     type="button"
@@ -8668,24 +9093,12 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       </button>
                     </div>
                   ) : (() => {
-                    const railCfg = interfaceSettings.detail?.contextRail || {
-                      enabled: true,
-                      defaultCollapsed: false,
-                      defaultTab: 'overview',
-                      enabledTabs: ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'],
-                      pinnedFieldIds: []
-                    };
-                    const allRailTabs = [
-                      { id: 'overview', label: 'Overview', icon: Info },
-                      { id: 'workflow', label: 'Workflow', icon: GitCommit },
-                      { id: 'activity', label: 'Activity', icon: Activity },
-                      { id: 'notes', label: 'Notes', icon: FileText, count: 2 },
-                      { id: 'files', label: 'Files', icon: Folder, count: 3 },
-                      { id: 'tasks', label: 'Tasks', icon: CheckSquare, count: 1 },
-                      { id: 'time', label: 'Time', icon: Clock }
-                    ];
-                    const visibleRailTabs = allRailTabs.filter(t => t.id === 'overview' || (railCfg.enabledTabs || []).includes(t.id));
-                    const activeRailTabId = visibleRailTabs.some(t => t.id === canvasRailTab) ? canvasRailTab : 'overview';
+                    const visibleRailTabs = (normalizedContextRail.tabs || []).filter(
+                      (t) => t.id === 'overview' || t.enabled
+                    );
+                    const activeRailTabId = visibleRailTabs.some((t) => t.id === canvasRailTab)
+                      ? canvasRailTab
+                      : 'overview';
                     const sampleRec = previewRecords[0] || {
                       id: 'design-sample-1',
                       _record_key: `${moduleSettings.recordKeyPrefix || 'KEY'}-1001${moduleSettings.recordKeySuffix || ''}`,
@@ -8698,8 +9111,9 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedId('__context_rail_settings');
+                          setSiderailSelection({ kind: 'root' });
                         }}
-                        className="w-fit h-[660px] rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg flex items-stretch [&>div]:border-l-0"
+                        className="w-fit h-[660px] rounded-none overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg flex items-stretch [&>div]:border-l-0"
                       >
                         <RecordContextRail
                           designMode
@@ -8717,20 +9131,57 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             if (canvasRailCollapsed) setCanvasRailCollapsed(false);
                             setSelectedId('__context_rail_settings');
                           }}
+                          selectedCardId={siderailSelection.kind === 'card' ? siderailSelection.cardId : null}
+                          selectedTabId={siderailSelection.kind === 'tab' ? siderailSelection.tabId : null}
+                          onSelectCard={(cardId, tabId) => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId, cardId });
+                          }}
+                          onSelectTabConfig={(tabId) => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'tab', tabId });
+                          }}
+                          onReorderCards={handleReorderSiderailCards}
+                          onRenameCard={handleRenameSiderailCard}
+                          onRemoveCard={handleRemoveSiderailCard}
+                          onReorderTabs={handleReorderSiderailTabs}
+                          onRenameTab={handleRenameSiderailTab}
+                          onAddCustomTab={handleAddCustomSiderailTab}
                           statusOptions={
                             workflow?.nodes?.length
                               ? workflow.nodes.map((n: any) => n.data?.label || n.label || n.id)
                               : ['Todo', 'In Progress', 'Done']
                           }
                           workflowTransitions={workflow?.edges || []}
-                          onToggleStar={() => setSelectedId('__context_rail_settings')}
-                          onOpenShare={() => setSelectedId('__context_rail_settings')}
-                          onCopyLink={() => setSelectedId('__context_rail_settings')}
-                          onDuplicate={() => setSelectedId('__context_rail_settings')}
-                          onOpenMove={() => setSelectedId('__context_rail_settings')}
-                          onExportPdf={() => setSelectedId('__context_rail_settings')}
+                          onToggleStar={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
+                          onOpenShare={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
+                          onCopyLink={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
+                          onDuplicate={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
+                          onOpenMove={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_identity' });
+                          }}
+                          onExportPdf={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
                           onOpenHistory={() => setSelectedId('__context_rail_settings')}
-                          onDeleteRecord={() => setSelectedId('__context_rail_settings')}
+                          onDeleteRecord={() => {
+                            setSelectedId('__context_rail_settings');
+                            setSiderailSelection({ kind: 'card', tabId: 'overview', cardId: 'card_quick_actions' });
+                          }}
                         />
                       </div>
                     );
@@ -8753,106 +9204,6 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                     viewportSize === 'mobile' && "w-[390px] max-w-full p-4 bg-zinc-200/80 dark:bg-zinc-900/80 rounded-[3rem] border-[6px] border-zinc-300 dark:border-zinc-700 shadow-2xl ring-1 ring-black/10"
                   )}
                 >
-                  {/* Compact Design Selection Strip (Columns & Toolbar Quick-Inspect) */}
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xs border border-zinc-200/80 dark:border-zinc-800 shadow-2xs">
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedId('__table_settings');
-                        }}
-                        className={cn(
-                          'shrink-0 h-6 px-2.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer',
-                          selectedId === '__table_settings'
-                            ? 'bg-indigo-600 border-indigo-600 text-white'
-                            : 'bg-zinc-50 dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-indigo-400'
-                        )}
-                      >
-                        <Settings2 size={11} />
-                        <span>View & Toolbar</span>
-                      </button>
-
-                      {(!interfaceSettings.master.layoutType || interfaceSettings.master.layoutType === 'table' || interfaceSettings.master.layoutType === 'split') && (
-                        <>
-                          <div className="h-3.5 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0 mx-0.5" />
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedId('_record_key');
-                            }}
-                            className={cn(
-                              'shrink-0 h-6 px-2 rounded-md border text-[10px] font-semibold transition-colors cursor-pointer',
-                              selectedId === '_record_key'
-                                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-400 text-indigo-700 dark:text-indigo-300'
-                                : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-                            )}
-                          >
-                            {interfaceSettings.master.columns?.find((c: any) => c.fieldId === '_record_key')?.label || 'Key'}
-                          </button>
-                          {activeColumns.map((col, idx) => {
-                            const isSelected = selectedId === col.id;
-                            const isSystem = ['createdAt', 'createdBy', 'updatedAt', 'status', 'nextStep', 'assigneeId', 'participantIds'].includes(col.id);
-                            return (
-                              <div
-                                key={col.id}
-                                draggable
-                                onDragStart={(e) => handleColumnDragStart(e, idx)}
-                                onDragOver={(e) => handleColumnHeaderDragOver(e, idx)}
-                                onDragLeave={handleColumnDragLeave}
-                                onDrop={(e) => handleColumnDrop(e, idx)}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedId(col.id);
-                                }}
-                                className={cn(
-                                  'shrink-0 h-6 pl-1.5 pr-1 rounded-md border text-[10px] font-medium flex items-center gap-1 cursor-grab active:cursor-grabbing transition-colors group',
-                                  isSelected
-                                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-400 text-indigo-700 dark:text-indigo-300'
-                                    : 'bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700',
-                                  draggingColumnIndex === idx && 'opacity-40'
-                                )}
-                                title="Click to configure column or drag to reorder"
-                              >
-                                <GripVertical size={10} className="text-zinc-400 shrink-0" />
-                                <span className="max-w-[110px] truncate">{col.label || col.name}</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (!isSystem) {
-                                      updateField(col.id, { showInTable: false });
-                                    }
-                                    setInterfaceSettings(prev => {
-                                      const cols = prev.master.columns || [];
-                                      return {
-                                        ...prev,
-                                        master: {
-                                          ...prev.master,
-                                          columns: cols.map(c => c.fieldId === col.id ? { ...c, visible: false } : c)
-                                        }
-                                      };
-                                    });
-                                    if (selectedId === col.id) setSelectedId(null);
-                                    toast.success("Column removed");
-                                  }}
-                                  className="p-0.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                  title="Hide column"
-                                >
-                                  <X size={9} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-[10px] text-zinc-400 hidden lg:inline">
-                      Drop fields from palette to add columns
-                    </span>
-                  </div>
-
                   {/* Real Workspace ModuleView Canvas */}
                   <div
                     onDragOverCapture={(e) => {
@@ -8870,7 +9221,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       setIsMasterCanvasDragOver(false);
                     }}
                     className={cn(
-                      'flex-1 rounded-2xl border bg-white dark:bg-zinc-950 shadow-sm overflow-hidden flex flex-col min-h-[600px] transition-all',
+                      'flex-1 rounded-none border bg-white dark:bg-zinc-950 shadow-sm overflow-hidden flex flex-col min-h-[600px] transition-all',
                       isMasterCanvasDragOver || tableDropIndicator
                         ? 'border-indigo-500 ring-2 ring-indigo-500/35'
                         : selectedId === '__table_settings'
@@ -8928,7 +9279,7 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 <div 
                   ref={canvasContainerRef}
                   className={cn(
-                    "w-full rounded-2xl shadow-xs overflow-hidden relative flex flex-col transition-all duration-300 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
+                    "w-full rounded-none shadow-xs overflow-hidden relative flex flex-col transition-all duration-300 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
                   )}
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
@@ -12138,293 +12489,43 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                       initial={{ opacity: 0, x: 20 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20 }}
-                      className="p-4 space-y-6"
+                      className="p-4"
                     >
-                      {/* Header */}
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <div className="w-1 h-4 bg-indigo-500 rounded-full shadow-[0_0_8px_rgba(99,102,241,0.5)]" />
-                          <h3 className="text-[10px] font-black text-zinc-900 dark:text-white uppercase tracking-widest">
-                            Context Rail Settings
-                          </h3>
-                        </div>
-                        <button
-                          onClick={() => setSelectedId(null)}
-                          className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-lg text-zinc-500 transition-colors"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-
-                      <div className="p-3.5 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl">
-                        <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium leading-relaxed">
-                          Configure the Record Context Rail displayed on the right side of the workspace Record Detail View.
-                        </p>
-                      </div>
-
-                      {/* Enable Context Rail */}
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <label className="text-xs font-medium text-zinc-900 dark:text-white block">Enable Context Rail</label>
-                          <span className="text-[9px] text-zinc-400 block mt-0.5">Show the right-hand contextual rail on records.</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setInterfaceSettings(prev => ({
-                            ...prev,
-                            detail: {
-                              ...prev.detail,
-                              contextRail: {
-                                ...prev.detail.contextRail,
-                                enabled: prev.detail.contextRail?.enabled === false ? true : false
-                              }
+                      <SiderailInspector
+                        config={normalizedContextRail}
+                        selection={siderailSelection}
+                        onSelect={(sel) => {
+                          setSiderailSelection(sel);
+                          if (sel.kind === 'tab') {
+                            setCanvasRailTab(sel.tabId);
+                            setCanvasRailCollapsed(false);
+                          } else if (sel.kind === 'card') {
+                            setCanvasRailTab(sel.tabId);
+                            setCanvasRailCollapsed(false);
+                          }
+                        }}
+                        onChange={(updater) => {
+                          updateContextRail((prev) => {
+                            const next = updater(prev);
+                            if (next.defaultCollapsed !== prev.defaultCollapsed) {
+                              setCanvasRailCollapsed(Boolean(next.defaultCollapsed));
                             }
-                          }))}
-                          className={cn(
-                            "w-10 h-6 rounded-full p-0.5 transition-all shrink-0 relative flex items-center",
-                            interfaceSettings.detail.contextRail?.enabled !== false ? "bg-indigo-600 justify-end" : "bg-zinc-200 dark:bg-zinc-800 justify-start"
-                          )}
-                        >
-                          <motion.div
-                            layout
-                            className="w-5 h-5 bg-white rounded-full shadow-sm"
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          />
-                        </button>
-                      </div>
-
-                      {/* Default State (Expanded / Collapsed) */}
-                      <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-xs font-medium text-zinc-500 px-1 block">Default Rail State</label>
-                        <div className="grid grid-cols-2 gap-2">
-                          {([
-                            { value: false, label: 'Expanded (320px)' },
-                            { value: true, label: 'Collapsed (48px)' }
-                          ] as const).map(opt => (
-                            <button
-                              key={String(opt.value)}
-                              type="button"
-                              onClick={() => {
-                                setCanvasRailCollapsed(opt.value);
-                                setInterfaceSettings(prev => ({
-                                  ...prev,
-                                  detail: {
-                                    ...prev.detail,
-                                    contextRail: {
-                                      ...prev.detail.contextRail,
-                                      defaultCollapsed: opt.value
-                                    }
-                                  }
-                                }));
-                              }}
-                              className={cn(
-                                "px-3 py-2.5 rounded-xl border text-[9px] font-bold uppercase tracking-widest transition-all",
-                                Boolean(interfaceSettings.detail.contextRail?.defaultCollapsed) === opt.value
-                                  ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 shadow-sm"
-                                  : "bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900/50"
-                              )}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Default Active Tab */}
-                      <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <label className="text-xs font-medium text-zinc-500 px-1 block">Default Active Tab</label>
-                        <select
-                          value={interfaceSettings.detail.contextRail?.defaultTab || 'overview'}
-                          onChange={(e) => {
-                            const val = e.target.value as any;
-                            setCanvasRailTab(val);
-                            setInterfaceSettings(prev => ({
-                              ...prev,
-                              detail: {
-                                ...prev.detail,
-                                contextRail: {
-                                  ...prev.detail.contextRail,
-                                  defaultTab: val
-                                }
-                              }
-                            }));
-                          }}
-                          className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                        >
-                          <option value="overview">Overview & Metadata</option>
-                          <option value="workflow">Workflow & Process</option>
-                          <option value="activity">Activity Feed</option>
-                          <option value="notes">Notes & Comments</option>
-                          <option value="files">Files & Attachments</option>
-                          <option value="tasks">Linked Tasks</option>
-                          <option value="time">Time Logs</option>
-                        </select>
-                      </div>
-
-                      {/* Enabled Context Rail Tabs */}
-                      <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <div className="px-1">
-                          <label className="text-xs font-medium text-zinc-500 block">Enabled Rail Tabs</label>
-                          <span className="text-[9px] text-zinc-400 block mt-0.5">Choose which tabs are available in the Context Rail.</span>
-                        </div>
-                        <div className="space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
-                          {[
-                            { id: 'overview', label: 'Overview & Metadata', locked: true },
-                            { id: 'workflow', label: 'Workflow & Stage Progression' },
-                            { id: 'activity', label: 'Activity & Audit Stream' },
-                            { id: 'notes', label: 'Notes & Collaborator Mentions' },
-                            { id: 'files', label: 'Files & Documents' },
-                            { id: 'tasks', label: 'Linked Tasks' },
-                            { id: 'time', label: 'Time Tracking Logs' }
-                          ].map(t => {
-                            const currentTabs = interfaceSettings.detail.contextRail?.enabledTabs || ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'];
-                            const isChecked = t.locked || currentTabs.includes(t.id);
-                            return (
-                              <label
-                                key={t.id}
-                                className={cn(
-                                  "flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors",
-                                  t.locked ? "opacity-75 cursor-not-allowed" : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer"
-                                )}
-                              >
-                                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{t.label}</span>
-                                <input
-                                  type="checkbox"
-                                  disabled={t.locked}
-                                  checked={isChecked}
-                                  onChange={() => {
-                                    if (t.locked) return;
-                                    setInterfaceSettings(prev => {
-                                      const prevTabs = prev.detail.contextRail?.enabledTabs || ['overview', 'workflow', 'activity', 'notes', 'files', 'tasks', 'time'];
-                                      const nextTabs = prevTabs.includes(t.id)
-                                        ? prevTabs.filter(x => x !== t.id)
-                                        : [...prevTabs, t.id];
-                                      return {
-                                        ...prev,
-                                        detail: {
-                                          ...prev.detail,
-                                          contextRail: {
-                                            ...prev.detail.contextRail,
-                                            enabledTabs: nextTabs
-                                          }
-                                        }
-                                      };
-                                    });
-                                  }}
-                                  className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4"
-                                />
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Overview Action Buttons */}
-                      <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <div className="px-1">
-                          <label className="text-xs font-medium text-zinc-500 block">Overview Action Buttons</label>
-                          <span className="text-[9px] text-zinc-400 block mt-0.5">Choose which quick action buttons appear at the top of the Overview tab.</span>
-                        </div>
-                        <div className="space-y-1.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5">
-                          {[
-                            { id: 'star', label: 'Star / Favorite Record' },
-                            { id: 'duplicate', label: 'Duplicate Record' },
-                            { id: 'exportPdf', label: 'Export PDF' },
-                            { id: 'share', label: 'Share Record' },
-                            { id: 'copyLink', label: 'Copy Record Link' },
-                            { id: 'delete', label: 'Move to Recycling Bin (Delete)' }
-                          ].map(act => {
-                            const defaultActions = ['star', 'duplicate', 'exportPdf', 'share', 'copyLink', 'delete'];
-                            const currentActions = (interfaceSettings.detail.contextRail as any)?.enabledActions ?? defaultActions;
-                            const isChecked = currentActions.includes(act.id);
-                            return (
-                              <label
-                                key={act.id}
-                                className="flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors"
-                              >
-                                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{act.label}</span>
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => {
-                                    setInterfaceSettings(prev => {
-                                      const prevActions: string[] = (prev.detail.contextRail as any)?.enabledActions ?? defaultActions;
-                                      const nextActions = prevActions.includes(act.id)
-                                        ? prevActions.filter(x => x !== act.id)
-                                        : [...prevActions, act.id];
-                                      return {
-                                        ...prev,
-                                        detail: {
-                                          ...prev.detail,
-                                          contextRail: {
-                                            ...prev.detail.contextRail,
-                                            enabledActions: nextActions
-                                          } as any
-                                        }
-                                      };
-                                    });
-                                  }}
-                                  className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4"
-                                />
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Pinned Overview Properties */}
-                      <div className="space-y-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                        <div className="flex items-center justify-between px-1">
-                          <div>
-                            <label className="text-xs font-medium text-zinc-500 block">Pinned Overview Properties</label>
-                            <span className="text-[9px] text-zinc-400 block mt-0.5">Pin up to 6 key fields to the Context Rail Overview tab.</span>
-                          </div>
-                          <span className="text-[9px] font-bold text-indigo-500 bg-indigo-500/10 px-2 py-0.5 rounded-full">
-                            {(interfaceSettings.detail.contextRail?.pinnedFieldIds || []).length}/6
-                          </span>
-                        </div>
-                        <div className="max-h-48 overflow-y-auto custom-scrollbar space-y-1 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2">
-                          {displayFields
-                            .filter((f: any) => !['heading', 'divider', 'spacer', 'alert', 'group', 'fieldGroup', 'repeatableGroup', 'card', 'accordion', 'tabs_nested', 'stepper', 'timeline', 'html', 'button', 'sub_module'].includes(f.type))
-                            .map((f: any) => {
-                              const pinned = interfaceSettings.detail.contextRail?.pinnedFieldIds || [];
-                              const isChecked = pinned.includes(f.id);
-                              return (
-                                <label
-                                  key={f.id}
-                                  className="flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors"
-                                >
-                                  <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 truncate pr-2">
-                                    {f.label || f.name}
-                                  </span>
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => {
-                                      setInterfaceSettings(prev => {
-                                        const cur = prev.detail.contextRail?.pinnedFieldIds || [];
-                                        const next = cur.includes(f.id)
-                                          ? cur.filter(id => id !== f.id)
-                                          : [...cur, f.id].slice(0, 6);
-                                        return {
-                                          ...prev,
-                                          detail: {
-                                            ...prev.detail,
-                                            contextRail: {
-                                              ...prev.detail.contextRail,
-                                              pinnedFieldIds: next
-                                            }
-                                          }
-                                        };
-                                      });
-                                    }}
-                                    className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4 shrink-0"
-                                  />
-                                </label>
-                              );
-                            })}
-                        </div>
-                      </div>
+                            if (next.defaultTab && next.defaultTab !== prev.defaultTab) {
+                              setCanvasRailTab(next.defaultTab);
+                            }
+                            return next;
+                          });
+                        }}
+                        allFields={displayFields}
+                        availableRoles={(permissionGroups || []).map((g: any) => ({
+                          id: g.id,
+                          name: g.name,
+                        }))}
+                        automations={(localAutomations || []).map((a: any) => ({
+                          id: a.id,
+                          name: a.name || a.title || 'Untitled Automation',
+                        }))}
+                      />
                     </motion.div>
                   ) : selectedId === '__table_settings' && activeViewMode === 'master' ? (
                     <motion.div 
@@ -16638,6 +16739,20 @@ export const ModuleEditor: React.FC<ModuleEditorProps> = ({
                             onOpenMetricStudio={(kpi) =>
                               setMetricStudioTarget({ fieldId: selectedField.id, kpi: kpi || null })
                             }
+                          />
+                        </div>
+                      )}
+
+                      {isWave1PlatformBlock(selectedField.type) && (
+                        <div className="space-y-3">
+                          <PlatformBlockConfigPanel
+                            field={selectedField}
+                            allFields={flattenFields(layout).map((f: any) => ({
+                              id: f.id,
+                              label: f.label || f.id,
+                              type: f.type,
+                            }))}
+                            onUpdate={(patch) => updateField(selectedField.id, patch)}
                           />
                         </div>
                       )}

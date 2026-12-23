@@ -6950,11 +6950,6 @@ const ModuleViewContent = ({ previewConfig }: { previewConfig?: ModulePreviewCon
                   </span>
                 </>
               )}
-              {previewConfig?.designMode && (
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-medium">
-                  Live Workspace UI
-                </span>
-              )}
             </div>
           ) : (
             <Breadcrumbs

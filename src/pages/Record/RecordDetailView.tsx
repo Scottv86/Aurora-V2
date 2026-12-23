@@ -85,6 +85,7 @@ import { ScheduleActivityModal } from '../../components/Platform/ScheduleActivit
 import { ScheduledActivity, buildPipelineSteps } from '../../lib/workflowProcessUtils';
 import { RepeatableGroupBlock } from '../../components/Platform/RepeatableGroupBlock';
 import { GlobalMetricEmbed } from '../../components/UI/GlobalMetricEmbed';
+import { PlatformBlockRenderer, isWave1PlatformBlock } from '../../components/PlatformBlocks';
 import { RecursiveCollectionBlock } from '../../components/Platform/RecursiveCollectionBlock';
 import { AccordionContainer } from '../../components/UI/AccordionContainer';
 import { builderCache } from '../../utils/builderCache';
@@ -4195,6 +4196,24 @@ export const RecordDetailView = ({
                   moduleId: moduleData?.id || moduleId
                 }}
               />
+            ) : isWave1PlatformBlock(field.type) ? (
+              <PlatformBlockRenderer
+                field={field}
+                value={getFieldValue(editData, field.id, field.name) ?? (record?.[field.id] ?? record?.[field.name])}
+                onChange={(newVal) => {
+                  handleFieldChange(field.id, newVal);
+                  setTimeout(() => handleUpdateEntry(undefined, field.id), 50);
+                }}
+                onUpdateField={(targetFieldId, val) => {
+                  handleFieldChange(targetFieldId, val);
+                  setTimeout(() => handleUpdateEntry(undefined, targetFieldId), 50);
+                }}
+                recordId={recordId || record?.id}
+                moduleId={moduleData?.id || moduleId}
+                moduleName={moduleData?.name}
+                recordData={{ ...(record || {}), ...(editData || {}) }}
+                readonly={isSecReadOnly}
+              />
             ) : field.type === 'connector' ? (
               <div className="p-4.5 bg-indigo-500/5 border border-indigo-500/20 rounded-2xl space-y-3 relative overflow-hidden group/connector">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 blur-3xl -mr-16 -mt-16 group-hover/connector:scale-150 transition-transform duration-1000" />
@@ -5326,6 +5345,13 @@ export const RecordDetailView = ({
           onToggleParticipant={handleToggleParticipant}
           onClearParticipants={handleClearParticipants}
           onOpenHistory={() => setShowHistoryMenu(true)}
+          onTriggerCustomAction={async (actionLabel, automationId) => {
+            if (!automationId) {
+              toast.info(`"${actionLabel}" does not have an automation linked yet.`);
+              return;
+            }
+            await handleTriggerQuickAction({ id: automationId, name: actionLabel });
+          }}
         />
       </div>
     </div>

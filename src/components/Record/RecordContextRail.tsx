@@ -79,8 +79,23 @@ import {
 } from '../../lib/workflowProcessUtils';
 import { TransitionRequirementsModal } from '../Platform/TransitionRequirementsModal';
 import { AuroraSpinner } from '../UI/Primitives';
+import { AuroraModal } from '../UI/AuroraModal';
+import * as LucideIcons from 'lucide-react';
+import {
+  normalizeContextRailConfig,
+  evaluateSiderailCondition,
+  SiderailCardConfig,
+  SiderailCustomAction,
+} from '../../types/siderail';
+import { SiderailCardWrapper, CustomSiderailCardContent } from './SiderailCardRenderer';
 
-export type ContextRailTab = 'overview' | 'workflow' | 'activity' | 'notes' | 'files' | 'tasks' | 'time';
+export type ContextRailTab = string;
+
+const resolveSiderailIcon = (iconName?: string, fallback: any = Layers) => {
+  if (!iconName) return fallback;
+  const candidate = (LucideIcons as Record<string, any>)[iconName];
+  return candidate || fallback;
+};
 
 export interface StatusOptionItem {
   id?: string;
@@ -140,6 +155,18 @@ interface RecordContextRailProps {
   onClearParticipants?: () => void;
   /** Builder design mode: renders live rail UI with zero backend fetches or socket joins */
   designMode?: boolean;
+  /** Enterprise Siderail Builder WYSIWYG callbacks */
+  selectedCardId?: string | null;
+  selectedTabId?: string | null;
+  onSelectCard?: (cardId: string, tabId: string) => void;
+  onSelectTabConfig?: (tabId: string) => void;
+  onReorderCards?: (tabId: string, fromIdx: number, toIdx: number) => void;
+  onRenameCard?: (tabId: string, cardId: string, nextLabel: string) => void;
+  onRemoveCard?: (tabId: string, cardId: string) => void;
+  onReorderTabs?: (fromIdx: number, toIdx: number) => void;
+  onRenameTab?: (tabId: string, nextLabel: string) => void;
+  onAddCustomTab?: () => void;
+  onTriggerCustomAction?: (actionLabel: string, automationId?: string) => Promise<void> | void;
 }
 
 interface RailCacheEntry {
@@ -202,7 +229,18 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
   fullViewUrl,
   onToggleParticipant,
   onClearParticipants,
-  designMode = false
+  designMode = false,
+  selectedCardId = null,
+  selectedTabId = null,
+  onSelectCard,
+  onSelectTabConfig,
+  onReorderCards,
+  onRenameCard,
+  onRemoveCard,
+  onReorderTabs,
+  onRenameTab,
+  onAddCustomTab,
+  onTriggerCustomAction,
 }) => {
   const { session } = useAuth();
   const { tenant, user: platformUser } = usePlatform();
@@ -1122,59 +1160,122 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
   }, [meaningfulActivities, activityFilter]);
 
   const contextRailConfig = moduleData?.interfaceSettings?.detail?.contextRail;
+  const normalizedRailConfig = useMemo(
+    () => normalizeContextRailConfig(contextRailConfig),
+    [contextRailConfig]
+  );
+
+  const effectiveRecordData = useMemo(
+    () => ({ ...(record?.data || {}), ...(record || {}), ...(editData || {}) }),
+    [record, editData]
+  );
+
+  const [draggedTabIdx, setDraggedTabIdx] = useState<number | null>(null);
+  const [dragOverTabIdx, setDragOverTabIdx] = useState<number | null>(null);
+  const [editingHeaderTab, setEditingHeaderTab] = useState(false);
+  const [draftHeaderTitle, setDraftHeaderTitle] = useState('');
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<SiderailCustomAction | null>(null);
+  const [runningCustomActionId, setRunningCustomActionId] = useState<string | null>(null);
+
+  const runCustomAction = useCallback(async (act: SiderailCustomAction) => {
+    if (designMode || !onTriggerCustomAction) return;
+    setRunningCustomActionId(act.id);
+    try {
+      await onTriggerCustomAction(act.label, act.automationId);
+    } finally {
+      setRunningCustomActionId(null);
+    }
+  }, [designMode, onTriggerCustomAction]);
+
+  const handleCustomActionClick = useCallback((act: SiderailCustomAction) => {
+    if (designMode) return;
+    if (act.confirmBeforeRun) {
+      setPendingConfirmAction(act);
+    } else {
+      void runCustomAction(act);
+    }
+  }, [designMode, runCustomAction]);
 
   const railTabs = useMemo(() => {
-    const enabledTabs: string[] | undefined = Array.isArray(contextRailConfig?.enabledTabs) && contextRailConfig.enabledTabs.length > 0
-      ? contextRailConfig.enabledTabs
-      : undefined;
+    const userRole = String((platformUser as any)?.role || '').toLowerCase();
+    const userGroupIds: string[] = Array.isArray((platformUser as any)?.permissionGroupIds)
+      ? (platformUser as any).permissionGroupIds
+      : [];
 
-    const tabs: Array<{ id: ContextRailTab; label: string; icon: any; count: number; isLoading: boolean }> = [
-      { id: 'overview', label: 'Overview', icon: SlidersHorizontal, count: 0, isLoading: false }
-    ];
-    if (workflow) {
-      tabs.push({
-        id: 'workflow',
-        label: 'Workflow',
-        icon: Workflow,
-        count: pendingRequiredSubstepsCount,
-        isLoading: isTransitioning
+    const builtInMeta: Record<string, { icon: any; count: number; isLoading: boolean }> = {
+      overview: { icon: SlidersHorizontal, count: 0, isLoading: false },
+      workflow: { icon: Workflow, count: pendingRequiredSubstepsCount, isLoading: isTransitioning },
+      activity: { icon: History, count: meaningfulActivities.length, isLoading: activityLoading && activities.length === 0 },
+      notes: { icon: StickyNote, count: notes.length, isLoading: notesLoading && notes.length === 0 },
+      files: { icon: Files, count: files.length, isLoading: filesLoading && files.length === 0 },
+      tasks: { icon: Calendar, count: tasks.filter(t => t.status !== 'COMPLETED').length, isLoading: tasksLoading && tasks.length === 0 },
+      time: { icon: DollarSign, count: 0, isLoading: false },
+    };
+
+    return normalizedRailConfig.tabs
+      .filter((t) => {
+        if (!t.enabled && t.id !== 'overview') return false;
+        if (!designMode && t.id === 'workflow' && !workflow) return false;
+        if (!designMode && Array.isArray(t.allowedRoles) && t.allowedRoles.length > 0 && userRole !== 'admin' && userRole !== 'owner') {
+          const allowed = t.allowedRoles.some((r) => r.toLowerCase() === userRole || userGroupIds.includes(r));
+          if (!allowed) return false;
+        }
+        if (!designMode && t.visibilityCondition?.fieldId) {
+          if (!evaluateSiderailCondition(t.visibilityCondition, effectiveRecordData)) return false;
+        }
+        return true;
+      })
+      .map((t) => {
+        const meta = builtInMeta[t.id];
+        return {
+          id: t.id,
+          label: t.label,
+          icon: t.iconName ? resolveSiderailIcon(t.iconName, meta?.icon || Layers) : (meta?.icon || Layers),
+          count: meta?.count ?? (t.isCustom ? (t.cards?.filter(c => c.visible).length || 0) : 0),
+          isLoading: meta?.isLoading ?? false,
+          isCustom: Boolean(t.isCustom),
+          config: t,
+        };
       });
-    }
-    tabs.push(
-      { id: 'activity', label: 'Activity Feed', icon: History, count: meaningfulActivities.length, isLoading: activityLoading && activities.length === 0 },
-      { id: 'notes', label: 'Notes', icon: StickyNote, count: notes.length, isLoading: notesLoading && notes.length === 0 },
-      { id: 'files', label: 'Files & Documents', icon: Files, count: files.length, isLoading: filesLoading && files.length === 0 },
-      { id: 'tasks', label: 'Tasks & Reminders', icon: Calendar, count: tasks.filter(t => t.status !== 'COMPLETED').length, isLoading: tasksLoading && tasks.length === 0 },
-      { id: 'time', label: 'Time & Billing', icon: DollarSign, count: 0, isLoading: false }
-    );
-    if (enabledTabs) {
-      return tabs.filter(t => t.id === 'overview' || enabledTabs.includes(t.id));
-    }
-    return tabs;
-  }, [workflow, contextRailConfig?.enabledTabs, pendingRequiredSubstepsCount, isTransitioning, meaningfulActivities.length, activityLoading, activities.length, notes.length, notesLoading, files.length, filesLoading, tasks, tasksLoading]);
+  }, [
+    normalizedRailConfig.tabs,
+    designMode,
+    workflow,
+    platformUser,
+    effectiveRecordData,
+    pendingRequiredSubstepsCount,
+    isTransitioning,
+    meaningfulActivities.length,
+    activityLoading,
+    activities.length,
+    notes.length,
+    notesLoading,
+    files.length,
+    filesLoading,
+    tasks,
+    tasksLoading,
+  ]);
 
   const activeTabMeta = useMemo(() => {
-    switch (activeTab) {
-      case 'overview':
-        return { title: 'Overview', icon: SlidersHorizontal, count: undefined };
-      case 'workflow':
-        return { title: 'Workflow Process', icon: Workflow, count: pendingRequiredSubstepsCount || undefined };
-      case 'activity':
-        return { title: 'Activity Timeline', icon: History, count: meaningfulActivities.length };
-      case 'notes':
-        return { title: 'Notes', icon: StickyNote, count: notes.length };
-      case 'files':
-        return { title: 'Files & Documents', icon: Files, count: files.length };
-      case 'tasks':
-        return { title: 'Tasks & Reminders', icon: Calendar, count: tasks.filter(t => t.status !== 'COMPLETED').length };
-      case 'time':
-        return { title: 'Time & Billing', icon: DollarSign, count: undefined };
+    const matched = railTabs.find((t) => t.id === activeTab);
+    if (matched) {
+      return {
+        title: matched.label,
+        icon: matched.icon,
+        count: matched.id === 'overview' || matched.id === 'time' || matched.isCustom ? undefined : (matched.count || undefined),
+      };
     }
-  }, [activeTab, pendingRequiredSubstepsCount, meaningfulActivities.length, notes.length, files.length, tasks]);
+    return { title: 'Overview', icon: SlidersHorizontal, count: undefined };
+  }, [activeTab, railTabs]);
 
   const ActiveTabIcon = activeTabMeta.icon;
 
   const handleTabClick = (tabId: ContextRailTab) => {
+    if (designMode) {
+      switchTab(tabId);
+      onSelectTabConfig?.(tabId);
+      return;
+    }
     if (isCollapsed) {
       switchTab(tabId);
       onToggleCollapse();
@@ -1201,14 +1302,79 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
       >
         <div className="w-80 xl:w-96 h-full flex flex-col shrink-0">
           {/* Drawer Header */}
-          <div className="h-10 box-border px-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-white dark:bg-zinc-900 select-none">
-              <div className="flex items-center gap-2 min-w-0">
+          <div
+            onClick={(e) => {
+              if (!designMode) return;
+              e.stopPropagation();
+              onSelectTabConfig?.(activeTab);
+            }}
+            className="h-10 box-border px-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0 bg-white dark:bg-zinc-900 select-none group/header"
+          >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <ActiveTabIcon size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-                  {activeTabMeta.title}
-                </span>
-                {activeTabMeta.count !== undefined && activeTabMeta.count > 0 && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                {designMode && editingHeaderTab ? (
+                  <div className="flex items-center gap-1 flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={draftHeaderTitle}
+                      onChange={(e) => setDraftHeaderTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const trimmed = draftHeaderTitle.trim();
+                          if (trimmed && trimmed !== activeTabMeta.title) {
+                            onRenameTab?.(activeTab, trimmed);
+                          }
+                          setEditingHeaderTab(false);
+                        } else if (e.key === 'Escape') {
+                          setEditingHeaderTab(false);
+                        }
+                      }}
+                      onBlur={() => {
+                        const trimmed = draftHeaderTitle.trim();
+                        if (trimmed && trimmed !== activeTabMeta.title) {
+                          onRenameTab?.(activeTab, trimmed);
+                        }
+                        setEditingHeaderTab(false);
+                      }}
+                      className="flex-1 min-w-0 px-1.5 py-0.5 text-xs font-bold bg-zinc-50 dark:bg-zinc-800 border border-indigo-400 rounded text-zinc-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      onDoubleClick={(e) => {
+                        if (!designMode || !onRenameTab) return;
+                        e.stopPropagation();
+                        setDraftHeaderTitle(activeTabMeta.title);
+                        setEditingHeaderTab(true);
+                      }}
+                      className={cn(
+                        "text-xs font-bold text-zinc-900 dark:text-white truncate",
+                        designMode && onRenameTab && "cursor-text"
+                      )}
+                      title={designMode && onRenameTab ? "Double-click to rename tab" : undefined}
+                    >
+                      {activeTabMeta.title}
+                    </span>
+                    {designMode && onRenameTab && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDraftHeaderTitle(activeTabMeta.title);
+                          setEditingHeaderTab(true);
+                        }}
+                        className="p-0.5 rounded text-zinc-400 opacity-0 group-hover/header:opacity-100 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all cursor-pointer shrink-0"
+                        title="Rename tab"
+                      >
+                        <Pencil size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!editingHeaderTab && activeTabMeta.count !== undefined && activeTabMeta.count > 0 && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
                     {activeTabMeta.count}
                   </span>
                 )}
@@ -1337,179 +1503,214 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
             const hasAnyQuickAction =
               showStar || showDuplicate || showExportPdf || showShare || showCopyLink || showDelete || Boolean(fullViewUrl);
 
-            return (
-            <div className="space-y-3">
-              {/* 1. Quick Action Command Bar (Uniform Icon Actions) */}
-              {hasAnyQuickAction && (
-              <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs flex items-center justify-between gap-1">
-                {/* Star Toggle Button */}
-                {showStar && (
-                  <button
-                    type="button"
-                    onClick={onToggleStar}
-                    className={cn(
-                      "flex-1 py-1.5 rounded-xl transition-all border cursor-pointer shadow-2xs flex items-center justify-center",
-                      isStarred
-                        ? "bg-amber-500/10 text-amber-500 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
-                        : "bg-zinc-50 dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-200/60 dark:border-zinc-700/60"
+            const renderOverviewCard = (card: SiderailCardConfig): React.ReactNode => {
+              if (card.type === 'quick_actions') {
+                const actionOrder = Array.isArray(card.actionOrder) && card.actionOrder.length > 0
+                  ? card.actionOrder
+                  : ['star', 'duplicate', 'exportPdf', 'share', 'copyLink', 'delete'];
+                const customActions = Array.isArray(card.customActions) ? card.customActions : [];
+                if (!hasAnyQuickAction && customActions.length === 0) return null;
+
+                const actionButtons: Record<string, React.ReactNode> = {
+                  star: showStar ? (
+                    <button
+                      key="star"
+                      type="button"
+                      onClick={onToggleStar}
+                      className={cn(
+                        "flex-1 py-1.5 rounded-xl transition-all border cursor-pointer shadow-2xs flex items-center justify-center",
+                        isStarred
+                          ? "bg-amber-500/10 text-amber-500 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
+                          : "bg-zinc-50 dark:bg-zinc-800/60 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-200/60 dark:border-zinc-700/60"
+                      )}
+                      title={isStarred ? "Unstar Record" : "Star Record"}
+                    >
+                      <Star size={13} className={cn(isStarred ? "fill-amber-400 text-amber-500" : "")} />
+                    </button>
+                  ) : null,
+                  duplicate: showDuplicate ? (
+                    <button
+                      key="duplicate"
+                      type="button"
+                      disabled={isCloning}
+                      onClick={onDuplicate}
+                      className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center disabled:opacity-50"
+                      title="Duplicate Record"
+                    >
+                      {isCloning ? <AuroraSpinner size={13} className="text-zinc-400" /> : <CopyPlus size={13} />}
+                    </button>
+                  ) : null,
+                  exportPdf: showExportPdf ? (
+                    <button
+                      key="exportPdf"
+                      type="button"
+                      onClick={onExportPdf}
+                      className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
+                      title="Export PDF"
+                    >
+                      <FileText size={13} />
+                    </button>
+                  ) : null,
+                  share: showShare ? (
+                    <button
+                      key="share"
+                      type="button"
+                      onClick={onOpenShare}
+                      className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
+                      title="Share Record"
+                    >
+                      <Share2 size={13} />
+                    </button>
+                  ) : null,
+                  copyLink: showCopyLink ? (
+                    <button
+                      key="copyLink"
+                      type="button"
+                      onClick={handleCopyRecordLink}
+                      className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
+                      title="Copy Record Link"
+                    >
+                      {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
+                    </button>
+                  ) : null,
+                  delete: showDelete ? (
+                    <button
+                      key="delete"
+                      type="button"
+                      onClick={onDeleteRecord}
+                      className="flex-1 py-1.5 rounded-xl text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
+                      title="Move to Recycling Bin"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  ) : null,
+                };
+
+                return (
+                  <div className="space-y-1.5">
+                    {hasAnyQuickAction && (
+                      <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs flex items-center justify-between gap-1">
+                        {actionOrder.map((id) => actionButtons[id])}
+                        {fullViewUrl && (
+                          <a
+                            href={fullViewUrl}
+                            className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
+                            title="Open full page view"
+                          >
+                            <ExternalLink size={13} />
+                          </a>
+                        )}
+                      </div>
                     )}
-                    title={isStarred ? "Unstar Record" : "Star Record"}
-                  >
-                    <Star size={13} className={cn(isStarred ? "fill-amber-400 text-amber-500" : "")} />
-                  </button>
-                )}
-
-                {/* Duplicate Record */}
-                {showDuplicate && (
-                  <button
-                    type="button"
-                    disabled={isCloning}
-                    onClick={onDuplicate}
-                    className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center disabled:opacity-50"
-                    title="Duplicate Record"
-                  >
-                    {isCloning ? <AuroraSpinner size={13} className="text-zinc-400" /> : <CopyPlus size={13} />}
-                  </button>
-                )}
-
-                {/* Export PDF */}
-                {showExportPdf && (
-                  <button
-                    type="button"
-                    onClick={onExportPdf}
-                    className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
-                    title="Export PDF"
-                  >
-                    <FileText size={13} />
-                  </button>
-                )}
-
-                {/* Share Button */}
-                {showShare && (
-                  <button
-                    type="button"
-                    onClick={onOpenShare}
-                    className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
-                    title="Share Record"
-                  >
-                    <Share2 size={13} />
-                  </button>
-                )}
-
-                {/* Copy Link Button */}
-                {showCopyLink && (
-                  <button
-                    type="button"
-                    onClick={handleCopyRecordLink}
-                    className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
-                    title="Copy Record Link"
-                  >
-                    {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
-                  </button>
-                )}
-
-                {/* Move to Recycling Bin */}
-                {showDelete && (
-                  <button
-                    type="button"
-                    onClick={onDeleteRecord}
-                    className="flex-1 py-1.5 rounded-xl text-rose-500 hover:text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
-                    title="Move to Recycling Bin"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
-
-                {/* Open Full Page View Button (when in split view / embedded) */}
-                {fullViewUrl && (
-                  <a
-                    href={fullViewUrl}
-                    className="flex-1 py-1.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors border border-zinc-200/60 dark:border-zinc-700/60 bg-zinc-50 dark:bg-zinc-800/60 cursor-pointer shadow-2xs flex items-center justify-center"
-                    title="Open full page view"
-                  >
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-              </div>
-              )}
-
-              {/* 2. Record Identity & Quick Reference Header */}
-              <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700">
-                      {recordKey}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyKey}
-                      className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      title="Copy Key"
-                    >
-                      {copiedKey ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                    </button>
+                    {customActions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {customActions.map((act) => {
+                          const ActIcon = resolveSiderailIcon(act.iconName, Zap);
+                          const isRunning = runningCustomActionId === act.id;
+                          return (
+                            <button
+                              key={act.id}
+                              type="button"
+                              disabled={isRunning}
+                              onClick={() => handleCustomActionClick(act)}
+                              className={cn(
+                                'flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer disabled:opacity-60',
+                                act.variant === 'primary'
+                                  ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                                  : act.variant === 'danger'
+                                    ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100'
+                                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                              )}
+                            >
+                              {isRunning ? <AuroraSpinner size={12} /> : <ActIcon size={12} />}
+                              <span className="truncate">{act.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
+                );
+              }
 
-                  {/* Priority or Type tag if available */}
-                  {(record?.priority || record?.data?.priority || record?.type || record?.data?.type) && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                      {record?.priority || record?.data?.priority || record?.type || record?.data?.type}
-                    </span>
-                  )}
-                </div>
-
-                {/* Module / Queue Location */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
-                    <Layers size={13} className="text-zinc-400 shrink-0" />
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
-                      {moduleData?.name || record?.moduleName || 'Queue Record'}
-                    </span>
+              if (card.type === 'identity') {
+                return (
+                  <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700">
+                          {recordKey}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCopyKey}
+                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          title="Copy Key"
+                        >
+                          {copiedKey ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                      {(record?.priority || record?.data?.priority || record?.type || record?.data?.type) && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                          {record?.priority || record?.data?.priority || record?.type || record?.data?.type}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
+                        <Layers size={13} className="text-zinc-400 shrink-0" />
+                        <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
+                          {moduleData?.name || record?.moduleName || 'Queue Record'}
+                        </span>
+                      </div>
+                      {onOpenMove && (
+                        <button
+                          type="button"
+                          onClick={onOpenMove}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/80 transition-all cursor-pointer shadow-2xs shrink-0"
+                          title="Move record to another module"
+                        >
+                          <FolderInput size={12} />
+                          <span>Move</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
+                );
+              }
 
-                  {onOpenMove && (
-                    <button
-                      type="button"
-                      onClick={onOpenMove}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/80 transition-all cursor-pointer shadow-2xs shrink-0"
-                      title="Move record to another module"
-                    >
-                      <FolderInput size={12} />
-                      <span>Move</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+              if (card.type === 'workflow_status') {
+                return (
+                  <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2 relative">
+                    <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
+                      {card.label || 'Workflow Status'}
+                    </span>
+                    <WorkflowStatusHoverCard
+                      currentStatus={currentStatus}
+                      getStatusBadgeStyle={getStatusBadgeStyle}
+                      workflow={workflow}
+                      resolution={resolution}
+                      slaStatus={slaStatus}
+                      currentStageSubstepsSummary={currentStageSubstepsSummary}
+                      statusOptions={statusOptions}
+                      isTransitioning={isTransitioning}
+                      transitioningTarget={transitioningTarget}
+                      record={effectiveRecord}
+                      dateFormat={dateFormat}
+                      onTransition={handleStageOrBranchClick}
+                      onUpdateStatus={onUpdateStatus}
+                      onOpenConsole={() => switchTab('workflow')}
+                      onStartWorkflow={onStartWorkflow}
+                    />
+                  </div>
+                );
+              }
 
-              {/* 2. Status & Workflow Section */}
-              <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2 relative">
-                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
-                  Workflow Status
-                </span>
-
-                <WorkflowStatusHoverCard
-                  currentStatus={currentStatus}
-                  getStatusBadgeStyle={getStatusBadgeStyle}
-                  workflow={workflow}
-                  resolution={resolution}
-                  slaStatus={slaStatus}
-                  currentStageSubstepsSummary={currentStageSubstepsSummary}
-                  statusOptions={statusOptions}
-                  isTransitioning={isTransitioning}
-                  transitioningTarget={transitioningTarget}
-                  record={effectiveRecord}
-                  dateFormat={dateFormat}
-                  onTransition={handleStageOrBranchClick}
-                  onUpdateStatus={onUpdateStatus}
-                  onOpenConsole={() => switchTab('workflow')}
-                  onStartWorkflow={onStartWorkflow}
-                />
-              </div>
-
-              {/* 3. People Section */}
+              if (card.type === 'people') {
+                return (
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-3">
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  People
+                  {card.label || 'People'}
                 </span>
 
                 {/* Assignee Row */}
@@ -1915,16 +2116,20 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                   )}
                 </div>
               </div>
+                );
+              }
 
-              {/* 3.5 Pinned Key Properties (configured in Module Builder) */}
-              {Array.isArray(contextRailConfig?.pinnedFieldIds) && contextRailConfig.pinnedFieldIds.length > 0 && (
+              if (card.type === 'pinned_fields') {
+                const pinnedIds = Array.isArray(contextRailConfig?.pinnedFieldIds) ? contextRailConfig.pinnedFieldIds : [];
+                if (pinnedIds.length === 0) return null;
+                return (
                 <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
                   <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
                     <Pin size={11} className="text-indigo-500" />
-                    <span>Key Properties</span>
+                    <span>{card.label || 'Key Properties'}</span>
                   </span>
                   <div className="space-y-2 text-xs">
-                    {contextRailConfig.pinnedFieldIds.map((fid: string) => {
+                    {pinnedIds.map((fid: string) => {
                       const fDef = propAllFields.find((f: any) => f.id === fid || f.name === fid);
                       if (!fDef) return null;
                       const rawVal = editData?.[fDef.id] ?? editData?.[fDef.name] ?? record?.[fDef.id] ?? record?.[fDef.name] ?? record?.data?.[fDef.id] ?? record?.data?.[fDef.name];
@@ -1940,12 +2145,14 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                     })}
                   </div>
                 </div>
-              )}
+                );
+              }
 
-              {/* 4. Dates & Audit */}
+              if (card.type === 'dates_audit') {
+                return (
               <div className="p-3.5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl shadow-2xs space-y-2.5">
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  Dates & Audit
+                  {card.label || 'Dates & Audit'}
                 </span>
 
                 <div className="space-y-2 text-xs">
@@ -1985,7 +2192,6 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                     </div>
                   )}
 
-                  {/* Source field if present */}
                   {(record?.source || record?.data?.source) && (
                     <div className="flex items-center justify-between pt-1 border-t border-zinc-100 dark:border-zinc-800/60">
                       <span className="text-zinc-500 dark:text-zinc-400">Submission Source</span>
@@ -1996,7 +2202,48 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
                   )}
                 </div>
               </div>
-            </div>
+                );
+              }
+
+              // Custom addable cards (field_group, party_card, sla_card, ai_summary)
+              return (
+                <CustomSiderailCardContent
+                  card={card}
+                  allFields={propAllFields}
+                  recordData={effectiveRecordData}
+                  designMode={designMode}
+                  onUpdateField={_onUpdateField}
+                  onTriggerCustomAction={onTriggerCustomAction}
+                  onCustomActionClick={handleCustomActionClick}
+                  runningActionId={runningCustomActionId}
+                />
+              );
+            };
+
+            return (
+              <div className="space-y-3">
+                {normalizedRailConfig.overviewCards.map((card, cardIdx) => {
+                  const body = renderOverviewCard(card);
+                  if (!body) return null;
+                  return (
+                    <SiderailCardWrapper
+                      key={card.id}
+                      card={card}
+                      index={cardIdx}
+                      total={normalizedRailConfig.overviewCards.length}
+                      designMode={designMode}
+                      isSelected={selectedCardId === card.id}
+                      recordData={effectiveRecordData}
+                      onSelect={() => onSelectCard?.(card.id, 'overview')}
+                      onRename={(nextLabel) => onRenameCard?.('overview', card.id, nextLabel)}
+                      onRemove={() => onRemoveCard?.('overview', card.id)}
+                      onMove={(fromIdx, toIdx) => onReorderCards?.('overview', fromIdx, toIdx)}
+                    >
+                      {body}
+                    </SiderailCardWrapper>
+                  );
+                })}
+              </div>
             );
           })()}
 
@@ -2897,6 +3144,59 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
               recordTitle={recordKey}
             />
           )}
+
+          {/* F. CUSTOM SIDERAIL TABS */}
+          {(() => {
+            const customTab = normalizedRailConfig.tabs.find((t) => t.id === activeTab && t.isCustom);
+            if (!customTab) return null;
+            const tabCards = Array.isArray(customTab.cards) ? customTab.cards : [];
+            const visibleCards = tabCards.filter((c) => c.visible);
+            if (visibleCards.length === 0) {
+              return (
+                <div className="p-6 text-center space-y-2 bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-2xl">
+                  <Layers className="w-7 h-7 text-zinc-300 dark:text-zinc-600 mx-auto" />
+                  <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {designMode ? 'Empty Custom Tab' : customTab.label}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    {designMode
+                      ? 'Add cards to this tab from the left sidebar (Field Group, Contact Card, SLA, AI Summary, or Quick Actions).'
+                      : 'No cards configured for this tab yet.'}
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-3">
+                {tabCards.map((card, cardIdx) => (
+                  <SiderailCardWrapper
+                    key={card.id}
+                    card={card}
+                    index={cardIdx}
+                    total={tabCards.length}
+                    designMode={designMode}
+                    isSelected={selectedCardId === card.id}
+                    recordData={effectiveRecordData}
+                    onSelect={() => onSelectCard?.(card.id, customTab.id)}
+                    onRename={(nextLabel) => onRenameCard?.(customTab.id, card.id, nextLabel)}
+                    onRemove={() => onRemoveCard?.(customTab.id, card.id)}
+                    onMove={(fromIdx, toIdx) => onReorderCards?.(customTab.id, fromIdx, toIdx)}
+                  >
+                    <CustomSiderailCardContent
+                      card={card}
+                      allFields={propAllFields}
+                      recordData={effectiveRecordData}
+                      designMode={designMode}
+                      onUpdateField={_onUpdateField}
+                      onTriggerCustomAction={onTriggerCustomAction}
+                      onCustomActionClick={handleCustomActionClick}
+                      runningActionId={runningCustomActionId}
+                    />
+                  </SiderailCardWrapper>
+                ))}
+              </div>
+            );
+          })()}
                   </div>
                 )}
               </motion.div>
@@ -2922,21 +3222,48 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
 
         {/* Vertical Icon Buttons */}
         <div className="flex flex-col gap-2 items-center w-full px-1.5 py-2.5">
-          {railTabs.map(tab => {
+          {railTabs.map((tab, tabIdx) => {
             const Icon = tab.icon;
             const isActive = !isCollapsed && activeTab === tab.id;
+            const isSelectedInDesign = designMode && selectedTabId === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                draggable={designMode}
+                onDragStart={(e) => {
+                  if (!designMode) return;
+                  setDraggedTabIdx(tabIdx);
+                  e.dataTransfer.setData('text/siderail-tab-idx', String(tabIdx));
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragOver={(e) => {
+                  if (!designMode) return;
+                  e.preventDefault();
+                  setDragOverTabIdx(tabIdx);
+                }}
+                onDragLeave={() => setDragOverTabIdx(null)}
+                onDrop={(e) => {
+                  if (!designMode) return;
+                  e.preventDefault();
+                  setDragOverTabIdx(null);
+                  const fromRaw = e.dataTransfer.getData('text/siderail-tab-idx');
+                  const fromIdx = fromRaw !== '' ? Number(fromRaw) : draggedTabIdx;
+                  setDraggedTabIdx(null);
+                  if (fromIdx !== null && !Number.isNaN(fromIdx) && fromIdx !== tabIdx) {
+                    onReorderTabs?.(fromIdx, tabIdx);
+                  }
+                }}
                 onClick={() => handleTabClick(tab.id)}
                 className={cn(
                   "relative p-2 rounded-xl transition-colors cursor-pointer group flex items-center justify-center w-9 h-9",
                   isActive
                     ? "text-indigo-600 dark:text-indigo-400 font-bold"
-                    : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                    : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60",
+                  isSelectedInDesign && "ring-2 ring-indigo-500/70 bg-indigo-50/70 dark:bg-indigo-500/10",
+                  dragOverTabIdx === tabIdx && "border-t-2 border-indigo-500"
                 )}
-                data-tooltip={tab.label}
+                data-tooltip={designMode ? `${tab.label} (drag to reorder)` : tab.label}
                 data-tooltip-side="left"
               >
                 {/* Animated Gliding Left Accent Indicator */}
@@ -2957,6 +3284,18 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
               </button>
             );
           })}
+
+          {designMode && onAddCustomTab && (
+            <button
+              type="button"
+              onClick={onAddCustomTab}
+              className="mt-1 p-2 rounded-xl w-9 h-9 flex items-center justify-center border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:text-indigo-600 hover:border-indigo-400 hover:bg-indigo-50/60 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
+              data-tooltip="Add custom siderail tab"
+              data-tooltip-side="left"
+            >
+              <Plus size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -2975,6 +3314,46 @@ export const RecordContextRail: React.FC<RecordContextRailProps> = ({
         onToggleSubstepInWorkspace={handleToggleSubstepFromModal}
         isSubmitting={isTransitioning}
       />
+
+      {/* Custom Quick Action Confirmation Modal */}
+      <AuroraModal
+        isOpen={Boolean(pendingConfirmAction)}
+        onClose={() => setPendingConfirmAction(null)}
+        title={pendingConfirmAction?.label || 'Confirm Action'}
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingConfirmAction(null)}
+              className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const act = pendingConfirmAction;
+                setPendingConfirmAction(null);
+                if (act) void runCustomAction(act);
+              }}
+              className={cn(
+                'px-3.5 py-2 rounded-lg text-xs font-medium text-white transition-colors cursor-pointer',
+                pendingConfirmAction?.variant === 'danger'
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-indigo-600 hover:bg-indigo-700'
+              )}
+            >
+              Run Action
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+          {pendingConfirmAction?.confirmMessage?.trim() ||
+            `Are you sure you want to run "${pendingConfirmAction?.label || 'this action'}" on this record?`}
+        </p>
+      </AuroraModal>
     </div>
   );
 };

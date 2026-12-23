@@ -75,10 +75,10 @@ ${attrLines || '    * (Empty module schema)'}
 
 AURORA MODULE BUILDER AI PLAYBOOK:
 1. Context & Target: The user is ACTIVELY DESIGNING Module "${title}" (ID: "${ae.module?.id || ae.id}") on the "${ae.activeTab || 'Interface'}" tab. Use moduleId "${ae.module?.id || ae.id}" directly in module-builder tools without asking the user for IDs.
-2. Schema, 60 Blocks & 12-Column Grid Conventions:
-   - Valid field/block types (all 60 Module Builder blocks):
+2. Schema, 70+ Blocks & 12-Column Grid Conventions:
+   - Valid field/block types (all Module Builder blocks):
      * Inputs: text, longText, textarea, number, currency, email, phone, address, url, date, time, select, radio, checkboxGroup, checkbox, toggle, slider, rating, colorpicker, tag
-     * Platform: party, user, multi_user, team_select, position_select, global_list, lookup, sub_module, relationship_m2m, rollup, calculation, autonumber, ai_summary, connector, booking, booking_slot
+     * Platform: party, user, multi_user, team_select, position_select, global_list, lookup, sub_module, relationship_m2m, rollup, calculation, autonumber, ai_summary, ai_agent, rule_evaluator, automation, approval_panel, booking, booking_slot, catalog_items, document_template, drive_folder, inbox_thread, saved_query, invoice_ledger, transactions_ledger, inventory_stock, time_tracker, workflow_stage, sla_timer, report_widget, knowledge_base, notes_reminders, relationship_graph, connector, global_metric
      * Actions & Display: button, buttonGroup, signature, qr_scanner, payment, file, heading, richtext, html, icon, divider, spacer, alert, image, video, audio, progress, map, canvas, chat
      * Containers & Data: group, fieldGroup, repeatableGroup, card, accordion, tabs_nested, stepper, timeline, datatable, duallist, treeview
    - Built-In System Metadata (NEVER DUPLICATE AS CUSTOM FIELDS):
@@ -704,7 +704,7 @@ export function formatBatchApprovalRundown(
  * Shared 20-subsystem summary used in both runAgentLoop and resumeAgentLoop.
  */
 export const AURORA_CORE_SUBSYSTEMS_SUMMARY = `1. You have a deep understanding of Aurora's 20 core subsystems:
-   - Module Studio: 12-column config layout grid (tabs, sub-tabs, 60 field/block types, 11 master views, 5 detail views).
+   - Module Studio: 12-column config layout grid (tabs, sub-tabs, 88 field/platform block types including AI Agent Runner, Rules & Scoring, Approvals Panel, Catalog Line Items, Document Generator, Drive Folder, Inbox Thread, Saved Query Table, Booking Slot, Automation Action, Invoices & Billing, Transactions & Refunds, Inventory Stock, Time & Billing, Workflow Stage, SLA Countdown, Report Embed, Knowledge Base, Notes & Reminders, Relationship Graph, and Global Metric; 11 master views, 5 detail views).
    - Form Studio: Standalone & module-bound intake forms (classic, multi-step wizard, conversational), Brand Kit theming, Save & Resume Drafts, signed prefill links, People & Organisations mapping, post-submit Rules/Workflows/Email/PDF/Connectors, and funnel analytics.
    - Workflow Studio: START/STATUS/APPROVAL/DECISION/ACTION/DELAY/CODE_TRANSFORM/END flows, SLAs, escalations, dry-run simulation, and Rules Studio stage guards.
    - Automations Studio: Event/CRON/SLA/KPI/Test/Webhook triggers, precondition guards, shared action library, retry/DLQ resilience, and dry-run simulation.

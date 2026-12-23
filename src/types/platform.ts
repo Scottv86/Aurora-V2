@@ -119,7 +119,9 @@ export type FieldType =
   | 'text' | 'longText' | 'textarea' | 'number' | 'checkbox' | 'boolean' | 'currency' | 'email' | 'phone' | 'address' | 'lookup' | 'party' | 'user' | 'multi_user' | 'team_select' | 'position_select' | 'global_list' | 'calculation' | 'ai_summary' | 'date' | 'select' | 'file'
   | 'radio' | 'checkboxGroup' | 'toggle' | 'slider' | 'time' | 'button' | 'buttonGroup' | 'icon' | 'card' | 'richtext' | 'accordion' | 'datatable' | 'stepper' 
   | 'timeline' | 'duallist' | 'treeview' | 'signature' | 'payment' | 'colorpicker' | 'map' | 'html' | 'qr_scanner' | 'canvas' | 'chat' | 'tabs_nested' 
-  | 'rating' | 'progress' | 'tag' | 'image' | 'video' | 'audio' | 'heading' | 'divider' | 'spacer' | 'alert' | 'url' | 'fieldGroup' | 'group' | 'repeatableGroup' | 'autonumber' | 'connector' | 'automation' | 'sub_module' | 'rollup' | 'relationship_m2m' | 'booking' | 'booking_slot' | 'placeholder' | 'global_metric';
+  | 'rating' | 'progress' | 'tag' | 'image' | 'video' | 'audio' | 'heading' | 'divider' | 'spacer' | 'alert' | 'url' | 'fieldGroup' | 'group' | 'repeatableGroup' | 'autonumber' | 'connector' | 'automation' | 'sub_module' | 'rollup' | 'relationship_m2m' | 'booking' | 'booking_slot' | 'placeholder' | 'global_metric'
+  | 'document_template' | 'catalog_items' | 'ai_agent' | 'rule_evaluator' | 'approval_panel' | 'saved_query' | 'drive_folder' | 'inbox_thread'
+  | 'invoice_ledger' | 'transactions_ledger' | 'inventory_stock' | 'time_tracker' | 'workflow_stage' | 'sla_timer' | 'report_widget' | 'knowledge_base' | 'notes_reminders' | 'relationship_graph';
 
 export interface VisibilityRule {
   id: string;
@@ -174,6 +176,28 @@ export interface ModuleField {
   calculationLogic?: string;
   calculationTriggers?: string[];
   metricConfig?: GlobalMetricEmbedConfig;
+  // Wave 1 Platform Block configs
+  bookingConfig?: Record<string, any>;
+  automationConfig?: Record<string, any>;
+  documentTemplateConfig?: Record<string, any>;
+  catalogConfig?: Record<string, any>;
+  aiAgentConfig?: Record<string, any>;
+  ruleEvaluatorConfig?: Record<string, any>;
+  approvalPanelConfig?: Record<string, any>;
+  savedQueryConfig?: Record<string, any>;
+  driveFolderConfig?: Record<string, any>;
+  inboxThreadConfig?: Record<string, any>;
+  // Wave 2 Platform Block configs
+  invoiceLedgerConfig?: Record<string, any>;
+  transactionsLedgerConfig?: Record<string, any>;
+  inventoryStockConfig?: Record<string, any>;
+  timeTrackerConfig?: Record<string, any>;
+  workflowStageConfig?: Record<string, any>;
+  slaTimerConfig?: Record<string, any>;
+  reportWidgetConfig?: Record<string, any>;
+  knowledgeBaseConfig?: Record<string, any>;
+  notesRemindersConfig?: Record<string, any>;
+  relationshipGraphConfig?: Record<string, any>;
   targetModuleId?: string;
   targetPlatformModuleId?: string;
   globalListId?: string;
